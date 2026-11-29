@@ -177,12 +177,12 @@ and observations that later timesteps impute, what a model samples within a late
 and the variables of the downstream model, which doesn't run. A sampler rejects such
 samples, so every sample in the chain has every variable. But when the first draw ends
 early, the fit throws a `KeyError` that names a variable the draw doesn't have, such as
-`KeyError: key slope not found`, even when `initial_params` are valid. When the first draw
-doesn't end early but the parameters that the fit starts from do, a sampler throws an
-`ArgumentError` which says that some indices in the output vector were not set, and
-`maximum_a_posteriori` and `maximum_likelihood` throw an error which says that some values
-are missing. Valid `initial_params` prevent those. These errors happen less often the more
-seldom the priors give parameters that end a session early, and `Random.seed!` sets the
+`KeyError: key downstream_model.slope not found`, even when `initial_params` are valid. When
+the first draw doesn't end early but the parameters that the fit starts from do, a sampler
+throws an `ArgumentError` which says that some indices in the output vector were not set,
+and `maximum_a_posteriori` and `maximum_likelihood` throw an error which says that some
+values are missing. Valid `initial_params` prevent those. These errors happen less often the
+more seldom the priors give parameters that end a session early, and `Random.seed!` sets the
 generator that makes the first draw. A model in which nothing is sampled after a session
 ends has none of them.
 

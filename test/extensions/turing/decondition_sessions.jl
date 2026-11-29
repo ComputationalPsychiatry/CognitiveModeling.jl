@@ -22,7 +22,8 @@ end
         TuringBackend(), sessions_info, IndependentParameters(FULL_PRIORS)
     )
     parameter_names = [
-        @varname(learning_rate.sessions), @varname(inverse_temperature.sessions)
+        @varname(cognitive_parameters_model.learning_rate.sessions),
+        @varname(cognitive_parameters_model.inverse_temperature.sessions),
     ]
     #The variable of every choice of every session, which is named apart from the choices that a fit imputes, in sessions named apart from the fit's
     every_choice = [
@@ -62,10 +63,11 @@ end
 
     @testset "What condition gave the model stays, and Turing.jl's own decondition removes it and leaves the sessions as they are" begin
         conditioned = condition(
-            imputing, @varname(learning_rate.sessions) => [0.2, 0.3, 0.4]
+            imputing,
+            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
         )
         deconditioned = decondition_sessions(conditioned)
-        @test @varname(learning_rate.sessions) in
+        @test @varname(cognitive_parameters_model.learning_rate.sessions) in
             keys(Turing.DynamicPPL.conditioned(deconditioned))
         @test all(
             session -> all(==(SimulatedMissingValue()), session.actions.choice),

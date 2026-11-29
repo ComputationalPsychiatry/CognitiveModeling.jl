@@ -213,9 +213,7 @@ posterior_trajectories = predict_session_trajectories(
 
 simulated = rand(Xoshiro(7), deconditioned_model)
 simulated_choices = DynamicPPL.subset(simulated, [@varname(simulated_sessions)])
-simulated_parameters = DynamicPPL.subset(
-    simulated, [@varname(learning_rate), @varname(inverse_temperature)]
-)
+simulated_parameters = DynamicPPL.subset(simulated, [@varname(cognitive_parameters_model)])
 
 # Turing.jl's `condition` conditions the deconditioned model on the simulated choices, as
 # variables, and [`condition_sessions`](@ref) puts them in the data of its sessions, where
@@ -237,7 +235,7 @@ recovered_parameters = get_session_parameters(package_recovery_model, recovered)
 [
     (;
         participant,
-        simulated=simulated[@varname(learning_rate.sessions)][i],
+        simulated=simulated[@varname(cognitive_parameters_model.learning_rate.sessions)][i],
         recovered=mean(recovered_parameters[@varname($participant.learning_rate)]),
     ) for (i, participant) in enumerate(participants)
 ]

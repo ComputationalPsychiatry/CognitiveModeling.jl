@@ -3,9 +3,11 @@
 #sketch which takes very few samples, so its fits aren't checked
 
 @testset "The values of the sessions are discrete, and the coefficients continuous" begin
-    @test discrete == [@varname(uses_rewards.sessions)]
-    @test Set(continuous) ==
-        Set([@varname(learning_rate.coef), @varname(uses_rewards.coef)])
+    @test discrete == [@varname(cognitive_parameters_model.uses_rewards.sessions)]
+    @test Set(continuous) == Set([
+        @varname(cognitive_parameters_model.learning_rate.coef),
+        @varname(cognitive_parameters_model.uses_rewards.coef),
+    ])
 end
 
 @testset "Gibbs gives the samples that the tutorial asks for" begin
