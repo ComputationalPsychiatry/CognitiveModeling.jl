@@ -36,6 +36,17 @@ parameters = sampled_session_parameters(model, chain)
 parameters = sampled_session_parameters(returned(own_model, chain), sessions_info)
 ```
 
+[`sampled_parameters_model`](@ref) and [`sampled_downstream_model`](@ref) take a model made
+by [`full_model`](@ref) and the `FlexiChain` that `sample` gives for it. The full model has
+the variables of its parameter models under `cognitive_parameters_model` and
+`environment_parameters_model`, and those of its downstream model under `downstream_model`,
+and the two functions give them without these names.
+
+```julia
+parameters_model_variables = sampled_parameters_model(model, chain)
+downstream_variables = sampled_downstream_model(model, chain)
+```
+
 ### Why the package has its own decondition and condition
 
 Turing.jl's `decondition` and `condition` work on the variables of a model: `condition`

@@ -41,21 +41,22 @@ as `P1.choice`. An action distribution is named like its action, so it is under 
 `P1.action_distributions.choice`. The environment's values are under `environment`, in the
 same way: `P1.environment.level` for a state, `P1.environment.reward` for an observation it
 gave, `P1.environment.choice` for an action it received and
-`P1.environment.observation_distributions.reward`. The state of a submodel, which the
-trajectories name under `submodel_states`, has an entry for each of its own states, named
-after the submodel too, as `P1.perception.expected_value`. Each entry holds a vector over
-the timesteps for every sample, which starts with timestep 0 when the initial timestep
-values are saved, so that element `t + 1` is timestep `t`, as everywhere in the package. The
-observations, the actions and the distributions of timestep 0 are
-[`BeforeFirstTimestep`](@ref), so a summary of those entries needs timestep 0 left out. The
-symbol name of a session with several session columns joins the name and the value of each
-column, as in `id_S1__block_2`, as [`CognitiveModeling.session_id_to_symbol`](@ref) gives
-it. Each session also has an entry `parameters_valid`, as in `P1.parameters_valid`, which
-says whether its parameters stayed valid in each sample, since a model can set
-`parameters_valid` in its [`ModelOutput`](@ref), and a [`stopping_criterion`](@ref) met
-while the data continues makes them invalid too; where they didn't, its trajectories end
-before the timestep on which they turned invalid. `iter_indices` and `chain_indices` number
-the samples as the chain that was fitted does.
+`P1.environment.observation_distributions.reward`. The name `environment` is reserved for
+them, and a state, an observation or an action of the cognitive model with that name is an
+error. The state of a submodel, which the trajectories name under `submodel_states`, has an
+entry for each of its own states, named after the submodel too, as
+`P1.perception.expected_value`. Each entry holds a vector over the timesteps for every
+sample, which starts with timestep 0 when the initial timestep values are saved, so that
+element `t + 1` is timestep `t`, as everywhere in the package. The observations, the actions
+and the distributions of timestep 0 are [`BeforeFirstTimestep`](@ref), so a summary of those
+entries needs timestep 0 left out. The symbol name of a session with several session columns
+joins the name and the value of each column, as in `id_S1__block_2`, as
+[`CognitiveModeling.session_id_to_symbol`](@ref) gives it. Each session also has an entry
+`parameters_valid`, as in `P1.parameters_valid`, which says whether its parameters stayed
+valid in each sample, since a model can set `parameters_valid` in its [`ModelOutput`](@ref),
+and a [`stopping_criterion`](@ref) met while the data continues makes them invalid too;
+where they didn't, its trajectories end before the timestep on which they turned invalid.
+`iter_indices` and `chain_indices` number the samples as the chain that was fitted does.
 
 The third form takes one of the three models and a chain sampled from it, a `FlexiChain`. It
 runs a copy of the model whose sessions save what the two `SaveTrajectories` select on every
@@ -88,8 +89,9 @@ function sampled_session_trajectories end
 
 Return the parameters of every fitted session, for every sample, as a `FlexiChain` with the
 same samples as the fit, named after the session: `P1.learning_rate` for a parameter of the
-cognitive model, and `P1.environment.mean_reward` for one of the environment model. This
-needs FlexiChains.jl to be loaded.
+cognitive model, and `P1.environment.mean_reward` for one of the environment model. The name
+`environment` is reserved for the environment's parameters, and a parameter of the cognitive
+model with that name is an error. This needs FlexiChains.jl to be loaded.
 
 `returned_values` is a matrix with one element for each sample, with what one of three
 models returned for it, as for [`sampled_session_trajectories`](@ref): the full model or the
@@ -117,10 +119,64 @@ parameters[@varname(P1.learning_rate)]
 """
 function sampled_session_parameters end
 
+"""
+    sampled_parameters_model(model, chain)
+
+Return the variables that the parameter models of a full model sampled, for every sample, as
+a `FlexiChain` from FlexiChains.jl with the same samples as `chain`, which was sampled from
+the full model `model`. The variables of the cognitive model's parameter model are named as
+the parameter model names them, such as `learning_rate.mean.group` for a
+[`HierarchicalGroupedParameters`](@ref), and those of the environment model's parameter
+model are under `environment`, as in `environment.mean_reward.shared`. The name
+`environment` is reserved for them, and a variable of the cognitive model's parameter model
+with that name is an error. A parameter model that samples nothing, such as
+[`FixedParameters`](@ref), has no entries, and a full model whose parameter models both
+sample nothing is an error. The chain has the values of the variables only, without the
+statistics of the sampler and the log densities, which stay in `chain`. This needs
+FlexiChains.jl to be loaded, and each inference backend has a method for its own full
+models, which needs its package to be loaded. [`sampled_session_parameters`](@ref) gives
+the parameters that the parameter models gave each session.
+
+# Examples
+```julia
+#The means of the learning rates of the groups, for every sample of a fit
+parameters_model_variables = sampled_parameters_model(model, chain)
+parameters_model_variables[@varname(learning_rate.mean.group)]
+```
+"""
+function sampled_parameters_model end
+
+"""
+    sampled_downstream_model(model, chain)
+
+Return the variables that the downstream model of a full model sampled, for every sample, as
+a `FlexiChain` from FlexiChains.jl with the same samples as `chain`, which was sampled from
+the full model `model`, named as the downstream model names them, such as `slope`. A
+downstream model that samples nothing, such as [`NoDownstreamModel`](@ref), is an error. The
+chain has the values of the variables only, without the statistics of the sampler and the
+log densities, which stay in `chain`. This needs FlexiChains.jl to be loaded, and each
+inference backend has a method for its own full models, which needs its package to be
+loaded.
+
+# Examples
+```julia
+#The slope of the regression of a downstream model, for every sample of a fit
+downstream_variables = sampled_downstream_model(model, chain)
+downstream_variables[@varname(slope)]
+```
+"""
+function sampled_downstream_model end
+
 #Without a method for the arguments, FlexiChains.jl isn't loaded, or the inference backend has no method for them
 function sampled_session_trajectories(arguments...; keywords...)
     return throw_no_sampled_method("sampled_session_trajectories", arguments)
 end
 function sampled_session_parameters(arguments...; keywords...)
     return throw_no_sampled_method("sampled_session_parameters", arguments)
+end
+function sampled_parameters_model(arguments...; keywords...)
+    return throw_no_sampled_method("sampled_parameters_model", arguments)
+end
+function sampled_downstream_model(arguments...; keywords...)
+    return throw_no_sampled_method("sampled_downstream_model", arguments)
 end

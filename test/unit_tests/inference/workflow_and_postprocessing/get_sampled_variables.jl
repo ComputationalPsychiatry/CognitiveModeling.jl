@@ -8,6 +8,12 @@
         @test_throws "There is no sampled_session_parameters method for arguments of the types (Float64,)." sampled_session_parameters(
             1.0
         )
+        @test_throws "There is no sampled_parameters_model method for arguments of the types (Float64, Symbol)." sampled_parameters_model(
+            1.0, :chain
+        )
+        @test_throws "There is no sampled_downstream_model method for arguments of the types (Float64, Symbol)." sampled_downstream_model(
+            1.0, :chain
+        )
         #The keywords of a call don't change the error
         @test_throws "There is no sampled_session_trajectories method" sampled_session_trajectories(
             1.0; save_cognitive_trajectories=SaveTrajectories()
