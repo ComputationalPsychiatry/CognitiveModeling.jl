@@ -72,7 +72,8 @@ end
         ]
         @test vec(parameters[@varname(S2.learning_rate)]) == vec(
             map(
-                learning_rates -> learning_rates[2], chain[@varname(learning_rate.sessions)]
+                learning_rates -> learning_rates[2],
+                chain[@varname(cognitive_parameters_model.learning_rate.sessions)],
             ),
         )
         #The saved states are those of each sample's parameters, from timestep 0
@@ -301,8 +302,10 @@ end
         )
         #The parameters of the sessions are read in the same way
         parameters = get_session_parameters(different_lengths, prior_chain)
-        @test vec(parameters[@varname(S3.learning_rate)]) ==
-            map(rates -> rates[3], vec(prior_chain[@varname(learning_rate.sessions)]))
+        @test vec(parameters[@varname(S3.learning_rate)]) == map(
+            rates -> rates[3],
+            vec(prior_chain[@varname(cognitive_parameters_model.learning_rate.sessions)]),
+        )
     end
 
     @testset "A fit where only some sessions run their environment can be read, also with the record of every session's environment" begin
@@ -343,7 +346,11 @@ end
         parameters = get_session_parameters(some_running, prior_chain)
         @test vec(parameters[@varname(S2.inverse_temperature)]) == map(
             temperatures -> temperatures[2],
-            vec(prior_chain[@varname(inverse_temperature.sessions)]),
+            vec(
+                prior_chain[@varname(
+                    cognitive_parameters_model.inverse_temperature.sessions
+                )],
+            ),
         )
     end
 

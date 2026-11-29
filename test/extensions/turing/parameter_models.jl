@@ -271,12 +271,15 @@ end
         ))
         model = full_model(TuringBackend(), sessions_info, hierarchical)
         values = Dict(
-            @varname(learning_rate.mean.group) => (; a=0.5, b=-1.0),
-            @varname(learning_rate.sd.group) => (; a=1.0, b=2.0),
-            @varname(learning_rate.session_z) => [0.1, 0.2, -0.3],
-            @varname(inverse_temperature.mean.group) => 0.3,
-            @varname(inverse_temperature.sd.group) => 0.5,
-            @varname(inverse_temperature.session_z) => [1.0, 0.0, -1.0],
+            @varname(cognitive_parameters_model.learning_rate.mean.group) =>
+                (; a=0.5, b=-1.0),
+            @varname(cognitive_parameters_model.learning_rate.sd.group) => (; a=1.0, b=2.0),
+            @varname(cognitive_parameters_model.learning_rate.session_z) =>
+                [0.1, 0.2, -0.3],
+            @varname(cognitive_parameters_model.inverse_temperature.mean.group) => 0.3,
+            @varname(cognitive_parameters_model.inverse_temperature.sd.group) => 0.5,
+            @varname(cognitive_parameters_model.inverse_temperature.session_z) =>
+                [1.0, 0.0, -1.0],
         )
         learning_rates = to_unit_interval.([
             0.5 + 1.0 * 0.1, -1.0 + 2.0 * 0.2, 0.5 + 1.0 * -0.3
@@ -543,8 +546,29 @@ end
 
     @testset "The full model fits the sessions with the parameters of their regressions, for the cognitive model and for the environment" begin
         model = full_model(TuringBackend(), sessions_info, regression)
-        @test returned(model, values).cognitive_parameters.learning_rate ≈ learning_rates
-        @test logjoint(model, values) ≈
+        #The variables of the regression are under cognitive_parameters_model
+        full_model_values = Dict(
+            @varname(cognitive_parameters_model.learning_rate.coef) =>
+                (; intercept=0.5, age=0.01, group_b=-1.0, age_by_group_b=0.02),
+            @varname(cognitive_parameters_model.learning_rate.participant.intercept.sd) =>
+                2.0,
+            @varname(
+                cognitive_parameters_model.learning_rate.participant.intercept.deviation_z
+            ) => [0.3, -0.4],
+            @varname(cognitive_parameters_model.learning_rate.participant.age.sd) => 0.1,
+            @varname(
+                cognitive_parameters_model.learning_rate.participant.age.deviation_z
+            ) => [0.5, -1.0],
+            @varname(cognitive_parameters_model.learning_rate.session.intercept.sd) => 0.5,
+            @varname(
+                cognitive_parameters_model.learning_rate.session.intercept.deviation_z
+            ) => [0.1, 0.2, -0.3],
+            @varname(cognitive_parameters_model.inverse_temperature.coef) =>
+                (; intercept=0.7),
+        )
+        @test returned(model, full_model_values).cognitive_parameters.learning_rate ≈
+            learning_rates
+        @test logjoint(model, full_model_values) ≈
             log_prior + sessions_by_hand(FULL_TABLE, learning_rates, fill(exp(0.7), 3))
         chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
         @test size(chain, 1) == 20
@@ -560,7 +584,10 @@ end
             fixed_cognitive_parameters=(; inverse_temperature=3.0),
         )
         @test returned(
-            with_fixed, Dict(@varname(learning_rate.coef) => (; intercept=0.0))
+            with_fixed,
+            Dict(
+                @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept=0.0)
+            ),
         ).cognitive_parameters ==
             (; learning_rate=fill(0.5, 3), inverse_temperature=fill(3.0, 3))
         #The mean reward of the environment of each session, by its group
@@ -580,7 +607,10 @@ end
                 ),
             )),
         )
-        given = Dict(@varname(mean_reward.coef) => (; intercept=0.6, group_b=-0.2))
+        given = Dict(
+            @varname(environment_parameters_model.mean_reward.coef) =>
+                (; intercept=0.6, group_b=-0.2),
+        )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
         @test returned(model, given).environment_parameters.mean_reward ≈ [0.6, 0.4, 0.6]
     end
@@ -702,9 +732,11 @@ end
             HierarchicalRegressionParameters((; learning_rate, uses_rewards)),
         )
         given = Dict(
-            @varname(learning_rate.coef) => (; intercept=0.2),
-            @varname(uses_rewards.coef) => (; intercept=0.5, age=-0.01),
-            @varname(uses_rewards.sessions) => [true, false, true],
+            @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept=0.2),
+            @varname(cognitive_parameters_model.uses_rewards.coef) =>
+                (; intercept=0.5, age=-0.01),
+            @varname(cognitive_parameters_model.uses_rewards.sessions) =>
+                [true, false, true],
         )
         @test returned(model, given).cognitive_parameters.uses_rewards ==
             [true, false, true]
@@ -721,8 +753,11 @@ end
 
         #The coefficients are sampled with gradients, and the values of the sessions without. Inside Gibbs, NUTS only adapts when sample is given the number of adaptation steps
         sampler = Gibbs(
-            (@varname(learning_rate.coef), @varname(uses_rewards.coef)) => NUTS(),
-            @varname(uses_rewards.sessions) => MH(),
+            (
+                @varname(cognitive_parameters_model.learning_rate.coef),
+                @varname(cognitive_parameters_model.uses_rewards.coef),
+            ) => NUTS(),
+            @varname(cognitive_parameters_model.uses_rewards.sessions) => MH(),
         )
         chain = sample(
             Xoshiro(1), model, sampler, 20; nadapts=20, discard_initial=20, progress=false
@@ -758,8 +793,9 @@ end
         @test_throws "of type Float64, but its domain takes true and false, or 0 and 1." logjoint(
             without_family,
             Dict(
-                @varname(learning_rate.coef) => (; intercept=0.2),
-                @varname(uses_rewards.coef) => (; intercept=0.5),
+                @varname(cognitive_parameters_model.learning_rate.coef) =>
+                    (; intercept=0.2),
+                @varname(cognitive_parameters_model.uses_rewards.coef) => (; intercept=0.5),
             ),
         )
     end
@@ -781,8 +817,9 @@ end
             )),
         )
         given_intercept(intercept) = Dict(
-            @varname(learning_rate.coef) => (; intercept),
-            @varname(inverse_temperature.coef) => (; intercept=0.0),
+            @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept),
+            @varname(cognitive_parameters_model.inverse_temperature.coef) =>
+                (; intercept=0.0),
         )
         @test isfinite(logjoint(model, given_intercept(0.3)))
         @test_throws ParameterDomainError(

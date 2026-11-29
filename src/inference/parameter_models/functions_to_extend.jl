@@ -29,8 +29,7 @@ the data, instead of being given their values: `false` for [`NoParameters`](@ref
 [`FixedParameters`](@ref) and [`SessionwiseFixedParameters`](@ref), whether any part does
 for a [`CompositeParameters`](@ref), and `true` for every other kind. When the environment's
 parameters are estimated, a full model includes the environment in every session, so that
-the observations in the data inform them, and it warns when the parameters of the two models
-can have the same variables.
+the observations in the data inform them.
 
 # Implementation
 A parameter model of one's own can add a method of this function. The default returns

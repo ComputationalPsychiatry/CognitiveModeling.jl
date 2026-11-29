@@ -6,7 +6,8 @@
 #own to a chain: the baseline without missing values, and every feature with a regression, whose missing values are
 #continuous, as NUTS needs
 
-#The log density of the parameter models of a full model on their own, at the values of the full model's variables
+#The log density of the parameter models of a full model on their own, at the values of the full model's variables, with
+#each model under the name of its keyword, as its variables are in the full model
 function parameter_models_log_density(case, values)
     keywords_of_every_backend = (
         :environment_parameters_model,
@@ -22,11 +23,16 @@ function parameter_models_log_density(case, values)
             pairs(case.full_model_keywords),
         )...,
     )
-    return sum((
-        prepared.cognitive_parameters_model, prepared.environment_parameters_model
-    )) do parameters_model
-        model_on_its_own = CognitiveModeling.turing_parameters_model(
-            parameters_model, prepared.sessions_info
+    models_and_names = (
+        (prepared.cognitive_parameters_model, @varname(cognitive_parameters_model)),
+        (prepared.environment_parameters_model, @varname(environment_parameters_model)),
+    )
+    return sum(models_and_names) do (parameters_model, name)
+        model_on_its_own = prefix(
+            CognitiveModeling.turing_parameters_model(
+                parameters_model, prepared.sessions_info
+            ),
+            name,
         )
         return logjoint(model_on_its_own, values)
     end

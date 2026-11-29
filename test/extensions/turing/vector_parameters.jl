@@ -72,8 +72,11 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
             IdenticalParameters((; choice_probabilities=Dirichlet(ones(3)))),
         )
         @test Set(keys(rand(Xoshiro(1), model))) ==
-            Set([@varname(choice_probabilities.shared)])
-        values = Dict(@varname(choice_probabilities.shared) => [0.2, 0.3, 0.5])
+            Set([@varname(cognitive_parameters_model.choice_probabilities.shared)])
+        values = Dict(
+            @varname(cognitive_parameters_model.choice_probabilities.shared) =>
+                [0.2, 0.3, 0.5],
+        )
         #Every session has the same vector, and the lapse rate takes its default in the sessions
         parameters = returned(model, values).cognitive_parameters
         @test parameters.choice_probabilities == fill([0.2, 0.3, 0.5], 3)
@@ -90,10 +93,14 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         )
         #The vectors of the sessions are the columns of one variable
         sampled = rand(Xoshiro(1), model)
-        @test Set(keys(sampled)) == Set([@varname(choice_probabilities.sessions)])
-        @test size(sampled[@varname(choice_probabilities.sessions)]) == (3, 3)
+        @test Set(keys(sampled)) ==
+            Set([@varname(cognitive_parameters_model.choice_probabilities.sessions)])
+        @test size(
+            sampled[@varname(cognitive_parameters_model.choice_probabilities.sessions)]
+        ) == (3, 3)
         values = Dict(
-            @varname(choice_probabilities.sessions) => reduce(hcat, CHOICE_PROBABILITIES)
+            @varname(cognitive_parameters_model.choice_probabilities.sessions) =>
+                reduce(hcat, CHOICE_PROBABILITIES),
         )
         parameters = returned(model, values).cognitive_parameters
         @test parameters.choice_probabilities == CHOICE_PROBABILITIES
@@ -117,14 +124,17 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
             #Without groups the concentrations are one vector, which isn't taken for values of groups, and with groups one vector for each group, under its name
             if group_by === nothing
                 concentration_values = Dict(
-                    @varname(choice_probabilities.concentration.group) => concentrations
+                    @varname(
+                        cognitive_parameters_model.choice_probabilities.concentration.group
+                    ) => concentrations,
                 )
                 concentration_of_each_session = fill(concentrations, 3)
                 prior = logpdf(CONCENTRATION_PRIOR, concentrations)
             else
                 concentration_values = Dict(
-                    @varname(choice_probabilities.concentration.group) =>
-                        (; a=concentrations[1], b=concentrations[2]),
+                    @varname(
+                        cognitive_parameters_model.choice_probabilities.concentration.group
+                    ) => (; a=concentrations[1], b=concentrations[2]),
                 )
                 concentration_of_each_session = concentrations[concentration_of_session]
                 prior = sum(c -> logpdf(CONCENTRATION_PRIOR, c), concentrations)
@@ -132,7 +142,7 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
             values = merge(
                 concentration_values,
                 Dict(
-                    @varname(choice_probabilities.sessions) =>
+                    @varname(cognitive_parameters_model.choice_probabilities.sessions) =>
                         reduce(hcat, CHOICE_PROBABILITIES),
                 ),
             )
@@ -156,8 +166,9 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         )
         model = full_model(TuringBackend(), choice_sessions(), parameters_model)
         values = Dict(
-            @varname(choice_probabilities.sessions) => reduce(hcat, CHOICE_PROBABILITIES),
-            @varname(lapse_rate.shared) => 0.1,
+            @varname(cognitive_parameters_model.choice_probabilities.sessions) =>
+                reduce(hcat, CHOICE_PROBABILITIES),
+            @varname(cognitive_parameters_model.lapse_rate.shared) => 0.1,
         )
         parameters = returned(model, values).cognitive_parameters
         @test parameters.choice_probabilities == CHOICE_PROBABILITIES
@@ -196,7 +207,13 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         )
         @test_throws ParameterDomainError(
             "The parameter choice_probabilities of a cognitive model of type ChoosesWithProbabilities has choice_probabilities[2] = -0.1, which is outside its domain, from 0 to 1.",
-        ) logjoint(model, Dict(@varname(choice_probabilities.shared) => [0.5, -0.1, 0.6]))
+        ) logjoint(
+            model,
+            Dict(
+                @varname(cognitive_parameters_model.choice_probabilities.shared) =>
+                    [0.5, -0.1, 0.6],
+            ),
+        )
         #A number where the domain takes a vector is named too
         number_model = full_model(
             TuringBackend(),
@@ -205,7 +222,10 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         )
         @test_throws ParameterDomainError(
             "The parameter choice_probabilities of a cognitive model of type ChoosesWithProbabilities is 0.5, of type Float64, but its domain takes values of type AbstractVector{Real}.",
-        ) logjoint(number_model, Dict(@varname(choice_probabilities.shared) => 0.5))
+        ) logjoint(
+            number_model,
+            Dict(@varname(cognitive_parameters_model.choice_probabilities.shared) => 0.5),
+        )
     end
 
     @testset "A fit with NUTS gives each session its vector, which get_session_parameters reads" begin

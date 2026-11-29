@@ -236,8 +236,7 @@ function turing_multiple_behavioral_sessions end
                cognitive_parameters_model;
                environment_parameters_model=NoParameters(),
                downstream_model=NoDownstreamModel(), fixed_cognitive_parameters=(;),
-               fixed_environment_parameters=(;), parallelization=SerialSessions(),
-               include_submodel_prefixes=false)
+               fixed_environment_parameters=(;), parallelization=SerialSessions())
 
 Create the Turing.jl model which fits a cognitive model to several sessions, in three parts:
 `cognitive_parameters_model` gives or samples the cognitive parameters of every session, and
@@ -276,21 +275,16 @@ loaded.
   `setthreadsafe(model, true)` from DynamicPPL before it is sampled**: without the mark, a
   threaded model has a wrong log density with no error, so the sessions throw an error
   instead.
-- `include_submodel_prefixes::Bool=false`: whether the variables of the two parameter models
-  and of the downstream model are named under `cognitive_parameters_model`,
-  `environment_parameters_model` and `downstream_model`. Without the prefixes, the names are
-  shorter, but a variable of the same name in two of them is one variable, which `sample`
-  refuses with an error, and which a log density gives one value with both priors counted. A
-  warning says so when the model is made, when the cognitive model and the environment model
-  have a parameter of the same name and both parameter models sample.
 
-The variables of a parameter model are named after the parameters, such as
-`learning_rate.sessions` with `IndependentParameters`, where `learning_rate.sessions[3]` is
-the learning rate of the third session, or under the parameter model's name with
-`include_submodel_prefixes = true`. A part of a [`CompositeParameters`](@ref) that is given
-with a name has its variables under that name. The variables of the sessions are under
-`sessions[i]`, and those of the downstream model as it names them, or under
-`downstream_model` with the prefixes. `rand(model)` shows every variable's name.
+The variables of each part are under the name of its keyword: those of the cognitive
+parameter model under `cognitive_parameters_model`, named after the parameters, such as
+`cognitive_parameters_model.learning_rate.sessions` with `IndependentParameters`, where
+`cognitive_parameters_model.learning_rate.sessions[3]` is the learning rate of the third
+session, those of the environment's parameter model under `environment_parameters_model`,
+and those of the downstream model under `downstream_model`, as in `downstream_model.slope`.
+A part of a [`CompositeParameters`](@ref) that is given with a name has its variables under
+that name too. The variables of the sessions are under `sessions[i]`. `rand(model)` shows
+every variable's name.
 
 The model returns a `NamedTuple` with `cognitive_parameters`, `environment_parameters`,
 `saved_trajectories` and `downstream_values`: the cognitive parameters and the environment
@@ -379,7 +373,7 @@ full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, cognitive_param
     turing_full_model(sessions_info::MultipleSessionsInfo, cognitive_parameters_model;
                       environment_parameters_model=NoParameters(),
                       downstream_model=NoDownstreamModel(),
-                      parallelization=SerialSessions(), include_submodel_prefixes=false)
+                      parallelization=SerialSessions())
 
 Create the Turing.jl model of a full model from parts that [`prepare_full_model`](@ref)
 prepared: the parameter models give or sample the cognitive and the environment parameters

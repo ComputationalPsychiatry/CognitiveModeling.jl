@@ -42,10 +42,10 @@ end
         discrete = filter(name -> priors[name] isa DiscreteDistribution, names)
         continuous = filter(name -> !(priors[name] isa DiscreteDistribution), names)
         @test discrete == [
-            @varname(uses_rewards.sessions),
+            @varname(cognitive_parameters_model.uses_rewards.sessions),
             @varname(sessions[3].timesteps[3].choice.imputed),
         ]
-        @test continuous == [@varname(learning_rate.sessions)]
+        @test continuous == [@varname(cognitive_parameters_model.learning_rate.sessions)]
 
         #A sampler which uses gradients can't sample the model
         @test_throws ArgumentError sample(Xoshiro(1), model, NUTS(), 20; progress=false)
@@ -87,12 +87,12 @@ end
         names = collect(keys(priors))
         discrete = filter(name -> priors[name] isa DiscreteDistribution, names)
         continuous = filter(name -> !(priors[name] isa DiscreteDistribution), names)
-        @test discrete == [@varname(uses_rewards.sessions)]
+        @test discrete == [@varname(cognitive_parameters_model.uses_rewards.sessions)]
         @test continuous == [
-            @varname(learning_rate.coef),
-            @varname(learning_rate.id.intercept.sd),
-            @varname(learning_rate.id.intercept.deviation_z),
-            @varname(uses_rewards.coef),
+            @varname(cognitive_parameters_model.learning_rate.coef),
+            @varname(cognitive_parameters_model.learning_rate.id.intercept.sd),
+            @varname(cognitive_parameters_model.learning_rate.id.intercept.deviation_z),
+            @varname(cognitive_parameters_model.uses_rewards.coef),
         ]
     end
 
@@ -107,7 +107,9 @@ end
         discrete = filter(name -> priors[name] isa DiscreteDistribution, names)
         continuous = filter(name -> !(priors[name] isa DiscreteDistribution), names)
         @test isempty(discrete)
-        @test continuous ==
-            [@varname(learning_rate.sessions), @varname(inverse_temperature.sessions)]
+        @test continuous == [
+            @varname(cognitive_parameters_model.learning_rate.sessions),
+            @varname(cognitive_parameters_model.inverse_temperature.sessions),
+        ]
     end
 end
