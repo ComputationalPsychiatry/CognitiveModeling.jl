@@ -107,8 +107,8 @@ export AbstractDownstreamModel, NoDownstreamModel
 export SerialSessions, ParallelSessions
 export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
-export sampled_session_trajectories,
-    sampled_session_parameters, predict_session_trajectories
+export sampled_session_trajectories, sampled_session_parameters
+export sampled_parameters_model, sampled_downstream_model, predict_session_trajectories
 
 #What users call with the package's name, as in CognitiveModeling.timestep_model
 public timestep_model, initialize_state, attribute_names

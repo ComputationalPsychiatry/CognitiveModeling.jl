@@ -6,8 +6,9 @@
 Throw the error that [`no_sampled_method_error`](@ref) makes for a call of `function_name`,
 one of the functions that read the sampled variables of a fit, when it has no method for
 `arguments`, with whether the package's extension for FlexiChains.jl is loaded. Used by
-[`sampled_session_trajectories`](@ref) and [`sampled_session_parameters`](@ref) when no
-other method takes their arguments.
+[`sampled_session_trajectories`](@ref), [`sampled_session_parameters`](@ref),
+[`sampled_parameters_model`](@ref) and [`sampled_downstream_model`](@ref) when no other
+method takes their arguments.
 """
 function throw_no_sampled_method(function_name::AbstractString, arguments::Tuple)
     flexichains_extension = Base.get_extension(
@@ -37,3 +38,30 @@ function no_sampled_method_error(
         "There is no $function_name method for arguments of the types $(map(typeof, arguments)). Each inference backend has methods for its own models and chains, which need its package to be loaded.",
     )
 end
+
+## The variables of the parts of a full model, read from a chain of FlexiChains.jl ##
+
+"""
+    variables_of_parameters_models(chain, cognitive_parameters_model,
+                                   environment_parameters_model)
+
+Return the variables of the two parameter models of a full model in `chain`, a `FlexiChain`
+of the full model's variables, as [`sampled_parameters_model`](@ref) gives them: those under
+`cognitive_parameters_model` without that name, and those under
+`environment_parameters_model` under `environment` instead, with the samples of `chain`. The
+types of the two parameter models are named in the error when neither has variables in
+`chain`. The package's extension for FlexiChains.jl has its method, and each inference
+backend calls it from its method of `sampled_parameters_model`.
+"""
+function variables_of_parameters_models end
+
+"""
+    variables_of_downstream_model(chain, downstream_model)
+
+Return the variables under `downstream_model` in `chain`, a `FlexiChain` of a full model's
+variables, without that name, as [`sampled_downstream_model`](@ref) gives them, with the
+samples of `chain`. The type of `downstream_model` is named in the error when it has no
+variables in `chain`. The package's extension for FlexiChains.jl has its method, and each
+inference backend calls it from its method of `sampled_downstream_model`.
+"""
+function variables_of_downstream_model end

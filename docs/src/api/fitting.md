@@ -65,7 +65,8 @@ CognitiveModeling.session_column_values
 What is done with the sessions and with an inference backend's model around a fit.
 [`decondition_sessions`](@ref) takes the sessions alike for every backend. Each backend adds
 methods for its own models to it and to [`condition_sessions`](@ref),
-[`sampled_session_trajectories`](@ref), [`sampled_session_parameters`](@ref) and
+[`sampled_session_trajectories`](@ref), [`sampled_session_parameters`](@ref),
+[`sampled_parameters_model`](@ref), [`sampled_downstream_model`](@ref) and
 [`predict_session_trajectories`](@ref), and its page describes which models they take.
 
 ```@autodocs

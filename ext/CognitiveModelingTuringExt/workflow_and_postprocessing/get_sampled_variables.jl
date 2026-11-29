@@ -61,8 +61,8 @@ end
 
 Throw an `ArgumentError` which says that `call`, a function of a model and a chain, takes a
 `FlexiChain`, and the type of `chain`, which isn't one. Used by
-`sampled_session_trajectories`, `sampled_session_parameters` and
-`predict_session_trajectories`.
+`sampled_session_trajectories`, `sampled_session_parameters`, `sampled_parameters_model`,
+`sampled_downstream_model` and `predict_session_trajectories`.
 """
 function throw_not_flexichain(call::AbstractString, chain)
     return throw(
@@ -161,4 +161,54 @@ function sample_numbering(chain::Turing.FlexiChains.FlexiChain)
         iter_indices=Turing.FlexiChains.iter_indices(chain),
         chain_indices=Turing.FlexiChains.chain_indices(chain),
     )
+end
+
+### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, READ FROM A CHAIN ###
+
+#Reads the variables of the two parameter models of a full model from the chain, which has them under the names of their keywords
+function CognitiveModeling.sampled_parameters_model(
+    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+)
+    check_is_full_model(model, "sampled_parameters_model")
+    return CognitiveModeling.variables_of_parameters_models(
+        chain,
+        model.args.cognitive_parameters_model,
+        model.defaults.environment_parameters_model,
+    )
+end
+
+#Reads the variables of the downstream model of a full model from the chain, which has them under downstream_model
+function CognitiveModeling.sampled_downstream_model(
+    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+)
+    check_is_full_model(model, "sampled_downstream_model")
+    return CognitiveModeling.variables_of_downstream_model(
+        chain, model.defaults.downstream_model
+    )
+end
+
+#A chain of another kind is an error, which says what the functions take
+function CognitiveModeling.sampled_parameters_model(model::DynamicPPL.Model, chain)
+    return throw_not_flexichain("sampled_parameters_model(model, chain)", chain)
+end
+function CognitiveModeling.sampled_downstream_model(model::DynamicPPL.Model, chain)
+    return throw_not_flexichain("sampled_downstream_model(model, chain)", chain)
+end
+
+"""
+    check_is_full_model(model, function_name)
+
+Throw an informative error if `model` isn't a Turing.jl model made by `turing_full_model`,
+the only model that `function_name` takes. Used by `sampled_parameters_model` and
+`sampled_downstream_model`.
+"""
+function check_is_full_model(model::DynamicPPL.Model, function_name::AbstractString)
+    if model.f !== CognitiveModeling.turing_full_model
+        throw(
+            ArgumentError(
+                "$function_name(model, chain) takes a model made by full_model, but this one is made by $(model.f).",
+            ),
+        )
+    end
+    return nothing
 end

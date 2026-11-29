@@ -143,6 +143,9 @@ function single_session_result(
     return (; cognitive_parameters, environment_parameters, saved_trajectories)
 end
 
+#A downstream model, which the chains made by hand below have the variables of
+struct RegressesMeasurements <: AbstractDownstreamModel end
+
 #The returned values of two samples, as two iterations of one chain
 two_samples(first_result, second_result) = reshape([first_result, second_result], 2, 1)
 
@@ -521,6 +524,129 @@ end
                 [multiple_sessions_result((; learning_rate=[0.5, 0.2]), clashing)], 1, 1
             ),
             chain_sessions(),
+        )
+    end
+
+    @testset "The variables of the parameter models and of the downstream model are those under their names in the chain of a full model, without them, with the environment's parameter model's under environment" begin
+        name_of(names...) = extension.entry_name(names...)
+        #Values that differ in each of three iterations of two chains
+        values_from(start) =
+            [start + iteration + 10 * chain for iteration in 1:3, chain in 1:2]
+        full_chain = FlexiChains.FlexiChain{FlexiChains.VarName}(
+            3,
+            2,
+            Dict(
+                FlexiChains.Parameter(
+                    name_of(:cognitive_parameters_model, :learning_rate, :sessions)
+                ) => values_from(100.0),
+                FlexiChains.Parameter(
+                    name_of(:environment_parameters_model, :reward_probability, :shared)
+                ) => values_from(200.0),
+                FlexiChains.Parameter(name_of(:sessions, :choice)) => values_from(300.0),
+                FlexiChains.Parameter(name_of(:downstream_model, :slope)) =>
+                    values_from(400.0),
+                FlexiChains.Extra(:logjoint) => values_from(-500.0),
+            );
+            iter_indices=11:13,
+            chain_indices=[4, 7],
+        )
+        parameters_model_variables = CognitiveModeling.variables_of_parameters_models(
+            full_chain,
+            IndependentParameters((; learning_rate=1)),
+            IdenticalParameters((; reward_probability=1)),
+        )
+        #The samples are those of the chain, numbered as it is, without its log densities
+        @test entry_names(parameters_model_variables) ==
+            ["learning_rate.sessions", "environment.reward_probability.shared"]
+        @test vec(entry(parameters_model_variables, "learning_rate.sessions")) ==
+            vec(values_from(100.0))
+        @test vec(
+            entry(parameters_model_variables, "environment.reward_probability.shared")
+        ) == vec(values_from(200.0))
+        @test FlexiChains.iter_indices(parameters_model_variables) == 11:13 &&
+            FlexiChains.chain_indices(parameters_model_variables) == [4, 7]
+        @test isempty(FlexiChains.extras(parameters_model_variables))
+        downstream_variables = CognitiveModeling.variables_of_downstream_model(
+            full_chain, RegressesMeasurements()
+        )
+        @test entry_names(downstream_variables) == ["slope"]
+        @test vec(entry(downstream_variables, "slope")) == vec(values_from(400.0))
+        @test FlexiChains.iter_indices(downstream_variables) == 11:13 &&
+            FlexiChains.chain_indices(downstream_variables) == [4, 7]
+
+        #The environment's parameter model alone has its variables in the chain too
+        only_environment = full_chain[[
+            FlexiChains.Parameter(
+                name_of(:environment_parameters_model, :reward_probability, :shared)
+            ),
+        ]]
+        @test entry_names(
+            CognitiveModeling.variables_of_parameters_models(
+                only_environment,
+                FixedParameters((; learning_rate=0.3)),
+                IdenticalParameters((; reward_probability=1)),
+            ),
+        ) == ["environment.reward_probability.shared"]
+
+        #Parts without variables are errors, which name their types
+        only_sessions = full_chain[[FlexiChains.Parameter(name_of(:sessions, :choice))]]
+        @test_throws "The parameter models of the full model sample no variables: the cognitive model's is a FixedParameters, and the environment model's a NoParameters. sampled_session_parameters gives the parameters that they gave each session." CognitiveModeling.variables_of_parameters_models(
+            only_sessions, FixedParameters((; learning_rate=0.3)), NoParameters()
+        )
+        @test_throws "The downstream model of the full model, a NoDownstreamModel, samples no variables." CognitiveModeling.variables_of_downstream_model(
+            only_sessions, NoDownstreamModel()
+        )
+
+        #The name environment is reserved for the variables of the environment's parameter model
+        reserved = FlexiChains.FlexiChain{FlexiChains.VarName}(
+            3,
+            2,
+            Dict(
+                FlexiChains.Parameter(
+                    name_of(:cognitive_parameters_model, :environment, :shared)
+                ) => values_from(0.0),
+            ),
+        )
+        @test_throws "The name environment is reserved for the entries of the environment model, but the cognitive model's parameter model samples the variable environment.shared." CognitiveModeling.variables_of_parameters_models(
+            reserved, IdenticalParameters((; environment=1)), NoParameters()
+        )
+    end
+
+    @testset "The name environment is reserved for the environment's entries in the chains of the sessions" begin
+        with_environment_state = [
+            saved_by_session(1; states=[(; environment=0.1), (; environment=0.2)]),
+            saves_expected_values([0.0, 0.0]),
+        ]
+        @test_throws "The name environment is reserved for the entries of the environment model, but the cognitive model has a state named environment." sampled_session_trajectories(
+            reshape(
+                [
+                    multiple_sessions_result(
+                        (; learning_rate=[0.5, 0.2]), with_environment_state
+                    ),
+                ],
+                1,
+                1,
+            ),
+            chain_sessions(),
+        )
+        with_environment_parameter = multiple_sessions_result(
+            (; environment=[0.5, 0.2]),
+            [saves_expected_values([0.0, 0.0, 0.5]), saves_expected_values([0.0, 0.0])],
+        )
+        @test_throws "The name environment is reserved for the entries of the environment model, but the cognitive model has a parameter named environment." sampled_session_parameters(
+            reshape([with_environment_parameter], 1, 1), chain_sessions()
+        )
+        #A single session reserves the name too
+        @test_throws "but the cognitive model has a parameter named environment." sampled_session_parameters(
+            reshape(
+                [
+                    single_session_result(
+                        (; environment=0.5), saves_expected_values([0.0, 0.0, 0.5])
+                    ),
+                ],
+                1,
+                1,
+            ),
         )
     end
 end

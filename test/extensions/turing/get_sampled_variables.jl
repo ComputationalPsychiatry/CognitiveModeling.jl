@@ -17,6 +17,20 @@ const DIFFERENT_LENGTHS_TABLE = (;
     choice=Union{Missing,Bool}[true, false, missing, true, true, false, true, missing],
 )
 
+#A parameter model of one's own which samples a variable named environment, a name that the chain of the parameter models
+#reserves for the variables of the environment's parameter model
+struct SamplesVariableNamedEnvironment <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::SamplesVariableNamedEnvironment, sessions_info::MultipleSessionsInfo
+)
+    environment ~ Beta(2, 2)
+    n_sessions = CognitiveModeling.n_sessions(sessions_info)
+    return (;
+        learning_rate=fill(environment, n_sessions),
+        inverse_temperature=fill(2.0, n_sessions),
+    )
+end
+
 #A full model of the sessions of TWO_MISSING_REWARDS_TABLE, where S1 and S3 run their environment, whose mean is fixed, to impute a reward each, and S2 doesn't run it
 function some_sessions_running_environment()
     return full_model(
@@ -370,6 +384,129 @@ end
         )
         @test_throws "sampled_session_parameters(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." sampled_session_parameters(
             model, not_a_chain
+        )
+    end
+end
+
+@testset "sampled_parameters_model and sampled_downstream_model" begin
+    #A full model whose learning rates come from the distribution of their group, whose environment's mean reward is
+    #sampled once, and whose downstream model regresses a measurement on the last expected reward of each session. S3's
+    #choice that wasn't recorded is imputed, so that the chain has a variable of a session too
+    sessions_info = sessions_for_test(
+        WithDefaultParameters(DistributionsJl()),
+        GROUPED_FULL_TABLE;
+        environment=RewardsAroundMean(),
+        save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+    )
+    model = full_model(
+        TuringBackend(),
+        sessions_info,
+        HierarchicalGroupedParameters((;
+            learning_rate=HierarchicalParameter(
+                GROUP_PRIORS; transformation=to_unit_interval, group_by=:group
+            ),
+        ));
+        environment_parameters_model=IdenticalParameters((; mean_reward=Normal(0, 1))),
+        downstream_model=MeasurementRegression([0.4, 0.6, 0.5]),
+    )
+    chain = sample(Xoshiro(1), model, Prior(), MCMCSerial(), 4, 2; progress=false)
+    #A full model with a part of a composite, under its name, and a fixed value, without a downstream model
+    composite = full_model(
+        TuringBackend(),
+        sessions_for_test(; impute_missing_actions=false),
+        (; learning=IndependentParameters((; learning_rate=Beta(2, 2))));
+        fixed_cognitive_parameters=(; inverse_temperature=2.0),
+    )
+    composite_chain = sample(Xoshiro(2), composite, Prior(), 3; progress=false)
+
+    @testset "sampled_parameters_model gives the variables of both parameter models without their names in the full model, with the environment's under environment, for every sample" begin
+        parameters_model_variables = sampled_parameters_model(model, chain)
+        @test Turing.FlexiChains.parameters(parameters_model_variables) == [
+            @varname(learning_rate.mean.group),
+            @varname(learning_rate.sd.group),
+            @varname(learning_rate.session_z),
+            @varname(environment.mean_reward.shared),
+        ]
+        @test vec(parameters_model_variables[@varname(learning_rate.mean.group)]) ==
+            vec(chain[@varname(cognitive_parameters_model.learning_rate.mean.group)])
+        @test vec(parameters_model_variables[@varname(environment.mean_reward.shared)]) ==
+            vec(chain[@varname(environment_parameters_model.mean_reward.shared)])
+        #The samples are numbered as the fit, and the statistics of the sampler and the log densities stay in its chain
+        @test size(parameters_model_variables) == size(chain) == (4, 2)
+        @test Turing.FlexiChains.iter_indices(parameters_model_variables) ==
+            Turing.FlexiChains.iter_indices(chain)
+        @test Turing.FlexiChains.chain_indices(parameters_model_variables) ==
+            Turing.FlexiChains.chain_indices(chain)
+        @test isempty(Turing.FlexiChains.extras(parameters_model_variables)) &&
+            !isempty(Turing.FlexiChains.extras(chain))
+    end
+
+    @testset "sampled_downstream_model gives the variables of the downstream model without its name in the full model" begin
+        downstream_variables = sampled_downstream_model(model, chain)
+        @test Turing.FlexiChains.parameters(downstream_variables) == [@varname(slope)]
+        @test vec(downstream_variables[@varname(slope)]) ==
+            vec(chain[@varname(downstream_model.slope)])
+        @test size(downstream_variables) == size(chain) &&
+            Turing.FlexiChains.chain_indices(downstream_variables) ==
+              Turing.FlexiChains.chain_indices(chain)
+        @test isempty(Turing.FlexiChains.extras(downstream_variables))
+    end
+
+    @testset "A part of a composite has its variables under its name, and a fixed value isn't a variable" begin
+        @test Turing.FlexiChains.parameters(
+            sampled_parameters_model(composite, composite_chain)
+        ) == [@varname(learning.learning_rate.sessions)]
+    end
+
+    @testset "Parts that sample nothing, models other than a full model and chains of another kind are errors" begin
+        only_downstream = full_model(
+            TuringBackend(),
+            sessions_for_test(;
+                impute_missing_actions=false,
+                save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+            ),
+            FixedParameters((; learning_rate=0.3, inverse_temperature=2.0));
+            downstream_model=MeasurementRegression([0.4, 0.6, 0.5]),
+        )
+        only_downstream_chain = sample(
+            Xoshiro(3), only_downstream, Prior(), 2; progress=false
+        )
+        @test_throws "The parameter models of the full model sample no variables: the cognitive model's is a FixedParameters, and the environment model's a NoParameters. sampled_session_parameters gives the parameters that they gave each session." sampled_parameters_model(
+            only_downstream, only_downstream_chain
+        )
+        @test_throws "The downstream model of the full model, a NoDownstreamModel, samples no variables." sampled_downstream_model(
+            composite, composite_chain
+        )
+        #Only a full model has parameter models and a downstream model
+        sessions_only = multiple_sessions_model(
+            TuringBackend(),
+            sessions_for_test(; impute_missing_actions=false),
+            (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0]),
+        )
+        @test_throws "sampled_parameters_model(model, chain) takes a model made by full_model, but this one is made by" sampled_parameters_model(
+            sessions_only, composite_chain
+        )
+        @test_throws "sampled_downstream_model(model, chain) takes a model made by full_model, but this one is made by" sampled_downstream_model(
+            sessions_only, composite_chain
+        )
+        #A chain of another kind
+        @test_throws "sampled_parameters_model(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." sampled_parameters_model(
+            model, (;)
+        )
+        @test_throws "sampled_downstream_model(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." sampled_downstream_model(
+            model, (;)
+        )
+    end
+
+    @testset "The name environment is reserved for the variables of the environment's parameter model" begin
+        reserved = full_model(
+            TuringBackend(),
+            sessions_for_test(; impute_missing_actions=false),
+            SamplesVariableNamedEnvironment(),
+        )
+        reserved_chain = sample(Xoshiro(4), reserved, Prior(), 2; progress=false)
+        @test_throws "The name environment is reserved for the entries of the environment model, but the cognitive model's parameter model samples the variable environment." sampled_parameters_model(
+            reserved, reserved_chain
         )
     end
 end

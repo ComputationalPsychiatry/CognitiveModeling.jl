@@ -49,6 +49,7 @@ function CognitiveModeling.sampled_session_parameters(
 )
     check_returned_values(returned_values)
     check_returned_values_of_multiple_sessions(first(returned_values), sessions_info)
+    check_parameter_names_not_reserved(first(returned_values).cognitive_parameters)
 
     #Each parameter has one vector with a value for every session, so session i has the value i of each
     entries = empty_entries()
@@ -84,6 +85,7 @@ function CognitiveModeling.sampled_session_parameters(
 )
     check_returned_values(returned_values)
     check_returned_values_of_single_session(first(returned_values))
+    check_parameter_names_not_reserved(first(returned_values).cognitive_parameters)
     entries = empty_entries()
     add_parameter_entries!(
         entries, returned_values, (), returned_value -> returned_value.cognitive_parameters
@@ -131,13 +133,16 @@ gives the session's [`SessionTrajectories`](@ref) from the returned value of one
 cognitive model's values are named under the session alone, and the environment's under
 `environment` after it, as [`add_model_entries!`](@ref) names them. When the session gives
 `parameters_valid` as a `Bool`, as every fitted session does, an entry `parameters_valid`
-under the session says for each sample whether its parameters stayed valid. Used by
+under the session says for each sample whether its parameters stayed valid. The name
+`environment` is reserved for the environment's entries, and a state, an observation or an
+action of the cognitive model with that name is an error. Used by
 [`sampled_session_trajectories`](@ref).
 """
 function add_session_entries!(
     entries, returned_values, session_prefix::Tuple{Vararg{Symbol}}, saved_trajectories_of
 )
     first_saved = saved_trajectories_of(first(returned_values))
+    check_saved_names_not_reserved(first_saved)
     add_model_entries!(
         entries,
         returned_values,
@@ -419,6 +424,144 @@ function check_number_of_sessions(
                 "The returned values have $(length(saved_trajectories)) sessions, but the session info has $(length(sessions_info.session_ids)).",
             ),
         )
+    end
+    return nothing
+end
+
+### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, FROM THE CHAIN OF A FULL MODEL ###
+
+#The variables of the two parameter models, which a full model has under the names of their keywords: the cognitive model's without that name, and the environment model's under environment instead
+function CognitiveModeling.variables_of_parameters_models(
+    chain::FlexiChain{<:VarName}, cognitive_parameters_model, environment_parameters_model
+)
+    cognitive_entries = entries_under(chain, :cognitive_parameters_model)
+    environment_entries = entries_under(chain, :environment_parameters_model)
+    if isempty(cognitive_entries) && isempty(environment_entries)
+        throw(
+            ArgumentError(
+                "The parameter models of the full model sample no variables: the cognitive model's is a $(nameof(typeof(cognitive_parameters_model))), and the environment model's a $(nameof(typeof(environment_parameters_model))). sampled_session_parameters gives the parameters that they gave each session.",
+            ),
+        )
+    end
+    entries = empty_entries()
+    for (name, values) in cognitive_entries
+        check_not_reserved(
+            first_name(name),
+            "the cognitive model's parameter model samples the variable $name",
+        )
+        add_entry!(entries, name, values)
+    end
+    for (name, values) in environment_entries
+        add_entry!(entries, with_prefix(name, :environment), values)
+    end
+    return chain_of_entries(entries, size(chain)...; numbering_of(chain)...)
+end
+
+#The variables of the downstream model, which a full model has under downstream_model, without that name
+function CognitiveModeling.variables_of_downstream_model(
+    chain::FlexiChain{<:VarName}, downstream_model
+)
+    downstream_entries = entries_under(chain, :downstream_model)
+    if isempty(downstream_entries)
+        throw(
+            ArgumentError(
+                "The downstream model of the full model, a $(nameof(typeof(downstream_model))), samples no variables.",
+            ),
+        )
+    end
+    entries = empty_entries()
+    for (name, values) in downstream_entries
+        add_entry!(entries, name, values)
+    end
+    return chain_of_entries(entries, size(chain)...; numbering_of(chain)...)
+end
+
+"""
+    entries_under(chain, prefix_name)
+
+Return the entries of `chain`, a `FlexiChain` of a full model's variables, whose names are
+under `prefix_name`, as pairs of the name without it and the values of every sample, in the
+order of the chain. Used by [`variables_of_parameters_models`](@ref) and
+[`variables_of_downstream_model`](@ref).
+"""
+function entries_under(chain::FlexiChain{<:VarName}, prefix_name::Symbol)
+    prefix = VarName{prefix_name}()
+    return [
+        without_prefix(name, prefix) => Matrix(parent(chain[name])) for
+        name in FlexiChains.parameters(chain) if is_under(name, prefix)
+    ]
+end
+
+"""
+    first_name(name)
+
+Return the first part of `name`, the name of an entry, as a `Symbol`, such as `learning_rate`
+for `learning_rate.mean.group`. Used by [`variables_of_parameters_models`](@ref).
+"""
+first_name(::VarName{name}) where {name} = name
+
+"""
+    numbering_of(chain)
+
+Return the numbers of the iterations and the chains of `chain`, a `FlexiChain`, as keyword
+arguments of [`chain_of_entries`](@ref), so that a chain made from it is numbered the same
+way. Used by [`variables_of_parameters_models`](@ref) and
+[`variables_of_downstream_model`](@ref).
+"""
+function numbering_of(chain::FlexiChain)
+    return (;
+        iter_indices=FlexiChains.iter_indices(chain),
+        chain_indices=FlexiChains.chain_indices(chain),
+    )
+end
+
+"""
+    check_not_reserved(name, what_has_the_name)
+
+Throw an informative error if `name`, the first part of the name of an entry of the
+cognitive model, is `environment`, which is reserved for the entries of the environment,
+where `what_has_the_name` says what has it. Used by [`add_session_entries!`](@ref),
+[`sampled_session_parameters`](@ref) and [`variables_of_parameters_models`](@ref).
+"""
+function check_not_reserved(name::Symbol, what_has_the_name::AbstractString)
+    if name === :environment
+        throw(
+            ArgumentError(
+                "The name environment is reserved for the entries of the environment model, but $what_has_the_name.",
+            ),
+        )
+    end
+    return nothing
+end
+
+"""
+    check_saved_names_not_reserved(saved_trajectories)
+
+Throw an informative error if a state, an observation or an action that the cognitive model
+saved in `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample, is named
+`environment`, which is reserved for the entries of the environment. Used by
+[`add_session_entries!`](@ref).
+"""
+function check_saved_names_not_reserved(saved_trajectories::SessionTrajectories)
+    for (kind, attribute) in
+        ((:observations, "an observation"), (:actions, "an action"), (:states, "a state"))
+        for name in saved_names(getproperty(saved_trajectories, kind))
+            check_not_reserved(name, "the cognitive model has $attribute named environment")
+        end
+    end
+    return nothing
+end
+
+"""
+    check_parameter_names_not_reserved(cognitive_parameters)
+
+Throw an informative error if a parameter in `cognitive_parameters`, the parameters of the
+cognitive model in a `NamedTuple`, is named `environment`, which is reserved for the
+parameters of the environment. Used by [`sampled_session_parameters`](@ref).
+"""
+function check_parameter_names_not_reserved(cognitive_parameters::NamedTuple)
+    for name in keys(cognitive_parameters)
+        check_not_reserved(name, "the cognitive model has a parameter named environment")
     end
     return nothing
 end

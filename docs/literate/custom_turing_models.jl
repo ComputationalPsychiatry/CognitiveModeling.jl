@@ -241,3 +241,10 @@ merge(
 #   session, so the model's own variables need other names.
 # - The forms of the two functions which take a model and a chain only take the package's
 #   own models, which know their sessions, so a model of one's own gives them its returned values.
+
+# ## Downstream models
+#
+# Placeholder: this section will show a downstream model of one's own, such as a regression
+# of a measurement on what the sessions saved. [`sampled_downstream_model`](@ref) gives the
+# variables that a downstream model sampled, and `returned(model, chain)` gives what it
+# returned, under `downstream_values`, for every sample.
