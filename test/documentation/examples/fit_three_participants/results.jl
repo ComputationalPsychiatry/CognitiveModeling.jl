@@ -1,5 +1,5 @@
 #What the example of fitting three participants gave when it ran: a learning rate between 0 and 1 and a positive noise
-#for each participant, read with get_session_parameters, the expected values of each participant from before the first
+#for each participant, read with sampled_session_parameters, the expected values of each participant from before the first
 #trial on, and the figure of them. The example is a sketch, so the values of its fit aren't checked
 
 @testset "Each participant has a learning rate between 0 and 1 and a positive noise" begin

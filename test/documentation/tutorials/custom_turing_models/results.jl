@@ -19,7 +19,7 @@ end
 end
 
 @testset "The single session's parameters are named without a session" begin
-    single_parameters = get_session_parameters(single_results)
+    single_parameters = sampled_session_parameters(single_results)
     @test 0 < mean(single_parameters[@varname(learning_rate)]) < 1
     @test mean(single_parameters[@varname(inverse_temperature)]) > 0
 end

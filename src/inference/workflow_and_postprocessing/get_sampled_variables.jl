@@ -1,13 +1,15 @@
 ## The trajectories and the parameters of fitted sessions, read from a fit ##
 
 """
-    get_session_trajectories(returned_values, sessions_info::MultipleSessionsInfo;
-                             iter_indices=1:size(returned_values, 1),
-                             chain_indices=1:size(returned_values, 2))
-    get_session_trajectories(returned_values; iter_indices=1:size(returned_values, 1),
-                             chain_indices=1:size(returned_values, 2))
-    get_session_trajectories(model, chain; save_cognitive_trajectories=SaveTrajectories(),
-                             save_environment_trajectories=SaveTrajectories())
+    sampled_session_trajectories(returned_values, sessions_info::MultipleSessionsInfo;
+                                 iter_indices=1:size(returned_values, 1),
+                                 chain_indices=1:size(returned_values, 2))
+    sampled_session_trajectories(returned_values;
+                                 iter_indices=1:size(returned_values, 1),
+                                 chain_indices=1:size(returned_values, 2))
+    sampled_session_trajectories(model, chain;
+                                 save_cognitive_trajectories=SaveTrajectories(),
+                                 save_environment_trajectories=SaveTrajectories())
 
 Return the trajectories that fitted sessions saved, for every sample, as a `FlexiChain` from
 FlexiChains.jl with the same samples as the fit, so that they can be summarized and plotted
@@ -22,7 +24,7 @@ across, with what an inference backend's model of the fitted sessions returned f
 sample. Its elements are what one of three models returns:
 - The full model, given with its `MultipleSessionsInfo`. The entries of each session are
   named after its symbol name, such as `P1.expected_value`. The parameters of the sessions
-  are a chain of their own, see [`get_session_parameters`](@ref), and what a downstream
+  are a chain of their own, see [`sampled_session_parameters`](@ref), and what a downstream
   model returned isn't included.
 - The model of several sessions, given with its `MultipleSessionsInfo`, named in the same
   way.
@@ -67,22 +69,22 @@ models it takes.
 # Examples
 ```julia
 #The expected values of participant P2 over the timesteps, for every sample of a fit
-session_trajectories = get_session_trajectories(model, chain; save_cognitive_trajectories = SaveTrajectories(; states = :expected_value))
+session_trajectories = sampled_session_trajectories(model, chain; save_cognitive_trajectories = SaveTrajectories(; states = :expected_value))
 session_trajectories[@varname(P2.expected_value)]
 
 #The parameters of the sessions, in the same chain
-everything = merge(session_trajectories, get_session_parameters(model, chain))
+everything = merge(session_trajectories, sampled_session_parameters(model, chain))
 ```
 """
-function get_session_trajectories end
+function sampled_session_trajectories end
 
 """
-    get_session_parameters(returned_values, sessions_info::MultipleSessionsInfo;
-                           iter_indices=1:size(returned_values, 1),
-                           chain_indices=1:size(returned_values, 2))
-    get_session_parameters(returned_values; iter_indices=1:size(returned_values, 1),
-                           chain_indices=1:size(returned_values, 2))
-    get_session_parameters(model, chain)
+    sampled_session_parameters(returned_values, sessions_info::MultipleSessionsInfo;
+                               iter_indices=1:size(returned_values, 1),
+                               chain_indices=1:size(returned_values, 2))
+    sampled_session_parameters(returned_values; iter_indices=1:size(returned_values, 1),
+                               chain_indices=1:size(returned_values, 2))
+    sampled_session_parameters(model, chain)
 
 Return the parameters of every fitted session, for every sample, as a `FlexiChain` with the
 same samples as the fit, named after the session: `P1.learning_rate` for a parameter of the
@@ -90,7 +92,7 @@ cognitive model, and `P1.environment.mean_reward` for one of the environment mod
 needs FlexiChains.jl to be loaded.
 
 `returned_values` is a matrix with one element for each sample, with what one of three
-models returned for it, as for [`get_session_trajectories`](@ref): the full model or the
+models returned for it, as for [`sampled_session_trajectories`](@ref): the full model or the
 model of several sessions, given with their `MultipleSessionsInfo`, or the model of a single
 session, given without a session info, whose parameters are named without a session, as
 `learning_rate` and `environment.mean_reward`. The parameters are those each session was
@@ -103,14 +105,22 @@ several sessions or of a single session gives the parameters it passed to the se
 as transformations of its variables, when it returns what they return. The third form takes
 one of the three models and a chain sampled from it, a `FlexiChain`, and numbers the samples
 as the chain does, with a method of each inference backend for its own models. It merges
-with the chain of [`get_session_trajectories`](@ref), which has the same samples, with
+with the chain of [`sampled_session_trajectories`](@ref), which has the same samples, with
 `merge`.
 
 # Examples
 ```julia
 #The learning rate of participant P1, for every sample of a fit
-parameters = get_session_parameters(model, chain)
+parameters = sampled_session_parameters(model, chain)
 parameters[@varname(P1.learning_rate)]
 ```
 """
-function get_session_parameters end
+function sampled_session_parameters end
+
+#Without a method for the arguments, FlexiChains.jl isn't loaded, or the inference backend has no method for them
+function sampled_session_trajectories(arguments...; keywords...)
+    return throw_no_sampled_method("sampled_session_trajectories", arguments)
+end
+function sampled_session_parameters(arguments...; keywords...)
+    return throw_no_sampled_method("sampled_session_parameters", arguments)
+end

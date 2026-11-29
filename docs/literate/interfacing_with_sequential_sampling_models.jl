@@ -190,7 +190,7 @@ chain = sample(Xoshiro(1), model, NUTS(), 500)
 
 # The fitted parameters of each participant, as averages over the samples:
 
-session_parameters = get_session_parameters(model, chain)
+session_parameters = sampled_session_parameters(model, chain)
 for (participant, true_drift_rate) in zip((:P1, :P2, :P3), true_drift_rates)
     drift_rate = mean(session_parameters[@varname($participant.drift_rate)])
     non_decision_time = mean(session_parameters[@varname($participant.non_decision_time)])

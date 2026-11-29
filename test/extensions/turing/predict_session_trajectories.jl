@@ -1,5 +1,5 @@
 @testset "predict_session_trajectories" begin
-    #The full model of the sessions of the table, fitted as in the tests of get_session_trajectories
+    #The full model of the sessions of the table, fitted as in the tests of sampled_session_trajectories
     sessions_info = sessions_for_test(; impute_missing_actions=false)
     model = full_model(TuringBackend(), sessions_info, IndependentParameters(FULL_PRIORS))
     chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)

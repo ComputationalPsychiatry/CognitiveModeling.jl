@@ -59,7 +59,8 @@ include("inference/utility_functions/workflow_and_postprocessing/with_save_traje
 include(
     "inference/utility_functions/workflow_and_postprocessing/sessions_with_other_data.jl"
 )
-include("inference/workflow_and_postprocessing/get_session_trajectories.jl")
+include("inference/utility_functions/workflow_and_postprocessing/sampled_variables.jl")
+include("inference/workflow_and_postprocessing/get_sampled_variables.jl")
 include("inference/workflow_and_postprocessing/predict_session_trajectories.jl")
 include("inference/workflow_and_postprocessing/conditioning_sessions.jl")
 
@@ -106,7 +107,8 @@ export AbstractDownstreamModel, NoDownstreamModel
 export SerialSessions, ParallelSessions
 export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
-export get_session_trajectories, get_session_parameters, predict_session_trajectories
+export sampled_session_trajectories,
+    sampled_session_parameters, predict_session_trajectories
 
 #What users call with the package's name, as in CognitiveModeling.timestep_model
 public timestep_model, initialize_state, attribute_names

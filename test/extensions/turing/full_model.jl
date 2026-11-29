@@ -96,7 +96,7 @@ end
 #A full model of sessions which save trajectories, without a downstream model, which warns when it is made
 const SAVING_WARNING = (
     :warn,
-    "The sessions save trajectories, which adds a cost to each gradient, but there is no downstream model to use them. A fit is fastest with sessions that save nothing, and get_session_trajectories(model, chain; save_cognitive_trajectories, save_environment_trajectories) then gives the trajectories of every sample afterwards.",
+    "The sessions save trajectories, which adds a cost to each gradient, but there is no downstream model to use them. A fit is fastest with sessions that save nothing, and sampled_session_trajectories(model, chain; save_cognitive_trajectories, save_environment_trajectories) then gives the trajectories of every sample afterwards.",
 )
 function saving_full_model(arguments...; keywords...)
     return @test_logs SAVING_WARNING full_model(TuringBackend(), arguments...; keywords...)
@@ -320,7 +320,7 @@ end
         )
         entry_names(chain) = Set(string.(Turing.FlexiChains.get_name.(keys(chain))))
         chain = sample(Xoshiro(1), model, Prior(), 5; progress=false)
-        @test entry_names(get_session_parameters(model, chain)) ==
+        @test entry_names(sampled_session_parameters(model, chain)) ==
             Set(["session.learning_rate", "session.inverse_temperature"])
         #With IdenticalParameters, which fits one session in the same way, and another identifier
         identical = full_model(
@@ -331,7 +331,7 @@ end
             @varname(cognitive_parameters_model.inverse_temperature.shared),
         ])
         chain = sample(Xoshiro(1), identical, Prior(), 5; progress=false)
-        @test entry_names(get_session_parameters(identical, chain)) ==
+        @test entry_names(sampled_session_parameters(identical, chain)) ==
             Set(["P7.learning_rate", "P7.inverse_temperature"])
         #The parameter model comes after the session, and before it the error says so
         @test_throws "give a MultipleSessionsInfo or a SessionInfo, and then a parameter model" full_model(
@@ -979,7 +979,7 @@ end
         #The chain of the trajectories says for every sample whether the parameters of each session stayed valid, and
         #the trajectories of a session end where they turned invalid
         prior_chain = sample(Xoshiro(4), without_downstream, Prior(), 40; progress=false)
-        trajectories = get_session_trajectories(
+        trajectories = sampled_session_trajectories(
             without_downstream, prior_chain; save_cognitive_trajectories=saving_states
         )
         valid_in_S2 = vec(trajectories[@varname(S2.parameters_valid)])
@@ -996,7 +996,7 @@ end
         plain_chain = sample(Xoshiro(5), plain, Prior(), 5; progress=false)
         plain_names = Turing.FlexiChains.get_name.(
             keys(
-                get_session_trajectories(
+                sampled_session_trajectories(
                     plain, plain_chain; save_cognitive_trajectories=saving_states
                 ),
             ),
@@ -1004,7 +1004,7 @@ end
         @test @varname(S2.parameters_valid) in plain_names
         @test all(
             vec(
-                get_session_trajectories(
+                sampled_session_trajectories(
                     plain, plain_chain; save_cognitive_trajectories=saving_states
                 )[@varname(S2.parameters_valid)],
             ),
@@ -1397,7 +1397,7 @@ end
             info;
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
         ),
-        "get_session_trajectories",
+        "sampled_session_trajectories",
     )
     @test all(session -> session.includes_environment, saving.args.sessions_info.sessions)
 end

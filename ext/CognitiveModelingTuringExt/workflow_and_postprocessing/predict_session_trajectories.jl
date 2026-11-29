@@ -1,6 +1,6 @@
 ### THE TRAJECTORIES OF FITTED SESSIONS SIMULATED AGAIN ###
 
-#The copy of the model and the numbering of the samples are made by the helpers in get_session_trajectories.jl
+#The copy of the model and the numbering of the samples are made by the helpers in get_sampled_variables.jl
 
 #Makes a copy of the model whose sessions are simulated and save what the SaveTrajectories select, simulates them for every sample of the chain, as Turing.jl's predict would, and makes a chain of the trajectories they saved
 function CognitiveModeling.predict_session_trajectories(
@@ -24,9 +24,9 @@ function CognitiveModeling.predict_session_trajectories(
     numbering = sample_numbering(chain)
     session_info = info_of(predictive_model)
     if session_info isa SessionInfo
-        return get_session_trajectories(returned_values; numbering...)
+        return sampled_session_trajectories(returned_values; numbering...)
     else
-        return get_session_trajectories(returned_values, session_info; numbering...)
+        return sampled_session_trajectories(returned_values, session_info; numbering...)
     end
 end
 

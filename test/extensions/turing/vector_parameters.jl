@@ -228,14 +228,14 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         )
     end
 
-    @testset "A fit with NUTS gives each session its vector, which get_session_parameters reads" begin
+    @testset "A fit with NUTS gives each session its vector, which sampled_session_parameters reads" begin
         model = full_model(
             TuringBackend(),
             choice_sessions(),
             IndependentParameters((; choice_probabilities=Dirichlet(ones(3)))),
         )
         chain = sample(Xoshiro(1), model, NUTS(), 50; progress=false)
-        session_parameters = get_session_parameters(model, chain)
+        session_parameters = sampled_session_parameters(model, chain)
         for id in (:S1, :S2, :S3)
             draws = vec(session_parameters[@varname($id.choice_probabilities)])
             @test length(draws) == 50

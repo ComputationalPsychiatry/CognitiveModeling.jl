@@ -32,14 +32,14 @@ function some_sessions_running_environment()
     )
 end
 
-@testset "get_session_trajectories" begin
+@testset "sampled_session_trajectories" begin
     #A full model of the sessions of the table, where S3's missing choice isn't imputed, so that NUTS samples the parameters alone
     sessions_info = sessions_for_test(; impute_missing_actions=false)
     model = full_model(TuringBackend(), sessions_info, IndependentParameters(FULL_PRIORS))
     chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
 
     @testset "The chain from a fitted full model has the saved trajectories of each session, numbered as the fit, and the parameters are a chain of their own" begin
-        session_trajectories = get_session_trajectories(
+        session_trajectories = sampled_session_trajectories(
             model,
             chain;
             save_cognitive_trajectories=SaveTrajectories(;
@@ -59,7 +59,7 @@ end
             @varname(S3.expected_reward),
             @varname(S3.parameters_valid),
         ]
-        parameters = get_session_parameters(model, chain)
+        parameters = sampled_session_parameters(model, chain)
         @test Turing.FlexiChains.iter_indices(parameters) ==
             Turing.FlexiChains.iter_indices(chain)
         @test Turing.FlexiChains.get_name.(keys(parameters)) == [
@@ -92,7 +92,7 @@ end
         @test @varname(S1.choice) in Turing.FlexiChains.parameters(merged) &&
             @varname(S1.learning_rate) in Turing.FlexiChains.parameters(merged)
         #A model of several sessions gives the parameters it was given, the same for every sample
-        given = get_session_parameters(
+        given = sampled_session_parameters(
             turing_multiple_behavioral_sessions(
                 sessions_info,
                 (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[2.0, 2.0, 2.0]),
@@ -111,7 +111,7 @@ end
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[2.0, 2.0, 2.0]),
         )
         @test Turing.FlexiChains.get_name.(
-            keys(get_session_trajectories(sessions, chain; save_cognitive_trajectories))
+            keys(sampled_session_trajectories(sessions, chain; save_cognitive_trajectories))
         ) == [
             @varname(S1.expected_reward),
             @varname(S1.parameters_valid),
@@ -120,7 +120,7 @@ end
             @varname(S3.expected_reward),
             @varname(S3.parameters_valid),
         ]
-        session_trajectories = get_session_trajectories(
+        session_trajectories = sampled_session_trajectories(
             session_for_test(), chain; save_cognitive_trajectories
         )
         @test Turing.FlexiChains.get_name.(keys(session_trajectories)) ==
@@ -130,7 +130,7 @@ end
         )
         #A single session gives its parameters without a session in their names
         @test Turing.FlexiChains.get_name.(
-            keys(get_session_parameters(session_for_test(), chain))
+            keys(sampled_session_parameters(session_for_test(), chain))
         ) == [@varname(learning_rate), @varname(inverse_temperature)]
     end
 
@@ -154,7 +154,7 @@ end
         end
         hierarchical_model = own_hierarchical_model(sessions_info)
         own_chain = sample(Xoshiro(8), hierarchical_model, Prior(), 10; progress=false)
-        parameters = get_session_parameters(
+        parameters = sampled_session_parameters(
             returned(hierarchical_model, own_chain), sessions_info
         )
         @test Turing.FlexiChains.get_name.(keys(parameters)) == [
@@ -179,7 +179,7 @@ end
                 save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
             ),
         )
-        trajectories = get_session_trajectories(
+        trajectories = sampled_session_trajectories(
             returned(saving_model, own_chain), sessions_info
         )
         rows = findall(==("S1"), FULL_TABLE.id)
@@ -190,7 +190,7 @@ end
         @test @varname(S1.expected_reward) in Turing.FlexiChains.parameters(merged) &&
             @varname(S1.learning_rate) in Turing.FlexiChains.parameters(merged)
         #The form with a model takes only the package's models, which have the session info to name the parameters by
-        @test_throws "get_session_parameters(model, chain) takes a model made by full_model, multiple_sessions_model or session_model" get_session_parameters(
+        @test_throws "sampled_session_parameters(model, chain) takes a model made by full_model, multiple_sessions_model or session_model" sampled_session_parameters(
             hierarchical_model, own_chain
         )
 
@@ -223,12 +223,12 @@ end
         )
         single_chain = sample(Xoshiro(9), single_model, Prior(), 10; progress=false)
         returned_values = returned(single_model, single_chain)
-        single_parameters = get_session_parameters(returned_values)
+        single_parameters = sampled_session_parameters(returned_values)
         @test Turing.FlexiChains.get_name.(keys(single_parameters)) ==
             [@varname(learning_rate), @varname(inverse_temperature)]
         @test vec(single_parameters[@varname(learning_rate)]) ≈
             to_unit_interval.(vec(single_chain[@varname(learning_rate_logit)]))
-        single_trajectories = get_session_trajectories(returned_values)
+        single_trajectories = sampled_session_trajectories(returned_values)
         @test single_trajectories[@varname(expected_reward)][3] ≈ expected_rewards_by_hand(
             SESSION_REWARDS.reward, single_parameters[@varname(learning_rate)][3]
         )
@@ -256,7 +256,7 @@ end
             IndependentParameters(FULL_PRIORS),
         )
         prior_chain = sample(Xoshiro(6), imputing, Prior(), 5; progress=false)
-        session_trajectories = @test_logs match_mode = :any get_session_trajectories(
+        session_trajectories = @test_logs match_mode = :any sampled_session_trajectories(
             imputing,
             prior_chain;
             save_cognitive_trajectories=SaveTrajectories(; outputs=:choice),
@@ -273,7 +273,7 @@ end
             IndependentParameters(FULL_PRIORS),
         )
         prior_chain = sample(Xoshiro(8), different_lengths, Prior(), 5; progress=false)
-        session_trajectories = @test_logs match_mode = :any get_session_trajectories(
+        session_trajectories = @test_logs match_mode = :any sampled_session_trajectories(
             different_lengths,
             prior_chain;
             save_cognitive_trajectories=SaveTrajectories(;
@@ -301,7 +301,7 @@ end
             vec(session_trajectories[@varname(S3.choice)]),
         )
         #The parameters of the sessions are read in the same way
-        parameters = get_session_parameters(different_lengths, prior_chain)
+        parameters = sampled_session_parameters(different_lengths, prior_chain)
         @test vec(parameters[@varname(S3.learning_rate)]) == map(
             rates -> rates[3],
             vec(prior_chain[@varname(cognitive_parameters_model.learning_rate.sessions)]),
@@ -311,7 +311,7 @@ end
     @testset "A fit where only some sessions run their environment can be read, also with the record of every session's environment" begin
         some_running = some_sessions_running_environment()
         prior_chain = sample(Xoshiro(9), some_running, Prior(), 5; progress=false)
-        session_trajectories = @test_logs match_mode = :any get_session_trajectories(
+        session_trajectories = @test_logs match_mode = :any sampled_session_trajectories(
             some_running,
             prior_chain;
             save_cognitive_trajectories=SaveTrajectories(; inputs=:reward),
@@ -343,7 +343,7 @@ end
         end
 
         #The parameters of the sessions are read in the same way
-        parameters = get_session_parameters(some_running, prior_chain)
+        parameters = sampled_session_parameters(some_running, prior_chain)
         @test vec(parameters[@varname(S2.inverse_temperature)]) == map(
             temperatures -> temperatures[2],
             vec(
@@ -356,19 +356,19 @@ end
 
     @testset "A model of one's own is an error" begin
         Turing.@model own_model() = (x ~ Normal(); return x)
-        @test_throws "get_session_trajectories(model, chain; save_cognitive_trajectories) takes a model made by full_model" get_session_trajectories(
+        @test_throws "sampled_session_trajectories(model, chain; save_cognitive_trajectories) takes a model made by full_model" sampled_session_trajectories(
             own_model(), chain; save_cognitive_trajectories=SaveTrajectories()
         )
     end
 
     @testset "A chain that isn't a FlexiChain is an error" begin
         not_a_chain = (; learning_rate=[0.3])
-        @test_throws "get_session_trajectories(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." get_session_trajectories(
+        @test_throws "sampled_session_trajectories(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." sampled_session_trajectories(
             model,
             not_a_chain;
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
         )
-        @test_throws "get_session_parameters(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." get_session_parameters(
+        @test_throws "sampled_session_parameters(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." sampled_session_parameters(
             model, not_a_chain
         )
     end

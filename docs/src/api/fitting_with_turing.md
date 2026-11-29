@@ -20,19 +20,20 @@ Pages = ["extensions/turing/turing_models.jl"]
 
 ## Postprocessing
 
-With Turing.jl loaded, which loads FlexiChains.jl, [`get_session_trajectories`](@ref) and
-[`get_session_parameters`](@ref) take a model made by [`full_model`](@ref),
+With Turing.jl loaded, which loads FlexiChains.jl, [`sampled_session_trajectories`](@ref)
+and [`sampled_session_parameters`](@ref) take a model made by [`full_model`](@ref),
 [`multiple_sessions_model`](@ref) or [`session_model`](@ref) with `TuringBackend()`, and the
-`FlexiChain` that `sample` gives for it. A model of one's own around the sessions gives them the values that
-`returned(model, chain)` gives instead, with the `MultipleSessionsInfo` of several sessions.
+`FlexiChain` that `sample` gives for it. A model of one's own around the sessions gives them
+the values that `returned(model, chain)` gives instead, with the `MultipleSessionsInfo` of
+several sessions.
 
 ```julia
 chain = sample(model, NUTS(), 1000)
-session_trajectories = get_session_trajectories(model, chain; save_cognitive_trajectories = SaveTrajectories(; states = :expected_value))
-parameters = get_session_parameters(model, chain)
+session_trajectories = sampled_session_trajectories(model, chain; save_cognitive_trajectories = SaveTrajectories(; states = :expected_value))
+parameters = sampled_session_parameters(model, chain)
 
 #The same from a model of one's own around the sessions, which returns what they return
-parameters = get_session_parameters(returned(own_model, chain), sessions_info)
+parameters = sampled_session_parameters(returned(own_model, chain), sessions_info)
 ```
 
 ### Why the package has its own decondition and condition
@@ -80,7 +81,7 @@ With Turing.jl loaded, [`predict_session_trajectories`](@ref) takes a model made
 [`full_model`](@ref), [`multiple_sessions_model`](@ref) or [`session_model`](@ref) with
 `TuringBackend()`, and a chain sampled from it.
 It returns the simulated trajectories as a `FlexiChain`, as
-[`get_session_trajectories`](@ref) makes it. For a prior predictive check, give a chain
+[`sampled_session_trajectories`](@ref) makes it. For a prior predictive check, give a chain
 sampled from the prior, such as `sample(model, Prior(), 1000)`.
 
 ```julia

@@ -8,9 +8,9 @@
 # submodel: [`multiple_sessions_model`](@ref) with `TuringBackend()` runs several sessions,
 # and [`session_model`](@ref) runs one. Both return the parameters they were given,
 # with the trajectories the sessions saved. So when a model of one's own returns what they
-# return, [`get_session_parameters`](@ref) and [`get_session_trajectories`](@ref) read
-# its fit as they read that of a full model, also when the parameters are transformations of
-# the model's variables, which the chain itself doesn't have.
+# return, [`sampled_session_parameters`](@ref) and [`sampled_session_trajectories`](@ref)
+# read its fit as they read that of a full model, also when the parameters are
+# transformations of the model's variables, which the chain itself doesn't have.
 #
 # This page fits a Rescorla-Wagner model to several participants with a hierarchical model
 # written by hand, and then to a single participant.
@@ -151,10 +151,10 @@ chain = sample(Xoshiro(1), model, NUTS(), 500; progress=false)
 # The chain has the variables of the model: the population's mean and standard deviation,
 # the standardized deviations and the inverse temperature, but not the learning rates, which
 # the model computes from them. `returned` gives what the model returned for each sample,
-# and [`get_session_parameters`](@ref) makes a chain of it with the parameters of each
+# and [`sampled_session_parameters`](@ref) makes a chain of it with the parameters of each
 # session, named after the session, such as `P3.learning_rate`:
 
-parameters = get_session_parameters(returned(model, chain), sessions_info)
+parameters = sampled_session_parameters(returned(model, chain), sessions_info)
 
 # The mean learning rate of each participant, next to the one they were simulated with:
 
@@ -170,12 +170,12 @@ parameters = get_session_parameters(returned(model, chain), sessions_info)
 # The trajectories are read the same way. A fit is fastest when the sessions save nothing,
 # and the same model with a copy of the sessions that save the expected rewards has the same
 # variables, so `returned` runs it on the samples of the chain, and
-# [`get_session_trajectories`](@ref) makes a chain of what the sessions saved:
+# [`sampled_session_trajectories`](@ref) makes a chain of what the sessions saved:
 
 saving_sessions = MultipleSessionsInfo(
     sessions_info; save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward)
 )
-trajectories = get_session_trajectories(
+trajectories = sampled_session_trajectories(
     returned(hierarchical_learning_rates(saving_sessions), chain), sessions_info
 )
 
@@ -225,13 +225,15 @@ single_chain = sample(Xoshiro(2), single_model, NUTS(), 500; progress=false)
 # session, such as `learning_rate` and `expected_reward`:
 
 single_results = returned(single_model, single_chain)
-merge(get_session_parameters(single_results), get_session_trajectories(single_results))
+merge(
+    sampled_session_parameters(single_results), sampled_session_trajectories(single_results)
+)
 
 # ## What a model of one's own needs
 #
 # - It returns what [`multiple_sessions_model`](@ref) or [`session_model`](@ref) returns,
 #   as it is, for `returned` to give it to
-#   [`get_session_parameters`](@ref) and [`get_session_trajectories`](@ref).
+#   [`sampled_session_parameters`](@ref) and [`sampled_session_trajectories`](@ref).
 # - The parameters of several sessions are a `NamedTuple` with one vector for each
 #   parameter, with a value for every session in the order of `sessions_info.session_ids`.
 #   [`CognitiveModeling.session_index`](@ref) gives the place of a session's data identifier.

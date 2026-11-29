@@ -206,7 +206,7 @@ chain = sample(Xoshiro(3), fitted_model, NUTS(), 300; progress=false)
 # named after the session, the submodel and the state, beside whether the parameters of
 # each session stayed valid:
 
-fitted_trajectories = get_session_trajectories(
+fitted_trajectories = sampled_session_trajectories(
     fitted_model,
     chain;
     save_cognitive_trajectories=SaveTrajectories(; states=:perception => :expected_reward),

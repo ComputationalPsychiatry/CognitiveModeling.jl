@@ -5,8 +5,8 @@
 
 Return a copy of `info`, a [`SessionInfo`](@ref) or a [`MultipleSessionsInfo`](@ref), whose
 sessions save what the two `SaveTrajectories` select. Used by the methods of
-[`get_session_trajectories`](@ref) and [`predict_session_trajectories`](@ref) which take a
-model, to read or simulate the sessions again with what is to be saved.
+[`sampled_session_trajectories`](@ref) and [`predict_session_trajectories`](@ref) which take
+a model, to read or simulate the sessions again with what is to be saved.
 """
 function with_save_trajectories(
     info::SessionInfo,

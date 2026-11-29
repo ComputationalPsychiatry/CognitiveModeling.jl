@@ -186,8 +186,8 @@ returned_values = returned(fit_one_session(session_info), chain)
 returned_values[1].saved_trajectories.states
 
 #The same as chains, which merge into one
-parameters = get_session_parameters(returned_values)
-trajectories = get_session_trajectories(returned_values)
+parameters = sampled_session_parameters(returned_values)
+trajectories = sampled_session_trajectories(returned_values)
 merge(parameters, trajectories)
 ```
 """
@@ -225,9 +225,9 @@ same order, as [`turing_behavioral_session`](@ref) returns them.
 the parameters of the sessions in some way of its own, as a submodel without a prefix:
 `to_submodel(multiple_sessions_model(TuringBackend(), sessions_info, parameters), false)`.
 [`full_model`](@ref) does this with parameter models. A model of one's own can return
-the same `NamedTuple`, and [`get_session_trajectories`](@ref) and
-[`get_session_parameters`](@ref) then read what it returns too, also when it transforms its
-variables into the parameters.
+the same `NamedTuple`, and [`sampled_session_trajectories`](@ref) and
+[`sampled_session_parameters`](@ref) then read what it returns too, also when it transforms
+its variables into the parameters.
 """
 function turing_multiple_behavioral_sessions end
 
@@ -314,8 +314,8 @@ this happens, and what to do.
 
 Saving states adds a cost to gradient calculations. Without a downstream model that needs
 them, a fit is fastest with sessions that save nothing, and the trajectories are then read
-from the chain afterwards with [`get_session_trajectories`](@ref), or with `returned` on the
-model of a copy of the sessions that saves them, `MultipleSessionsInfo(sessions_info;
+from the chain afterwards with [`sampled_session_trajectories`](@ref), or with `returned` on
+the model of a copy of the sessions that saves them, `MultipleSessionsInfo(sessions_info;
 save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward))`, since the two
 models have the same variables. A warning says so when the sessions save anything and there
 is no downstream model.
