@@ -17,8 +17,8 @@ const DIFFERENT_LENGTHS_TABLE = (;
     choice=Union{Missing,Bool}[true, false, missing, true, true, false, true, missing],
 )
 
-#A parameter model of one's own which samples a variable named environment, a name that the chain of the parameter models
-#reserves for the variables of the environment's parameter model
+#A parameter model of one's own which samples a variable named environment, the name under which the chain of the
+#parameter models has the variables of the environment's parameter model
 struct SamplesVariableNamedEnvironment <: AbstractParametersModel end
 Turing.@model function CognitiveModeling.turing_parameters_model(
     parameters_model::SamplesVariableNamedEnvironment, sessions_info::MultipleSessionsInfo
@@ -498,15 +498,33 @@ end
         )
     end
 
-    @testset "The name environment is reserved for the variables of the environment's parameter model" begin
-        reserved = full_model(
+    @testset "A variable of the cognitive model's parameter model can be named environment, unless the environment's parameter model samples too" begin
+        #Without an environment, the variable is under its own name
+        without_environment = full_model(
             TuringBackend(),
             sessions_for_test(; impute_missing_actions=false),
             SamplesVariableNamedEnvironment(),
         )
-        reserved_chain = sample(Xoshiro(4), reserved, Prior(), 2; progress=false)
-        @test_throws "The name environment is reserved for the entries of the environment model, but the cognitive model's parameter model samples the variable environment." sampled_parameters_model(
-            reserved, reserved_chain
+        without_environment_chain = sample(
+            Xoshiro(4), without_environment, Prior(), 2; progress=false
+        )
+        @test Turing.FlexiChains.parameters(
+            sampled_parameters_model(without_environment, without_environment_chain)
+        ) == [@varname(environment)]
+        #With an environment whose mean reward is sampled, its variables are under environment, which clashes
+        with_environment = full_model(
+            TuringBackend(),
+            sessions_for_test(;
+                environment=RewardsAroundMean(), impute_missing_actions=false
+            ),
+            SamplesVariableNamedEnvironment();
+            environment_parameters_model=IdenticalParameters((; mean_reward=Normal(0, 1))),
+        )
+        with_environment_chain = sample(
+            Xoshiro(5), with_environment, Prior(), 2; progress=false
+        )
+        @test_throws "The chain has the variables of the environment model's parameter model under environment, but the cognitive model's parameter model samples the variable environment too." sampled_parameters_model(
+            with_environment, with_environment_chain
         )
     end
 end

@@ -597,31 +597,51 @@ end
             only_sessions, NoDownstreamModel()
         )
 
-        #The name environment is reserved for the variables of the environment's parameter model
-        reserved = FlexiChains.FlexiChain{FlexiChains.VarName}(
+        #A variable of the cognitive model's parameter model can be named environment, unless the environment's parameter
+        #model has variables too, which are under that name
+        named_environment = FlexiChains.Parameter(
+            name_of(:cognitive_parameters_model, :environment, :shared)
+        )
+        without_environment = FlexiChains.FlexiChain{FlexiChains.VarName}(
+            3, 2, Dict(named_environment => values_from(0.0))
+        )
+        @test entry_names(
+            CognitiveModeling.variables_of_parameters_models(
+                without_environment, IdenticalParameters((; environment=1)), NoParameters()
+            ),
+        ) == ["environment.shared"]
+        clashing = FlexiChains.FlexiChain{FlexiChains.VarName}(
             3,
             2,
             Dict(
+                named_environment => values_from(0.0),
                 FlexiChains.Parameter(
-                    name_of(:cognitive_parameters_model, :environment, :shared)
-                ) => values_from(0.0),
+                    name_of(:environment_parameters_model, :reward_probability, :shared)
+                ) => values_from(200.0),
             ),
         )
-        @test_throws "The name environment is reserved for the entries of the environment model, but the cognitive model's parameter model samples the variable environment.shared." CognitiveModeling.variables_of_parameters_models(
-            reserved, IdenticalParameters((; environment=1)), NoParameters()
+        @test_throws "The chain has the variables of the environment model's parameter model under environment, but the cognitive model's parameter model samples the variable environment.shared too." CognitiveModeling.variables_of_parameters_models(
+            clashing,
+            IdenticalParameters((; environment=1)),
+            IdenticalParameters((; reward_probability=1)),
         )
     end
 
-    @testset "The name environment is reserved for the environment's entries in the chains of the sessions" begin
-        with_environment_state = [
-            saved_by_session(1; states=[(; environment=0.1), (; environment=0.2)]),
-            saves_expected_values([0.0, 0.0]),
-        ]
-        @test_throws "The name environment is reserved for the entries of the environment model, but the cognitive model has a state named environment." sampled_session_trajectories(
+    @testset "A state or a parameter of the cognitive model can be named environment, unless the environment has entries in the chain too, which are under that name" begin
+        #Without an environment, a state named environment is an entry of the cognitive model
+        trajectories_with_state(environment) = sampled_session_trajectories(
             reshape(
                 [
                     multiple_sessions_result(
-                        (; learning_rate=[0.5, 0.2]), with_environment_state
+                        (; learning_rate=[0.5, 0.2]),
+                        [
+                            saved_by_session(
+                                1;
+                                states=[(; environment=0.1), (; environment=0.2)],
+                                environment,
+                            ),
+                            saves_expected_values([0.0, 0.0]),
+                        ],
                     ),
                 ],
                 1,
@@ -629,24 +649,57 @@ end
             ),
             chain_sessions(),
         )
-        with_environment_parameter = multiple_sessions_result(
-            (; environment=[0.5, 0.2]),
-            [saves_expected_values([0.0, 0.0, 0.5]), saves_expected_values([0.0, 0.0])],
+        @test "P1.environment" in entry_names(trajectories_with_state(NoEnvironment()))
+        #An environment that saved nothing has no entries either
+        saved_nothing = (;
+            states=fill((;), 2),
+            observations=fill((;), 2),
+            actions=fill((;), 2),
+            observation_distributions=fill((;), 2),
         )
-        @test_throws "The name environment is reserved for the entries of the environment model, but the cognitive model has a parameter named environment." sampled_session_parameters(
-            reshape([with_environment_parameter], 1, 1), chain_sessions()
+        @test "P1.environment" in entry_names(trajectories_with_state(saved_nothing))
+        #An environment that saved its level and its rewards has its entries under environment
+        @test_throws "The chain has the entries of the environment model under environment, but the cognitive model has a state named environment too." trajectories_with_state(
+            environment_record([0.5, 0.6], [1.0])
         )
-        #A single session reserves the name too
-        @test_throws "but the cognitive model has a parameter named environment." sampled_session_parameters(
+
+        #A parameter named environment is an entry of the cognitive model, unless the sessions have parameters of the
+        #environment model too
+        saved = [saves_expected_values([0.0, 0.0, 0.5]), saves_expected_values([0.0, 0.0])]
+        parameters_of_sessions(environment_parameters) = sampled_session_parameters(
+            reshape(
+                [
+                    multiple_sessions_result(
+                        (; environment=[0.5, 0.2]), saved; environment_parameters
+                    ),
+                ],
+                1,
+                1,
+            ),
+            chain_sessions(),
+        )
+        @test entry_names(parameters_of_sessions((;))) ==
+            ["P1.environment", "P2.environment"]
+        @test_throws "The chain has the parameters of the environment model under environment, but the cognitive model has a parameter named environment too." parameters_of_sessions((;
+            mean_reward=[0.6, 0.6]
+        ))
+        #A single session in the same way
+        parameters_of_session(environment_parameters) = sampled_session_parameters(
             reshape(
                 [
                     single_session_result(
-                        (; environment=0.5), saves_expected_values([0.0, 0.0, 0.5])
+                        (; environment=0.5),
+                        saves_expected_values([0.0, 0.0, 0.5]);
+                        environment_parameters,
                     ),
                 ],
                 1,
                 1,
             ),
         )
+        @test entry_names(parameters_of_session((;))) == ["environment"]
+        @test_throws "but the cognitive model has a parameter named environment too." parameters_of_session((;
+            mean_reward=0.6
+        ))
     end
 end

@@ -41,10 +41,10 @@ as `P1.choice`. An action distribution is named like its action, so it is under 
 `P1.action_distributions.choice`. The environment's values are under `environment`, in the
 same way: `P1.environment.level` for a state, `P1.environment.reward` for an observation it
 gave, `P1.environment.choice` for an action it received and
-`P1.environment.observation_distributions.reward`. The name `environment` is reserved for
-them, and a state, an observation or an action of the cognitive model with that name is an
-error. The state of a submodel, which the trajectories name under `submodel_states`, has an
-entry for each of its own states, named after the submodel too, as
+`P1.environment.observation_distributions.reward`. A state, an observation or an action of
+the cognitive model named `environment` is an error in a session whose environment has
+entries too. The state of a submodel, which the trajectories name under `submodel_states`,
+has an entry for each of its own states, named after the submodel too, as
 `P1.perception.expected_value`. Each entry holds a vector over the timesteps for every
 sample, which starts with timestep 0 when the initial timestep values are saved, so that
 element `t + 1` is timestep `t`, as everywhere in the package. The observations, the actions
@@ -89,9 +89,9 @@ function sampled_session_trajectories end
 
 Return the parameters of every fitted session, for every sample, as a `FlexiChain` with the
 same samples as the fit, named after the session: `P1.learning_rate` for a parameter of the
-cognitive model, and `P1.environment.mean_reward` for one of the environment model. The name
-`environment` is reserved for the environment's parameters, and a parameter of the cognitive
-model with that name is an error. This needs FlexiChains.jl to be loaded.
+cognitive model, and `P1.environment.mean_reward` for one of the environment model. A
+parameter of the cognitive model named `environment` is an error when the sessions have
+parameters of the environment model too. This needs FlexiChains.jl to be loaded.
 
 `returned_values` is a matrix with one element for each sample, with what one of three
 models returned for it, as for [`sampled_session_trajectories`](@ref): the full model or the
@@ -127,15 +127,15 @@ a `FlexiChain` from FlexiChains.jl with the same samples as `chain`, which was s
 the full model `model`. The variables of the cognitive model's parameter model are named as
 the parameter model names them, such as `learning_rate.mean.group` for a
 [`HierarchicalGroupedParameters`](@ref), and those of the environment model's parameter
-model are under `environment`, as in `environment.mean_reward.shared`. The name
-`environment` is reserved for them, and a variable of the cognitive model's parameter model
-with that name is an error. A parameter model that samples nothing, such as
+model are under `environment`, as in `environment.mean_reward.shared`. A variable of the
+cognitive model's parameter model named `environment` is an error when the environment
+model's parameter model has variables too. A parameter model that samples nothing, such as
 [`FixedParameters`](@ref), has no entries, and a full model whose parameter models both
 sample nothing is an error. The chain has the values of the variables only, without the
 statistics of the sampler and the log densities, which stay in `chain`. This needs
 FlexiChains.jl to be loaded, and each inference backend has a method for its own full
-models, which needs its package to be loaded. [`sampled_session_parameters`](@ref) gives
-the parameters that the parameter models gave each session.
+models, which needs its package to be loaded. [`sampled_session_parameters`](@ref) gives the
+parameters that the parameter models gave each session.
 
 # Examples
 ```julia
