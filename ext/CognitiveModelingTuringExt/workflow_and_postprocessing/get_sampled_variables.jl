@@ -1,7 +1,7 @@
 ### THE TRAJECTORIES AND THE PARAMETERS OF FITTED SESSIONS, READ FROM A CHAIN ###
 
 #Makes a copy of the model whose sessions save what the SaveTrajectories select, reruns it on every sample of the chain, and makes a chain of the trajectories the sessions saved
-function CognitiveModeling.get_session_trajectories(
+function CognitiveModeling.sampled_session_trajectories(
     model::DynamicPPL.Model,
     chain::Turing.FlexiChains.FlexiChain;
     save_cognitive_trajectories::SaveTrajectories=SaveTrajectories(),
@@ -12,27 +12,27 @@ function CognitiveModeling.get_session_trajectories(
         info -> with_save_trajectories(
             info, save_cognitive_trajectories, save_environment_trajectories
         ),
-        "get_session_trajectories",
+        "sampled_session_trajectories",
     )
     returned_values = returned(saving_model, chain)
     numbering = sample_numbering(chain)
     session_info = info_of(saving_model)
     if session_info isa SessionInfo
-        return get_session_trajectories(returned_values; numbering...)
+        return sampled_session_trajectories(returned_values; numbering...)
     else
-        return get_session_trajectories(returned_values, session_info; numbering...)
+        return sampled_session_trajectories(returned_values, session_info; numbering...)
     end
 end
 
 #Reruns a full model, several sessions or a single session on every sample of the chain, and makes a chain of the parameters each session was given
-function CognitiveModeling.get_session_parameters(
+function CognitiveModeling.sampled_session_parameters(
     model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
 )
     #A model of one's own has no session info to name the parameters by, so what it returns is given instead
     if !is_session_model(model)
         throw(
             ArgumentError(
-                "get_session_parameters(model, chain) takes a model made by full_model, multiple_sessions_model or session_model, but this one is made by $(model.f). For a model of one's own, give get_session_parameters what returned(model, chain) gives instead.",
+                "sampled_session_parameters(model, chain) takes a model made by full_model, multiple_sessions_model or session_model, but this one is made by $(model.f). For a model of one's own, give sampled_session_parameters what returned(model, chain) gives instead.",
             ),
         )
     end
@@ -40,20 +40,20 @@ function CognitiveModeling.get_session_parameters(
     numbering = sample_numbering(chain)
     session_info = info_of(model)
     if session_info isa SessionInfo
-        return get_session_parameters(returned_values; numbering...)
+        return sampled_session_parameters(returned_values; numbering...)
     else
-        return get_session_parameters(returned_values, session_info; numbering...)
+        return sampled_session_parameters(returned_values, session_info; numbering...)
     end
 end
 
 #A chain of another kind is an error, which says what the functions take
-function CognitiveModeling.get_session_trajectories(
+function CognitiveModeling.sampled_session_trajectories(
     model::DynamicPPL.Model, chain; keywords...
 )
-    return throw_not_flexichain("get_session_trajectories(model, chain)", chain)
+    return throw_not_flexichain("sampled_session_trajectories(model, chain)", chain)
 end
-function CognitiveModeling.get_session_parameters(model::DynamicPPL.Model, chain)
-    return throw_not_flexichain("get_session_parameters(model, chain)", chain)
+function CognitiveModeling.sampled_session_parameters(model::DynamicPPL.Model, chain)
+    return throw_not_flexichain("sampled_session_parameters(model, chain)", chain)
 end
 
 """
@@ -61,7 +61,8 @@ end
 
 Throw an `ArgumentError` which says that `call`, a function of a model and a chain, takes a
 `FlexiChain`, and the type of `chain`, which isn't one. Used by
-`get_session_trajectories`, `get_session_parameters` and `predict_session_trajectories`.
+`sampled_session_trajectories`, `sampled_session_parameters` and
+`predict_session_trajectories`.
 """
 function throw_not_flexichain(call::AbstractString, chain)
     return throw(
@@ -76,7 +77,7 @@ end
 
 Return whether `model` is a Turing.jl model made by `turing_full_model`,
 `turing_multiple_behavioral_sessions` or `turing_behavioral_session`. Used by
-`get_session_parameters`, `decondition_sessions` and `condition_sessions`.
+`sampled_session_parameters`, `decondition_sessions` and `condition_sessions`.
 """
 function is_session_model(model::DynamicPPL.Model)
     return model.f === CognitiveModeling.turing_full_model ||
@@ -95,7 +96,7 @@ what `change` makes of its own: a
 `SessionInfo` for a single session, and a `MultipleSessionsInfo` for several. Its other
 arguments, its keyword arguments and whether it is marked thread-safe stay as they are. Any
 other model is an error, which names `function_name`, the function that was called. Used by
-`get_session_trajectories`, `predict_session_trajectories`, `decondition_sessions` and
+`sampled_session_trajectories`, `predict_session_trajectories`, `decondition_sessions` and
 `condition_sessions`.
 """
 function with_session_info(
@@ -121,7 +122,7 @@ function with_session_info(
     else
         throw(
             ArgumentError(
-                "$function_name(model, chain; save_cognitive_trajectories) takes a model made by full_model, multiple_sessions_model or session_model, but this one is made by $(model.f). For a model of one's own, give get_session_trajectories what returned(model, chain) gives instead.",
+                "$function_name(model, chain; save_cognitive_trajectories) takes a model made by full_model, multiple_sessions_model or session_model, but this one is made by $(model.f). For a model of one's own, give sampled_session_trajectories what returned(model, chain) gives instead.",
             ),
         )
     end
@@ -136,7 +137,7 @@ end
 Return the session info that `model` runs, a model made by `turing_full_model`,
 `turing_multiple_behavioral_sessions` or `turing_behavioral_session`, or by
 `with_session_info`: the `SessionInfo` of a single session, or the `MultipleSessionsInfo`
-of several. Used by `get_session_trajectories`, `get_session_parameters` and
+of several. Used by `sampled_session_trajectories`, `sampled_session_parameters` and
 `condition_sessions`.
 """
 function info_of(model::DynamicPPL.Model)
@@ -152,7 +153,7 @@ end
 
 Return the numbers of the iterations and the chains of `chain`, a `FlexiChain`, as keyword
 arguments, so that the chain of the trajectories or the parameters is numbered the same way.
-Used by `get_session_trajectories`, `get_session_parameters` and
+Used by `sampled_session_trajectories`, `sampled_session_parameters` and
 `predict_session_trajectories`.
 """
 function sample_numbering(chain::Turing.FlexiChains.FlexiChain)

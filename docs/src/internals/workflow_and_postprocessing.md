@@ -22,3 +22,11 @@ Modules = [CognitiveModeling]
 Public = false
 Pages = ["inference/utility_functions/workflow_and_postprocessing/with_save_trajectories.jl"]
 ```
+
+## Reading the sampled variables of a fit
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/utility_functions/workflow_and_postprocessing/sampled_variables.jl"]
+```

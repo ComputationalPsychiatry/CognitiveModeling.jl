@@ -156,7 +156,7 @@ prior_shares = [
 
 # [`predict_session_trajectories`](@ref) does the same from a chain of the parameters'
 # priors, and returns the trajectories that the sessions save, named after the
-# participants, as [`get_session_trajectories`](@ref) names them, here the choices:
+# participants, as [`sampled_session_trajectories`](@ref) names them, here the choices:
 
 prior_chain = sample(Xoshiro(2), model, Prior(), 200; progress=false)
 prior_trajectories = predict_session_trajectories(
@@ -231,7 +231,7 @@ package_recovery_model = condition_sessions(deconditioned_model, simulated_choic
 # participant, next to the one that simulated the choices:
 
 recovered = sample(Xoshiro(8), package_recovery_model, NUTS(), 300; progress=false)
-recovered_parameters = get_session_parameters(package_recovery_model, recovered)
+recovered_parameters = sampled_session_parameters(package_recovery_model, recovered)
 [
     (;
         participant,
@@ -360,7 +360,7 @@ information_criteria = (;
 # They differ in what they return, and in a few cases:
 # - Turing.jl's functions return the simulated actions and observations as variables of a
 #   chain, and [`predict_session_trajectories`](@ref) returns what the sessions save, such
-#   as the states of the models, as [`get_session_trajectories`](@ref) does.
+#   as the states of the models, as [`sampled_session_trajectories`](@ref) does.
 # - A session with an environment whose parameters are fixed scores the conditioned
 #   observations against the environment's distributions with Turing.jl's `condition`, and
 #   leaves its environment out with [`condition_sessions`](@ref), since nothing in it is

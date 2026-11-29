@@ -185,7 +185,7 @@ end
     end
 
     @testset "The returned values of a full model give what each session saved, named after the session and the attribute, in the order of the sessions" begin
-        chain = get_session_trajectories(FULL_MODEL_RESULTS, chain_sessions())
+        chain = sampled_session_trajectories(FULL_MODEL_RESULTS, chain_sessions())
         @test chain isa FlexiChains.FlexiChain
         @test entry_names(chain) == [
             "P1.outcome",
@@ -207,7 +207,7 @@ end
     end
 
     @testset "The parameters of the sessions are a chain of their own, with the environment's under environment" begin
-        chain = get_session_parameters(FULL_MODEL_RESULTS, chain_sessions())
+        chain = sampled_session_parameters(FULL_MODEL_RESULTS, chain_sessions())
         @test entry_names(chain) == ["P1.learning_rate", "P2.learning_rate"]
         @test size(entry(chain, "P1.learning_rate")) == (2, 1)
         @test vec(entry(chain, "P1.learning_rate")) == [0.5, 0.4] &&
@@ -224,7 +224,7 @@ end
                 environment_parameters=(; mean_reward=[0.7, 0.7]),
             ),
         )
-        chain = get_session_parameters(with_environment, chain_sessions())
+        chain = sampled_session_parameters(with_environment, chain_sessions())
         @test entry_names(chain) == [
             "P1.learning_rate",
             "P1.environment.mean_reward",
@@ -233,7 +233,9 @@ end
         ]
         @test vec(entry(chain, "P2.environment.mean_reward")) == [0.6, 0.7]
         #It merges with the chain of the saved trajectories
-        merged = merge(get_session_trajectories(with_environment, chain_sessions()), chain)
+        merged = merge(
+            sampled_session_trajectories(with_environment, chain_sessions()), chain
+        )
         @test entry_names(merged) == [
             "P1.expected_value",
             "P2.expected_value",
@@ -255,10 +257,10 @@ end
                 environment_parameters=(; mean_reward=[0.7, 0.7]),
             ),
         )
-        @test entry_names(get_session_parameters(several, chain_sessions())) ==
+        @test entry_names(sampled_session_parameters(several, chain_sessions())) ==
             entry_names(chain)
         @test vec(
-            entry(get_session_parameters(several, chain_sessions()), "P2.learning_rate")
+            entry(sampled_session_parameters(several, chain_sessions()), "P2.learning_rate")
         ) == [0.2, 0.1]
         single = two_samples(
             single_session_result(
@@ -272,16 +274,16 @@ end
                 environment_parameters=(; mean_reward=0.7),
             ),
         )
-        single_chain = get_session_parameters(single)
+        single_chain = sampled_session_parameters(single)
         @test entry_names(single_chain) == ["learning_rate", "environment.mean_reward"]
         @test vec(entry(single_chain, "learning_rate")) == [0.5, 0.4]
-        @test entry_names(merge(get_session_trajectories(single), single_chain)) ==
+        @test entry_names(merge(sampled_session_trajectories(single), single_chain)) ==
             ["expected_value", "learning_rate", "environment.mean_reward"]
         #Results of another kind are errors
-        @test_throws "With a MultipleSessionsInfo, the returned values must be what the model of full_model or of multiple_sessions_model returns for each sample" get_session_parameters(
+        @test_throws "With a MultipleSessionsInfo, the returned values must be what the model of full_model or of multiple_sessions_model returns for each sample" sampled_session_parameters(
             single, chain_sessions()
         )
-        @test_throws "Without a session info, the returned values must be what the model of session_model returns for each sample" get_session_parameters(
+        @test_throws "Without a session info, the returned values must be what the model of session_model returns for each sample" sampled_session_parameters(
             several
         )
     end
@@ -297,8 +299,9 @@ end
                 [saves_expected_values([0.0, 0.0, 0.4]), saves_expected_values([0.0, 0.0])],
             ),
         )
-        @test entry_names(get_session_trajectories(returned_values, chain_sessions())) ==
-            ["P1.expected_value", "P2.expected_value"]
+        @test entry_names(
+            sampled_session_trajectories(returned_values, chain_sessions())
+        ) == ["P1.expected_value", "P2.expected_value"]
     end
 
     @testset "The environment's record is under environment, named the same way" begin
@@ -310,7 +313,7 @@ end
             ),
             saved_by_session(1; environment=environment_record([0.0, 0.1], [1.0])),
         ]
-        chain = get_session_trajectories(
+        chain = sampled_session_trajectories(
             reshape(
                 [multiple_sessions_result((; learning_rate=[0.5, 0.2]), sessions)], 1, 1
             ),
@@ -339,7 +342,7 @@ end
             ),
         )
         @test entry_names(
-            get_session_trajectories(
+            sampled_session_trajectories(
                 reshape(
                     [single_session_result((; learning_rate=0.5), empty_environment)], 1, 1
                 ),
@@ -354,7 +357,7 @@ end
                 1; states=[(; expected_value=0.0), (; expected_value=0.5)], parameters_valid
             ) for parameters_valid in (true, false)
         ]
-        chain = get_session_trajectories(
+        chain = sampled_session_trajectories(
             two_samples(
                 single_session_result((; learning_rate=0.5), saved_of_samples[1]),
                 single_session_result((; learning_rate=0.9), saved_of_samples[2]),
@@ -364,7 +367,7 @@ end
         @test vec(entry(chain, "parameters_valid")) == [true, false]
         #Models that can't set it give the default, and have no entry
         @test entry_names(
-            get_session_trajectories(
+            sampled_session_trajectories(
                 reshape(
                     [
                         single_session_result(
@@ -383,7 +386,7 @@ end
             saves_everything([1.0, 0.0], [0.0, 0.3], [0.0, 0.0, 0.5]),
             saves_expected_values([0.0, 0.0]),
         ]
-        chain = get_session_trajectories(
+        chain = sampled_session_trajectories(
             reshape(
                 [multiple_sessions_result((; learning_rate=[0.5, 0.2]), sessions)], 1, 1
             ),
@@ -396,7 +399,7 @@ end
             "P1.expected_value",
             "P2.expected_value",
         ]
-        chain = get_session_trajectories(
+        chain = sampled_session_trajectories(
             reshape([single_session_result((; learning_rate=0.5), first(sessions))], 1, 1)
         )
         @test entry_names(chain) ==
@@ -418,7 +421,7 @@ end
                 cognitive_model=(; perception=(; inner=(;))), environment=(;)
             ),
         )
-        chain = get_session_trajectories(
+        chain = sampled_session_trajectories(
             reshape([single_session_result((; learning_rate=0.5), saved)], 1, 1)
         )
         @test entry_names(chain) ==
@@ -433,7 +436,7 @@ end
                 cognitive_model=(; perception=(; inner=(;))), environment=(;)
             ),
         )
-        chain_in_part = get_session_trajectories(
+        chain_in_part = sampled_session_trajectories(
             reshape([single_session_result((; learning_rate=0.5), saved_in_part)], 1, 1)
         )
         @test entry_names(chain_in_part) == ["perception.expected_value"]
@@ -446,7 +449,7 @@ end
             saves_expected_values([0.0, 0.0]),
             saves_expected_values([0.0, 0.2]),
         ]
-        chain = get_session_trajectories(
+        chain = sampled_session_trajectories(
             reshape(
                 [multiple_sessions_result((; learning_rate=[0.5, 0.2, 0.1]), sessions)],
                 1,
@@ -471,7 +474,7 @@ end
             3,
             2,
         )
-        chain = get_session_trajectories(
+        chain = sampled_session_trajectories(
             returned_values, chain_sessions(); iter_indices=11:13, chain_indices=[4, 7]
         )
         @test FlexiChains.iter_indices(chain) == 11:13 &&
@@ -485,23 +488,23 @@ end
         one_of_several = multiple_sessions_result(
             (; learning_rate=[0.5]), [saves_expected_values([0.0, 0.0, 0.5])]
         )
-        @test_throws "There are no returned values to make a chain of." get_session_trajectories(
+        @test_throws "There are no returned values to make a chain of." sampled_session_trajectories(
             Matrix{Any}(undef, 0, 1)
         )
-        @test_throws "With a MultipleSessionsInfo, the returned values must be what the model of full_model or of multiple_sessions_model returns" get_session_trajectories(
+        @test_throws "With a MultipleSessionsInfo, the returned values must be what the model of full_model or of multiple_sessions_model returns" sampled_session_trajectories(
             reshape([one_session], 1, 1), chain_sessions()
         )
-        @test_throws "Without a session info, the returned values must be what the model of session_model returns" get_session_trajectories(
+        @test_throws "Without a session info, the returned values must be what the model of session_model returns" sampled_session_trajectories(
             reshape([one_of_several], 1, 1)
         )
         #What a session saved alone isn't what a model returns
-        @test_throws "Without a session info, the returned values must be what the model of session_model returns" get_session_trajectories(
+        @test_throws "Without a session info, the returned values must be what the model of session_model returns" sampled_session_trajectories(
             reshape([saves_expected_values([0.0, 0.0, 0.5])], 1, 1)
         )
-        @test_throws "A sample has nothing as its returned value" get_session_trajectories(
+        @test_throws "A sample has nothing as its returned value" sampled_session_trajectories(
             reshape([nothing, one_session], 2, 1)
         )
-        @test_throws "The returned values have 1 sessions, but the session info has 2." get_session_trajectories(
+        @test_throws "The returned values have 1 sessions, but the session info has 2." sampled_session_trajectories(
             reshape([one_of_several], 1, 1), chain_sessions()
         )
         #A model can't name a state like an observation, but returned values made by hand can, which the chain refuses
@@ -513,7 +516,7 @@ end
             ),
             saves_expected_values([0.0, 0.0]),
         ]
-        @test_throws "Two values would have the same name in the chain, P1.outcome" get_session_trajectories(
+        @test_throws "Two values would have the same name in the chain, P1.outcome" sampled_session_trajectories(
             reshape(
                 [multiple_sessions_result((; learning_rate=[0.5, 0.2]), clashing)], 1, 1
             ),

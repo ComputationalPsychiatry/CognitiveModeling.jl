@@ -12,6 +12,6 @@ else
     include("entry_names_abstractppl.jl")
 end
 
-include("get_session_trajectories.jl")
+include("get_sampled_variables.jl")
 
 end

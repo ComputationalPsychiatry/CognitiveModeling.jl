@@ -107,7 +107,7 @@ end
         )
         @test_logs (
             :warn,
-            "The sessions save trajectories, which adds a cost to each gradient, but there is no downstream model to use them. A fit is fastest with sessions that save nothing, and get_session_trajectories(model, chain; save_cognitive_trajectories, save_environment_trajectories) then gives the trajectories of every sample afterwards.",
+            "The sessions save trajectories, which adds a cost to each gradient, but there is no downstream model to use them. A fit is fastest with sessions that save nothing, and sampled_session_trajectories(model, chain; save_cognitive_trajectories, save_environment_trajectories) then gives the trajectories of every sample afterwards.",
         ) CognitiveModeling.prepare_full_model(saving, sampled)
         #Sessions that save nothing give none
         @test_logs CognitiveModeling.prepare_full_model(

@@ -288,7 +288,7 @@ const OPTIONS_VALUES = Dict(
             TuringBackend(), options_sessions(), IndependentParameters(OPTIONS_PRIORS)
         )
         chain = sample(Xoshiro(1), model, NUTS(), 30; progress=false)
-        trajectories = get_session_trajectories(
+        trajectories = sampled_session_trajectories(
             model,
             chain;
             save_cognitive_trajectories=SaveTrajectories(;
@@ -309,7 +309,7 @@ const OPTIONS_VALUES = Dict(
             @varname(S3.expected_payoffs),
             @varname(S3.parameters_valid),
         ]
-        session_parameters = get_session_parameters(model, chain)
+        session_parameters = sampled_session_parameters(model, chain)
         for draw in (1, 30)
             #The expected payoffs of S2 follow from the payoffs of its three rows and the learning rates of the draw, from timestep 0 on
             learning_rates = chain[@varname(

@@ -60,9 +60,9 @@ end
 #actions in its data where they are recorded
 function test_reading_the_fit(case, model, chain)
     returned_values = returned(model, chain)
-    parameters = get_session_parameters(model, chain)
+    parameters = sampled_session_parameters(model, chain)
     save_everything = SaveTrajectories(SaveEverything())
-    trajectories = get_session_trajectories(
+    trajectories = sampled_session_trajectories(
         model, chain; save_cognitive_trajectories=save_everything
     )
     predicted = predict_session_trajectories(
@@ -163,7 +163,7 @@ end
                 Xoshiro(4), model, NUTS(20, 0.65), 20; progress=false, check_model
             )
             test_reading_the_fit(case, model, chain)
-            parameters = get_session_parameters(model, chain)
+            parameters = sampled_session_parameters(model, chain)
             @test all(
                 variable -> string(Turing.FlexiChains.get_name(variable))[1] == 'S',
                 keys(parameters),

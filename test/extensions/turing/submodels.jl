@@ -232,14 +232,14 @@ end
     @testset "The trajectories of a fit have an entry for each state of a submodel, named after the submodel" begin
         saving_perception = SaveTrajectories(; states=:perception)
         chain = sample(Xoshiro(1), with_submodels, Prior(), 5; progress=false)
-        trajectories = get_session_trajectories(
+        trajectories = sampled_session_trajectories(
             with_submodels, chain; save_cognitive_trajectories=saving_perception
         )
         names = string.(Turing.FlexiChains.get_name.(keys(trajectories)))
         @test "S1.perception.expected_reward" in names && !("S1.perception" in names)
         #The same samples of the baseline give the same expected rewards
         baseline_chain = sample(Xoshiro(1), baseline, Prior(), 5; progress=false)
-        baseline_trajectories = get_session_trajectories(
+        baseline_trajectories = sampled_session_trajectories(
             baseline,
             baseline_chain;
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
@@ -259,7 +259,7 @@ end
         names_saving(states) = string.(
             Turing.FlexiChains.get_name.(
                 keys(
-                    get_session_trajectories(
+                    sampled_session_trajectories(
                         keeping_changes,
                         chain;
                         save_cognitive_trajectories=SaveTrajectories(; states),
@@ -273,12 +273,12 @@ end
         @test "S1.perception.expected_reward" in only_expected_reward &&
             !("S1.perception.change" in only_expected_reward)
         #The entries are those of the whole state of the submodel
-        whole = get_session_trajectories(
+        whole = sampled_session_trajectories(
             keeping_changes,
             chain;
             save_cognitive_trajectories=SaveTrajectories(; states=:perception),
         )
-        in_part = get_session_trajectories(
+        in_part = sampled_session_trajectories(
             keeping_changes,
             chain;
             save_cognitive_trajectories=SaveTrajectories(; states=:perception => :change),
@@ -286,7 +286,7 @@ end
         @test in_part[@varname(S2.perception.change)] ==
             whole[@varname(S2.perception.change)]
         #A state that the submodel doesn't have is an error when the sessions are made
-        @test_throws "The SaveTrajectories selects the states (:value,) of the submodel perception" get_session_trajectories(
+        @test_throws "The SaveTrajectories selects the states (:value,) of the submodel perception" sampled_session_trajectories(
             keeping_changes,
             chain;
             save_cognitive_trajectories=SaveTrajectories(; states=:perception => :value),
@@ -322,7 +322,7 @@ end
         ) ≈ logjoint(baseline, values)
         #The state of the innermost submodel has an entry named after both submodels, with the baseline's expected rewards
         chain = sample(Xoshiro(1), nested, Prior(), 5; progress=false)
-        trajectories = get_session_trajectories(
+        trajectories = sampled_session_trajectories(
             nested,
             chain;
             save_cognitive_trajectories=SaveTrajectories(; states=:perception),
@@ -331,7 +331,7 @@ end
         @test "S1.perception.learning.expected_reward" in names &&
             !("S1.perception.learning" in names)
         baseline_chain = sample(Xoshiro(1), baseline, Prior(), 5; progress=false)
-        baseline_trajectories = get_session_trajectories(
+        baseline_trajectories = sampled_session_trajectories(
             baseline,
             baseline_chain;
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
@@ -339,7 +339,7 @@ end
         @test trajectories[@varname(S1.perception.learning.expected_reward)] ==
             baseline_trajectories[@varname(S1.expected_reward)]
         #The state of the innermost submodel can be selected alone, with the names of both submodels
-        selected = get_session_trajectories(
+        selected = sampled_session_trajectories(
             nested,
             chain;
             save_cognitive_trajectories=SaveTrajectories(;

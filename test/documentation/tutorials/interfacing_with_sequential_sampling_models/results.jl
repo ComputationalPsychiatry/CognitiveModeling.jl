@@ -88,7 +88,7 @@ end
         CognitiveModeling.UnimputedMissingValue
 
     #The fit recovers the drift rates as the first one does
-    parameters_with_parts = get_session_parameters(model_with_parts, chain_with_parts)
+    parameters_with_parts = sampled_session_parameters(model_with_parts, chain_with_parts)
     drift_rates = [
         mean(parameters_with_parts[@varname($participant.drift_rate)]) for
         participant in (:P1, :P2, :P3)

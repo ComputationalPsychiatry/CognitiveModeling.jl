@@ -2,4 +2,5 @@
 @testset "Workflow and postprocessing" begin
     include("decondition_sessions.jl")
     include("condition_sessions.jl")
+    include("get_sampled_variables.jl")
 end

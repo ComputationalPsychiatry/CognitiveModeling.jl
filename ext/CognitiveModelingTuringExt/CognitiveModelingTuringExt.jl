@@ -7,8 +7,8 @@ using CognitiveModeling:
     initialize_state,
     attribute_names,
     NoEnvironment,
-    get_session_trajectories,
-    get_session_parameters,
+    sampled_session_trajectories,
+    sampled_session_parameters,
     with_save_trajectories,
     with_data,
     with_common_element_types,
@@ -107,7 +107,7 @@ include("parameter_models/hierarchical_regression_parameters.jl")
 include("parameter_models/composite_parameters.jl")
 
 #Reading the trajectories and the parameters of fitted sessions from a chain, simulating the sessions again, and taking their data out of them and putting it back
-include("workflow_and_postprocessing/get_session_trajectories.jl")
+include("workflow_and_postprocessing/get_sampled_variables.jl")
 include("workflow_and_postprocessing/predict_session_trajectories.jl")
 include("workflow_and_postprocessing/conditioning_sessions.jl")
 
