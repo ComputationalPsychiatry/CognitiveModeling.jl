@@ -339,24 +339,28 @@ end
         REGRESSION_FULL_TABLE;
         impute_missing_actions=false,
     )
-    regression = HierarchicalRegressionParameters((;
-        learning_rate=RegressionParameter(
-            Intercept(Normal(0, 1)),
-            ContinuousPredictor(:age, Normal(0, 0.5)),
-            CategoricalPredictor(:group, Normal(0, 2)),
-            Interaction((:age, :group), Normal(0, 0.3)),
-            VaryingEffects(
-                :participant,
-                Intercept(Exponential(1)),
-                ContinuousPredictor(:age, Exponential(0.2)),
+    #The deviations of the varying effects are independent here; their correlations are tested below
+    regression = HierarchicalRegressionParameters(
+        (;
+            learning_rate=RegressionParameter(
+                Intercept(Normal(0, 1)),
+                ContinuousPredictor(:age, Normal(0, 0.5)),
+                CategoricalPredictor(:group, Normal(0, 2)),
+                Interaction((:age, :group), Normal(0, 0.3)),
+                VaryingEffects(
+                    :participant,
+                    Intercept(Exponential(1)),
+                    ContinuousPredictor(:age, Exponential(0.2)),
+                ),
+                VaryingEffects(:id, Intercept(Exponential(0.5)); name=:session);
+                transformation=to_unit_interval,
             ),
-            VaryingEffects(:id, Intercept(Exponential(0.5)); name=:session);
-            transformation=to_unit_interval,
-        ),
-        inverse_temperature=RegressionParameter(
-            Intercept(Normal(0, 1)); transformation=exp
-        ),
-    ))
+            inverse_temperature=RegressionParameter(
+                Intercept(Normal(0, 1)); transformation=exp
+            ),
+        );
+        default_priors=DefaultRegressionPriors(; correlation=nothing),
+    )
     values = Dict(
         @varname(learning_rate.coef) =>
             (; intercept=0.5, age=0.01, group_b=-1.0, age_by_group_b=0.02),
@@ -825,5 +829,215 @@ end
         @test_throws ParameterDomainError(
             "The parameter learning_rate of a cognitive model of type WithDomains{DistributionsJl} is 1.5, which is outside its domain, from 0 to 1.",
         ) logjoint(model, given_intercept(1.5))
+    end
+end
+
+## Correlated varying effects ##
+
+#The regressions of the learning rate, with a varying intercept and a varying slope of the age of the participants, and
+#of the inverse temperature, with a varying intercept of the participants, grouped by group or not, with the keywords of
+#the parameter model
+function regressions_of_participants(; group_by=nothing, keywords...)
+    return HierarchicalRegressionParameters(
+        (;
+            learning_rate=RegressionParameter(
+                Intercept(Normal(0, 1)),
+                VaryingEffects(
+                    :participant,
+                    Intercept(Exponential(1)),
+                    ContinuousPredictor(:age, Exponential(0.02));
+                    group_by,
+                );
+                transformation=to_unit_interval,
+            ),
+            inverse_temperature=RegressionParameter(
+                Intercept(Normal(0, 1)),
+                VaryingEffects(:participant, Intercept(Exponential(0.5)); group_by);
+                transformation=exp,
+            ),
+        );
+        keywords...,
+    )
+end
+
+#A correlation matrix of three coefficients and its Cholesky factor, as LKJCholesky gives it
+const CORRELATION_OF_THREE = [1.0 0.5 0.3; 0.5 1.0 -0.2; 0.3 -0.2 1.0]
+cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
+
+@testset "Correlated varying effects" begin
+    sessions_info = sessions_for_test(
+        WithDefaultParameters(DistributionsJl()),
+        REGRESSION_FULL_TABLE;
+        impute_missing_actions=false,
+    )
+    #The values of the variables that every model below has: the coefficients, the standard deviations and the standard normal values of P1 and P2
+    shared_values = Dict(
+        @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept=0.2),
+        @varname(cognitive_parameters_model.inverse_temperature.coef) => (; intercept=0.5),
+        @varname(cognitive_parameters_model.learning_rate.participant.intercept.sd) => 0.8,
+        @varname(cognitive_parameters_model.learning_rate.participant.age.sd) => 0.01,
+        @varname(cognitive_parameters_model.inverse_temperature.participant.intercept.sd) =>
+            0.6,
+        @varname(
+            cognitive_parameters_model.learning_rate.participant.intercept.deviation_z
+        ) => [0.3, -0.5],
+        @varname(cognitive_parameters_model.learning_rate.participant.age.deviation_z) =>
+            [1.0, 0.2],
+        @varname(
+            cognitive_parameters_model.inverse_temperature.participant.intercept.deviation_z
+        ) => [-0.4, 0.7],
+    )
+    standard_normals = [0.3 -0.5; 1.0 0.2; -0.4 0.7]
+    #The parameters of S1, S2 and S3, whose participants are P1, P2 and P1, aged 20, 30 and 40, from the correlated standard normal values of P1 and P2
+    function parameters_by_hand(correlated)
+        participant_of_session = [1, 2, 1]
+        ages = [20, 30, 40]
+        learning_rates = [
+            to_unit_interval(
+                0.2 +
+                0.8 * correlated[1, participant_of_session[s]] +
+                0.01 * correlated[2, participant_of_session[s]] * ages[s],
+            ) for s in 1:3
+        ]
+        inverse_temperatures = [
+            exp(0.5 + 0.6 * correlated[3, participant_of_session[s]]) for s in 1:3
+        ]
+        return learning_rates, inverse_temperatures
+    end
+
+    @testset "The correlation matrix is a variable of its own, and the variables of each coefficient keep their names" begin
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            regressions_of_participants(;
+                correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set([
+            keys(shared_values)...,
+            @varname(cognitive_parameters_model.varying_effects.participant.correlation),
+        ])
+        #Each session has the parameters of its participant, from the standard normal values correlated by the Cholesky factor of the correlation matrix
+        factor = cholesky_factor(CORRELATION_OF_THREE)
+        values = merge(
+            shared_values,
+            Dict(
+                @varname(
+                    cognitive_parameters_model.varying_effects.participant.correlation
+                ) => factor,
+            ),
+        )
+        learning_rates, inverse_temperatures = parameters_by_hand(
+            factor.L * standard_normals
+        )
+        @test returned(model, values).cognitive_parameters.learning_rate ≈ learning_rates
+        @test returned(model, values).cognitive_parameters.inverse_temperature ≈
+            inverse_temperatures
+        @test logjoint(model, values) ≈
+            logpdf(Normal(0, 1), 0.2) +
+              logpdf(Normal(0, 1), 0.5) +
+              logpdf(Exponential(1), 0.8) +
+              logpdf(Exponential(0.02), 0.01) +
+              logpdf(Exponential(0.5), 0.6) +
+              logpdf(LKJCholesky(3, 2.0), factor) +
+              sum(logpdf.(Normal(), standard_normals)) +
+              sessions_by_hand(FULL_TABLE, learning_rates, inverse_temperatures)
+        #A correlation matrix of the identity gives the independent model's log density, with the prior of the correlation matrix
+        independent = full_model(
+            TuringBackend(),
+            sessions_info,
+            regressions_of_participants(;
+                default_priors=DefaultRegressionPriors(; correlation=nothing)
+            ),
+        )
+        identity_factor = cholesky_factor([1.0 0.0 0.0; 0.0 1.0 0.0; 0.0 0.0 1.0])
+        with_identity = merge(
+            shared_values,
+            Dict(
+                @varname(
+                    cognitive_parameters_model.varying_effects.participant.correlation
+                ) => identity_factor,
+            ),
+        )
+        @test logjoint(model, with_identity) ≈
+            logjoint(independent, shared_values) +
+              logpdf(LKJCholesky(3, 2.0), identity_factor)
+    end
+
+    @testset "Grouped varying effects have a correlation matrix for each group" begin
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            regressions_of_participants(;
+                group_by=:group,
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            ),
+        )
+        #P1 is in group a and P2 in group b, and the standard deviations have a value for each group
+        factor_a = cholesky_factor(CORRELATION_OF_THREE)
+        factor_b = cholesky_factor([1.0 -0.4 0.0; -0.4 1.0 0.6; 0.0 0.6 1.0])
+        grouped_values = Dict(
+            @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept=0.2),
+            @varname(cognitive_parameters_model.inverse_temperature.coef) =>
+                (; intercept=0.5),
+            @varname(cognitive_parameters_model.learning_rate.participant.intercept.sd) =>
+                (; a=0.8, b=0.8),
+            @varname(cognitive_parameters_model.learning_rate.participant.age.sd) =>
+                (; a=0.01, b=0.01),
+            @varname(
+                cognitive_parameters_model.inverse_temperature.participant.intercept.sd
+            ) => (; a=0.6, b=0.6),
+            @varname(
+                cognitive_parameters_model.learning_rate.participant.intercept.deviation_z
+            ) => [0.3, -0.5],
+            @varname(
+                cognitive_parameters_model.learning_rate.participant.age.deviation_z
+            ) => [1.0, 0.2],
+            @varname(
+                cognitive_parameters_model.inverse_temperature.participant.intercept.deviation_z
+            ) => [-0.4, 0.7],
+            @varname(cognitive_parameters_model.varying_effects.participant.correlation) =>
+                (; a=factor_a, b=factor_b),
+        )
+        correlated = hcat(
+            factor_a.L * standard_normals[:, 1], factor_b.L * standard_normals[:, 2]
+        )
+        learning_rates, inverse_temperatures = parameters_by_hand(correlated)
+        @test returned(model, grouped_values).cognitive_parameters.learning_rate ≈
+            learning_rates
+        @test returned(model, grouped_values).cognitive_parameters.inverse_temperature ≈
+            inverse_temperatures
+    end
+
+    @testset "An LKJCholesky can be given directly with a row for each coefficient, and other priors are errors when the model is evaluated" begin
+        #The Turing.jl model makes the distribution of the correlation matrix from its prior when it is evaluated, so an error comes then
+        with_correlation_prior(prior) = full_model(
+            TuringBackend(),
+            sessions_info,
+            regressions_of_participants(; correlation_priors=(; participant=prior)),
+        )
+        @test @varname(
+            cognitive_parameters_model.varying_effects.participant.correlation
+        ) in keys(rand(Xoshiro(1), with_correlation_prior(LKJCholesky(3, 2.0))))
+        @test_throws "The varying effects participant have the 3 coefficients learning_rate.intercept, learning_rate.age, inverse_temperature.intercept, but the prior of their correlations is an LKJCholesky of size 2. Give it one of size 3, or an LKJCholeskyPrior, which takes the number of coefficients from the model." rand(
+            Xoshiro(1), with_correlation_prior(LKJCholesky(2, 2.0))
+        )
+        @test_throws "The prior of the correlations of the varying effects participant is 2.0, but the Turing.jl extension takes an LKJCholeskyPrior, or an LKJCholesky with a row for each coefficient." rand(
+            Xoshiro(1), with_correlation_prior(2.0)
+        )
+    end
+
+    @testset "It can be sampled, and sampled_parameters_model gives the correlation matrix under the name of the varying effects" begin
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            regressions_of_participants(;
+                correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+            ),
+        )
+        chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
+        @test size(chain, 1) == 20
+        @test @varname(varying_effects.participant.correlation) in
+            Turing.FlexiChains.parameters(sampled_parameters_model(model, chain))
     end
 end

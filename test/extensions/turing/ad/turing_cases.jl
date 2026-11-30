@@ -8,6 +8,8 @@ using Turing.DynamicPPL:
     InitFromPrior,
     VarInfo
 using Random: Xoshiro
+#For the values of correlation matrices, which are Cholesky factors
+using LinearAlgebra: Cholesky
 
 #The code that the suites share, the package in test/common, whose extension for Turing.jl loads with Turing.jl above
 #and gives the distributions of Distributions.jl. The simulation cases give real_numbers and with_real_numbers, which make
@@ -65,10 +67,11 @@ Turing.@model function sessions_with_flat_priors(case)
 end
 
 #Whether every variable of a model is continuous, from values drawn from it: a floating-point number, or an array, a
-#tuple or a NamedTuple of them, such as the coefficients of a regression
+#tuple or a NamedTuple of them, such as the coefficients of a regression, or the Cholesky factor of a correlation matrix
 all_continuous(values) = all(name -> is_continuous(values[name]), keys(values))
 is_continuous(value::AbstractFloat) = true
 is_continuous(values::Union{AbstractArray,Tuple,NamedTuple}) = all(is_continuous, values)
+is_continuous(value::Cholesky) = is_continuous(value.factors)
 is_continuous(value) = false
 
 #A case of the log density of a model as a function of the vector of its variables, at the point given by an

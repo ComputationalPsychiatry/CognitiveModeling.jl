@@ -85,7 +85,11 @@ end
             who_starts=EnvironmentStarts(),
         )
         prepared = CognitiveModeling.prepare_parameters_model(
-            HierarchicalRegressionParameters((; learning_rate=from_formula)), sessions_info
+            HierarchicalRegressionParameters(
+                (; learning_rate=from_formula);
+                default_priors=DefaultRegressionPriors(; correlation=nothing),
+            ),
+            sessions_info,
         )
         design = prepared.designs.learning_rate
         @test keys(design.design_columns) === (

@@ -661,33 +661,37 @@ function full_model_cases(distributions; missing_values=true)
             "A regression with every kind of term",
             distributions;
             pair=baseline,
-            parameters_model=HierarchicalRegressionParameters((;
-                learning_rate=RegressionParameter(
-                    Intercept(normal(distributions, 0, 1)),
-                    ContinuousPredictor(:age, normal(distributions, 0, 1)),
-                    CategoricalPredictor(:group, normal(distributions, 0, 1)),
-                    Interaction((:age, :group), normal(distributions, 0, 1)),
-                    VaryingEffects(
-                        :participant,
-                        Intercept(exponential(distributions, 1)),
-                        ContinuousPredictor(:age, exponential(distributions, 1)),
+            parameters_model=HierarchicalRegressionParameters(
+                (;
+                    learning_rate=RegressionParameter(
+                        Intercept(normal(distributions, 0, 1)),
+                        ContinuousPredictor(:age, normal(distributions, 0, 1)),
+                        CategoricalPredictor(:group, normal(distributions, 0, 1)),
+                        Interaction((:age, :group), normal(distributions, 0, 1)),
+                        VaryingEffects(
+                            :participant,
+                            Intercept(exponential(distributions, 1)),
+                            ContinuousPredictor(:age, exponential(distributions, 1)),
+                        ),
+                        VaryingEffects(
+                            :id,
+                            Intercept(exponential(distributions, 1));
+                            group_by=:group,
+                            name=:session,
+                        );
+                        transformation=to_unit_interval,
                     ),
-                    VaryingEffects(
-                        :id,
-                        Intercept(exponential(distributions, 1));
-                        group_by=:group,
-                        name=:session,
-                    );
-                    transformation=to_unit_interval,
-                ),
-                inverse_temperature=RegressionParameter(
-                    Intercept(normal(distributions, 0, 1));
-                    family=RegressionFamily(
-                        (; mean=RegressionOutcome(), sd=exponential(distributions, 1));
-                        distribution=Base.Fix1(log_normal, distributions),
+                    inverse_temperature=RegressionParameter(
+                        Intercept(normal(distributions, 0, 1));
+                        family=RegressionFamily(
+                            (; mean=RegressionOutcome(), sd=exponential(distributions, 1));
+                            distribution=Base.Fix1(log_normal, distributions),
+                        ),
                     ),
-                ),
-            )),
+                );
+                #The varying intercept and slope of the participants are correlated
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            ),
         ),
         case(
             "Composite parameters",
