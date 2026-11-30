@@ -26,6 +26,14 @@ const REGRESSION_TABLE = merge(
     (; age=[30, 30, 40, 40, 50, 60], participant=["P1", "P1", "P1", "P1", "P2", "P2"]),
 )
 
+#The regression of one parameter after a HierarchicalRegressionParameters gave its terms their default priors and settings,
+#its own and the model's, which are given as keywords
+function regression_with_defaults(regression_parameter; keywords...)
+    return HierarchicalRegressionParameters(
+        (; probability=regression_parameter); keywords...
+    ).parameters.probability
+end
+
 @testset "Parameter models" begin
     @testset "The models hold their values or their priors in a NamedTuple" begin
         @test NoParameters() isa AbstractParametersModel && isbitstype(NoParameters)
@@ -257,7 +265,10 @@ const REGRESSION_TABLE = merge(
             by_session.centered === nothing
         @test VaryingEffects(:id, Intercept(5); name=:session).name === :session
         @test VaryingEffects(:id, Intercept()).terms.intercept.prior === nothing
-        #A regression keeps its terms under their names, and gives those without a prior the default prior of their kind, and those without settings the default settings
+        #A regression keeps its terms under their names as they are given, with its default priors and settings
+        own_priors = DefaultRegressionPriors(;
+            intercept=7, continuous_predictor=8, interaction=9
+        )
         regression_parameter = RegressionParameter(
             Intercept(),
             years,
@@ -265,20 +276,26 @@ const REGRESSION_TABLE = merge(
             Interaction((:years, :diagnosis)),
             by_participant;
             transformation=exp,
-            default_priors=DefaultRegressionPriors(;
-                intercept=7, continuous_predictor=8, interaction=9
-            ),
+            default_priors=own_priors,
         )
-        terms = regression_parameter.terms
-        @test keys(terms) ===
+        @test keys(regression_parameter.terms) ===
             (:intercept, :years, :diagnosis, :years_by_diagnosis, :participant)
+        @test regression_parameter.terms.intercept === Intercept() &&
+            regression_parameter.terms.years === years
+        @test regression_parameter.default_priors === own_priors &&
+            regression_parameter.default_settings === DefaultRegressionSettings()
+        @test regression_parameter.transformation === exp &&
+            regression_parameter.name === nothing
+        #A HierarchicalRegressionParameters gives the terms without a prior the default prior of their kind, and those without settings the default settings
+        with_defaults = regression_with_defaults(regression_parameter)
+        terms = with_defaults.terms
         @test terms.intercept === Intercept(7)
         @test terms.years === ContinuousPredictor(:age, 8; name=:years)
         @test terms.diagnosis === CategoricalPredictor(:diagnosis, 3; coding=:dummy) &&
             terms.years_by_diagnosis.prior === 9
         @test terms.participant === by_participant
-        @test regression_parameter.transformation === exp &&
-            regression_parameter.name === nothing
+        @test with_defaults.transformation === exp &&
+            with_defaults.default_priors === own_priors
         @test RegressionParameter(Intercept(1)).transformation === identity
         @test RegressionParameter(Intercept(1); name=:probability).name === :probability
         #Without a family, the value of a session is its transformed sum
@@ -294,17 +311,21 @@ const REGRESSION_TABLE = merge(
         @test RegressionParameter(Intercept(1); family=Pair).family.distribution ===
             CognitiveModeling.ConstructorOf{Pair}()
         #The terms of varying effects without a prior get the default prior of the standard deviation of their kind, and keep their settings
-        with_varying_defaults = RegressionParameter(
-            VaryingEffects(
-                :participant,
-                Intercept(),
-                ContinuousPredictor(:age),
-                CategoricalPredictor(:diagnosis, 3),
-                Interaction((:age, :diagnosis));
-                group_by=:site,
-                centered=true,
-            );
-            default_priors=DefaultRegressionPriors(; varying_intercept=5, varying_slope=6),
+        with_varying_defaults = regression_with_defaults(
+            RegressionParameter(
+                VaryingEffects(
+                    :participant,
+                    Intercept(),
+                    ContinuousPredictor(:age),
+                    CategoricalPredictor(:diagnosis, 3),
+                    Interaction((:age, :diagnosis));
+                    group_by=:site,
+                    centered=true,
+                );
+                default_priors=DefaultRegressionPriors(;
+                    varying_intercept=5, varying_slope=6
+                ),
+            ),
         )
         participant = with_varying_defaults.terms.participant
         @test map(term -> term.prior, participant.terms) ===
@@ -313,11 +334,13 @@ const REGRESSION_TABLE = merge(
             participant.centered === true &&
             participant.name === :participant
         #A categorical predictor that an interaction was given itself takes the default coding, and keeps a coding of its own
-        with_predictors_themselves = RegressionParameter(
-            ContinuousPredictor(:age, 1),
-            Interaction((:age, CategoricalPredictor(:diagnosis)), 2),
-            Interaction((:age, CategoricalPredictor(:site; coding=:full_dummy)), 2);
-            default_settings=DefaultRegressionSettings(; coding=:effects),
+        with_predictors_themselves = regression_with_defaults(
+            RegressionParameter(
+                ContinuousPredictor(:age, 1),
+                Interaction((:age, CategoricalPredictor(:diagnosis)), 2),
+                Interaction((:age, CategoricalPredictor(:site; coding=:full_dummy)), 2);
+                default_settings=DefaultRegressionSettings(; coding=:effects),
+            ),
         )
         @test with_predictors_themselves.terms.age_by_diagnosis.predictors ===
             (:age, CategoricalPredictor(:diagnosis; coding=:effects))
@@ -341,30 +364,42 @@ const REGRESSION_TABLE = merge(
             probability=regression_parameter, scale=RegressionParameter(Intercept(1))
         )
         regression = HierarchicalRegressionParameters(parameters)
-        @test regression.parameters === parameters && regression.designs === nothing
+        @test keys(regression.parameters) === (:probability, :scale) &&
+            regression.parameters.probability.terms === with_defaults.terms &&
+            regression.designs === nothing
+        @test regression.default_priors === DefaultRegressionPriors() &&
+            regression.default_settings === DefaultRegressionSettings()
         @test CognitiveModeling.parameter_names(regression) === (:probability, :scale)
         @test CognitiveModeling.estimates_parameters(regression)
     end
 
     @testset "DefaultRegressionSettings give the terms without them a coding and a choice of centering, and a term's own settings win" begin
-        #The defaults are dummy coding and non-centered deviations, as without DefaultRegressionSettings
+        #Settings that aren't given are nothing, and where neither the regression nor the model gives one, the coding is :dummy and the deviations non-centered
         defaults = DefaultRegressionSettings()
-        @test defaults.coding === :dummy && defaults.centered === false
-        without_settings = RegressionParameter(
-            CategoricalPredictor(:diagnosis, 1),
-            VaryingEffects(:participant, Intercept(2), CategoricalPredictor(:condition, 3)),
+        @test defaults.coding === nothing && defaults.centered === nothing
+        without_settings = regression_with_defaults(
+            RegressionParameter(
+                CategoricalPredictor(:diagnosis, 1),
+                VaryingEffects(
+                    :participant, Intercept(2), CategoricalPredictor(:condition, 3)
+                ),
+            ),
         )
         @test without_settings.terms.diagnosis.coding === :dummy &&
             without_settings.terms.participant.centered === false &&
             without_settings.terms.participant.terms.condition.coding === :dummy
         #Others are given to every term without them, also within varying effects
         settings = DefaultRegressionSettings(; coding=:effects, centered=true)
-        with_settings = RegressionParameter(
-            CategoricalPredictor(:diagnosis, 1),
-            CategoricalPredictor(:site, 1; coding=:dummy),
-            VaryingEffects(:participant, Intercept(2), CategoricalPredictor(:condition, 3)),
-            VaryingEffects(:id, Intercept(2); centered=false);
-            default_settings=settings,
+        with_settings = regression_with_defaults(
+            RegressionParameter(
+                CategoricalPredictor(:diagnosis, 1),
+                CategoricalPredictor(:site, 1; coding=:dummy),
+                VaryingEffects(
+                    :participant, Intercept(2), CategoricalPredictor(:condition, 3)
+                ),
+                VaryingEffects(:id, Intercept(2); centered=false);
+                default_settings=settings,
+            ),
         )
         terms = with_settings.terms
         @test terms.diagnosis.coding === :effects && terms.site.coding === :dummy
@@ -372,22 +407,87 @@ const REGRESSION_TABLE = merge(
             terms.participant.terms.condition.coding === :effects
         @test terms.id.centered === false
         #The coding without a reference level can be the default, and a predictor with a reference level then needs a coding of its own
-        @test RegressionParameter(
-            CategoricalPredictor(:diagnosis, 1);
-            default_settings=DefaultRegressionSettings(; coding=:full_dummy),
+        @test regression_with_defaults(
+            RegressionParameter(
+                CategoricalPredictor(:diagnosis, 1);
+                default_settings=DefaultRegressionSettings(; coding=:full_dummy),
+            ),
         ).terms.diagnosis.coding === :full_dummy
-        @test_throws "The categorical predictor diagnosis has the reference level \"control\", but it takes the coding :full_dummy from the DefaultRegressionSettings, which has a coefficient for every level and no reference level. Give the predictor a coding of its own, such as coding = :dummy." RegressionParameter(
-            CategoricalPredictor(:diagnosis, 1; reference_level="control");
-            default_settings=DefaultRegressionSettings(; coding=:full_dummy),
+        @test_throws "The categorical predictor diagnosis of the regression of probability has the reference level \"control\", but it takes the coding :full_dummy from the DefaultRegressionSettings, which has a coefficient for every level and no reference level. Give the predictor a coding of its own, such as coding = :dummy." regression_with_defaults(
+            RegressionParameter(
+                CategoricalPredictor(:diagnosis, 1; reference_level="control");
+                default_settings=DefaultRegressionSettings(; coding=:full_dummy),
+            ),
         )
-        @test RegressionParameter(
-            CategoricalPredictor(:diagnosis, 1; reference_level="control", coding=:dummy);
-            default_settings=DefaultRegressionSettings(; coding=:full_dummy),
+        @test regression_with_defaults(
+            RegressionParameter(
+                CategoricalPredictor(
+                    :diagnosis, 1; reference_level="control", coding=:dummy
+                );
+                default_settings=DefaultRegressionSettings(; coding=:full_dummy),
+            ),
         ).terms.diagnosis.coding === :dummy
         #The coding is checked
         @test_throws "The coding of a DefaultRegressionSettings is :dummy, where each coefficient is the difference between a level and the reference level, :effects, where each is the difference between a level and the mean of the levels, or :full_dummy, where every level has a coefficient, but it was given :sum_to_zero." DefaultRegressionSettings(;
             coding=:sum_to_zero
         )
+    end
+
+    @testset "A HierarchicalRegressionParameters gives every regression its default priors and settings, which a regression's own override field by field" begin
+        model_priors = DefaultRegressionPriors(;
+            intercept=1, continuous_predictor=2, varying_intercept=3
+        )
+        model_settings = DefaultRegressionSettings(; coding=:effects)
+        terms_without_priors() = (
+            Intercept(),
+            ContinuousPredictor(:age),
+            CategoricalPredictor(:diagnosis, 4),
+            VaryingEffects(:participant, Intercept()),
+        )
+        own = RegressionParameter(
+            terms_without_priors()...;
+            default_priors=DefaultRegressionPriors(; continuous_predictor=5),
+            default_settings=DefaultRegressionSettings(; centered=true),
+        )
+        plain = RegressionParameter(terms_without_priors()...)
+        model = HierarchicalRegressionParameters(
+            (; probability=own, scale=plain);
+            default_priors=model_priors,
+            default_settings=model_settings,
+        )
+        @test model.default_priors === model_priors &&
+            model.default_settings === model_settings
+        #The regression's own default prior where it gives one, and the model's where it gives nothing
+        own_terms = model.parameters.probability.terms
+        @test own_terms.intercept.prior === 1 &&
+            own_terms.age.prior === 5 &&
+            own_terms.participant.terms.intercept.prior === 3
+        plain_terms = model.parameters.scale.terms
+        @test plain_terms.intercept.prior === 1 && plain_terms.age.prior === 2
+        #The same for the settings, with the coding :dummy and non-centered deviations where neither gives them
+        @test own_terms.diagnosis.coding === :effects &&
+            own_terms.participant.centered === true
+        @test plain_terms.diagnosis.coding === :effects &&
+            plain_terms.participant.centered === false
+        @test HierarchicalRegressionParameters(
+            (; scale=plain); default_priors=model_priors
+        ).parameters.scale.terms.diagnosis.coding === :dummy
+        #A term's own prior and settings win over both
+        with_own = HierarchicalRegressionParameters(
+            (;
+                scale=RegressionParameter(
+                    Intercept(9),
+                    CategoricalPredictor(:diagnosis, 4; coding=:full_dummy),
+                    VaryingEffects(:participant, Intercept(8); centered=true),
+                )
+            );
+            default_priors=model_priors,
+            default_settings=model_settings,
+        ).parameters.scale.terms
+        @test with_own.intercept.prior === 9 &&
+            with_own.diagnosis.coding === :full_dummy &&
+            with_own.participant.terms.intercept.prior === 8 &&
+            with_own.participant.centered === true
     end
 
     @testset "A RegressionFamily has the parameters of its distribution in their order, with RegressionOutcome for the one that the regression gives" begin
@@ -438,8 +538,8 @@ const REGRESSION_TABLE = merge(
 
     @testset "A regression with a name must be given for the parameter of that name" begin
         named = RegressionParameter(Intercept(1); name=:probability)
-        @test HierarchicalRegressionParameters((; probability=named)).parameters.probability ===
-            named
+        @test HierarchicalRegressionParameters((; probability=named)).parameters.probability.name ===
+            :probability
         @test_throws "HierarchicalRegressionParameters was given the regression of probability for the parameter scale. The name of a RegressionParameter, which the left-hand side of its formula gives, must be the name it is given under." HierarchicalRegressionParameters((;
             scale=named
         ))
@@ -454,23 +554,30 @@ const REGRESSION_TABLE = merge(
         @test_throws "The terms given to a RegressionParameter include 2, which isn't a term of a regression." RegressionParameter(
             Intercept(1), 2
         )
-        #Every coefficient needs a prior, of its own or the default prior of its kind, which the error names
-        @test_throws "The term age of a RegressionParameter has no prior. Give it one, as in ContinuousPredictor(:age, Normal(0, 1)), or give the RegressionParameter default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 1)) for every term of its kind without one." RegressionParameter(
-            Intercept(1), ContinuousPredictor(:age)
+        #Every coefficient needs a prior, of its own or the default prior of its kind, which the model's error names
+        @test_throws "The term age of the regression of probability has no prior. Give it one, as in ContinuousPredictor(:age, Normal(0, 1)), or give default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 1)) to the HierarchicalRegressionParameters, or to the RegressionParameter, for every term of its kind without one." regression_with_defaults(
+            RegressionParameter(Intercept(1), ContinuousPredictor(:age))
         )
-        @test_throws "default_priors = DefaultRegressionPriors(; interaction = Normal(0, 1))" RegressionParameter(
-            ContinuousPredictor(:age, 1),
-            ContinuousPredictor(:site, 1),
-            Interaction((:age, :site));
-            default_priors=DefaultRegressionPriors(; continuous_predictor=2),
+        @test_throws "default_priors = DefaultRegressionPriors(; interaction = Normal(0, 1))" regression_with_defaults(
+            RegressionParameter(
+                ContinuousPredictor(:age, 1),
+                ContinuousPredictor(:site, 1),
+                Interaction((:age, :site));
+                default_priors=DefaultRegressionPriors(; continuous_predictor=2),
+            ),
         )
-        @test_throws "The term intercept of the varying effects participant has no prior. Give it the prior of the standard deviation of its deviations, as in Intercept(Exponential(1)), or give the RegressionParameter default_priors = DefaultRegressionPriors(; varying_intercept = Exponential(1)) for every term of its kind without one." RegressionParameter(
-            VaryingEffects(:participant, Intercept())
+        @test_throws "The term intercept of the varying effects participant of the regression of probability has no prior. Give it the prior of the standard deviation of its deviations, as in Intercept(Exponential(1)), or give default_priors = DefaultRegressionPriors(; varying_intercept = Exponential(1)) to the HierarchicalRegressionParameters, or to the RegressionParameter, for every term of its kind without one." regression_with_defaults(
+            RegressionParameter(VaryingEffects(:participant, Intercept()))
         )
-        @test_throws "DefaultRegressionPriors(; varying_slope = Exponential(1))" RegressionParameter(
-            VaryingEffects(:participant, Intercept(1), ContinuousPredictor(:age));
-            default_priors=DefaultRegressionPriors(; varying_intercept=2),
+        @test_throws "DefaultRegressionPriors(; varying_slope = Exponential(1))" regression_with_defaults(
+            RegressionParameter(
+                VaryingEffects(:participant, Intercept(1), ContinuousPredictor(:age));
+                default_priors=DefaultRegressionPriors(; varying_intercept=2),
+            ),
         )
+        #A RegressionParameter on its own takes terms without priors, which the model's defaults can give
+        @test RegressionParameter(Intercept(), ContinuousPredictor(:age)).terms.age.prior ===
+            nothing
         #Every term needs a name of its own, and there is one intercept at most
         @test_throws "The terms of a RegressionParameter must each have a name of their own, but more than one is named age. A term is named after its column or columns, and an interaction after its predictors, unless it is given another name, as in ContinuousPredictor(:age; name = :years)." RegressionParameter(
             ContinuousPredictor(:age, 1), CategoricalPredictor(:age, 2)

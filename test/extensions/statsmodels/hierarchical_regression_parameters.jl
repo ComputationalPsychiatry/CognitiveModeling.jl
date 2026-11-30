@@ -27,9 +27,14 @@ const FORMULA_PRIORS = DefaultRegressionPriors(;
     varying_slope=6,
 )
 
-#The terms of the regression of a formula, with a default prior for every kind of term
+#The terms of the regression of a formula, with a default prior for every kind of term, after a HierarchicalRegressionParameters
+#gave them their default priors and settings
 function regression_terms_of(formula; keywords...)
-    return RegressionParameter(formula; default_priors=FORMULA_PRIORS, keywords...).terms
+    regression_parameter = RegressionParameter(
+        formula; default_priors=FORMULA_PRIORS, keywords...
+    )
+    name = regression_parameter.name
+    return HierarchicalRegressionParameters(NamedTuple{(name,)}((regression_parameter,))).parameters[name].terms
 end
 
 @testset "RegressionParameter from a formula" begin
