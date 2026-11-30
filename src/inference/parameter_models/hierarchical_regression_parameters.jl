@@ -413,25 +413,30 @@ end
                             categorical_predictor=nothing, interaction=nothing,
                             varying_intercept=nothing, varying_slope=nothing)
 
-The priors that a [`RegressionParameter`](@ref) gives to the terms that are given without
-one, by their kind: `intercept` for an [`Intercept`](@ref), `continuous_predictor` for a
+The priors of the terms of a regression that are given without one, by their kind:
+`intercept` for an [`Intercept`](@ref), `continuous_predictor` for a
 [`ContinuousPredictor`](@ref), `categorical_predictor` for a [`CategoricalPredictor`](@ref)
 and `interaction` for an [`Interaction`](@ref), and for the terms of
 [`VaryingEffects`](@ref) the priors of the standard deviations of their deviations,
 `varying_intercept` for an `Intercept` and `varying_slope` for a predictor or an
-interaction. With `nothing`, terms of that kind need a prior of their own. Each prior is
-kept in a field of the same name.
+interaction. A [`HierarchicalRegressionParameters`](@ref) takes them for the regressions of
+all its parameters, and a [`RegressionParameter`](@ref) for its own terms, which then have
+its default priors where it gives one, and those of the `HierarchicalRegressionParameters`
+where it gives `nothing`. A term without a prior of its own or a default one is an error.
+Each prior is kept in a field of the same name.
 
 # Examples
 ```jldoctest
 julia> using Distributions: Normal, Exponential
 
-julia> default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 0.5), varying_intercept = Exponential(1));
+julia> learning_rate = RegressionParameter(Intercept(Normal(0, 1)), ContinuousPredictor(:age), VaryingEffects(:participant, Intercept()); default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 0.5)));
 
-julia> learning_rate = RegressionParameter(Intercept(Normal(0, 1)), ContinuousPredictor(:age), VaryingEffects(:participant, Intercept()); default_priors);
+julia> parameters_model = HierarchicalRegressionParameters((; learning_rate); default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 1), varying_intercept = Exponential(1)));
 
-julia> learning_rate.terms.age.prior == Normal(0, 0.5)
-true
+julia> terms = parameters_model.parameters.learning_rate.terms;
+
+julia> terms.age.prior == Normal(0, 0.5), terms.participant.terms.intercept.prior == Exponential(1)
+(true, true)
 ```
 """
 struct DefaultRegressionPriors{
@@ -477,35 +482,50 @@ struct DefaultRegressionPriors{
 end
 
 """
-    DefaultRegressionSettings(; coding=:dummy, centered=false)
+    DefaultRegressionSettings(; coding=nothing, centered=nothing)
 
-The settings that a [`RegressionParameter`](@ref) gives to the terms that are given without
-them: `coding`, the coding of the levels of a [`CategoricalPredictor`](@ref), which is
-`:dummy`, `:effects` or `:full_dummy`, and `centered`, whether the deviations of
-[`VaryingEffects`](@ref) are sampled from their normal distribution directly. A term's own
-setting is used when it has one. Each setting is kept in a field of the same name.
+The settings of the terms of a regression that are given without them: `coding`, the coding
+of the levels of a [`CategoricalPredictor`](@ref), which is `:dummy`, `:effects` or
+`:full_dummy`, and `centered`, whether the deviations of [`VaryingEffects`](@ref) are sampled
+from their normal distribution directly. A [`HierarchicalRegressionParameters`](@ref) takes
+them for the regressions of all its parameters, and a [`RegressionParameter`](@ref) for its
+own terms, which then have its settings where it gives one, and those of the
+`HierarchicalRegressionParameters` where it gives `nothing`. A setting that neither gives is
+`:dummy` for the coding and `false` for `centered`. A term's own setting is used when it has
+one. Each setting is kept in a field of the same name.
 
 # Examples
 ```jldoctest
 julia> using Distributions: Normal, Exponential
 
-julia> default_settings = DefaultRegressionSettings(; coding = :effects, centered = true);
+julia> learning_rate = RegressionParameter(Intercept(Normal(0, 1)), CategoricalPredictor(:diagnosis, Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1))); default_settings = DefaultRegressionSettings(; centered = true));
 
-julia> learning_rate = RegressionParameter(Intercept(Normal(0, 1)), CategoricalPredictor(:diagnosis, Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1))); default_settings);
+julia> parameters_model = HierarchicalRegressionParameters((; learning_rate); default_settings = DefaultRegressionSettings(; coding = :effects));
 
-julia> learning_rate.terms.diagnosis.coding, learning_rate.terms.participant.centered
+julia> terms = parameters_model.parameters.learning_rate.terms;
+
+julia> terms.diagnosis.coding, terms.participant.centered
 (:effects, true)
 ```
 """
-struct DefaultRegressionSettings
-    coding::Symbol
-    centered::Bool
+struct DefaultRegressionSettings{
+    Tcoding<:Union{Nothing,Symbol},Tcentered<:Union{Nothing,Bool}
+}
+    coding::Tcoding
+    centered::Tcentered
 
-    #Takes the coding of categorical predictors and whether varying effects are centered, and checks the coding
-    function DefaultRegressionSettings(; coding::Symbol=:dummy, centered::Bool=false)
-        check_coding(coding, "a DefaultRegressionSettings")
-        return new(coding, centered)
+    #Takes the coding of categorical predictors and whether varying effects are centered, with nothing for a setting that isn't given, and checks a coding that is. The keyword form below calls this one, whose types are known in each method
+    function DefaultRegressionSettings(
+        coding::Tcoding, centered::Tcentered
+    ) where {Tcoding<:Union{Nothing,Symbol},Tcentered<:Union{Nothing,Bool}}
+        coding === nothing || check_coding(coding, "a DefaultRegressionSettings")
+        return new{Tcoding,Tcentered}(coding, centered)
     end
+end
+function DefaultRegressionSettings(;
+    coding::Union{Nothing,Symbol}=nothing, centered::Union{Nothing,Bool}=nothing
+)
+    return DefaultRegressionSettings(coding, centered)
 end
 
 """
@@ -720,19 +740,23 @@ it is given another name.
   `RegressionFamily((; mean = RegressionOutcome(), sd = Exponential(1)); distribution = Normal)`.
   With `nothing`, the value of a session is its transformed sum.
 - `default_priors=DefaultRegressionPriors()`: the priors of the terms that are given
-  without one, by their kind, as a [`DefaultRegressionPriors`](@ref).
+  without one, by their kind, as a [`DefaultRegressionPriors`](@ref). Where it gives
+  `nothing`, those of the [`HierarchicalRegressionParameters`](@ref) are used.
 - `default_settings=DefaultRegressionSettings()`: the coding of the categorical predictors
   and whether varying effects are centered, for the terms that are given without them, as a
-  [`DefaultRegressionSettings`](@ref).
+  [`DefaultRegressionSettings`](@ref). Where it gives `nothing`, those of the
+  `HierarchicalRegressionParameters` are used.
 - `name=nothing`: the name of the parameter, which a
   [`HierarchicalRegressionParameters`](@ref) checks against the name the regression is given
   under, or `nothing` for no check. A formula gives it.
 
-The terms are kept in the field `terms`, as a `NamedTuple` with each term under its name,
-those without a prior with the one from `default_priors`, and those without a coding or a
-choice of centering with the ones from `default_settings`. The transformation, the family
-and the name are kept in fields of the same name, with a `family` that is given as a
-distribution in a [`RegressionFamily`](@ref) of it.
+The terms are kept in the field `terms`, as a `NamedTuple` with each term under its name. A
+[`HierarchicalRegressionParameters`](@ref) gives those without a prior the default prior of
+their kind, and those without a coding or a choice of centering the default settings, which
+are its own where `default_priors` and `default_settings` give `nothing`. The
+transformation, the family, the name and the default priors and settings are kept in
+fields of the same name, with a `family` that is given as a distribution in a
+[`RegressionFamily`](@ref) of it.
 
 # Formulas
 With StatsModels.jl loaded, the terms can be written as a `@formula`, in the syntax of
@@ -752,8 +776,7 @@ formula.
 A column is a `ContinuousPredictor`, unless `categorical_predictors` has it, which makes it
 a `CategoricalPredictor`. `categorical_predictors` takes the name of a column, such as
 `:diagnosis`, or a tuple of names, such as `(:diagnosis, :site)`. A column that is named has
-the coding of `default_settings`, and the level of the first session as its reference
-level, where StatsModels.jl takes the first level in sorted order. In the place of a name,
+the default coding, and the level of the first session as its reference level, where StatsModels.jl takes the first level in sorted order. In the place of a name,
 a [`CategoricalPredictor`](@ref) gives the coding or the reference level of its column,
 such as `CategoricalPredictor(:diagnosis; coding = :effects, reference_level = "control")`.
 It reads one column and is named after it, and its prior is given in `priors`, as those of
@@ -810,14 +833,20 @@ learning_rate = RegressionParameter(
 ```
 """
 struct RegressionParameter{
-    Tterms<:NamedTuple,Ttransformation,Tfamily<:Union{Nothing,RegressionFamily}
+    Tterms<:NamedTuple,
+    Ttransformation,
+    Tfamily<:Union{Nothing,RegressionFamily},
+    Tdefault_priors<:DefaultRegressionPriors,
+    Tdefault_settings<:DefaultRegressionSettings,
 }
     terms::Tterms
     transformation::Ttransformation
     family::Tfamily
     name::Union{Nothing,Symbol}
+    default_priors::Tdefault_priors
+    default_settings::Tdefault_settings
 
-    #Gives the default priors and settings to the terms without them, checks the terms and keeps them under their names, with the family as a RegressionFamily
+    #Checks the terms and keeps them under their names, with the family as a RegressionFamily, and with the default priors and settings, which the HierarchicalRegressionParameters gives the terms without them
     function RegressionParameter(
         terms...;
         transformation=identity,
@@ -836,15 +865,8 @@ struct RegressionParameter{
             )
         end
 
-        #The terms without a prior take the default prior of their kind, and those without a coding or a choice of centering the default ones
-        terms_with_priors = map(term -> with_default_prior(term, default_priors), terms)
-        terms_with_settings = map(
-            term -> with_default_settings(term, default_settings), terms_with_priors
-        )
-
-        #Every term needs a name of its own, and every coefficient a prior
-        terms_by_name = collect_terms_by_name(terms_with_settings, "a RegressionParameter")
-        foreach(check_has_prior, terms_with_settings)
+        #Every term needs a name of its own
+        terms_by_name = collect_terms_by_name(terms, "a RegressionParameter")
 
         #The coefficients are named coef under the parameter's name, so varying effects can't take that name
         if haskey(terms_by_name, :coef) && terms_by_name.coef isa VaryingEffects
@@ -867,8 +889,39 @@ struct RegressionParameter{
                 terms_by_name, :family, "the other parameters of the family"
             )
         end
-        return new{typeof(terms_by_name),typeof(transformation),typeof(regression_family)}(
-            terms_by_name, transformation, regression_family, name
+        return new{
+            typeof(terms_by_name),
+            typeof(transformation),
+            typeof(regression_family),
+            typeof(default_priors),
+            typeof(default_settings),
+        }(
+            terms_by_name,
+            transformation,
+            regression_family,
+            name,
+            default_priors,
+            default_settings,
+        )
+    end
+
+    #The same regression with other terms, those that the HierarchicalRegressionParameters gave their default priors and settings
+    function RegressionParameter(
+        regression_parameter::RegressionParameter, terms::NamedTuple
+    )
+        return new{
+            typeof(terms),
+            typeof(regression_parameter.transformation),
+            typeof(regression_parameter.family),
+            typeof(regression_parameter.default_priors),
+            typeof(regression_parameter.default_settings),
+        }(
+            terms,
+            regression_parameter.transformation,
+            regression_parameter.family,
+            regression_parameter.name,
+            regression_parameter.default_priors,
+            regression_parameter.default_settings,
         )
     end
 end
@@ -894,15 +947,28 @@ function check_no_varying_effects_named(
 end
 
 """
-    HierarchicalRegressionParameters(parameters)
+    HierarchicalRegressionParameters(parameters; default_priors=DefaultRegressionPriors(),
+                                     default_settings=DefaultRegressionSettings())
 
 The parameter model of a full model which gives each parameter of every session by a
 regression on columns of the table that the sessions were split from, such as the age and
 the diagnosis of a participant, with varying effects, which are also called random effects.
 `parameters` is a `NamedTuple` with a [`RegressionParameter`](@ref) for each parameter that
-is fitted, which has the terms of its regression and their priors. It is kept in the field
-`parameters`. Useful for estimating the effect of a predictor on a parameter, or the
-difference between groups, together with the parameters of the sessions.
+is fitted, which has the terms of its regression and their priors. Useful for estimating the
+effect of a predictor on a parameter, or the difference between groups, together with the
+parameters of the sessions.
+
+# Keyword arguments
+- `default_priors=DefaultRegressionPriors()`: the priors of the terms of every regression
+  that are given without one, by their kind, as a [`DefaultRegressionPriors`](@ref). The
+  default priors of a `RegressionParameter` are used instead, where it gives them.
+- `default_settings=DefaultRegressionSettings()`: the coding of the categorical predictors
+  and whether varying effects are centered, for the terms of every regression that are
+  given without them, as a [`DefaultRegressionSettings`](@ref). The default settings of a
+  `RegressionParameter` are used instead, where it gives them.
+
+The regressions are kept in the field `parameters`, each with its terms given their default
+priors and settings, and the default priors and settings in fields of the same name.
 
 A full model builds the design of every regression once, before it is made, from the table
 that [`MultipleSessionsInfo`](@ref) keeps, so sessions that were prepared one at a time can
@@ -940,32 +1006,54 @@ parameters_model = HierarchicalRegressionParameters((;
         CategoricalPredictor(:condition, Normal(0, 1)),
         Interaction((:diagnosis, :condition), Normal(0, 0.5)),
         VaryingEffects(
-            :participant,
-            Intercept(Exponential(1)),
-            CategoricalPredictor(:condition, Exponential(0.5));
-            group_by = :diagnosis,
+            :participant, Intercept(), CategoricalPredictor(:condition); group_by = :diagnosis
         ),
-        VaryingEffects((:id, :block), Intercept(Exponential(1)); name = :session);
+        VaryingEffects((:id, :block), Intercept(); name = :session);
         transformation = logistic,
     ),
     inverse_temperature = RegressionParameter(
         Intercept(Normal(0, 1)),
-        VaryingEffects((:id, :block), Intercept(Exponential(1)); name = :session);
+        VaryingEffects((:id, :block), Intercept(); name = :session);
         transformation = exp,
+        #Its own default prior of a varying intercept, which is used instead of the one below
+        default_priors = DefaultRegressionPriors(; varying_intercept = Exponential(0.5)),
     ),
-))
+); default_priors = DefaultRegressionPriors(; varying_intercept = Exponential(1), varying_slope = Exponential(0.5)))
 ```
 """
 struct HierarchicalRegressionParameters{
-    Tparameters<:NamedTuple,Tdesigns<:Union{Nothing,NamedTuple}
+    Tparameters<:NamedTuple,
+    Tdesigns<:Union{Nothing,NamedTuple},
+    Tdefault_priors<:DefaultRegressionPriors,
+    Tdefault_settings<:DefaultRegressionSettings,
 } <: AbstractParametersModel
     parameters::Tparameters
     designs::Tdesigns
+    default_priors::Tdefault_priors
+    default_settings::Tdefault_settings
 
-    #Takes a RegressionParameter for each parameter. The designs of the regressions aren't built yet
-    function HierarchicalRegressionParameters(parameters::NamedTuple)
+    #Takes a RegressionParameter for each parameter, and gives the terms of each regression their default priors and settings. The designs of the regressions aren't built yet
+    function HierarchicalRegressionParameters(
+        parameters::NamedTuple;
+        default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
+        default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
+    )
         foreach(check_is_regression_parameter, keys(parameters), values(parameters))
-        return new{typeof(parameters),Nothing}(parameters, nothing)
+        names = keys(parameters)
+        with_defaults = NamedTuple{names}(
+            map(
+                (name, regression_parameter) -> with_default_priors_and_settings(
+                    regression_parameter, default_priors, default_settings, name
+                ),
+                names,
+                values(parameters),
+            ),
+        )
+        return new{
+            typeof(with_defaults),Nothing,typeof(default_priors),typeof(default_settings)
+        }(
+            with_defaults, nothing, default_priors, default_settings
+        )
     end
 
     #The same model with the designs of its regressions for the sessions it is prepared for
@@ -973,7 +1061,17 @@ struct HierarchicalRegressionParameters{
         parameters_model::HierarchicalRegressionParameters, designs::NamedTuple
     )
         parameters = parameters_model.parameters
-        return new{typeof(parameters),typeof(designs)}(parameters, designs)
+        return new{
+            typeof(parameters),
+            typeof(designs),
+            typeof(parameters_model.default_priors),
+            typeof(parameters_model.default_settings),
+        }(
+            parameters,
+            designs,
+            parameters_model.default_priors,
+            parameters_model.default_settings,
+        )
     end
 end
 
@@ -1053,13 +1151,99 @@ function check_has_columns(columns::Tuple{Vararg{Symbol}}, description::String)
 end
 
 """
+    with_default_priors_and_settings(regression_parameter, model_default_priors,
+                                     model_default_settings, parameter_name)
+
+Return `regression_parameter`, the [`RegressionParameter`](@ref) of the parameter
+`parameter_name`, with the terms without a prior given the default prior of their kind, and
+those without a coding or a choice of centering the default settings: those of the
+regression where it gives them, and otherwise those of the
+[`HierarchicalRegressionParameters`](@ref), `model_default_priors` and
+`model_default_settings`, as [`merge_default_priors`](@ref) and
+[`merge_default_settings`](@ref) merge them. A term without a prior is an error. Used by the
+constructor of `HierarchicalRegressionParameters`.
+"""
+function with_default_priors_and_settings(
+    regression_parameter::RegressionParameter,
+    model_default_priors::DefaultRegressionPriors,
+    model_default_settings::DefaultRegressionSettings,
+    parameter_name::Symbol,
+)
+    default_priors = merge_default_priors(
+        model_default_priors, regression_parameter.default_priors
+    )
+    default_settings = merge_default_settings(
+        model_default_settings, regression_parameter.default_settings
+    )
+    description = "the regression of $parameter_name"
+
+    #The terms without a prior take the default prior of their kind, and those without a coding or a choice of centering the default ones
+    terms = map(values(regression_parameter.terms)) do term
+        with_prior = with_default_prior(term, default_priors)
+        return with_default_settings(with_prior, default_settings, description)
+    end
+
+    #Every coefficient needs a prior
+    foreach(term -> check_has_prior(term, description), terms)
+    return RegressionParameter(
+        regression_parameter, NamedTuple{keys(regression_parameter.terms)}(terms)
+    )
+end
+
+"""
+    merge_default_priors(model_default_priors, own_default_priors)
+
+Return the default priors of one regression: each of its own, those of its
+[`RegressionParameter`](@ref), that is given, and where it gives `nothing`, the one of the
+[`HierarchicalRegressionParameters`](@ref). Used by
+[`with_default_priors_and_settings`](@ref).
+"""
+function merge_default_priors(
+    model_default_priors::DefaultRegressionPriors,
+    own_default_priors::DefaultRegressionPriors,
+)
+    own_or_model(field) = something(
+        getfield(own_default_priors, field), Some(getfield(model_default_priors, field))
+    )
+    return DefaultRegressionPriors(;
+        intercept=own_or_model(:intercept),
+        continuous_predictor=own_or_model(:continuous_predictor),
+        categorical_predictor=own_or_model(:categorical_predictor),
+        interaction=own_or_model(:interaction),
+        varying_intercept=own_or_model(:varying_intercept),
+        varying_slope=own_or_model(:varying_slope),
+    )
+end
+"""
+    merge_default_settings(model_default_settings, own_default_settings)
+
+Return the default settings of one regression: each of its own, those of its
+[`RegressionParameter`](@ref), that is given, and where it gives `nothing`, the one of the
+[`HierarchicalRegressionParameters`](@ref), and where neither gives one, the coding `:dummy`
+and non-centered deviations. Used by [`with_default_priors_and_settings`](@ref).
+"""
+function merge_default_settings(
+    model_default_settings::DefaultRegressionSettings,
+    own_default_settings::DefaultRegressionSettings,
+)
+    return DefaultRegressionSettings(;
+        coding=something(
+            own_default_settings.coding, model_default_settings.coding, :dummy
+        ),
+        centered=something(
+            own_default_settings.centered, model_default_settings.centered, false
+        ),
+    )
+end
+
+"""
     with_default_prior(term, default_priors)
 
 Return `term`, a term given to a [`RegressionParameter`](@ref), with the prior of its kind
 in `default_priors`, a [`DefaultRegressionPriors`](@ref), when it has no prior, and
 [`VaryingEffects`](@ref) with the prior of the standard deviation of each of their terms
-that has none. Terms with a prior are returned as they are, and so is anything that isn't a
-term, for the constructor to report. Used by the constructor of `RegressionParameter`.
+that has none. Terms with a prior are returned as they are. Used by
+[`with_default_priors_and_settings`](@ref).
 """
 with_default_prior(term, ::DefaultRegressionPriors) = term
 function with_default_prior(
@@ -1086,19 +1270,22 @@ function with_default_prior(
 end
 
 """
-    with_default_settings(term, default_settings)
+    with_default_settings(term, default_settings, description)
 
-Return `term`, a term given to a [`RegressionParameter`](@ref), with the settings in
-`default_settings`, a [`DefaultRegressionSettings`](@ref), that it was given without: the
-coding of a [`CategoricalPredictor`](@ref), also of one that an [`Interaction`](@ref) was
-given itself, and for [`VaryingEffects`](@ref) whether they are centered and the coding of
-their categorical predictors. A term's own settings are kept, and anything else is returned
-as it is. A reference level is an error when the default coding is `:full_dummy`, which has
-none. Used by the constructor of `RegressionParameter`.
+Return `term`, a term of `description`, such as `"the regression of learning_rate"`, with
+the settings in `default_settings`, a [`DefaultRegressionSettings`](@ref) which gives each,
+that it was given without: the coding of a [`CategoricalPredictor`](@ref), also of one that
+an [`Interaction`](@ref) was given itself, and for [`VaryingEffects`](@ref) whether they are
+centered and the coding of their categorical predictors. A term's own settings are kept,
+and anything else is returned as it is. A reference level is an error when the default
+coding is `:full_dummy`, which has none. Used by
+[`with_default_priors_and_settings`](@ref).
 """
-with_default_settings(term, ::DefaultRegressionSettings) = term
+with_default_settings(term, ::DefaultRegressionSettings, description::String) = term
 function with_default_settings(
-    predictor::CategoricalPredictor, default_settings::DefaultRegressionSettings
+    predictor::CategoricalPredictor,
+    default_settings::DefaultRegressionSettings,
+    description::String,
 )
     predictor.coding === nothing || return predictor
 
@@ -1106,7 +1293,7 @@ function with_default_settings(
     if default_settings.coding === :full_dummy && predictor.reference_level !== nothing
         throw(
             ArgumentError(
-                "The categorical predictor $(predictor.name) has the reference level $(repr(predictor.reference_level)), but it takes the coding :full_dummy from the DefaultRegressionSettings, which has a coefficient for every level and no reference level. Give the predictor a coding of its own, such as coding = :dummy.",
+                "The categorical predictor $(predictor.name) of $description has the reference level $(repr(predictor.reference_level)), but it takes the coding :full_dummy from the DefaultRegressionSettings, which has a coefficient for every level and no reference level. Give the predictor a coding of its own, such as coding = :dummy.",
             ),
         )
     end
@@ -1119,19 +1306,24 @@ function with_default_settings(
     )
 end
 function with_default_settings(
-    interaction::Interaction, default_settings::DefaultRegressionSettings
+    interaction::Interaction,
+    default_settings::DefaultRegressionSettings,
+    description::String,
 )
     predictors = map(
-        predictor -> with_default_settings(predictor, default_settings),
+        predictor -> with_default_settings(predictor, default_settings, description),
         interaction.predictors,
     )
     return Interaction(predictors, interaction.prior; name=interaction.name)
 end
 function with_default_settings(
-    varying_effects::VaryingEffects, default_settings::DefaultRegressionSettings
+    varying_effects::VaryingEffects,
+    default_settings::DefaultRegressionSettings,
+    description::String,
 )
     terms = map(
-        term -> with_default_settings(term, default_settings), values(varying_effects.terms)
+        term -> with_default_settings(term, default_settings, description),
+        values(varying_effects.terms),
     )
     return VaryingEffects(
         varying_effects.columns,
@@ -1171,31 +1363,33 @@ function varying_default_prior_field(
 end
 
 """
-    check_has_prior(term)
+    check_has_prior(term, description)
 
-Throw an informative error if `term`, a term of a [`RegressionParameter`](@ref) after it
-was given the default priors, has no prior, or if a term of [`VaryingEffects`](@ref) has
-none, naming the field of [`DefaultRegressionPriors`](@ref) that would give it one. Used by
-the constructor of `RegressionParameter`.
+Throw an informative error if `term`, a term of `description`, such as
+`"the regression of learning_rate"`, after it was given the default priors, has no prior,
+or if a term of [`VaryingEffects`](@ref) has none, naming the field of
+[`DefaultRegressionPriors`](@ref) that would give it one. Used by
+[`with_default_priors_and_settings`](@ref).
 """
 function check_has_prior(
-    term::Union{Intercept,ContinuousPredictor,CategoricalPredictor,Interaction}
+    term::Union{Intercept,ContinuousPredictor,CategoricalPredictor,Interaction},
+    description::String,
 )
     term.prior === nothing || return nothing
     field = default_prior_field(term)
     return throw(
         ArgumentError(
-            "The term $(term.name) of a RegressionParameter has no prior. Give it one, as in ContinuousPredictor(:age, Normal(0, 1)), or give the RegressionParameter default_priors = DefaultRegressionPriors(; $field = Normal(0, 1)) for every term of its kind without one.",
+            "The term $(term.name) of $description has no prior. Give it one, as in ContinuousPredictor(:age, Normal(0, 1)), or give default_priors = DefaultRegressionPriors(; $field = Normal(0, 1)) to the HierarchicalRegressionParameters, or to the RegressionParameter, for every term of its kind without one.",
         ),
     )
 end
-function check_has_prior(varying_effects::VaryingEffects)
+function check_has_prior(varying_effects::VaryingEffects, description::String)
     for term in values(varying_effects.terms)
         term.prior === nothing || continue
         field = varying_default_prior_field(term)
         throw(
             ArgumentError(
-                "The term $(term.name) of the varying effects $(varying_effects.name) has no prior. Give it the prior of the standard deviation of its deviations, as in Intercept(Exponential(1)), or give the RegressionParameter default_priors = DefaultRegressionPriors(; $field = Exponential(1)) for every term of its kind without one.",
+                "The term $(term.name) of the varying effects $(varying_effects.name) of $description has no prior. Give it the prior of the standard deviation of its deviations, as in Intercept(Exponential(1)), or give default_priors = DefaultRegressionPriors(; $field = Exponential(1)) to the HierarchicalRegressionParameters, or to the RegressionParameter, for every term of its kind without one.",
             ),
         )
     end
