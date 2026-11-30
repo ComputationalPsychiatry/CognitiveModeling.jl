@@ -20,7 +20,7 @@ Public = false
 Pages = ["simulation/mask_timesteps.jl"]
 ```
 
-## Instantiated models and name maps
+## Instantiated models
 
 ```@autodocs
 Modules = [CognitiveModeling]

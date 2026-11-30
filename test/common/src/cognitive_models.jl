@@ -1488,3 +1488,52 @@ function log_density_of_latents_by_hand(model::EveryFeature, parameters, latents
         init=0.0,
     )
 end
+
+## Mixtures and selections of models ##
+#The parameters of one model of a mixture or a selection, from the flat parameters of the combined model, where their
+#names start with the name of the model and two underscores
+function parameters_of_combined_model(parameters::NamedTuple, model_name)
+    prefix = "$(model_name)__"
+    names = filter(name -> startswith(string(name), prefix), collect(keys(parameters)))
+    return NamedTuple{Tuple(Symbol(chopprefix(string(name), prefix)) for name in names)}(
+        Tuple(parameters[name] for name in names)
+    )
+end
+
+#The likelihood of the outputs of one timestep under one model of a mixture, by hand: the model received every input and
+#every output before it, whichever model gave them, so it is what the timestep adds to the model's log likelihood of the
+#timesteps up to it
+function likelihood_of_timestep_by_hand(model, parameters, timesteps, t)
+    return exp(
+        log_likelihood_by_hand(model, parameters, timesteps[1:t]) -
+        log_likelihood_by_hand(model, parameters, timesteps[1:(t - 1)]),
+    )
+end
+
+#The log likelihood of the outputs of a mixture of models by hand: on each timestep, the logarithm of the sum of the
+#likelihoods of its outputs under each model, each times the weight of the model
+function log_likelihood_by_hand(model::ModelMixture, parameters, timesteps, latents=(;))
+    model_names = keys(model.models)
+    return sum(eachindex(timesteps); init=0.0) do t
+        return log(
+            sum(eachindex(model_names)) do index
+                name = model_names[index]
+                return parameters.mixture_weights[index] * likelihood_of_timestep_by_hand(
+                    model.models[name],
+                    parameters_of_combined_model(parameters, name),
+                    timesteps,
+                    t,
+                )
+            end,
+        )
+    end
+end
+
+#The log likelihood of the outputs of a selection of models by hand: that of the selected model, the second for true
+function log_likelihood_by_hand(model::ModelSelection, parameters, timesteps, latents=(;))
+    selected = parameters.selected_model
+    name = keys(model.models)[selected isa Bool ? selected + 1 : selected]
+    return log_likelihood_by_hand(
+        model.models[name], parameters_of_combined_model(parameters, name), timesteps
+    )
+end

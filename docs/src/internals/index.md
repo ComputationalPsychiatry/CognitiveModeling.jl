@@ -3,7 +3,8 @@
 These are only used inside the package, and can change without notice. What users work with
 is under [API](@ref).
 
-- [Defining models](defining_models.md)
+- [Defining models](defining_models.md), and
+  [mixtures and selections of models](model_mixture_and_selection.md)
 - [Simulation](simulation.md)
 - [Saving trajectories](saving_trajectories.md)
 - [Fitting](fitting.md), with the internals of
@@ -14,6 +15,7 @@ is under [API](@ref).
 ```@index
 Pages = [
     "defining_models.md",
+    "model_mixture_and_selection.md",
     "simulation.md",
     "saving_trajectories.md",
     "fitting.md",

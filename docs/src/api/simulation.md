@@ -16,7 +16,7 @@ Private = false
 Pages = ["simulation/simulate.jl"]
 ```
 
-## Instantiated models and name maps
+## Instantiated models
 
 ```@autodocs
 Modules = [CognitiveModeling]

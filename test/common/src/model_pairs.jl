@@ -345,6 +345,39 @@ const MODEL_PAIRS = [
 #The pair of a name
 pair_named(name) = only(filter(pair -> pair.name == name, MODEL_PAIRS))
 
+#A mixture and a selection of the baseline and the model without states, each with the baseline's environment. They are
+#beside the pairs above, which every suite goes through, since a simulated mixture draws the model of each timestep, so
+#that its log likelihood isn't that of the distributions it gave, and a selection has a parameter that isn't a real
+#number. The inference cases of full models use them
+const MIXTURE_PAIR = (;
+    name="ModelMixture",
+    model=distributions -> ModelMixture((;
+        learner=Baseline(distributions), reactive=WithoutStates(distributions)
+    )),
+    environment=BaselineEnvironment,
+    cognitive_parameters=(;
+        mixture_weights=[0.7, 0.3],
+        learner__learning_rate=0.3,
+        learner__inverse_temperature=2.0,
+        reactive__inverse_temperature=1.5,
+    ),
+    environment_parameters=(; reward_probability=0.8),
+)
+const SELECTION_PAIR = (;
+    name="ModelSelection",
+    model=distributions -> ModelSelection((;
+        learner=Baseline(distributions), reactive=WithoutStates(distributions)
+    )),
+    environment=BaselineEnvironment,
+    cognitive_parameters=(;
+        selected_model=2,
+        learner__learning_rate=0.3,
+        learner__inverse_temperature=2.0,
+        reactive__inverse_temperature=1.5,
+    ),
+    environment_parameters=(; reward_probability=0.8),
+)
+
 #The pairs whose distributions all have means, which simulate without randomness with them
 const PAIRS_WITH_MEANS = filter(
     pair -> !(pair.name in ("NamedTupleAttributes", "SymbolOutput", "EveryFeature")),

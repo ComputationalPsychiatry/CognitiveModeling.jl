@@ -771,6 +771,28 @@ function full_model_cases(distributions; missing_values=true)
             ),
         ),
         case(
+            "A mixture of two models",
+            distributions;
+            pair=MIXTURE_PAIR,
+            parameters_model=IndependentParameters((;
+                mixture_weights=dirichlet(distributions, [2.0, 2.0]),
+                learner__learning_rate=beta(distributions, 2, 2),
+                learner__inverse_temperature=log_normal(distributions, 0, 0.5),
+                reactive__inverse_temperature=log_normal(distributions, 0, 0.5),
+            )),
+        ),
+        case(
+            "A selection of one of two models",
+            distributions;
+            pair=SELECTION_PAIR,
+            parameters_model=IndependentParameters((;
+                selected_model=categorical(distributions, [0.4, 0.6]),
+                learner__learning_rate=beta(distributions, 2, 2),
+                learner__inverse_temperature=log_normal(distributions, 0, 0.5),
+                reactive__inverse_temperature=log_normal(distributions, 0, 0.5),
+            )),
+        ),
+        case(
             "Parameters that can turn invalid",
             distributions;
             pair=pair_named("WithInvalidParameters"),

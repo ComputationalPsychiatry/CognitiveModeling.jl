@@ -65,6 +65,17 @@ using CognitiveModeling:
     stopping_criterion_of_either_model, check_stopping_criterion_not_met
 using CognitiveModeling: data_continues_after, session_parameters_valid
 using CognitiveModeling: is_stochastic, describe_model
+using CognitiveModeling:
+    CombinationOfModels,
+    n_models,
+    context_of_model,
+    outputs_in_combined_names,
+    named_state,
+    select_by_index,
+    model_index,
+    check_weight_for_each_model,
+    draw_model_index,
+    parameters_valid_in_every_model
 using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
@@ -80,8 +91,12 @@ using Turing: DynamicPPL
 using Turing.DynamicPPL: VarName
 #Loaded with Turing.jl, through DynamicPPL.jl, and a trigger of the extension, for the pointwise log-likelihoods of a session
 using PartitionedDistributions: PartitionedDistributions
+#Loaded with Turing.jl too, through Distributions.jl, and a trigger of the extension, for the log density of a mixture of models
+using LogExpFunctions: logsumexp
 
 include("extension_defaults.jl")
+#The Turing.jl models of the mixtures and the selections of models, and the distributions of their outputs
+include("defining_models/model_mixture_and_selection.jl")
 #The full model, made from its parts, the Turing.jl models of the full model, the sessions, a session and a timestep, each in a file named after it, and the helpers they use, in files named after the models they serve
 include("full_model.jl")
 include("behavioral_models/full_model.jl")

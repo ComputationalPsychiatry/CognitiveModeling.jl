@@ -62,6 +62,14 @@ Public = false
 Pages = ["defining_models/utility_functions/compare_names.jl"]
 ```
 
+### Passing values on under other names
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["defining_models/utility_functions/map_names.jl"]
+```
+
 ### Checking attributes against a model's names
 
 ```@autodocs
