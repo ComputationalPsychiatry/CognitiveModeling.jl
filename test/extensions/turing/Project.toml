@@ -2,6 +2,7 @@
 CognitiveModeling = "fb591072-6176-4d65-bab3-e9e4c4edc80d"
 CommonTestFunctionality = "7693ca21-d518-48fb-9fab-23cd56a26025"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 PosteriorStats = "7f36be82-ad55-44ba-a5c0-b8b5480d7aa5"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
@@ -13,6 +14,7 @@ CommonTestFunctionality = {path = "../../common"}
 
 [compat]
 JET = "0.13"
+LinearAlgebra = "1"
 PosteriorStats = "0.4"
 Random = "1"
 Test = "1"

@@ -166,6 +166,11 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
+        bug="Enzyme with runtime activity throws on the full model of a regression with correlated varying effects, whose correlation matrix is sampled as the Cholesky factor of an LKJCholesky. Forward mode throws an IllegalTypeAnalysisException where the standard normal values of the coefficients, each a view of the vector of variables, are joined into a matrix, in Base's hcat of a matrix and a view. Reverse mode throws an EnzymeNoShadowError in the model of the regressions, which takes the correlated values. Joined with stack instead of hcat, forward mode throws an EnzymeNoDerivativeError, since Enzyme has no forward rule for BLAS's triangular matrix product, trmm, and reverse mode the same error as before. Without runtime activity, the EnzymeRuntimeActivityError above comes first. The same regression with independent varying effects is right, and so was a model of an LKJCholesky alone. Not reported yet",
+        backends=["Enzyme forward, runtime activity", "Enzyme reverse, runtime activity"],
+        cases=["A regression with every kind of term, without missing values"],
+    ),
+    (;
         bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a session whose stopping criterion is met once a value passes a threshold, which the session checks on every timestep, ends on another timestep, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
         backends=["ReverseDiff, compiled tape"],
         only_when_prepared_elsewhere=true,

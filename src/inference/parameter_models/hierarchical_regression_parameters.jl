@@ -299,7 +299,10 @@ default prior for a varying intercept or a varying slope, from its
 [`DefaultRegressionPriors`](@ref). Each coefficient has a standard deviation of its own. A
 varying slope needs values that differ between the sessions of a level, such as a condition
 that changes between the blocks of a participant, and a predictor that an interaction in
-varying effects names is a term of the same varying effects.
+varying effects names is a term of the same varying effects. The deviations of the
+coefficients of varying effects of one name are correlated with each other, also across the
+regressions of different parameters, as [`HierarchicalRegressionParameters`](@ref)
+describes.
 
 # Keyword arguments
 - `group_by=nothing`: a column of the table that the sessions were split from, or a tuple of
@@ -409,9 +412,62 @@ struct VaryingEffects{
 end
 
 """
+    LKJCholeskyPrior(eta)
+
+The prior of the correlations between the deviations of the coefficients of
+[`VaryingEffects`](@ref) of one name in a [`HierarchicalRegressionParameters`](@ref): an
+LKJ distribution with the shape `eta` over their correlation matrix, sampled as the
+matrix's Cholesky factor, with a row and a column for each coefficient, which the model
+counts when it is prepared for the sessions. Each inference backend makes a distribution of
+its own from it, such as `LKJCholesky` of Distributions.jl. It is given in the
+`correlation_priors` of a `HierarchicalRegressionParameters`, or as the default prior
+`correlation` of a [`DefaultRegressionPriors`](@ref). `eta` is kept in a field of the same
+name, and must be positive.
+
+With `eta = 1`, every correlation matrix is equally likely, as with the default prior of
+brms. For two coefficients, this is flat, a uniform prior of their correlation between -1
+and 1, but with more coefficients, each correlation's prior narrows around 0. A larger
+`eta` makes weak correlations more likely, and a smaller one strong correlations. Since the
+data of a study often say little about the correlations, a weakly informative prior, such as
+`eta = 2`, often samples better than `eta = 1`, and is often the better choice.
+
+# Examples
+```jldoctest
+julia> LKJCholeskyPrior(2.0).eta
+2.0
+```
+"""
+struct LKJCholeskyPrior{Teta<:Real}
+    eta::Teta
+
+    #Takes the shape, which must be positive
+    function LKJCholeskyPrior(eta::Real)
+        if !(eta > 0)
+            throw(
+                ArgumentError(
+                    "The shape eta of an LKJCholeskyPrior must be positive, but it is $eta."
+                ),
+            )
+        end
+        return new{typeof(eta)}(eta)
+    end
+end
+
+"""
+    CorrelationPriorNotGiven()
+
+The marker of a [`DefaultRegressionPriors`](@ref) that isn't given a default prior of
+correlations, `correlation`, which differs from `nothing`, which is given for independent
+varying effects. Used by `DefaultRegressionPriors` and
+[`build_correlated_varying_effects`](@ref).
+"""
+struct CorrelationPriorNotGiven end
+
+"""
     DefaultRegressionPriors(; intercept=nothing, continuous_predictor=nothing,
                             categorical_predictor=nothing, interaction=nothing,
-                            varying_intercept=nothing, varying_slope=nothing)
+                            varying_intercept=nothing, varying_slope=nothing,
+                            correlation)
 
 The priors of the terms of a regression that are given without one, by their kind:
 `intercept` for an [`Intercept`](@ref), `continuous_predictor` for a
@@ -424,6 +480,15 @@ all its parameters, and a [`RegressionParameter`](@ref) for its own terms, which
 its default priors where it gives one, and those of the `HierarchicalRegressionParameters`
 where it gives `nothing`. A term without a prior of its own or a default one is an error.
 Each prior is kept in a field of the same name.
+
+`correlation` is the default prior of the correlations between the deviations of the
+coefficients of `VaryingEffects` of one name, across the regressions of all parameters, as
+`HierarchicalRegressionParameters` describes: an [`LKJCholeskyPrior`](@ref), a distribution
+that the inference backend takes, or `nothing` for independent deviations. Unless it is
+given, varying effects whose coefficients can be correlated need a prior of their own in the
+`correlation_priors` of the `HierarchicalRegressionParameters`. Correlations span the
+regressions, so only the default priors of the `HierarchicalRegressionParameters` can give
+it, and those of a `RegressionParameter` that give it are an error.
 
 # Examples
 ```jldoctest
@@ -446,6 +511,7 @@ struct DefaultRegressionPriors{
     Tinteraction,
     Tvarying_intercept,
     Tvarying_slope,
+    Tcorrelation,
 }
     intercept::Tintercept
     continuous_predictor::Tcontinuous_predictor
@@ -453,8 +519,9 @@ struct DefaultRegressionPriors{
     interaction::Tinteraction
     varying_intercept::Tvarying_intercept
     varying_slope::Tvarying_slope
+    correlation::Tcorrelation
 
-    #Takes the prior of each kind of term, with no prior for a kind that isn't given one
+    #Takes the prior of each kind of term, with no prior for a kind that isn't given one, and the default prior of correlations, which is marked as not given unless it is
     function DefaultRegressionPriors(;
         intercept=nothing,
         continuous_predictor=nothing,
@@ -462,6 +529,7 @@ struct DefaultRegressionPriors{
         interaction=nothing,
         varying_intercept=nothing,
         varying_slope=nothing,
+        correlation=CorrelationPriorNotGiven(),
     )
         return new{
             typeof(intercept),
@@ -470,6 +538,7 @@ struct DefaultRegressionPriors{
             typeof(interaction),
             typeof(varying_intercept),
             typeof(varying_slope),
+            typeof(correlation),
         }(
             intercept,
             continuous_predictor,
@@ -477,6 +546,7 @@ struct DefaultRegressionPriors{
             interaction,
             varying_intercept,
             varying_slope,
+            correlation,
         )
     end
 end
@@ -486,13 +556,14 @@ end
 
 The settings of the terms of a regression that are given without them: `coding`, the coding
 of the levels of a [`CategoricalPredictor`](@ref), which is `:dummy`, `:effects` or
-`:full_dummy`, and `centered`, whether the deviations of [`VaryingEffects`](@ref) are sampled
-from their normal distribution directly. A [`HierarchicalRegressionParameters`](@ref) takes
-them for the regressions of all its parameters, and a [`RegressionParameter`](@ref) for its
-own terms, which then have its settings where it gives one, and those of the
-`HierarchicalRegressionParameters` where it gives `nothing`. A setting that neither gives is
-`:dummy` for the coding and `false` for `centered`. A term's own setting is used when it has
-one. Each setting is kept in a field of the same name.
+`:full_dummy`, and `centered`, whether the deviations of [`VaryingEffects`](@ref) are
+sampled from their normal distribution directly. A
+[`HierarchicalRegressionParameters`](@ref) takes them for the regressions of all its
+parameters, and a [`RegressionParameter`](@ref) for its own terms, which then have its
+settings where it gives one, and those of the `HierarchicalRegressionParameters` where it
+gives `nothing`. A setting that neither gives is `:dummy` for the coding and `false` for
+`centered`. A term's own setting is used when it has one. Each setting is kept in a field of
+the same name.
 
 # Examples
 ```jldoctest
@@ -768,20 +839,23 @@ left-hand side is the name of the parameter. An intercept is included unless the
 that isn't a term of its own in the same sum is given to the `Interaction` itself, so that
 `age & diagnosis` on its own is the interaction without the main effects.
 `(terms | columns)` are `VaryingEffects` over `columns`, or over the combinations of the
-values of several columns joined by `&`, as in `(1 | participant & block)`, and their
-deviations are independent, where MixedModels.jl correlates those within one bar. Terms
+values of several columns joined by `&`, as in `(1 | participant & block)`, whose
+deviations are correlated with those of all varying effects of the same name, as
+[`HierarchicalRegressionParameters`](@ref) describes, where MixedModels.jl correlates those
+within one bar. Terms
 that a formula can't express, such as `VaryingEffects` with `group_by`, are given after the
 formula.
 
 A column is a `ContinuousPredictor`, unless `categorical_predictors` has it, which makes it
 a `CategoricalPredictor`. `categorical_predictors` takes the name of a column, such as
 `:diagnosis`, or a tuple of names, such as `(:diagnosis, :site)`. A column that is named has
-the default coding, and the level of the first session as its reference level, where StatsModels.jl takes the first level in sorted order. In the place of a name,
-a [`CategoricalPredictor`](@ref) gives the coding or the reference level of its column,
-such as `CategoricalPredictor(:diagnosis; coding = :effects, reference_level = "control")`.
-It reads one column and is named after it, and its prior is given in `priors`, as those of
-the other terms are. A column is the same predictor wherever the formula has it: as a term
-of its own, in an interaction and in varying effects.
+the default coding, and the level of the first session as its reference level, where
+StatsModels.jl takes the first level in sorted order. In the place of a name, a
+[`CategoricalPredictor`](@ref) gives the coding or the reference level of its column, such
+as `CategoricalPredictor(:diagnosis; coding = :effects, reference_level = "control")`. It
+reads one column and is named after it, and its prior is given in `priors`, as those of the
+other terms are. A column is the same predictor wherever the formula has it: as a term of
+its own, in an interaction and in varying effects.
 
 Each term is named as the term of its kind is named, and `priors` gives the priors of terms
 by those names, such as
@@ -948,7 +1022,8 @@ end
 
 """
     HierarchicalRegressionParameters(parameters; default_priors=DefaultRegressionPriors(),
-                                     default_settings=DefaultRegressionSettings())
+                                     default_settings=DefaultRegressionSettings(),
+                                     correlation_priors=(;))
 
 The parameter model of a full model which gives each parameter of every session by a
 regression on columns of the table that the sessions were split from, such as the age and
@@ -966,9 +1041,34 @@ parameters of the sessions.
   and whether varying effects are centered, for the terms of every regression that are
   given without them, as a [`DefaultRegressionSettings`](@ref). The default settings of a
   `RegressionParameter` are used instead, where it gives them.
+- `correlation_priors::NamedTuple=(;)`: the prior of the correlations between the deviations
+  of the varying effects of each name, under the name, such as
+  `(; participant = LKJCholeskyPrior(2.0), session = nothing)`: an
+  [`LKJCholeskyPrior`](@ref), a distribution that the inference backend takes, or `nothing`
+  for independent deviations. Varying effects whose name it doesn't give have the default
+  prior `correlation` of `default_priors`.
+
+# Correlated varying effects
+The deviations of the coefficients of [`VaryingEffects`](@ref) of one name, such as
+`participant`, are correlated with each other across the regressions of all parameters:
+intercepts with slopes, and the varying effects of one parameter with those of another.
+Their correlation matrix has the prior that `correlation_priors` gives under their name, or
+else the default prior of correlations in `default_priors`, and varying effects whose
+coefficients can be correlated need one of them, as every coefficient needs a prior. An
+[`LKJCholeskyPrior`](@ref) with `eta = 1`, the default of brms, makes every correlation
+matrix equally likely, and a larger `eta`, such as 2, makes weak correlations more likely,
+which often samples better. Giving the varying effects of one parameter a name of their own
+keeps them apart from the others. The varying effects of one name must be over the same
+columns, and grouped by the same columns, with a correlation matrix for each group when they
+are grouped. Centered varying effects aren't correlated, and a prior of their correlations
+in `correlation_priors` is an error. The correlation matrix is a variable of its own, named
+after the varying effects under `varying_effects`, as in
+`varying_effects.participant.correlation`, and the variables of each coefficient keep their
+names.
 
 The regressions are kept in the field `parameters`, each with its terms given their default
-priors and settings, and the default priors and settings in fields of the same name.
+priors and settings, and the default priors and settings and `correlation_priors` in fields
+of the same name.
 
 A full model builds the design of every regression once, before it is made, from the table
 that [`MultipleSessionsInfo`](@ref) keeps, so sessions that were prepared one at a time can
@@ -991,34 +1091,57 @@ each parameter:
   `n_levels`, the symbol name of each level, `level_symbol_names`, and `groups`, which is
   `nothing` without groups and otherwise has the group of every level,
   `group_of_each_level`, the number of groups, `n_groups`, and the symbol name of each
-  group, `group_symbol_names`.
+  group, `group_symbol_names`. `correlated_rows` is `nothing` for independent varying
+  effects, and otherwise has the rows of their coefficients among those of the correlated
+  varying effects of their name.
+
+The field `correlations` is `nothing` until then as well, and afterwards has, under the name
+of each of the correlated varying effects, their prior, `prior`, the number of their
+coefficients, `n_coefficients`, the parameter and the name of each coefficient, in the order
+of the rows and columns of the correlation matrix, `coefficient_paths`, the names of the
+coefficients of each parameter, `coefficients_of_parameters`, the rows of each parameter's
+coefficients, `rows`, and their `levels`.
 
 # Examples
 ```julia
 using Turing
 using LogExpFunctions: logistic
 
-parameters_model = HierarchicalRegressionParameters((;
-    learning_rate = RegressionParameter(
-        Intercept(Normal(0, 1)),
-        ContinuousPredictor(:age, Normal(0, 0.5)),
-        CategoricalPredictor(:diagnosis, Normal(0, 1); reference_level = "control"),
-        CategoricalPredictor(:condition, Normal(0, 1)),
-        Interaction((:diagnosis, :condition), Normal(0, 0.5)),
-        VaryingEffects(
-            :participant, Intercept(), CategoricalPredictor(:condition); group_by = :diagnosis
+parameters_model = HierarchicalRegressionParameters(
+    (;
+        learning_rate = RegressionParameter(
+            Intercept(Normal(0, 1)),
+            ContinuousPredictor(:age, Normal(0, 0.5)),
+            CategoricalPredictor(:diagnosis, Normal(0, 1); reference_level = "control"),
+            CategoricalPredictor(:condition, Normal(0, 1)),
+            Interaction((:diagnosis, :condition), Normal(0, 0.5)),
+            VaryingEffects(
+                :participant,
+                Intercept(),
+                CategoricalPredictor(:condition);
+                group_by = :diagnosis,
+            ),
+            VaryingEffects((:id, :block), Intercept(); name = :session);
+            transformation = logistic,
         ),
-        VaryingEffects((:id, :block), Intercept(); name = :session);
-        transformation = logistic,
+        inverse_temperature = RegressionParameter(
+            Intercept(Normal(0, 1)),
+            VaryingEffects((:id, :block), Intercept(); name = :session);
+            transformation = exp,
+            #Its own default prior of a varying intercept, used instead of the one below
+            default_priors = DefaultRegressionPriors(;
+                varying_intercept = Exponential(0.5)
+            ),
+        ),
+    );
+    default_priors = DefaultRegressionPriors(;
+        varying_intercept = Exponential(1),
+        varying_slope = Exponential(0.5),
+        correlation = LKJCholeskyPrior(2.0),
     ),
-    inverse_temperature = RegressionParameter(
-        Intercept(Normal(0, 1)),
-        VaryingEffects((:id, :block), Intercept(); name = :session);
-        transformation = exp,
-        #Its own default prior of a varying intercept, which is used instead of the one below
-        default_priors = DefaultRegressionPriors(; varying_intercept = Exponential(0.5)),
-    ),
-); default_priors = DefaultRegressionPriors(; varying_intercept = Exponential(1), varying_slope = Exponential(0.5)))
+    #The varying effects of the sessions are independent
+    correlation_priors = (; session = nothing),
+)
 ```
 """
 struct HierarchicalRegressionParameters{
@@ -1026,17 +1149,22 @@ struct HierarchicalRegressionParameters{
     Tdesigns<:Union{Nothing,NamedTuple},
     Tdefault_priors<:DefaultRegressionPriors,
     Tdefault_settings<:DefaultRegressionSettings,
+    Tcorrelation_priors<:NamedTuple,
+    Tcorrelations<:Union{Nothing,NamedTuple},
 } <: AbstractParametersModel
     parameters::Tparameters
     designs::Tdesigns
     default_priors::Tdefault_priors
     default_settings::Tdefault_settings
+    correlation_priors::Tcorrelation_priors
+    correlations::Tcorrelations
 
-    #Takes a RegressionParameter for each parameter, and gives the terms of each regression their default priors and settings. The designs of the regressions aren't built yet
+    #Takes a RegressionParameter for each parameter, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet
     function HierarchicalRegressionParameters(
         parameters::NamedTuple;
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
+        correlation_priors::NamedTuple=(;),
     )
         foreach(check_is_regression_parameter, keys(parameters), values(parameters))
         names = keys(parameters)
@@ -1049,16 +1177,31 @@ struct HierarchicalRegressionParameters{
                 values(parameters),
             ),
         )
+
+        #The priors of correlations are given under the names of varying effects of the regressions
+        check_correlation_priors(correlation_priors, with_defaults)
         return new{
-            typeof(with_defaults),Nothing,typeof(default_priors),typeof(default_settings)
+            typeof(with_defaults),
+            Nothing,
+            typeof(default_priors),
+            typeof(default_settings),
+            typeof(correlation_priors),
+            Nothing,
         }(
-            with_defaults, nothing, default_priors, default_settings
+            with_defaults,
+            nothing,
+            default_priors,
+            default_settings,
+            correlation_priors,
+            nothing,
         )
     end
 
-    #The same model with the designs of its regressions for the sessions it is prepared for
+    #The same model with the designs of its regressions and its correlated varying effects, for the sessions it is prepared for
     function HierarchicalRegressionParameters(
-        parameters_model::HierarchicalRegressionParameters, designs::NamedTuple
+        parameters_model::HierarchicalRegressionParameters,
+        designs::NamedTuple,
+        correlations::NamedTuple,
     )
         parameters = parameters_model.parameters
         return new{
@@ -1066,11 +1209,15 @@ struct HierarchicalRegressionParameters{
             typeof(designs),
             typeof(parameters_model.default_priors),
             typeof(parameters_model.default_settings),
+            typeof(parameters_model.correlation_priors),
+            typeof(correlations),
         }(
             parameters,
             designs,
             parameters_model.default_priors,
             parameters_model.default_settings,
+            parameters_model.correlation_priors,
+            correlations,
         )
     end
 end
@@ -1080,7 +1227,7 @@ function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)
 end
 
-#The design of every regression is built once, when a full model is prepared, and kept in the field for the designs
+#The design of every regression is built once, when a full model is prepared, and kept in the field for the designs, with the correlated varying effects, whose coefficients come from the designs
 function prepare_parameters_model(
     parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
 )
@@ -1093,7 +1240,10 @@ function prepare_parameters_model(
             values(parameters_model.parameters),
         ),
     )
-    return HierarchicalRegressionParameters(parameters_model, designs)
+    correlations = build_correlated_varying_effects(parameters_model, designs)
+    return HierarchicalRegressionParameters(
+        parameters_model, with_correlated_rows(designs, correlations), correlations
+    )
 end
 
 """
@@ -1169,6 +1319,15 @@ function with_default_priors_and_settings(
     model_default_settings::DefaultRegressionSettings,
     parameter_name::Symbol,
 )
+    #Correlations span the regressions, so only the model gives their default prior
+    own_correlation = regression_parameter.default_priors.correlation
+    if !(own_correlation isa CorrelationPriorNotGiven)
+        throw(
+            ArgumentError(
+                "The default priors of the regression of $parameter_name give the correlations the prior $(repr(own_correlation)), but correlations are between the varying effects of one name in the regressions of all parameters, so their default prior is given to the HierarchicalRegressionParameters, as in default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0)), and the prior of the varying effects of one name in its correlation_priors.",
+            ),
+        )
+    end
     default_priors = merge_default_priors(
         model_default_priors, regression_parameter.default_priors
     )
@@ -1195,8 +1354,8 @@ end
 
 Return the default priors of one regression: each of its own, those of its
 [`RegressionParameter`](@ref), that is given, and where it gives `nothing`, the one of the
-[`HierarchicalRegressionParameters`](@ref). Used by
-[`with_default_priors_and_settings`](@ref).
+[`HierarchicalRegressionParameters`](@ref), whose default prior of correlations it has.
+Used by [`with_default_priors_and_settings`](@ref).
 """
 function merge_default_priors(
     model_default_priors::DefaultRegressionPriors,
@@ -1212,6 +1371,7 @@ function merge_default_priors(
         interaction=own_or_model(:interaction),
         varying_intercept=own_or_model(:varying_intercept),
         varying_slope=own_or_model(:varying_slope),
+        correlation=model_default_priors.correlation,
     )
 end
 """
@@ -1956,6 +2116,241 @@ function build_varying_effects_design(
         reference_levels=coefficients.reference_levels,
         levels,
         centered=varying_effects.centered,
+        correlated_rows=nothing,
+    )
+end
+
+"""
+    varying_effects_names(parameters)
+
+Return the names of the [`VaryingEffects`](@ref) of the regressions in `parameters`, the
+[`RegressionParameter`](@ref) of each parameter, each once, in the order in which they come
+first. Used by [`check_correlation_priors`](@ref) and
+[`build_correlated_varying_effects`](@ref).
+"""
+function varying_effects_names(parameters::NamedTuple)
+    names = Symbol[]
+    for regression_parameter in values(parameters)
+        for term in values(regression_parameter.terms)
+            term isa VaryingEffects && !(term.name in names) && push!(names, term.name)
+        end
+    end
+    return Tuple(names)
+end
+
+"""
+    check_correlation_priors(correlation_priors, parameters)
+
+Throw an informative error if `correlation_priors`, the priors of correlations given to a
+[`HierarchicalRegressionParameters`](@ref), names anything but the
+[`VaryingEffects`](@ref) of the regressions in `parameters`. Used by the constructor of
+`HierarchicalRegressionParameters`.
+"""
+function check_correlation_priors(correlation_priors::NamedTuple, parameters::NamedTuple)
+    names = varying_effects_names(parameters)
+    for name in keys(correlation_priors)
+        if !(name in names)
+            throw(
+                ArgumentError(
+                    "correlation_priors gives a prior to the correlations of the varying effects $name, but the regressions have no varying effects of that name. Their varying effects are named $names.",
+                ),
+            )
+        end
+    end
+    return nothing
+end
+
+"""
+    build_correlated_varying_effects(parameters_model, designs)
+
+Return the correlated [`VaryingEffects`](@ref) of `parameters_model`, a
+[`HierarchicalRegressionParameters`](@ref), whose regressions have the designs `designs`, as
+a `NamedTuple` with those of each name that are correlated under the name, as
+[`build_correlated_block`](@ref) gives them. Used by [`prepare_parameters_model`](@ref).
+"""
+function build_correlated_varying_effects(
+    parameters_model::HierarchicalRegressionParameters, designs::NamedTuple
+)
+    names = varying_effects_names(parameters_model.parameters)
+    blocks = map(
+        name -> build_correlated_block(
+            name,
+            parameters_model.parameters,
+            designs,
+            parameters_model.correlation_priors,
+            parameters_model.default_priors.correlation,
+        ),
+        names,
+    )
+    correlated = Tuple(i for i in eachindex(blocks) if blocks[i] !== nothing)
+    return NamedTuple{map(i -> names[i], correlated)}(map(i -> blocks[i], correlated))
+end
+
+"""
+    build_correlated_block(name, parameters, designs, correlation_priors, default_prior)
+
+Return the correlated [`VaryingEffects`](@ref) named `name` in the regressions in
+`parameters`, whose designs are in `designs`, as
+[`HierarchicalRegressionParameters`](@ref) keeps them in its field `correlations`, or
+`nothing` when they are independent. Their prior is the one `correlation_priors` gives under
+`name`, or else `default_prior`, and `nothing` makes them independent, as do centered
+varying effects, and those with one coefficient, unless `correlation_priors` gives them a
+prior, which is an error then. A prior that isn't given, for varying effects whose
+coefficients can be correlated, is an error, as is a difference between the varying effects
+of one name in their columns, their groups or whether they are centered. Used by
+[`build_correlated_varying_effects`](@ref).
+"""
+function build_correlated_block(
+    name::Symbol,
+    parameters::NamedTuple,
+    designs::NamedTuple,
+    correlation_priors::NamedTuple,
+    default_prior,
+)
+    #The parameters whose regressions have varying effects of this name, with them and their designs
+    parameter_names = Tuple(
+        parameter_name for parameter_name in keys(parameters) if
+        get(getproperty(parameters, parameter_name).terms, name, nothing) isa VaryingEffects
+    )
+    varying_effects = map(
+        parameter_name -> getproperty(getproperty(parameters, parameter_name).terms, name),
+        parameter_names,
+    )
+    varying_designs = map(
+        parameter_name ->
+            getproperty(getproperty(designs, parameter_name).varying_effects, name),
+        parameter_names,
+    )
+
+    #The prior given under their name, or the default one, and nothing for independent deviations
+    explicit = haskey(correlation_priors, name)
+    prior = explicit ? getproperty(correlation_priors, name) : default_prior
+    prior === nothing && return nothing
+
+    #Centered varying effects aren't correlated, and all those of one name are centered or none
+    centered = map(effects -> effects.centered, varying_effects)
+    if any(centered)
+        if !all(centered)
+            throw(
+                ArgumentError(
+                    "The varying effects $name are centered in the regressions of $(join(parameter_names[collect(centered)], ", ")) and not in those of $(join(parameter_names[.!collect(centered)], ", ")), so their deviations can't be correlated. Give them the same centered, or give correlation_priors = (; $name = nothing) for independent deviations.",
+                ),
+            )
+        end
+        if explicit
+            throw(
+                ArgumentError(
+                    "correlation_priors gives the varying effects $name the prior $(repr(prior)), but they are centered, and the deviations of centered varying effects aren't correlated. Give them centered = false to correlate their deviations.",
+                ),
+            )
+        end
+        return nothing
+    end
+
+    #The coefficients of each parameter, in the order of the parameters, which are the rows and the columns of the correlation matrix
+    coefficients_of_parameters = NamedTuple{parameter_names}(
+        map(design -> keys(design.coefficient_sd_priors), varying_designs)
+    )
+    coefficient_paths = Tuple(
+        (parameter_name, coefficient) for parameter_name in parameter_names for
+        coefficient in getproperty(coefficients_of_parameters, parameter_name)
+    )
+    n_coefficients = length(coefficient_paths)
+    description = join(
+        (
+            "$parameter_name.$coefficient" for
+            (parameter_name, coefficient) in coefficient_paths
+        ),
+        ", ",
+    )
+    if n_coefficients < 2
+        explicit || return nothing
+        throw(
+            ArgumentError(
+                "correlation_priors gives the varying effects $name the prior $(repr(prior)), but they have one coefficient, $description, so there is nothing to correlate.",
+            ),
+        )
+    end
+    if prior isa CorrelationPriorNotGiven
+        throw(
+            ArgumentError(
+                "The varying effects $name have the coefficients $description, whose deviations can be correlated, but no prior of their correlations is given. Give the HierarchicalRegressionParameters default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0)) for all varying effects, or correlation_priors = (; $name = LKJCholeskyPrior(1.0)) for these, or nothing in either for independent deviations.",
+            ),
+        )
+    end
+
+    #The varying effects of one name are over the same columns and in the same groups, which have a correlation matrix each
+    for (effects, parameter_name) in zip(varying_effects, parameter_names)
+        if effects.columns != first(varying_effects).columns
+            throw(
+                ArgumentError(
+                    "The varying effects $name are over $(describe_columns(first(varying_effects).columns)) in the regression of $(first(parameter_names)) and over $(describe_columns(effects.columns)) in that of $parameter_name, but correlated varying effects of one name must be over the same columns. Give them names of their own to keep them apart.",
+                ),
+            )
+        end
+        if effects.group_by != first(varying_effects).group_by
+            throw(
+                ArgumentError(
+                    "The varying effects $name are $(describe_grouping(first(varying_effects).group_by)) in the regression of $(first(parameter_names)) and $(describe_grouping(effects.group_by)) in that of $parameter_name, but correlated varying effects of one name must be grouped alike, with a correlation matrix for each group. Give them names of their own to keep them apart.",
+                ),
+            )
+        end
+    end
+
+    #The rows of each parameter's coefficients
+    ends = cumsum(map(length, values(coefficients_of_parameters)))
+    starts = ends .- map(length, values(coefficients_of_parameters)) .+ 1
+    rows = NamedTuple{parameter_names}(
+        map((first_row, last_row) -> first_row:last_row, starts, ends)
+    )
+    return (;
+        prior,
+        n_coefficients,
+        coefficient_paths,
+        coefficients_of_parameters,
+        rows,
+        levels=first(varying_designs).levels,
+    )
+end
+
+"""
+    describe_grouping(group_by)
+
+Return how varying effects are grouped by the columns in `group_by`, a tuple of names, as
+text, such as `"grouped by the column site"`, or `"not grouped"` without columns, for the
+errors. Used by [`build_correlated_block`](@ref).
+"""
+describe_grouping(::Tuple{}) = "not grouped"
+function describe_grouping(group_by::Tuple{Vararg{Symbol}})
+    return "grouped by $(describe_columns(group_by))"
+end
+
+"""
+    with_correlated_rows(designs, correlations)
+
+Return `designs`, the designs of the regressions of a
+[`HierarchicalRegressionParameters`](@ref), with the rows of the coefficients of the
+correlated varying effects of each regression among those of their name in `correlations`,
+as [`build_correlated_varying_effects`](@ref) gives them, under `correlated_rows`, which is
+`nothing` for independent varying effects. Used by [`prepare_parameters_model`](@ref).
+"""
+function with_correlated_rows(designs::NamedTuple, correlations::NamedTuple)
+    parameter_names = keys(designs)
+    return NamedTuple{parameter_names}(
+        map(parameter_names, values(designs)) do parameter_name, design
+            names = keys(design.varying_effects)
+            varying_effects = NamedTuple{names}(
+                map(names, values(design.varying_effects)) do name, varying_design
+                    rows = if haskey(correlations, name)
+                        getproperty(getproperty(correlations, name).rows, parameter_name)
+                    else
+                        nothing
+                    end
+                    return merge(varying_design, (; correlated_rows=rows))
+                end,
+            )
+            return merge(design, (; varying_effects))
+        end,
     )
 end
 

@@ -666,24 +666,29 @@ end
 
     @testset "The design of a regression has the prior and the values of each coefficient, and the levels and the values of the varying effects of each column" begin
         sessions_info = grouped_sessions(REGRESSION_TABLE)
-        regression = HierarchicalRegressionParameters((;
-            probability=RegressionParameter(
-                Intercept(1),
-                ContinuousPredictor(:age, 2),
-                CategoricalPredictor(:diagnosis, 3),
-                VaryingEffects(
-                    :participant,
-                    Intercept(4),
-                    CategoricalPredictor(:diagnosis, 5);
-                    group_by=:site,
+        regression = HierarchicalRegressionParameters(
+            (;
+                probability=RegressionParameter(
+                    Intercept(1),
+                    ContinuousPredictor(:age, 2),
+                    CategoricalPredictor(:diagnosis, 3),
+                    VaryingEffects(
+                        :participant,
+                        Intercept(4),
+                        CategoricalPredictor(:diagnosis, 5);
+                        group_by=:site,
+                    ),
+                    VaryingEffects(:id, Intercept(6); name=:session),
                 ),
-                VaryingEffects(:id, Intercept(6); name=:session),
-            ),
-            scale=RegressionParameter(Intercept(1)),
-        ))
+                scale=RegressionParameter(Intercept(1)),
+            );
+            #The deviations are independent here, and correlated ones are tested below
+            default_priors=DefaultRegressionPriors(; correlation=nothing),
+        )
         prepared = CognitiveModeling.prepare_parameters_model(regression, sessions_info)
         @test prepared isa HierarchicalRegressionParameters &&
-            prepared.parameters === regression.parameters
+            prepared.parameters === regression.parameters &&
+            prepared.correlations === (;)
         design = prepared.designs.probability
         #The intercept has 1 for every session, a continuous predictor its values, and a categorical one a column for each level other than the level of the first session
         @test design.coefficient_priors === (; intercept=1, age=2, diagnosis_control=3)
@@ -748,6 +753,157 @@ end
         @test CognitiveModeling.prepare_parameters_model(
             CompositeParameters(regression), sessions_info
         ).parts[1].designs == prepared.designs
+    end
+
+    @testset "The varying effects of one name are correlated across the regressions, with the prior given for them or the default one" begin
+        sessions_info = grouped_sessions(REGRESSION_TABLE)
+        #Two regressions with varying effects of the participants, three coefficients in all, and one with varying intercepts of the sessions, one coefficient
+        regressions = (;
+            probability=RegressionParameter(
+                Intercept(1),
+                VaryingEffects(
+                    :participant, Intercept(4), CategoricalPredictor(:diagnosis, 5)
+                ),
+                VaryingEffects(:id, Intercept(6); name=:session),
+            ),
+            scale=RegressionParameter(
+                Intercept(1), VaryingEffects(:participant, Intercept(7))
+            ),
+        )
+        prepare(; keywords...) = CognitiveModeling.prepare_parameters_model(
+            HierarchicalRegressionParameters(regressions; keywords...), sessions_info
+        )
+        correlated = prepare(; correlation_priors=(; participant=LKJCholeskyPrior(2.0)))
+        @test keys(correlated.correlations) === (:participant,)
+        participant = correlated.correlations.participant
+        @test participant.prior === LKJCholeskyPrior(2.0) &&
+            participant.n_coefficients === 3
+        @test participant.coefficient_paths === (
+            (:probability, :intercept),
+            (:probability, :diagnosis_control),
+            (:scale, :intercept),
+        )
+        @test participant.coefficients_of_parameters ===
+            (; probability=(:intercept, :diagnosis_control), scale=(:intercept,))
+        @test participant.rows === (; probability=1:2, scale=3:3)
+        @test participant.levels ===
+            correlated.designs.probability.varying_effects.participant.levels
+        #Each regression has the rows of its coefficients, and independent varying effects have none
+        @test correlated.designs.probability.varying_effects.participant.correlated_rows ===
+            1:2
+        @test correlated.designs.scale.varying_effects.participant.correlated_rows === 3:3
+        @test correlated.designs.probability.varying_effects.session.correlated_rows ===
+            nothing
+        #The default prior of correlations gives the same, and nothing keeps the deviations independent, for all names or for one
+        with_default = prepare(;
+            default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0))
+        )
+        @test with_default.correlations.participant.rows === participant.rows
+        @test prepare(; default_priors=DefaultRegressionPriors(; correlation=nothing)).correlations ===
+            (;)
+        @test prepare(;
+            default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            correlation_priors=(; participant=nothing),
+        ).correlations === (;)
+        #A prior of another kind is kept as it is, for the inference backend
+        @test prepare(; correlation_priors=(; participant=:prior_of_a_backend)).correlations.participant.prior ===
+            :prior_of_a_backend
+    end
+
+    @testset "A prior of correlations must be given for varying effects whose coefficients can be correlated, and only for them" begin
+        sessions_info = grouped_sessions(REGRESSION_TABLE)
+        prepare(regressions; keywords...) = CognitiveModeling.prepare_parameters_model(
+            HierarchicalRegressionParameters(regressions; keywords...), sessions_info
+        )
+        two_coefficients = (;
+            probability=RegressionParameter(
+                Intercept(1),
+                VaryingEffects(
+                    :participant, Intercept(4), CategoricalPredictor(:diagnosis, 5)
+                ),
+            ),
+        )
+        #A prior of correlations isn't given unless it is, which differs from nothing
+        @test DefaultRegressionPriors().correlation ===
+            CognitiveModeling.CorrelationPriorNotGiven()
+        @test_throws "The varying effects participant have the coefficients probability.intercept, probability.diagnosis_control, whose deviations can be correlated, but no prior of their correlations is given. Give the HierarchicalRegressionParameters default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0)) for all varying effects, or correlation_priors = (; participant = LKJCholeskyPrior(1.0)) for these, or nothing in either for independent deviations." prepare(
+            two_coefficients
+        )
+        #Varying effects with one coefficient need none, and one given for them is an error
+        one_coefficient = (;
+            probability=RegressionParameter(
+                Intercept(1), VaryingEffects(:participant, Intercept(4))
+            ),
+        )
+        @test prepare(one_coefficient).correlations === (;)
+        @test_throws "but they have one coefficient, probability.intercept, so there is nothing to correlate." prepare(
+            one_coefficient; correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+        )
+        #Centered varying effects aren't correlated by the default prior, a prior given for them is an error, and those of one name are centered alike
+        centered = (;
+            probability=RegressionParameter(
+                Intercept(1),
+                VaryingEffects(
+                    :participant,
+                    Intercept(4),
+                    CategoricalPredictor(:diagnosis, 5);
+                    centered=true,
+                ),
+            ),
+        )
+        @test prepare(
+            centered;
+            default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+        ).correlations === (;)
+        @test_throws "but they are centered, and the deviations of centered varying effects aren't correlated. Give them centered = false to correlate their deviations." prepare(
+            centered; correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+        )
+        mixed = (;
+            centered...,
+            scale=RegressionParameter(
+                Intercept(1), VaryingEffects(:participant, Intercept(7))
+            ),
+        )
+        @test_throws "The varying effects participant are centered in the regressions of probability and not in those of scale, so their deviations can't be correlated. Give them the same centered, or give correlation_priors = (; participant = nothing) for independent deviations." prepare(
+            mixed;
+            default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+        )
+        @test prepare(mixed; correlation_priors=(; participant=nothing)).correlations ===
+            (;)
+        #Correlated varying effects of one name are over the same columns, and grouped alike
+        other_columns = (;
+            two_coefficients...,
+            scale=RegressionParameter(
+                Intercept(1), VaryingEffects(:id, Intercept(7); name=:participant)
+            ),
+        )
+        @test_throws "The varying effects participant are over the column participant in the regression of probability and over the column id in that of scale, but correlated varying effects of one name must be over the same columns. Give them names of their own to keep them apart." prepare(
+            other_columns; correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+        )
+        other_groups = (;
+            two_coefficients...,
+            scale=RegressionParameter(
+                Intercept(1), VaryingEffects(:participant, Intercept(7); group_by=:site)
+            ),
+        )
+        @test_throws "The varying effects participant are not grouped in the regression of probability and grouped by the column site in that of scale, but correlated varying effects of one name must be grouped alike, with a correlation matrix for each group. Give them names of their own to keep them apart." prepare(
+            other_groups; correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+        )
+        #The prior of correlations is the model's, under the names of the varying effects of its regressions
+        @test_throws "The default priors of the regression of probability give the correlations the prior" HierarchicalRegressionParameters((;
+            probability=RegressionParameter(
+                Intercept(1);
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            )
+        ))
+        @test_throws "correlation_priors gives a prior to the correlations of the varying effects subject, but the regressions have no varying effects of that name. Their varying effects are named (:participant,)." HierarchicalRegressionParameters(
+            two_coefficients; correlation_priors=(; subject=nothing)
+        )
+        #The shape of an LKJ prior is positive
+        @test LKJCholeskyPrior(2.0).eta === 2.0
+        @test_throws "The shape eta of an LKJCholeskyPrior must be positive, but it is 0." LKJCholeskyPrior(
+            0
+        )
     end
 
     @testset "A categorical predictor takes a reference level, coefficients that sum to zero or a coefficient for every level, and terms can read several columns" begin

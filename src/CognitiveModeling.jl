@@ -102,6 +102,7 @@ export AbstractParametersModel,
     VaryingEffects,
     DefaultRegressionPriors,
     DefaultRegressionSettings,
+    LKJCholeskyPrior,
     CompositeParameters
 export AbstractDownstreamModel, NoDownstreamModel
 export SerialSessions, ParallelSessions
