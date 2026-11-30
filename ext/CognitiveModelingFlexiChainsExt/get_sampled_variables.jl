@@ -49,7 +49,7 @@ function CognitiveModeling.sampled_session_parameters(
 )
     check_returned_values(returned_values)
     check_returned_values_of_multiple_sessions(first(returned_values), sessions_info)
-    check_parameter_names_not_reserved(first(returned_values).cognitive_parameters)
+    check_parameter_names_not_reserved(first(returned_values))
 
     #Each parameter has one vector with a value for every session, so session i has the value i of each
     entries = empty_entries()
@@ -85,7 +85,7 @@ function CognitiveModeling.sampled_session_parameters(
 )
     check_returned_values(returned_values)
     check_returned_values_of_single_session(first(returned_values))
-    check_parameter_names_not_reserved(first(returned_values).cognitive_parameters)
+    check_parameter_names_not_reserved(first(returned_values))
     entries = empty_entries()
     add_parameter_entries!(
         entries, returned_values, (), returned_value -> returned_value.cognitive_parameters
@@ -133,10 +133,9 @@ gives the session's [`SessionTrajectories`](@ref) from the returned value of one
 cognitive model's values are named under the session alone, and the environment's under
 `environment` after it, as [`add_model_entries!`](@ref) names them. When the session gives
 `parameters_valid` as a `Bool`, as every fitted session does, an entry `parameters_valid`
-under the session says for each sample whether its parameters stayed valid. The name
-`environment` is reserved for the environment's entries, and a state, an observation or an
-action of the cognitive model with that name is an error. Used by
-[`sampled_session_trajectories`](@ref).
+under the session says for each sample whether its parameters stayed valid. A state, an
+observation or an action of the cognitive model named `environment` is an error when the
+environment has entries too. Used by [`sampled_session_trajectories`](@ref).
 """
 function add_session_entries!(
     entries, returned_values, session_prefix::Tuple{Vararg{Symbol}}, saved_trajectories_of
@@ -445,8 +444,10 @@ function CognitiveModeling.variables_of_parameters_models(
     end
     entries = empty_entries()
     for (name, values) in cognitive_entries
-        check_not_reserved(
+        #The name environment is the environment's parameter model's when it has variables
+        isempty(environment_entries) || check_not_reserved(
             first_name(name),
+            "the variables of the environment model's parameter model",
             "the cognitive model's parameter model samples the variable $name",
         )
         add_entry!(entries, name, values)
@@ -516,18 +517,23 @@ function numbering_of(chain::FlexiChain)
 end
 
 """
-    check_not_reserved(name, what_has_the_name)
+    check_not_reserved(name, entries_under_environment, what_has_the_name)
 
 Throw an informative error if `name`, the first part of the name of an entry of the
-cognitive model, is `environment`, which is reserved for the entries of the environment,
-where `what_has_the_name` says what has it. Used by [`add_session_entries!`](@ref),
-[`sampled_session_parameters`](@ref) and [`variables_of_parameters_models`](@ref).
+cognitive model, is `environment`, in a chain that has `entries_under_environment`, those of
+the environment, under that name, where `what_has_the_name` says what of the cognitive model
+has it. Used by [`check_saved_names_not_reserved`](@ref),
+[`check_parameter_names_not_reserved`](@ref) and [`variables_of_parameters_models`](@ref).
 """
-function check_not_reserved(name::Symbol, what_has_the_name::AbstractString)
+function check_not_reserved(
+    name::Symbol,
+    entries_under_environment::AbstractString,
+    what_has_the_name::AbstractString,
+)
     if name === :environment
         throw(
             ArgumentError(
-                "The name environment is reserved for the entries of the environment model, but $what_has_the_name.",
+                "The chain has $entries_under_environment under environment, but $what_has_the_name too.",
             ),
         )
     end
@@ -539,29 +545,56 @@ end
 
 Throw an informative error if a state, an observation or an action that the cognitive model
 saved in `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample, is named
-`environment`, which is reserved for the entries of the environment. Used by
-[`add_session_entries!`](@ref).
+`environment`, when the environment saved something too, which has its entries under that
+name. Used by [`add_session_entries!`](@ref).
 """
 function check_saved_names_not_reserved(saved_trajectories::SessionTrajectories)
+    saves_anything(saved_trajectories.environment) || return nothing
     for (kind, attribute) in
         ((:observations, "an observation"), (:actions, "an action"), (:states, "a state"))
         for name in saved_names(getproperty(saved_trajectories, kind))
-            check_not_reserved(name, "the cognitive model has $attribute named environment")
+            check_not_reserved(
+                name,
+                "the entries of the environment model",
+                "the cognitive model has $attribute named environment",
+            )
         end
     end
     return nothing
 end
 
 """
-    check_parameter_names_not_reserved(cognitive_parameters)
+    saves_anything(environment_record)
 
-Throw an informative error if a parameter in `cognitive_parameters`, the parameters of the
-cognitive model in a `NamedTuple`, is named `environment`, which is reserved for the
-parameters of the environment. Used by [`sampled_session_parameters`](@ref).
+Return whether `environment_record`, what the environment of a session saved, as the
+[`SessionTrajectories`](@ref) of the session keep it, has a value of any kind, so that the
+chain has an entry for it. `NoEnvironment()`, for a session without its environment, has
+none. Used by [`check_saved_names_not_reserved`](@ref).
 """
-function check_parameter_names_not_reserved(cognitive_parameters::NamedTuple)
-    for name in keys(cognitive_parameters)
-        check_not_reserved(name, "the cognitive model has a parameter named environment")
+saves_anything(::NoEnvironment) = false
+function saves_anything(environment_record)
+    return any(
+        kind -> !isempty(saved_names(getproperty(environment_record, kind))),
+        (:states, :observations, :actions, :observation_distributions),
+    )
+end
+
+"""
+    check_parameter_names_not_reserved(returned_value)
+
+Throw an informative error if a parameter of the cognitive model in `returned_value`, what a
+model of the sessions returned for one sample, is named `environment`, when the sessions have
+parameters of the environment model too, which have their entries under that name. Used by
+[`sampled_session_parameters`](@ref).
+"""
+function check_parameter_names_not_reserved(returned_value::NamedTuple)
+    isempty(returned_value.environment_parameters) && return nothing
+    for name in keys(returned_value.cognitive_parameters)
+        check_not_reserved(
+            name,
+            "the parameters of the environment model",
+            "the cognitive model has a parameter named environment",
+        )
     end
     return nothing
 end
