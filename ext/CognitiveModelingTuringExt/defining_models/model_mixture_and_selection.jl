@@ -19,11 +19,13 @@ end
     turing_initial_state_of_each_model(::Val{names}, models, parameters)
 
 Turing.jl model which gives the state that a [`ModelMixture`](@ref) or a
-[`ModelSelection`](@ref) starts from, one model at a time from `models`, a tuple of its
-models, named in `names`: the state of each from [`turing_initialize_state`](@ref) with the
-model's own parameters in `parameters`, run under the model's name, and kept under that
-name, as [`named_state`](@ref) keeps it. Used by the method of `turing_initialize_state` of
-the two types.
+[`ModelSelection`](@ref) starts from, from `models`, a tuple of its models, named in
+`names`: the state of each from [`turing_initialize_state`](@ref) with the model's own
+parameters in `parameters`, run under the model's name, and kept under that name, as
+[`named_state`](@ref) keeps it. Each model has a statement of its own, in a method for each
+number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and with more models the first is
+taken off until that many are left. Used by the method of `turing_initialize_state` of the
+two types.
 """
 Turing.@model function turing_initial_state_of_each_model(
     ::Val{names}, models::Tuple, parameters
@@ -57,11 +59,12 @@ end
     turing_timestep_of_each_model(::Val{names}, models, model, context)
 
 Turing.jl model which runs a timestep of each of `models`, a tuple of the models of `model`,
-a [`ModelMixture`](@ref) or a [`ModelSelection`](@ref), named in `names`, one model at a
-time: each with [`turing_timestep_model`](@ref) on the context that
-[`context_of_model`](@ref) makes of `context`, run under the model's name, so that a model
-which samples within its timesteps has its variables, named like
-`timesteps[3].learner.noise`. It returns what [`timestep_of_each_model`](@ref) returns for a
+a [`ModelMixture`](@ref) or a [`ModelSelection`](@ref), named in `names`: each with
+[`turing_timestep_model`](@ref) on the context that [`context_of_model`](@ref) makes of
+`context`, run under the model's name, so that a model which samples within its timesteps
+has its variables, named like `timesteps[3].learner.noise`. Each model has a statement of
+its own, in a method for each number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and
+with more models the first is taken off until that many are left. It returns what [`timestep_of_each_model`](@ref) returns for a
 simulation: what each model gave for the outputs, under the names of the combined model, in
 a tuple, the state of each model under its name, and whether the parameters of each are
 valid, in a tuple. Used by the methods of `turing_timestep_model` of the two types.
@@ -103,6 +106,116 @@ Turing.@model function turing_timestep_of_each_model(
     ::Val{()}, models::Tuple{}, model, context
 )
     return (; outputs=(), new_state=(;), parameters_valid=())
+end
+
+"""
+    MOST_MODELS_WRITTEN_OUT
+
+The largest number of models of a [`ModelMixture`](@ref) or a [`ModelSelection`](@ref) for
+which [`turing_initial_state_of_each_model`](@ref) and
+[`turing_timestep_of_each_model`](@ref) have a method with a statement for each model.
+"""
+const MOST_MODELS_WRITTEN_OUT = 8
+
+#A Turing.jl model which calls itself, as the two above do for the models after the first, hides the types of what it returns from the compiler, and a session then looks up what to call on every timestep while it runs. So the two have a method for each number of models up to MOST_MODELS_WRITTEN_OUT, made here, in which each model has a statement of its own
+for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
+    indices = 1:n_models_written_out
+    states = [Symbol(:state_, index) for index in indices]
+    outputs = [Symbol(:output_, index) for index in indices]
+    checked_outputs = [Symbol(:checked_output_, index) for index in indices]
+
+    @eval Turing.@model function turing_initial_state_of_each_model(
+        ::Val{names}, models::NTuple{$n_models_written_out,Any}, parameters
+    ) where {names}
+
+        #The state of each model, from the Turing.jl version of its initialize_state, run under its name
+        $(
+            [
+                :(
+                    $(states[index]) ~ to_submodel(
+                        prefix(
+                            turing_initialize_state(
+                                models[$index], getfield(parameters, names[$index])
+                            ),
+                            VarName{names[$index]}(),
+                        ),
+                        false,
+                    )
+                ) for index in indices
+            ]...
+        )
+
+        #The state of each model that has one, under the model's name
+        return merge(
+            $(
+                [
+                    :(named_state(Val(names[$index]), $(states[index]))) for
+                    index in indices
+                ]...
+            ),
+        )
+    end
+
+    @eval Turing.@model function turing_timestep_of_each_model(
+        ::Val{names}, models::NTuple{$n_models_written_out,Any}, model, context
+    ) where {names}
+
+        #Run each model on its own context, under its name
+        $(
+            [
+                :(
+                    $(outputs[index]) ~ to_submodel(
+                        prefix(
+                            turing_timestep_model(
+                                models[$index],
+                                context_of_model(model, Val(names[$index]), context),
+                            ),
+                            VarName{names[$index]}(),
+                        ),
+                        false,
+                    )
+                ) for index in indices
+            ]...
+        )
+
+        #Check that each returned a ModelOutput
+        $(
+            [
+                :(
+                    $(checked_outputs[index]) = check_model_output(
+                        $(outputs[index]), models[$index]
+                    )
+                ) for index in indices
+            ]...
+        )
+
+        #What each model gave for the outputs, under the names of the combined model, the state of each under its name, and whether the parameters of each are valid
+        return (;
+            outputs=(
+                $(
+                    [
+                        :(outputs_in_combined_names(
+                            model,
+                            Val(names[$index]),
+                            $(checked_outputs[index]).output_distribution,
+                        )) for index in indices
+                    ]...
+                ),
+            ),
+            new_state=merge(
+                $(
+                    [
+                        :(named_state(
+                            Val(names[$index]), $(checked_outputs[index]).new_state
+                        )) for index in indices
+                    ]...
+                ),
+            ),
+            parameters_valid=(
+                $([:($(checked_outputs[index]).parameters_valid) for index in indices]...),
+            ),
+        )
+    end
 end
 
 #A timestep of a mixture of models: every model runs, and each output has the mixture of the distributions that the models give for it, with the weights, where a simulation draws one of the models

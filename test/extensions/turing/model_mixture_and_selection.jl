@@ -189,6 +189,58 @@ end
         )
     end
 
+    @testset "A session of a ModelMixture or a ModelSelection calls nothing whose type the compiler doesn't know, so that its timesteps cost what those of its models do" begin
+        #A Turing.jl model which calls itself for the models after the first hides the types of what it returns, and the session then looks up every call of a timestep while it runs. The methods with a statement for each model don't
+        for (model, parameters) in (
+            (
+                ModelMixture(learner_and_reactive),
+                merge((; mixture_weights=[0.7, 0.3]), parameters_of_models),
+            ),
+            (
+                ModelSelection(learner_and_reactive),
+                merge((; selected_model=2), parameters_of_models),
+            ),
+        )
+            session = turing_session_of_combined_model(model, parameters)
+            result = JET.report_opt(
+                logjoint,
+                (typeof(session), typeof((;)));
+                target_modules=(CognitiveModeling, extension),
+            )
+            @test isempty(JET.get_reports(result))
+        end
+    end
+
+    @testset "More models than have a method with a statement for each are run too, with the first taken off until that many are left" begin
+        #Nine copies of the model without states, of which the last is selected, with an inverse temperature of its own
+        n_models = extension.MOST_MODELS_WRITTEN_OUT + 1
+        names = ntuple(index -> Symbol(:reactive_, index), n_models)
+        nine_models = NamedTuple{names}(ntuple(_ -> WithoutStates(distributions), n_models))
+        inverse_temperatures = NamedTuple{
+            map(name -> Symbol(name, :__inverse_temperature), names)
+        }(
+            ntuple(index -> index / 2, n_models)
+        )
+        model = turing_session_of_combined_model(
+            ModelSelection(nine_models),
+            merge((; selected_model=n_models), inverse_temperatures),
+        )
+        @test logjoint(model, (;)) ≈ sum(log.(likelihoods_of_reactive(n_models / 2)))
+
+        #A mixture of them with all the weight on the first and the last, in halves
+        weights = [0.5; zeros(n_models - 2); 0.5]
+        mixture = turing_session_of_combined_model(
+            ModelMixture(nine_models),
+            merge((; mixture_weights=weights), inverse_temperatures),
+        )
+        @test logjoint(mixture, (;)) ≈ sum(
+            log.(
+                0.5 .* likelihoods_of_reactive(0.5) .+
+                0.5 .* likelihoods_of_reactive(n_models / 2),
+            ),
+        )
+    end
+
     @testset "A missing choice is a latent variable with the distribution of the combined model" begin
         choices = [true, false, ImputedMissingValue(), true, true, false]
         imputed = @varname(timesteps[3].choice.imputed)

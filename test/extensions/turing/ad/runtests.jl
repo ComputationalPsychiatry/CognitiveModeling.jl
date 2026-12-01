@@ -172,11 +172,6 @@ const KNOWN_FAILURES = [
         cases=["A regression with every kind of term, without missing values"],
     ),
     (;
-        bug="Enzyme reverse with runtime activity throws an EnzymeNoShadowError on the full model of a mixture of models, a ModelMixture, whose timestep runs each of its models as a submodel and gives the mixture of their distributions: it finds no shadow for a value in the model of a timestep, as with the imputed values above. Forward mode with runtime activity is right. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Not reported yet",
-        backends=["Enzyme reverse, runtime activity"],
-        cases=["A mixture of two models, without missing values"],
-    ),
-    (;
         bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a session whose stopping criterion is met once a value passes a threshold, which the session checks on every timestep, ends on another timestep, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
         backends=["ReverseDiff, compiled tape"],
         only_when_prepared_elsewhere=true,
