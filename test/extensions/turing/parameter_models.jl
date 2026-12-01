@@ -1040,4 +1040,95 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         @test @varname(varying_effects.participant.correlation) in
             Turing.FlexiChains.parameters(sampled_parameters_model(model, chain))
     end
+
+    @testset "The Turing.jl model of the regressions and the correlated values have types that the compiler knows" begin
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+        prepared = CognitiveModeling.prepare_parameters_model(
+            regressions_of_participants(;
+                correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+            ),
+            sessions_info,
+        )
+
+        #A full model makes the Turing.jl model of its parameter model on every evaluation, from the names that the prepared model has in its types
+        @test isconcretetype(
+            only(
+                Base.return_types(
+                    CognitiveModeling.turing_parameters_model,
+                    (typeof(prepared), typeof(sessions_info)),
+                ),
+            ),
+        )
+
+        #The model of the correlated values calls nothing whose type the compiler doesn't know, so the regressions, which take the values, are called with their types known. A Turing.jl model which calls itself for what comes after the first doesn't give that
+        blocks = map(
+            extension.turing_correlation_block,
+            keys(prepared.correlations),
+            values(prepared.correlations),
+        )
+        correlated_values = extension.turing_correlated_varying_effects(
+            NamedTuple{keys(prepared.correlations)}(blocks)
+        )
+        result = JET.report_opt(
+            rand,
+            (Xoshiro, typeof(correlated_values));
+            target_modules=(CognitiveModeling, extension),
+        )
+        @test isempty(JET.get_reports(result))
+    end
+
+    @testset "The varying effects of two names have a correlation matrix each" begin
+        #The participants' intercept and slope of the learning rate, and the sessions' intercepts of the two parameters
+        regressions(; keywords...) = HierarchicalRegressionParameters(
+            (;
+                learning_rate=RegressionParameter(
+                    Intercept(Normal(0, 1)),
+                    VaryingEffects(
+                        :participant,
+                        Intercept(Exponential(1)),
+                        ContinuousPredictor(:age, Exponential(0.02)),
+                    ),
+                    VaryingEffects(:id, Intercept(Exponential(0.5)); name=:session);
+                    transformation=to_unit_interval,
+                ),
+                inverse_temperature=RegressionParameter(
+                    Intercept(Normal(0, 1)),
+                    VaryingEffects(:id, Intercept(Exponential(0.5)); name=:session);
+                    transformation=exp,
+                ),
+            );
+            keywords...,
+        )
+        correlated = full_model(
+            TuringBackend(),
+            sessions_info,
+            regressions(;
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0))
+            ),
+        )
+        independent = full_model(
+            TuringBackend(),
+            sessions_info,
+            regressions(; default_priors=DefaultRegressionPriors(; correlation=nothing)),
+        )
+        correlation_names = [
+            @varname(cognitive_parameters_model.varying_effects.participant.correlation),
+            @varname(cognitive_parameters_model.varying_effects.session.correlation),
+        ]
+        draw = rand(Xoshiro(1), independent)
+        @test Set(keys(rand(Xoshiro(1), correlated))) ==
+            Set([keys(draw)..., correlation_names...])
+
+        #With both correlation matrices the identity, the log density is the independent model's, with the prior of each matrix
+        identity_factor = cholesky_factor([1.0 0.0; 0.0 1.0])
+        values = Dict{Turing.DynamicPPL.VarName,Any}(
+            name => draw[name] for name in keys(draw)
+        )
+        with_identities = merge(
+            values, Dict(name => identity_factor for name in correlation_names)
+        )
+        @test logjoint(correlated, with_identities) ≈
+            logjoint(independent, values) +
+              2 * logpdf(LKJCholesky(2, 2.0), identity_factor)
+    end
 end
