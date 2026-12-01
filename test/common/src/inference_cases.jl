@@ -782,6 +782,22 @@ function full_model_cases(distributions; missing_values=true)
             )),
         ),
         case(
+            "A mixture of two models with several outputs",
+            distributions;
+            pair=MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR,
+            #A missing confidence beside the other outputs of its timestep, and a missing confidence and report on one timestep, which are numbers, so that the case has gradients. They are in the first two sessions, since Mooncake.jl's forward mode throws when a session without latent variables is before one with them
+            missing_actions=((; confidence=(3,)), (; confidence=(2,), report=(2,)), (;)),
+            parameters_model=IndependentParameters((;
+                mixture_weights=dirichlet(distributions, [2.0, 2.0]),
+                careful__learning_rate=beta(distributions, 2, 2),
+                careful__inverse_temperature=log_normal(distributions, 0, 0.5),
+                careful__noise=log_normal(distributions, -1, 0.5),
+                hasty__learning_rate=beta(distributions, 2, 2),
+                hasty__inverse_temperature=log_normal(distributions, 0, 0.5),
+                hasty__noise=log_normal(distributions, -1, 0.5),
+            )),
+        ),
+        case(
             "A selection of one of two models",
             distributions;
             pair=SELECTION_PAIR,

@@ -110,7 +110,9 @@ const SESSION_CASE_NAMES = [
 
 #The cases of full models with continuous missing values, beside every full model without missing values
 const FULL_MODEL_CASE_NAMES_WITH_MISSING_VALUES = (
-    "A parameter that is a vector", "Every feature with a regression"
+    "A parameter that is a vector",
+    "Every feature with a regression",
+    "A mixture of two models with several outputs",
 )
 
 #Every case whose variables are continuous, and which has variables

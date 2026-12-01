@@ -32,12 +32,14 @@ wherever they give one, which are those of the mixture.
   of the mixture, such as `(; guesser = NameMap(:response => :choice))`.
 
 The mixture's own parameter, `mixture_weights`, is a vector with the probability of each
-model, in the order of `models`, which sum to 1. In a simulation, the mixture draws the
-model of each timestep from the random number generator of its context, as
+model, in the order of `models`, which sum to 1. Every output of a timestep is from the same
+model, in simulations and in fits. In a simulation, the mixture draws the model of each
+timestep from the random number generator of its context, as
 [`CognitiveModeling.is_stochastic`](@ref) says, and every output of the timestep is that
-model's. An inference backend scores an output under the mixture of the distributions that
-the models give for it, with the weights. A mixture whose models give more than one output
-can be simulated, and fitting it is an error.
+model's. An inference backend scores the outputs of a timestep together, under the mixture
+of the distributions that the models give for them, with the weights: the sum over the
+models of the weight of the model times the likelihoods of the outputs under it. It imputes
+an output that is missing in the data given the other outputs of its timestep.
 
 The parameters of the mixture are valid on a timestep when those of every model are, and its
 [`CognitiveModeling.stopping_criterion`](@ref) is met when that of any model is. The models

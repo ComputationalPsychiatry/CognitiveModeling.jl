@@ -87,9 +87,11 @@ const KNOWN_FAILURES = [
             "Every feature with a regression, without missing values",
             "Parameters that can turn invalid, without missing values",
             "A mixture of two models, without missing values",
+            "A mixture of two models with several outputs, without missing values",
             "A model with submodels, with prefixes, without missing values",
             "A parameter that is a vector",
             "Every feature with a regression",
+            "A mixture of two models with several outputs",
         ],
     ),
     (;
@@ -150,11 +152,12 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme reverse with runtime activity throws an EnzymeNoShadowError on a session with an imputed value among several outputs, a missing confidence beside a choice or a missing cue among the observations: it finds no shadow for the values of the timestep before, which the model of each timestep takes. Not reported yet",
+        bug="Enzyme reverse with runtime activity throws an EnzymeNoShadowError on a session with an imputed value among several outputs, a missing confidence beside a choice or a missing cue among the observations, and on a full model of such sessions, as that of a mixture of two models with several outputs, which the same model alone throws on too: it finds no shadow for the values of the timestep before, which the model of each timestep takes. Not reported yet",
         backends=["Enzyme reverse, runtime activity"],
         cases=[
             "ManyAttributes with a missing confidence, environment starts",
             "ManyAttributes with a missing cue observed, environment starts",
+            "A mixture of two models with several outputs",
         ],
     ),
     (;
