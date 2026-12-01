@@ -1096,11 +1096,13 @@ each parameter:
   varying effects of their name.
 
 The field `correlations` is `nothing` until then as well, and afterwards has, under the name
-of each of the correlated varying effects, their prior, `prior`, the number of their
-coefficients, `n_coefficients`, the parameter and the name of each coefficient, in the order
-of the rows and columns of the correlation matrix, `coefficient_paths`, the names of the
-coefficients of each parameter, `coefficients_of_parameters`, the rows of each parameter's
-coefficients, `rows`, and their `levels`.
+of each of the correlated varying effects, their prior, `prior`, which is a `NamedTuple`
+with the prior under the symbol name of each group when the levels are grouped, the number
+of their coefficients, `n_coefficients`, the parameter and the name of each coefficient, in
+the order of the rows and columns of the correlation matrix, `coefficient_paths`, the names
+of the coefficients of each parameter, as the names of a `NamedTuple` without values,
+`coefficients_of_parameters`, the rows of each parameter's coefficients, `rows`, and their
+`levels`.
 
 # Examples
 ```julia
@@ -2247,13 +2249,13 @@ function build_correlated_block(
         return nothing
     end
 
-    #The coefficients of each parameter, in the order of the parameters, which are the rows and the columns of the correlation matrix
+    #The coefficients of each parameter, in the order of the parameters, which are the rows and the columns of the correlation matrix. Their names are the names of a NamedTuple without values, so that an inference backend knows them when it compiles its model
     coefficients_of_parameters = NamedTuple{parameter_names}(
-        map(design -> keys(design.coefficient_sd_priors), varying_designs)
+        map(design -> map(Returns(nothing), design.coefficient_sd_priors), varying_designs)
     )
     coefficient_paths = Tuple(
         (parameter_name, coefficient) for parameter_name in parameter_names for
-        coefficient in getproperty(coefficients_of_parameters, parameter_name)
+        coefficient in keys(getproperty(coefficients_of_parameters, parameter_name))
     )
     n_coefficients = length(coefficient_paths)
     description = join(
@@ -2303,13 +2305,15 @@ function build_correlated_block(
     rows = NamedTuple{parameter_names}(
         map((first_row, last_row) -> first_row:last_row, starts, ends)
     )
+    #The prior of each group's correlation matrix under the symbol name of the group, when the levels are grouped
+    levels = first(varying_designs).levels
     return (;
-        prior,
+        prior=priors_of_groups(prior, levels.groups),
         n_coefficients,
         coefficient_paths,
         coefficients_of_parameters,
         rows,
-        levels=first(varying_designs).levels,
+        levels,
     )
 end
 
@@ -2361,8 +2365,9 @@ Return the prior of a parameter of a group: `prior` itself without groups, where
 is `nothing`, and otherwise a `NamedTuple` with `prior` under the symbol name of each group
 in `groups`, as [`group_sessions`](@ref) and [`find_groups_of_levels`](@ref) give them.
 Used by [`build_varying_effects_design`](@ref), for the standard deviations of varying
-effects, and by [`prepare_parameters_model`](@ref) for the group-level parameters of a
-[`HierarchicalGroupedParameters`](@ref).
+effects, by [`build_correlated_block`](@ref), for the correlation matrices of correlated
+varying effects, and by [`prepare_parameters_model`](@ref) for the group-level parameters of
+a [`HierarchicalGroupedParameters`](@ref).
 """
 priors_of_groups(prior, ::Nothing) = prior
 function priors_of_groups(prior, groups::NamedTuple)

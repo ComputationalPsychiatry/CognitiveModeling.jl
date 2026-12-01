@@ -415,32 +415,52 @@ end
 
 Return `block`, the correlated varying effects `name` of a
 [`HierarchicalRegressionParameters`](@ref), as its field `correlations` has them, with the
-distribution of their correlation matrix, `distribution`, made by
-[`correlation_distribution`](@ref), and a product of one for each group when the levels are
-grouped, and the names of the coefficients of each parameter as the names of a `NamedTuple`,
-`coefficients_of_parameters`, so that the model can name their variables. Used by
-`turing_parameters_model` of a `HierarchicalRegressionParameters`.
+distribution of their correlation matrix, `distribution`, which
+[`distribution_of_correlations`](@ref) makes of their prior, in the place of the prior, and
+with the names of the coefficients of each parameter, `coefficients_of_parameters`, and the
+`levels`, as they are. Used by `turing_parameters_model` of a
+`HierarchicalRegressionParameters`.
 """
 function turing_correlation_block(name::Symbol, block::NamedTuple)
-    distribution = correlation_distribution(
-        block.prior, block.n_coefficients, block.coefficient_paths, name
-    )
-    groups = block.levels.groups
-    distribution_of_groups = if groups === nothing
-        distribution
-    else
-        group_names = Tuple(groups.group_symbol_names)
-        product_distribution(
-            NamedTuple{group_names}(ntuple(_ -> distribution, length(group_names)))
-        )
-    end
-    coefficients_of_parameters = map(
-        coefficients ->
-            NamedTuple{coefficients}(ntuple(_ -> nothing, length(coefficients))),
-        block.coefficients_of_parameters,
-    )
     return (;
-        distribution=distribution_of_groups, coefficients_of_parameters, levels=block.levels
+        distribution=distribution_of_correlations(
+            block.prior,
+            block.levels.groups,
+            block.n_coefficients,
+            block.coefficient_paths,
+            name,
+        ),
+        coefficients_of_parameters=block.coefficients_of_parameters,
+        levels=block.levels,
+    )
+end
+
+"""
+    distribution_of_correlations(prior, groups, n_coefficients, coefficient_paths, name)
+
+Return the distribution that the correlation matrix of the varying effects `name` is sampled
+from: what [`correlation_distribution`](@ref) makes of `prior`, and when the levels are
+grouped, in `groups`, a product of what it makes of the prior of each group, which `prior`
+then has under the symbol name of the group. Used by [`turing_correlation_block`](@ref).
+"""
+function distribution_of_correlations(
+    prior, ::Nothing, n_coefficients::Integer, coefficient_paths, name::Symbol
+)
+    return correlation_distribution(prior, n_coefficients, coefficient_paths, name)
+end
+function distribution_of_correlations(
+    priors::NamedTuple,
+    ::NamedTuple,
+    n_coefficients::Integer,
+    coefficient_paths,
+    name::Symbol,
+)
+    return product_distribution(
+        map(
+            prior ->
+                correlation_distribution(prior, n_coefficients, coefficient_paths, name),
+            priors,
+        ),
     )
 end
 
@@ -451,7 +471,7 @@ Return the distribution of the correlation matrix of the varying effects `name`,
 `n_coefficients` coefficients, of the parameters and with the names in `coefficient_paths`:
 `LKJCholesky` of Distributions.jl for an [`LKJCholeskyPrior`](@ref), with its shape, and an
 `LKJCholesky` as it is, which must have one row for each coefficient. Any other prior is an
-error. Used by [`turing_correlation_block`](@ref).
+error. Used by [`distribution_of_correlations`](@ref).
 """
 function correlation_distribution(
     prior::LKJCholeskyPrior, n_coefficients::Integer, coefficient_paths, name::Symbol
@@ -496,7 +516,7 @@ end
 """
     turing_correlated_varying_effects(correlation_blocks)
 
-Turing.jl model which samples the correlated varying effects of one name at a time from
+Turing.jl model which samples the correlated varying effects of each name in
 `correlation_blocks`, as [`turing_correlation_block`](@ref) makes them: the correlation
 matrix as a variable named like `varying_effects.participant.correlation`, from
 [`turing_correlation_matrix`](@ref), and a standard normal value of each coefficient for
@@ -504,8 +524,10 @@ every level, under the name the coefficient's variable has without correlations,
 `learning_rate.participant.intercept.deviation_z`, from
 [`turing_standard_normals_of_parameters`](@ref). It returns, under the name of the varying
 effects, the standard normal values correlated by [`correlate_standard_normals`](@ref), a
-matrix with a row for each coefficient and a column for each level, in a `NamedTuple`. Used
-by [`turing_regression_parameters_model`](@ref).
+matrix with a row for each coefficient and a column for each level, in a `NamedTuple`. Each
+name has statements of its own, in a method for each number of names up to
+[`MOST_CORRELATED_WRITTEN_OUT`](@ref), and with more names the first is taken off until
+that many are left. Used by [`turing_regression_parameters_model`](@ref).
 """
 Turing.@model function turing_correlated_varying_effects(
     correlation_blocks::NamedTuple{names}
@@ -559,8 +581,10 @@ the names of a `NamedTuple`, and one coefficient at a time, as the variable `dev
 under the names of the parameter, the varying effects and the coefficient, as in
 `learning_rate.participant.intercept.deviation_z`, from
 [`turing_standard_normals`](@ref). They return the values of each coefficient in a tuple, in
-the order of the parameters and their coefficients. Used by
-[`turing_correlated_varying_effects`](@ref).
+the order of the parameters and their coefficients. Each parameter and each coefficient has
+a statement of its own, in a method for each number of them up to
+[`MOST_CORRELATED_WRITTEN_OUT`](@ref), and with more the first is taken off until that many
+are left. Used by [`turing_correlated_varying_effects`](@ref).
 """
 Turing.@model function turing_standard_normals_of_parameters(
     coefficients_of_parameters::NamedTuple{parameter_names}, ::Val{name}, n_levels
@@ -614,6 +638,129 @@ Turing.@model function turing_standard_normals_of_coefficients(
 end
 
 """
+    MOST_CORRELATED_WRITTEN_OUT
+
+The largest number of names of correlated varying effects, of parameters with coefficients
+of one name, and of coefficients of one parameter, for which
+[`turing_correlated_varying_effects`](@ref), [`turing_standard_normals_of_parameters`](@ref)
+and `turing_standard_normals_of_coefficients` have a method with a statement for each.
+"""
+const MOST_CORRELATED_WRITTEN_OUT = 8
+
+#A Turing.jl model which calls itself, as the three above do for what comes after the first, hides the types of what it returns from the compiler. The regressions, which take the correlated values, were then called without their types known, on every evaluation. So the three have a method for each number up to MOST_CORRELATED_WRITTEN_OUT, made here, in which each name, each parameter and each coefficient has a statement of its own
+for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
+    indices = 1:n_written_out
+    correlations = [Symbol(:correlation_, index) for index in indices]
+    standard_normals = [Symbol(:standard_normals_, index) for index in indices]
+    values_of_each = [Symbol(:values_, index) for index in indices]
+
+    @eval Turing.@model function turing_correlated_varying_effects(
+        correlation_blocks::NamedTuple{names,<:NTuple{$n_written_out,Any}}
+    ) where {names}
+
+        #The correlation matrix of the varying effects of each name, under varying_effects and the name
+        $(
+            [
+                :(
+                    $(correlations[index]) ~ to_submodel(
+                        prefix(
+                            prefix(
+                                turing_correlation_matrix(
+                                    correlation_blocks[$index].distribution
+                                ),
+                                VarName{names[$index]}(),
+                            ),
+                            @varname(varying_effects),
+                        ),
+                        false,
+                    )
+                ) for index in indices
+            ]...
+        )
+
+        #A standard normal value of each of their coefficients for every level, under the names of the coefficients' variables
+        $(
+            [
+                :(
+                    $(standard_normals[index]) ~ to_submodel(
+                        turing_standard_normals_of_parameters(
+                            correlation_blocks[$index].coefficients_of_parameters,
+                            Val(names[$index]),
+                            correlation_blocks[$index].levels.n_levels,
+                        ),
+                        false,
+                    )
+                ) for index in indices
+            ]...
+        )
+
+        #The correlated values of each name, under the name
+        return NamedTuple{names}((
+            $(
+                [
+                    :(correlate_standard_normals(
+                        $(standard_normals[index]),
+                        $(correlations[index]),
+                        correlation_blocks[$index].levels.groups,
+                    )) for index in indices
+                ]...
+            ),
+        ))
+    end
+
+    @eval Turing.@model function turing_standard_normals_of_parameters(
+        coefficients_of_parameters::NamedTuple{
+            parameter_names,<:NTuple{$n_written_out,Any}
+        },
+        ::Val{name},
+        n_levels,
+    ) where {parameter_names,name}
+
+        #The values of the coefficients of each parameter, under the names of the parameter and of the varying effects
+        $(
+            [
+                :(
+                    $(values_of_each[index]) ~ to_submodel(
+                        prefix(
+                            prefix(
+                                turing_standard_normals_of_coefficients(
+                                    coefficients_of_parameters[$index], n_levels
+                                ),
+                                VarName{name}(),
+                            ),
+                            VarName{parameter_names[$index]}(),
+                        ),
+                        false,
+                    )
+                ) for index in indices
+            ]...
+        )
+        return ($([:($(values_of_each[index])...) for index in indices]...),)
+    end
+
+    @eval Turing.@model function turing_standard_normals_of_coefficients(
+        coefficients::NamedTuple{coefficient_names,<:NTuple{$n_written_out,Any}}, n_levels
+    ) where {coefficient_names}
+
+        #The values of each coefficient, under the name of the coefficient
+        $(
+            [
+                :(
+                    $(values_of_each[index]) ~ to_submodel(
+                        prefix(
+                            turing_standard_normals(n_levels),
+                            VarName{coefficient_names[$index]}(),
+                        ),
+                        false,
+                    )
+                ) for index in indices
+            ]...
+        )
+        return ($(values_of_each...),)
+    end
+end
+
+"""
     turing_standard_normals(n_levels)
 
 Turing.jl model which samples a standard normal value for each of `n_levels` levels as the
@@ -636,15 +783,15 @@ factor of `correlation`, the correlation matrix, times the standard normal value
 levels of the group. Used by [`turing_correlated_varying_effects`](@ref).
 """
 function correlate_standard_normals(standard_normals::Tuple, correlation, ::Nothing)
-    return correlation.L * permutedims(reduce(hcat, standard_normals))
+    return correlation.L * stack(standard_normals; dims=1)
 end
 function correlate_standard_normals(
     standard_normals::Tuple, correlations::NamedTuple, groups::NamedTuple
 )
-    standard_normal_matrix = permutedims(reduce(hcat, standard_normals))
+    standard_normal_matrix = stack(standard_normals; dims=1)
     factors = map(correlation -> correlation.L, values(correlations))
     columns = map(eachindex(groups.group_of_each_level)) do level
         return factors[groups.group_of_each_level[level]] * standard_normal_matrix[:, level]
     end
-    return reduce(hcat, columns)
+    return stack(columns)
 end

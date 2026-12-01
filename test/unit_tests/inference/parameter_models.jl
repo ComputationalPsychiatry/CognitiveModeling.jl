@@ -783,8 +783,10 @@ end
             (:probability, :diagnosis_control),
             (:scale, :intercept),
         )
-        @test participant.coefficients_of_parameters ===
-            (; probability=(:intercept, :diagnosis_control), scale=(:intercept,))
+        @test participant.coefficients_of_parameters === (;
+            probability=(; intercept=nothing, diagnosis_control=nothing),
+            scale=(; intercept=nothing),
+        )
         @test participant.rows === (; probability=1:2, scale=3:3)
         @test participant.levels ===
             correlated.designs.probability.varying_effects.participant.levels

@@ -167,8 +167,8 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme with runtime activity throws on the full model of a regression with correlated varying effects, whose correlation matrix is sampled as the Cholesky factor of an LKJCholesky. Forward mode throws an IllegalTypeAnalysisException where the standard normal values of the coefficients, each a view of the vector of variables, are joined into a matrix, in Base's hcat of a matrix and a view. Reverse mode throws an EnzymeNoShadowError in the model of the regressions, which takes the correlated values. Joined with stack instead of hcat, forward mode throws an EnzymeNoDerivativeError, since Enzyme has no forward rule for BLAS's triangular matrix product, trmm, and reverse mode the same error as before. Without runtime activity, the EnzymeRuntimeActivityError above comes first. The same regression with independent varying effects is right, and so was a model of an LKJCholesky alone. Not reported yet",
-        backends=["Enzyme forward, runtime activity", "Enzyme reverse, runtime activity"],
+        bug="Enzyme forward with runtime activity throws an EnzymeNoDerivativeError on the full model of a regression with correlated varying effects, since it has no forward rule for BLAS's product of a triangular matrix and a matrix, trmm, with which the Cholesky factor of the correlation matrix, sampled from an LKJCholesky, multiplies the standard normal values of the coefficients. Reverse mode with runtime activity is right. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Not reported yet",
+        backends=["Enzyme forward, runtime activity"],
         cases=["A regression with every kind of term, without missing values"],
     ),
     (;
