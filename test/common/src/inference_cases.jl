@@ -332,6 +332,21 @@ function session_cases(distributions)
             ],
         )
     end
+
+    #The model with several outputs with two of its actions missing, on different timesteps
+    many_attributes = pair_named("ManyAttributes")
+    for (who_starts, starts) in WHO_STARTS
+        push!(
+            cases,
+            session_case(
+                "ManyAttributes with a missing confidence and a missing report, $starts",
+                distributions;
+                pair=many_attributes,
+                who_starts,
+                missing_actions=(; confidence=(3,), report=(5,)),
+            ),
+        )
+    end
     return [case for case in cases]
 end
 

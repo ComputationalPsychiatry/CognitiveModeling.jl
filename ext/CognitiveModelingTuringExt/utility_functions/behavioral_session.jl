@@ -33,8 +33,8 @@ end
 
 The distribution of a vector of values, each from its own distribution in `distributions`,
 for values that Distributions.jl's `product_distribution` doesn't score as a vector, such
-as arrays and `NamedTuple`s. The log density of the values is the sum of that of each. Used by
-[`product_of_distributions`](@ref).
+as arrays and `NamedTuple`s. The log density of the values is the sum of that of each. Used
+by [`product_of_distributions`](@ref).
 """
 struct ProductOfValuesOfAnyType{Tdistributions<:AbstractVector} <:
        Distribution{Multivariate,ValueSupport}

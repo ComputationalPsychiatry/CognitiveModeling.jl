@@ -64,10 +64,11 @@ a [`ModelMixture`](@ref) or a [`ModelSelection`](@ref), named in `names`: each w
 `context`, run under the model's name, so that a model which samples within its timesteps
 has its variables, named like `timesteps[3].learner.noise`. Each model has a statement of
 its own, in a method for each number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and
-with more models the first is taken off until that many are left. It returns what [`timestep_of_each_model`](@ref) returns for a
-simulation: what each model gave for the outputs, under the names of the combined model, in
-a tuple, the state of each model under its name, and whether the parameters of each are
-valid, in a tuple. Used by the methods of `turing_timestep_model` of the two types.
+with more models the first is taken off until that many are left. It returns what
+[`timestep_of_each_model`](@ref) returns for a simulation: what each model gave for the
+outputs, under the names of the combined model, in a tuple, the state of each model under
+its name, and whether the parameters of each are valid, in a tuple. Used by the methods of
+`turing_timestep_model` of the two types.
 """
 Turing.@model function turing_timestep_of_each_model(
     ::Val{names}, models::Tuple, model, context
@@ -411,9 +412,9 @@ outputs of a timestep are scored and sampled together, and not each under a mixt
 own: it isn't a distribution, and its `logpdf` and `rand` throw an informative error. A
 session scores the outputs of each timestep together at its end, in a
 [`ProductOfJointlyMixedOutputs`](@ref), and imputes those that are missing in the data one
-after another, each given the others, with the method of
-[`turing_impute_missing_values`](@ref) for them. The distributions are of one form, as those
-of a [`MixtureOfOutputs`](@ref). Used by [`jointly_mixed_output`](@ref).
+after another, each given the others, in [`turing_impute_missing_values`](@ref). The
+distributions are of one form, as those of a [`MixtureOfOutputs`](@ref). Used by
+[`jointly_mixed_output`](@ref).
 """
 struct JointlyMixedOutput{Tweights<:Tuple,Tdistributions<:Tuple}
     weights::Tweights
@@ -771,28 +772,15 @@ times the densities of the values under its distributions, and a sample draws on
 the weights, and every value from its distributions. It has a method of
 [`CognitiveModeling.marginal_distribution`](@ref), for the outputs named in a `Val`, and one
 of [`CognitiveModeling.conditional_distribution`](@ref), for an output named in a `Val`
-given the values of others in a `NamedTuple`. Used by [`joint_mixture_of_outputs`](@ref).
+given the values of others in a `NamedTuple`. A fitted session doesn't make one: it scores
+the outputs of its timesteps together in a [`ProductOfJointlyMixedOutputs`](@ref), and
+imputes those that are missing in [`turing_impute_missing_values`](@ref), with the same
+sums.
 """
 struct JointMixtureOfOutputs{names,Tweights<:Tuple,Tdistributions<:NamedTuple{names}} <:
        Distribution{Distributions.NamedTupleVariate{names},ValueSupport}
     weights::Tweights
     distributions_of_models::Tdistributions
-end
-
-"""
-    joint_mixture_of_outputs(outputs)
-
-Return the [`JointMixtureOfOutputs`](@ref) of `outputs`, a `NamedTuple` with the
-[`JointlyMixedOutput`](@ref) of each of some outputs of a [`ModelMixture`](@ref) on one
-timestep, with the weights of the first, which every output of a timestep has. Used by
-[`distribution_to_impute_from`](@ref).
-"""
-function joint_mixture_of_outputs(
-    outputs::NamedTuple{<:Any,<:Tuple{JointlyMixedOutput,Vararg{JointlyMixedOutput}}}
-)
-    return JointMixtureOfOutputs(
-        first(outputs).weights, map(output -> output.distributions_of_models, outputs)
-    )
 end
 
 """
@@ -807,9 +795,9 @@ model times the densities of the values under it: the terms of the density of th
 together, and the weights of the models given the values, before they are made to sum to
 one. The second form adds each of `values`, a tuple with the values of several outputs,
 under the distributions of its output in the tuple `distributions_of_outputs`, going through
-the outputs one at a time. Used to score and to split the outputs of a timestep, and by the
-method of [`CognitiveModeling.conditional_distribution`](@ref) of a
-[`JointMixtureOfOutputs`](@ref).
+the outputs one at a time. Used to score and to split the outputs of a timestep, to impute
+those that are missing, by [`add_known_value`](@ref), and by the method of
+[`CognitiveModeling.conditional_distribution`](@ref) of a [`JointMixtureOfOutputs`](@ref).
 """
 function add_log_densities(log_weights::Tuple, distributions_of_models::Tuple, value)
     return map(
@@ -841,7 +829,8 @@ outputs on a timestep, in a tuple: the probability of each model given the value
 `log_weights`, the logarithm of each weight in the tuple `weights` plus the log density of
 the values under its model, as [`add_log_densities`](@ref) gives them. Values that no model
 gives leave `weights` as they are, where the probabilities would be zero divided by zero:
-the log density of such values is `-Inf` where they are scored. Used by the method of
+the log density of such values is `-Inf` where they are scored. Used by
+[`distribution_to_impute_from`](@ref) and by the method of
 [`CognitiveModeling.conditional_distribution`](@ref) of a [`JointMixtureOfOutputs`](@ref).
 """
 function weights_given_values(weights::Tuple, log_weights::Tuple)

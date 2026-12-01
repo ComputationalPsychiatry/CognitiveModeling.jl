@@ -58,14 +58,13 @@ on_macos_without_bounds_checks() = Sys.isapple() && Base.JLOptions().check_bound
 
 const KNOWN_FAILURES = [
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on every full model, and on many sessions: those with imputed values, of models whose outputs are numbers from a normal distribution, vectors or NamedTuples, of a model which uses the sizes of the timesteps, and with an environment which samples within a timestep or which has names of its own. Turing.jl's own tests run Enzyme only with runtime activity. The sessions of the baseline and of most models whose outputs are choices pass",
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on every full model, and on many sessions: those with imputed values, of models whose outputs are numbers from a normal distribution, vectors or NamedTuples, of a model which uses the sizes of the timesteps, and with an environment which samples within a timestep. Turing.jl's own tests run Enzyme only with runtime activity. The sessions of the baseline and of most models whose outputs are choices pass",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "ManyAttributes with its environment, environment starts",
             "ManyAttributes with a missing confidence, environment starts",
             "ManyAttributes with a missing cue observed, environment starts",
             "VectorAttributes with its environment, environment starts",
-            "VectorAttributes with a missing ratings, environment starts",
             "NamedTupleAttributes with its environment, environment starts",
             "ContinuousOutput with its environment, environment starts",
             "ContinuousOutput with a missing rating, environment starts",
@@ -73,7 +72,7 @@ const KNOWN_FAILURES = [
             "UsesTimestepSize with its environment, environment starts",
             "Baseline with SamplingWithinTimestepEnvironment with its environment, environment starts",
             "Baseline with SamplingWithinTimestepEnvironment with a missing reward observed, environment starts",
-            "Baseline with OtherNamesEnvironment with its environment, environment starts",
+            "ManyAttributes with a missing confidence and a missing report, environment starts",
             "ContinuousOutput, sessions, environment starts",
             "Independent parameters, without missing values",
             "Independent parameters, agent starts, without missing values",
@@ -95,14 +94,17 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException, in every form, on a session whose observation is a vector which is missing on one timestep and imputed: the imputed vector is a view of the vector of parameters, a SubArray, which meets the recorded vectors, each a Vector{Float64}, in the loop over the timesteps. Enzyme.jl issue 4106 reports it",
+        bug="Enzyme throws an IllegalTypeAnalysisException, in every form, on a session where an action or an observation is a vector which is missing on one timestep and imputed: the imputed vector is a view of the vector of parameters, a SubArray, which meets the recorded vectors, each a Vector{Float64}, in the loop over the timesteps. Enzyme.jl issue 4106 reports it",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
             "Enzyme forward, runtime activity",
             "Enzyme reverse, runtime activity",
         ],
-        cases=["VectorAttributes with a missing rewards observed, environment starts"],
+        cases=[
+            "VectorAttributes with a missing ratings, environment starts",
+            "VectorAttributes with a missing rewards observed, environment starts",
+        ],
     ),
     (;
         bug="Enzyme throws an IllegalTypeAnalysisException, in every form, when a value of one of two types goes from one timestep to the next: on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds, and on sessions where the agent starts, so that an observation which is a number or imputed is carried to the next timestep. Without runtime activity, the full models throw the EnzymeRuntimeActivityError above instead. It is related to Enzyme.jl issue 4031, on a value that is one of two NamedTuples",
@@ -146,17 +148,15 @@ const KNOWN_FAILURES = [
         backends=["Enzyme forward, runtime activity"],
         cases=[
             "VectorAttributes with its environment, environment starts",
-            "VectorAttributes with a missing ratings, environment starts",
             "A parameter that is a vector, without missing values",
             "A parameter that is a vector",
         ],
     ),
     (;
-        bug="Enzyme reverse with runtime activity throws an EnzymeNoShadowError on a session with an imputed value among several outputs, a missing confidence beside a choice or a missing cue among the observations, and on a full model of such sessions, as that of a mixture of two models with several outputs, which the same model alone throws on too: it finds no shadow for the values of the timestep before, which the model of each timestep takes. Not reported yet",
+        bug="Enzyme reverse with runtime activity throws an EnzymeNoShadowError on a session where two outputs of one model can be missing, a confidence and a report which are each missing on a timestep, and on a full model of such sessions, that of a mixture of two models with several outputs: the values of a timestep then have more types than the compiler keeps apart, so the session looks up what to call on every timestep while it runs, and Enzyme finds no shadow for the values of the timestep before, which the model of each timestep takes. A session where one output can be missing is right when the output is a number. Not reported yet",
         backends=["Enzyme reverse, runtime activity"],
         cases=[
-            "ManyAttributes with a missing confidence, environment starts",
-            "ManyAttributes with a missing cue observed, environment starts",
+            "ManyAttributes with a missing confidence and a missing report, environment starts",
             "A mixture of two models with several outputs",
         ],
     ),

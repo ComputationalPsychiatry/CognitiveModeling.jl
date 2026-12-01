@@ -101,6 +101,7 @@ const SESSION_CASE_NAMES = [
         "ContinuousOutput with a missing reward observed, environment starts",
         "ManyAttributes with a missing confidence, environment starts",
         "ManyAttributes with a missing cue observed, environment starts",
+        "ManyAttributes with a missing confidence and a missing report, environment starts",
         "VectorAttributes with a missing ratings, environment starts",
         "VectorAttributes with a missing rewards observed, environment starts",
         "EveryFeature with a missing rating, environment starts",

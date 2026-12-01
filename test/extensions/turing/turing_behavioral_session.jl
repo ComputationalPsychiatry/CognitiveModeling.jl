@@ -847,6 +847,78 @@ end
             [@varname(timesteps[2].choice.imputed)]
     end
 
+    @testset "A session with a missing value among three outputs calls nothing whose type the compiler doesn't know" begin
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+
+        #A Turing.jl model which calls itself for the values after the first hides the types of what it returns from three values on, and the session then looks up what to call on every timestep while it runs. The methods with a statement for each value keep the types known
+        data = (; choice=true, confidence=ImputedMissingValue(), report=1.0)
+        distributions = (;
+            choice=Bernoulli(0.5), confidence=Normal(0.5, 1.0), report=Normal(1.0, 0.5)
+        )
+        values_of_timestep = extension.turing_impute_missing_values(data, distributions)
+        result = JET.report_opt(
+            rand,
+            (Xoshiro, typeof(values_of_timestep));
+            target_modules=(CognitiveModeling, extension),
+        )
+        @test isempty(JET.get_reports(result))
+
+        #The model with a choice, a confidence and a report, whose confidence is missing on the second timestep
+        session = session_for_test(
+            ManyAttributes(DistributionsJl()),
+            (; learning_rate=0.3, inverse_temperature=2.0, noise=0.5),
+            (;
+                reward=[true, false, true, true],
+                cue=[0.2, 0.4, 0.6, 0.8],
+                bonus=[0.0, 0.1, 0.0, 0.1],
+            ),
+            (;
+                choice=[true, false, true, true],
+                confidence=[0.6, ImputedMissingValue(), 0.7, 0.5],
+                report=[1.0, 0.0, 1.0, 1.0],
+            ),
+        )
+        @test collect(keys(@test_logs match_mode = :any rand(Xoshiro(1), session))) ==
+            [@varname(timesteps[2].confidence.imputed)]
+        result = JET.report_opt(
+            rand, (Xoshiro, typeof(session)); target_modules=(CognitiveModeling, extension)
+        )
+        @test isempty(JET.get_reports(result))
+    end
+
+    @testset "More values than have a method with a statement for each are filled in too, one after another" begin
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+
+        #One value more than that, with a normal distribution each, of which the second and the last are missing
+        n_values = extension.MOST_VALUES_WRITTEN_OUT + 1
+        names = ntuple(index -> Symbol(:value_, index), n_values)
+        data = NamedTuple{names}(
+            ntuple(
+                index -> index in (2, n_values) ? ImputedMissingValue() : float(index),
+                n_values,
+            ),
+        )
+        distributions = NamedTuple{names}(ntuple(index -> Normal(index, 1.0), n_values))
+        model = extension.turing_impute_missing_values(data, distributions)
+
+        #A latent variable for each of the two, named after its value
+        variables = collect(keys(rand(Xoshiro(1), model)))
+        variable_named(name) = only(filter(variable -> string(variable) == name, variables))
+        @test Set(string.(variables)) == Set(["value_2.imputed", "value_$n_values.imputed"])
+        given = Dict{Turing.DynamicPPL.VarName,Any}(
+            variable_named("value_2.imputed") => 2.5,
+            variable_named("value_$n_values.imputed") => n_values - 1.0,
+        )
+        @test logjoint(model, given) ≈
+            logpdf(Normal(2, 1.0), 2.5) + logpdf(Normal(n_values, 1.0), n_values - 1.0)
+
+        #The values in the data and the two that are filled in, in the order of the names
+        expected_values = float.(1:n_values)
+        expected_values[2] = 2.5
+        expected_values[n_values] = n_values - 1.0
+        @test returned(model, given) == NamedTuple{names}(Tuple(expected_values))
+    end
+
     @testset "Missing actions that aren't imputed are passed on as UnimputedMissingValue, with nothing sampled" begin
         rewards = (; reward=[1.0, 0.0, 1.0, 1.0])
         actions = (;

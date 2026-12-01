@@ -281,6 +281,32 @@ end
             )
             @test isempty(JET.get_reports(result))
         end
+
+        #A missing value among three outputs of a mixture, which is imputed with the weights of the models given the other outputs of its timestep: the weights have one type whichever outputs are in the data
+        session = session_model(
+            TuringBackend(),
+            SessionInfo(
+                MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR.model(distributions),
+                (;
+                    reward=[true, false, true, true],
+                    cue=[0.2, 0.4, 0.6, 0.8],
+                    bonus=[0.0, 0.1, 0.0, 0.1],
+                ),
+                (;
+                    choice=[true, false, true, true],
+                    confidence=[0.6, ImputedMissingValue(), 0.7, 0.5],
+                    report=[1.0, 0.0, 1.0, 1.0],
+                );
+                who_starts=EnvironmentStarts(),
+            ),
+            MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR.cognitive_parameters,
+        )
+        @test collect(keys(@test_logs match_mode = :any rand(Xoshiro(1), session))) ==
+            [@varname(timesteps[2].confidence.imputed)]
+        result = JET.report_opt(
+            rand, (Xoshiro, typeof(session)); target_modules=(CognitiveModeling, extension)
+        )
+        @test isempty(JET.get_reports(result))
     end
 
     @testset "More models than have a method with a statement for each are run too, with the first taken off until that many are left" begin
@@ -602,6 +628,58 @@ end
         @test Set(keys(rand(Xoshiro(1), model))) == Set([choice, rating])
         @test logjoint(model, Dict(choice => true, rating => 0.2)) ≈
             by_hand(CHOICES_OF_COMBINED_MODELS, RATINGS_OF_COMBINED_MODELS)
+    end
+
+    @testset "The missing outputs of a timestep of a ModelMixture are imputed with log densities which add up to that of all its outputs together minus that of those in the data, also with more outputs than have a method with a statement for each" begin
+        weights = (0.3, 0.7)
+        for n_outputs in (3, extension.MOST_VALUES_WRITTEN_OUT + 1)
+            names = ntuple(index -> Symbol(:output_, index), n_outputs)
+
+            #Each output has a normal distribution from each of two models, around its number and around minus it
+            distributions_of_models = NamedTuple{names}(
+                ntuple(index -> (Normal(index, 1.0), Normal(-index, 2.0)), n_outputs)
+            )
+            outputs = map(
+                distributions -> extension.JointlyMixedOutput(weights, distributions),
+                distributions_of_models,
+            )
+
+            #The second and the last output are missing in the data
+            is_missing_output(index) = index in (2, n_outputs)
+            data = NamedTuple{names}(
+                ntuple(
+                    index -> is_missing_output(index) ? ImputedMissingValue() : index / 2,
+                    n_outputs,
+                ),
+            )
+            model = extension.turing_impute_missing_values(data, outputs)
+            variables = collect(keys(rand(Xoshiro(1), model)))
+            variable_named(name) =
+                only(filter(variable -> string(variable) == name, variables))
+            @test Set(string.(variables)) ==
+                Set(["output_2.imputed", "output_$n_outputs.imputed"])
+            given = Dict{Turing.DynamicPPL.VarName,Any}(
+                variable_named("output_2.imputed") => -0.4,
+                variable_named("output_$n_outputs.imputed") => 1.3,
+            )
+
+            #The outputs of the timestep with the imputed values, and those in the data
+            values_of_outputs = [index / 2 for index in 1:n_outputs]
+            values_of_outputs[2] = -0.4
+            values_of_outputs[n_outputs] = 1.3
+            completed = NamedTuple{names}(Tuple(values_of_outputs))
+            names_in_data = Tuple(
+                name for (index, name) in enumerate(names) if !is_missing_output(index)
+            )
+            joint = extension.JointMixtureOfOutputs(weights, distributions_of_models)
+            of_those_in_data = CognitiveModeling.marginal_distribution(
+                joint, Val(names_in_data)
+            )
+            @test logjoint(model, given) ≈
+                logpdf(joint, completed) -
+                  logpdf(of_those_in_data, NamedTuple{names_in_data}(completed))
+            @test returned(model, given) == completed
+        end
     end
 
     @testset "The log-likelihood of each output of a ModelMixture whose models give more than one is that of its value given the outputs before it on its timestep, which add up to that of the session" begin
