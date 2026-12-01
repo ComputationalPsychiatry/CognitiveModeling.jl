@@ -66,8 +66,9 @@ What is done with the sessions and with an inference backend's model around a fi
 [`decondition_sessions`](@ref) takes the sessions alike for every backend. Each backend adds
 methods for its own models to it and to [`condition_sessions`](@ref),
 [`sampled_session_trajectories`](@ref), [`sampled_session_parameters`](@ref),
-[`sampled_parameters_model`](@ref), [`sampled_downstream_model`](@ref) and
-[`predict_session_trajectories`](@ref), and its page describes which models they take.
+[`sampled_parameters_model`](@ref), [`sampled_downstream_model`](@ref),
+[`predict_session_trajectories`](@ref) and [`posterior_model_probabilities`](@ref), and its
+page describes which models they take.
 
 ```@autodocs
 Modules = [CognitiveModeling]
@@ -75,6 +76,7 @@ Private = false
 Pages = [
     "inference/workflow_and_postprocessing/get_sampled_variables.jl",
     "inference/workflow_and_postprocessing/predict_session_trajectories.jl",
+    "inference/workflow_and_postprocessing/posterior_model_probabilities.jl",
     "inference/workflow_and_postprocessing/conditioning_sessions.jl",
 ]
 ```

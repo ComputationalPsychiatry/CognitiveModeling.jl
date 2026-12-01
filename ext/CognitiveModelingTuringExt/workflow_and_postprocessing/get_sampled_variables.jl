@@ -46,6 +46,21 @@ function CognitiveModeling.sampled_session_parameters(
     end
 end
 
+#Reruns a full model, several sessions or a single session on every sample of the chain, and reads the model that each session selected from what it returns
+function CognitiveModeling.posterior_model_probabilities(
+    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+)
+    #A model of one's own has no session info to read the selection from, so what it returns is given instead
+    if !is_session_model(model)
+        throw(
+            ArgumentError(
+                "posterior_model_probabilities(model, chain) takes a model made by full_model, multiple_sessions_model or session_model, but this one is made by $(model.f). Give it the values that returned(model, chain) gives and the session info instead.",
+            ),
+        )
+    end
+    return posterior_model_probabilities(returned(model, chain), info_of(model))
+end
+
 #A chain of another kind is an error, which says what the functions take
 function CognitiveModeling.sampled_session_trajectories(
     model::DynamicPPL.Model, chain; keywords...
@@ -55,14 +70,18 @@ end
 function CognitiveModeling.sampled_session_parameters(model::DynamicPPL.Model, chain)
     return throw_not_flexichain("sampled_session_parameters(model, chain)", chain)
 end
+function CognitiveModeling.posterior_model_probabilities(model::DynamicPPL.Model, chain)
+    return throw_not_flexichain("posterior_model_probabilities(model, chain)", chain)
+end
 
 """
     throw_not_flexichain(call, chain)
 
 Throw an `ArgumentError` which says that `call`, a function of a model and a chain, takes a
 `FlexiChain`, and the type of `chain`, which isn't one. Used by
-`sampled_session_trajectories`, `sampled_session_parameters`, `sampled_parameters_model`,
-`sampled_downstream_model` and `predict_session_trajectories`.
+`sampled_session_trajectories`, `sampled_session_parameters`,
+`posterior_model_probabilities`, `sampled_parameters_model`, `sampled_downstream_model` and
+`predict_session_trajectories`.
 """
 function throw_not_flexichain(call::AbstractString, chain)
     return throw(
@@ -77,7 +96,8 @@ end
 
 Return whether `model` is a Turing.jl model made by `turing_full_model`,
 `turing_multiple_behavioral_sessions` or `turing_behavioral_session`. Used by
-`sampled_session_parameters`, `decondition_sessions` and `condition_sessions`.
+`sampled_session_parameters`, `posterior_model_probabilities`, `decondition_sessions` and
+`condition_sessions`.
 """
 function is_session_model(model::DynamicPPL.Model)
     return model.f === CognitiveModeling.turing_full_model ||
@@ -137,8 +157,8 @@ end
 Return the session info that `model` runs, a model made by `turing_full_model`,
 `turing_multiple_behavioral_sessions` or `turing_behavioral_session`, or by
 `with_session_info`: the `SessionInfo` of a single session, or the `MultipleSessionsInfo`
-of several. Used by `sampled_session_trajectories`, `sampled_session_parameters` and
-`condition_sessions`.
+of several. Used by `sampled_session_trajectories`, `sampled_session_parameters`,
+`posterior_model_probabilities` and `condition_sessions`.
 """
 function info_of(model::DynamicPPL.Model)
     if model.f === CognitiveModeling.turing_behavioral_session

@@ -30,3 +30,11 @@ Modules = [CognitiveModeling]
 Public = false
 Pages = ["inference/utility_functions/workflow_and_postprocessing/sampled_variables.jl"]
 ```
+
+## Reading the selected models of a fit
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/utility_functions/workflow_and_postprocessing/selected_models.jl"]
+```
