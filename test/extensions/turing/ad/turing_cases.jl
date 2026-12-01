@@ -101,6 +101,7 @@ const SESSION_CASE_NAMES = [
         "ContinuousOutput with a missing reward observed, environment starts",
         "ManyAttributes with a missing confidence, environment starts",
         "ManyAttributes with a missing cue observed, environment starts",
+        "ManyAttributes with a missing confidence and a missing report, environment starts",
         "VectorAttributes with a missing ratings, environment starts",
         "VectorAttributes with a missing rewards observed, environment starts",
         "EveryFeature with a missing rating, environment starts",
@@ -110,7 +111,9 @@ const SESSION_CASE_NAMES = [
 
 #The cases of full models with continuous missing values, beside every full model without missing values
 const FULL_MODEL_CASE_NAMES_WITH_MISSING_VALUES = (
-    "A parameter that is a vector", "Every feature with a regression"
+    "A parameter that is a vector",
+    "Every feature with a regression",
+    "A mixture of two models with several outputs",
 )
 
 #Every case whose variables are continuous, and which has variables

@@ -77,6 +77,8 @@ using CognitiveModeling:
     draw_model_index,
     parameters_valid_in_every_model
 using CognitiveModeling: bundle_parameters, submodel_states_of
+using CognitiveModeling: marginal_distribution, conditional_distribution
+using CognitiveModeling: push_value!, is_value_to_condition_on
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
 using CognitiveModeling:

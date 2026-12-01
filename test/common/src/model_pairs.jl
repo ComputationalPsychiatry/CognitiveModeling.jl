@@ -348,7 +348,7 @@ pair_named(name) = only(filter(pair -> pair.name == name, MODEL_PAIRS))
 #A mixture and a selection of the baseline and the model without states, each with the baseline's environment. They are
 #beside the pairs above, which every suite goes through, since a simulated mixture draws the model of each timestep, so
 #that its log likelihood isn't that of the distributions it gave, and a selection has a parameter that isn't a real
-#number. The inference cases of full models use them
+#number. The inference cases of full models use them, and the mixture of models with several outputs after them
 const MIXTURE_PAIR = (;
     name="ModelMixture",
     model=distributions -> ModelMixture((;
@@ -376,6 +376,27 @@ const SELECTION_PAIR = (;
         reactive__inverse_temperature=1.5,
     ),
     environment_parameters=(; reward_probability=0.8),
+)
+
+#A mixture of two models with more than one output each, the model with three of each attribute, with that model's
+#environment: one which learns slowly and responds with little noise, and one which learns fast and responds with more.
+#The outputs of each of its timesteps are from the same model, so they are scored together
+const MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR = (;
+    name="ModelMixture with several outputs",
+    model=distributions -> ModelMixture((;
+        careful=ManyAttributes(distributions), hasty=ManyAttributes(distributions)
+    )),
+    environment=ManyAttributesEnvironment,
+    cognitive_parameters=(;
+        mixture_weights=[0.6, 0.4],
+        careful__learning_rate=0.2,
+        careful__inverse_temperature=3.0,
+        careful__noise=0.2,
+        hasty__learning_rate=0.6,
+        hasty__inverse_temperature=1.0,
+        hasty__noise=0.4,
+    ),
+    environment_parameters=(; reward_probability=0.8, noise=0.2, bonus_size=0.5),
 )
 
 #The pairs whose distributions all have means, which simulate without randomness with them

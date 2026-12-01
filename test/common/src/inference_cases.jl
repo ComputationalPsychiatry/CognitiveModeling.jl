@@ -332,6 +332,21 @@ function session_cases(distributions)
             ],
         )
     end
+
+    #The model with several outputs with two of its actions missing, on different timesteps
+    many_attributes = pair_named("ManyAttributes")
+    for (who_starts, starts) in WHO_STARTS
+        push!(
+            cases,
+            session_case(
+                "ManyAttributes with a missing confidence and a missing report, $starts",
+                distributions;
+                pair=many_attributes,
+                who_starts,
+                missing_actions=(; confidence=(3,), report=(5,)),
+            ),
+        )
+    end
     return [case for case in cases]
 end
 
@@ -779,6 +794,22 @@ function full_model_cases(distributions; missing_values=true)
                 learner__learning_rate=beta(distributions, 2, 2),
                 learner__inverse_temperature=log_normal(distributions, 0, 0.5),
                 reactive__inverse_temperature=log_normal(distributions, 0, 0.5),
+            )),
+        ),
+        case(
+            "A mixture of two models with several outputs",
+            distributions;
+            pair=MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR,
+            #A missing confidence beside the other outputs of its timestep, and a missing confidence and report on one timestep, which are numbers, so that the case has gradients. They are in the first two sessions, since Mooncake.jl's forward mode throws when a session without latent variables is before one with them
+            missing_actions=((; confidence=(3,)), (; confidence=(2,), report=(2,)), (;)),
+            parameters_model=IndependentParameters((;
+                mixture_weights=dirichlet(distributions, [2.0, 2.0]),
+                careful__learning_rate=beta(distributions, 2, 2),
+                careful__inverse_temperature=log_normal(distributions, 0, 0.5),
+                careful__noise=log_normal(distributions, -1, 0.5),
+                hasty__learning_rate=beta(distributions, 2, 2),
+                hasty__inverse_temperature=log_normal(distributions, 0, 0.5),
+                hasty__noise=log_normal(distributions, -1, 0.5),
             )),
         ),
         case(

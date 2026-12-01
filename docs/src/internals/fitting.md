@@ -18,6 +18,14 @@ Public = false
 Pages = ["inference/types.jl"]
 ```
 
+## Functions that the distribution of an output can implement
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/functions_to_extend.jl"]
+```
+
 ## Reading tables with Tables.jl
 
 ```@autodocs
