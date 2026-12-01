@@ -3,4 +3,5 @@
     include("decondition_sessions.jl")
     include("condition_sessions.jl")
     include("get_sampled_variables.jl")
+    include("posterior_model_probabilities.jl")
 end

@@ -1412,7 +1412,30 @@ end
                     ),
                     returned(model, chain),
                 )
+
+                #The probability of each model for each session is the share of the samples in which the session selects it
+                probabilities = posterior_model_probabilities(model, chain)
+                @test keys(probabilities) == (:session_id, :learner, :reactive)
+                @test probabilities.session_id == ["S1", "S2", "S3"]
+                selects_learner = first(possible_values)
+                @test probabilities.learner == [
+                    count(sample -> sample[session] == selects_learner, chain[selected]) /
+                    10 for session in 1:3
+                ]
+                @test probabilities.learner .+ probabilities.reactive == ones(3)
             end
         end
+
+        #A chain of another kind and a model of one's own are errors, which say what to give
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters(
+                merge((; selected_model=Categorical([0.4, 0.6])), priors_of_models)
+            ),
+        )
+        @test_throws "posterior_model_probabilities(model, chain) takes a FlexiChain, but the chain is of type" posterior_model_probabilities(
+            model, [1.0 2.0]
+        )
     end
 end
