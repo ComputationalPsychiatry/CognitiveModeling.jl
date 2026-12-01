@@ -107,6 +107,11 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
+        bug="Enzyme with runtime activity throws the same IllegalTypeAnalysisException, of Enzyme.jl issue 4106, on a full model of such sessions, with a parameter that is a vector and vectors of ratings that are missing and imputed. Without runtime activity, the EnzymeRuntimeActivityError above comes first, and in reverse mode on macOS without bounds checks the LLVMException below does",
+        backends=["Enzyme forward, runtime activity", "Enzyme reverse, runtime activity"],
+        cases=["A parameter that is a vector"],
+    ),
+    (;
         bug="Enzyme throws an IllegalTypeAnalysisException, in every form, when a value of one of two types goes from one timestep to the next: on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds, and on sessions where the agent starts, so that an observation which is a number or imputed is carried to the next timestep. Without runtime activity, the full models throw the EnzymeRuntimeActivityError above instead. It is related to Enzyme.jl issue 4031, on a value that is one of two NamedTuples",
         backends=[
             "Enzyme forward",
@@ -149,7 +154,6 @@ const KNOWN_FAILURES = [
         cases=[
             "VectorAttributes with its environment, environment starts",
             "A parameter that is a vector, without missing values",
-            "A parameter that is a vector",
         ],
     ),
     (;
@@ -161,7 +165,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme reverse with runtime activity throws an LLVMException on macOS without bounds checks, \"Referring to an instruction in another function!\", when it links its code for the full model with a parameter that is a vector, with and without missing values. LLVM's GVN pass makes a load in one function refer to a load in another, which llvm/llvm-project#223456 fixes, after LLVM 20.1.8 of Julia 1.13.4. With --check-bounds=yes, and on CI's Linux, it is right. Not reported to Enzyme.jl yet",
+        bug="Enzyme reverse with runtime activity throws an LLVMException on macOS without bounds checks, \"Referring to an instruction in another function!\", when it links its code for the full model with a parameter that is a vector, with and without missing values. LLVM's GVN pass makes a load in one function refer to a load in another, which llvm/llvm-project#223456 fixes, after LLVM 20.1.8 of Julia 1.13.4. With --check-bounds=yes, and on CI's Linux, it is right without missing values, and with them it throws the IllegalTypeAnalysisException above. Not reported to Enzyme.jl yet",
         backends=["Enzyme reverse, runtime activity"],
         only_when=on_macos_without_bounds_checks,
         cases=[
