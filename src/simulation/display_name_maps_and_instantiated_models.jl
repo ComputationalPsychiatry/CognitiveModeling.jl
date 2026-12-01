@@ -27,8 +27,12 @@ function Base.show(io::IO, ::MIME"text/plain", instantiated_model::InstantiatedM
     print_current_values(io, "Parameters", instantiated_model.parameters, ".parameters")
     print_current_values(io, "State", instantiated_model.state, ".state")
 
-    #Say that the model's stopping criterion is met, if it is
-    if stopping_criterion(model, instantiated_model.state, instantiated_model.parameters)
+    #Say that the model's stopping criterion is met, if it is, with the parameters of its submodels bundled, as the model reads them
+    if stopping_criterion(
+        model,
+        instantiated_model.state,
+        bundle_parameters(model, instantiated_model.parameters),
+    )
         print(io, "\nStopping criterion met: reset! to simulate it again")
     end
 

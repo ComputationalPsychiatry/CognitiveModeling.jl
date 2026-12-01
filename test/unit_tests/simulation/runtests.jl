@@ -1,5 +1,4 @@
 @testset "Simulation" begin
-    include("types.jl")
     include("simulate.jl")
     include("submodels.jl")
     include("fixed_observations_environment.jl")

@@ -321,6 +321,37 @@ using Random: Xoshiro, default_rng
         @test allunique((observable_kinds..., other_kinds...))
     end
 
+    @testset "NameMap keeps the names it takes and the names it gives in the type" begin
+        @test NameMap(:payoff => :reward, :cue => :stimulus) ===
+            NameMap{(:payoff, :cue),(:reward, :stimulus)}()
+        #A single name keeps its name
+        @test NameMap(:payoff => :reward, :cue) ===
+            NameMap{(:payoff, :cue),(:reward, :cue)}()
+        @test NameMap(:reward) === NameMap{(:reward,),(:reward,)}()
+        #A map can pass nothing on
+        @test NameMap() === NameMap{(),()}()
+        @test isbitstype(typeof(NameMap(:payoff => :reward))) &&
+            sizeof(NameMap(:payoff => :reward)) == 0
+    end
+
+    @testset "NameMap only takes each name once, and only takes names" begin
+        @test_throws "A NameMap can only give each name once, but it gives (:reward, :reward)." NameMap(
+            :payoff => :reward, :cue => :reward
+        )
+        @test_throws "A NameMap can only take each name once, but it takes (:payoff, :payoff)." NameMap(
+            :payoff => :reward, :payoff => :bonus
+        )
+        @test_throws MethodError NameMap("payoff" => "reward")
+        @test_throws MethodError NameMap(:payoff => 1)
+        @test_throws MethodError NameMap((:payoff => :reward,))
+    end
+
+    @testset "NameMap keeps the names in the type, so constructing it from literals is inferred" begin
+        from_literals() = NameMap(:payoff => :reward, :cue)
+        @test Base.return_types(from_literals, Tuple{})[1] ===
+            NameMap{(:payoff, :cue),(:reward, :cue)}
+    end
+
     @testset "Domain takes every real number by default, and keeps its type and its bounds" begin
         domain = Domain()
         @test domain.type === Real

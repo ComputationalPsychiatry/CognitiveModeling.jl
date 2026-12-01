@@ -116,6 +116,7 @@ makedocs(;
         "Internals" => [
             "Overview" => "internals/index.md",
             "Defining models" => "internals/defining_models.md",
+            "Mixtures and selections of models" => "internals/model_mixture_and_selection.md",
             "Simulation" => "internals/simulation.md",
             "Saving trajectories" => "internals/saving_trajectories.md",
             "Fitting" => [

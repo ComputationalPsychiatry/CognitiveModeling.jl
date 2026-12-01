@@ -114,6 +114,9 @@ CommonTestFunctionality.exponential(::DistributionsJl, scale) = Exponential(scal
 function CommonTestFunctionality.product_of(::DistributionsJl, distributions)
     return product_distribution(distributions)
 end
+function CommonTestFunctionality.dirichlet(::DistributionsJl, concentrations)
+    return Dirichlet(concentrations)
+end
 
 ## The models which sample something of their own ##
 #The noise of each timestep, named timesteps[t].noise in a session

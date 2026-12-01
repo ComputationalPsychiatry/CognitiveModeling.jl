@@ -50,21 +50,6 @@ end
 
 ## Passing outputs between the model and the environment ##
 """
-    map_names(x, name_map)
-
-Return what the receiver gets of the outputs `x`: all of `x` without a map, and with a
-[`NameMap`](@ref) the outputs it takes, under the names it gives them. Used on each timestep
-of a simulation, by [`simulate_timestep_both_models`](@ref), and for timestep 0 by
-[`collect_initial_timestep_values`](@ref).
-"""
-map_names(x, ::Nothing) = x
-
-#The names are in the type, so both the selection and the new names are known at compile time
-function map_names(x::NamedTuple, ::NameMap{Tgiven,Treceived}) where {Tgiven,Treceived}
-    return NamedTuple{Treceived}(values(NamedTuple{Tgiven}(x)))
-end
-
-"""
     check_names_fit(cognitive_model, environment, observation_map=nothing,
                     action_map=nothing)
 

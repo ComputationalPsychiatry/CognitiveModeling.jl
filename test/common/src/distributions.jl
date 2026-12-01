@@ -44,11 +44,13 @@ function reward_and_cue end
 
 #The priors of the parameter models of the inference cases, which only the kinds of an inference backend have: a beta
 #distribution with its two shapes, a log-normal distribution with the mean and the standard deviation of its logarithm,
-#an exponential distribution with its scale, and the product of a vector of distributions
+#an exponential distribution with its scale, the product of a vector of distributions, and a Dirichlet distribution with
+#its concentrations, over weights that sum to 1
 function beta end
 function log_normal end
 function exponential end
 function product_of end
+function dirichlet end
 
 ## Written by hand ##
 #Each has a method of rand, which a simulation samples with, and of log_density, which the likelihoods by hand use. The
