@@ -29,7 +29,9 @@ Turing.@model function turing_run_timestep_both_models(
     environment_parameters,
     previous,
 )
-    data_observation = select_row(session_info.observations, t)
+    data_observation = select_row(
+        session_info.observations, t, session_info.row_type_of_observations
+    )
 
     #The model acts on this timestep's observation when the environment starts, and on the previous one when the agent starts
     observation = if session_info.who_starts isa EnvironmentStarts
@@ -50,6 +52,7 @@ Turing.@model function turing_run_timestep_both_models(
                 session_info.who_starts,
             ),
             session_info.actions,
+            session_info.row_type_of_actions,
             t,
         ),
         false,
@@ -95,6 +98,7 @@ Turing.@model function turing_run_timestep_both_models(
                         who_starts,
                     ),
                     session_info.environment_observations,
+                    session_info.row_type_of_environment_observations,
                     t,
                 ),
                 @varname(environment),
@@ -121,6 +125,7 @@ Turing.@model function turing_run_timestep_both_models(
                 who_starts,
             ),
             session_info.actions,
+            session_info.row_type_of_actions,
             t,
         ),
         false,
@@ -144,6 +149,7 @@ Turing.@model function turing_run_timestep_both_models(
                         who_starts,
                     ),
                     session_info.environment_observations,
+                    session_info.row_type_of_environment_observations,
                     t,
                 ),
                 @varname(environment),
@@ -181,25 +187,29 @@ Turing.@model function turing_run_timestep_both_models(
     )
 end
 
-#The row is taken here, since it can have one of two types when a column holds an ImputedMissingValue, which the compiler splits within a function but not across a model's arguments
+#The row is read here, since it can have one of several types when the data holds a marker, which the compiler splits within a function but not across a model's arguments
 """
-    turing_run_timestep_one_model(model, context, data_columns, t)
+    turing_run_timestep_one_model(model, context, data_columns, row_type, t)
 
 Turing.jl model for one model's part of timestep `t`, the same for a cognitive model and an
 environment model: `model` runs on `context` with [`turing_timestep_model`](@ref), and its
-outputs are then taken from row `t` of `data_columns`, the data for them, where it has
-values, imputed from what the model gave where they are [`ImputedMissingValue`](@ref), as
-[`turing_impute_missing_values`](@ref) does, and are the marker that the data has for them
-otherwise, such as `UnimputedMissingValue()` or `NoValue()`. It returns the output, the
-model's new state, the distribution it gave for the output and which outputs to condition on
-at the timestep, as [`find_outputs_to_condition_on`](@ref) gives it, so that their values
-can be scored against the distributions at the end of the session, and whether the model's
-parameters are valid, as it gave it in its [`ModelOutput`](@ref). The row is taken here and
-not given. Used by [`turing_run_timestep_both_models`](@ref).
+outputs are then taken from row `t` of `data_columns`, the data for them, read as one of the
+types of its rows in `row_type`, the [`RowType`](@ref) from the session's
+[`SessionInfo`](@ref), where it has values, imputed from what the model gave where they are
+[`ImputedMissingValue`](@ref), as [`turing_impute_missing_values`](@ref) does, and are the
+marker that the data has for them otherwise, such as `UnimputedMissingValue()` or
+`NoValue()`. It returns the output, the model's new state, the distribution it gave for the
+output and which outputs to condition on at the timestep, as
+[`find_outputs_to_condition_on`](@ref) gives it, so that their values can be scored against
+the distributions at the end of the session, and whether the model's parameters are valid,
+as it gave it in its [`ModelOutput`](@ref). The row is read here and not given. Used by
+[`turing_run_timestep_both_models`](@ref).
 """
-Turing.@model function turing_run_timestep_one_model(model, context, data_columns, t)
-    #Take this timestep's row of the data for the model's outputs
-    data_output = select_row(data_columns, t)
+Turing.@model function turing_run_timestep_one_model(
+    model, context, data_columns, row_type, t
+)
+    #Read this timestep's row of the data for the model's outputs, as one of the types of its rows
+    data_output = select_row(data_columns, t, row_type)
 
     #Run the model's timestep with the Turing version, so that a model can sample within it, and check that it returned a ModelOutput
     model_output ~ to_submodel(turing_timestep_model(model, context), false)

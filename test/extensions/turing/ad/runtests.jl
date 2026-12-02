@@ -158,14 +158,6 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme reverse with runtime activity throws an EnzymeNoShadowError on a session where two outputs of one model can be missing, a confidence and a report which are each missing on a timestep, and on a full model of such sessions, that of a mixture of two models with several outputs: the values of a timestep then have more types than the compiler keeps apart, so the session looks up what to call on every timestep while it runs, and Enzyme finds no shadow for the values of the timestep before, which the model of each timestep takes. A session where one output can be missing is right when the output is a number. Not reported yet",
-        backends=["Enzyme reverse, runtime activity"],
-        cases=[
-            "ManyAttributes with a missing confidence and a missing report, environment starts",
-            "A mixture of two models with several outputs",
-        ],
-    ),
-    (;
         bug="Enzyme reverse with runtime activity throws an LLVMException on macOS without bounds checks, \"Referring to an instruction in another function!\", when it links its code for the full model with a parameter that is a vector, with and without missing values. LLVM's GVN pass makes a load in one function refer to a load in another, which llvm/llvm-project#223456 fixes, after LLVM 20.1.8 of Julia 1.13.4. With --check-bounds=yes, and on CI's Linux, it is right without missing values, and with them it throws the IllegalTypeAnalysisException above. Not reported to Enzyme.jl yet",
         backends=["Enzyme reverse, runtime activity"],
         only_when=on_macos_without_bounds_checks,

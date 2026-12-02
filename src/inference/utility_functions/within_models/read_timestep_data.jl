@@ -17,10 +17,11 @@ Return the `NamedTuple` of the values at timestep `t` of `columns`, a `NamedTupl
 vectors with one entry for each timestep. The values are read as a tuple with
 [`read_row_values`](@ref), so that a column which holds two types, such as an action that is
 [`ImputedMissingValue`](@ref) on some timesteps, gives one of two `NamedTuple`s with
-concrete fields rather than one without a definite type. Used by the timesteps of fitted
-sessions, by the models of several sessions, which read the parameters of one session with
-it, and by a [`FixedObservationsEnvironment`](@ref), which reads the observations of a
-timestep.
+concrete fields rather than one without a definite type. Used by
+[`row_types_that_occur`](@ref), which gives a session the types of its rows, by the models
+of several sessions, which read the parameters of one session with it, and by a
+[`FixedObservationsEnvironment`](@ref), which reads the observations of a timestep. A
+fitted session reads its rows with the method that takes their types.
 """
 function select_row(columns::NamedTuple{names}, t) where {names}
 
