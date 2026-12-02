@@ -258,11 +258,13 @@ end
 
 Return the column of an attribute for every row of `table`, as [`columns_used`](@ref)
 describes the specification, with the values that are missing replaced by their marker, as
-[`mark_missing_values`](@ref) does: the column itself, or one built row by row from several,
-where a missing value in any of them makes the whole value of the row missing, and whose
-arrays are narrowed as [`narrow_arrays_in_values`](@ref) does. The column is made for the
-whole table, so that every session gets the same element type. Used by
-[`build_columns`](@ref).
+[`mark_missing_values`](@ref) does: the column itself, or one built row by row from several.
+A value with a component in each of several columns, named in a `NamedTuple` or in the
+order of a tuple, has a component that is missing in its column replaced by the marker, as
+[`build_column_of_components`](@ref) does, and a value built by a function is missing as a
+whole when any of the columns is. Their arrays are narrowed as
+[`narrow_arrays_in_values`](@ref) does. The column is made for the whole table, so that
+every session gets the same element type. Used by [`build_columns`](@ref).
 """
 function build_column(table::NamedTuple, specification::Symbol, missing_values, impute)
     return mark_missing_values(getproperty(table, specification), missing_values, impute)
@@ -273,9 +275,10 @@ function build_column(
     missing_values,
     impute,
 ) where {names}
-    return build_column(
+    return build_column_of_components(
         table,
-        values(specification) => (values...) -> NamedTuple{names}(values),
+        values(specification),
+        components -> NamedTuple{names}(components),
         missing_values,
         impute,
     )
@@ -283,7 +286,9 @@ end
 function build_column(
     table::NamedTuple, specification::Tuple{Vararg{Symbol}}, missing_values, impute
 )
-    return build_column(table, specification => tuple, missing_values, impute)
+    return build_column_of_components(
+        table, specification, identity, missing_values, impute
+    )
 end
 function build_column(
     table::NamedTuple, specification::Pair{<:Tuple{Vararg{Symbol}}}, missing_values, impute
@@ -297,6 +302,35 @@ function build_column(
         #A missing value in any of the columns makes the whole value missing
         is_missing = any(value -> is_missing_data_value(value, missing_values), values)
         return is_missing ? marker : combine(values...)
+    end
+    return narrow_arrays_in_values(narrow_element_type(built))
+end
+
+"""
+    build_column_of_components(table, column_names, combine, missing_values, impute)
+
+Return the column of a value with a component in each of the columns of `table` named in
+the tuple `column_names`, for every row of the table, where `combine` makes the tuple of the
+components of a row into its value. A component that is missing in its column, as
+[`is_missing_data_value`](@ref) says, is the marker for a missing value as
+[`missing_value_marker`](@ref) gives it with `impute`, and a row whose every component is
+missing has the marker as its whole value. The column holds the types of its values, and
+their arrays are narrowed as [`narrow_arrays_in_values`](@ref) does. Used by
+[`build_column`](@ref) for a value with named components or components in a tuple.
+"""
+function build_column_of_components(
+    table::NamedTuple, column_names::Tuple{Vararg{Symbol}}, combine, missing_values, impute
+)
+    columns = map(name -> getproperty(table, name), column_names)
+    marker = missing_value_marker(impute)
+    built = map(eachindex(first(columns))) do i
+        components = map(columns) do column
+            return is_missing_data_value(column[i], missing_values) ? marker : column[i]
+        end
+
+        #A row without any of its components is missing as a whole
+        all(component -> component === marker, components) && return marker
+        return combine(components)
     end
     return narrow_arrays_in_values(narrow_element_type(built))
 end

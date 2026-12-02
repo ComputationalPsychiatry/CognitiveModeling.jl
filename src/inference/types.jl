@@ -63,6 +63,46 @@ observations with `impute_missing_observations = false`, and of the missing acti
 """
 struct UnimputedMissingValue <: AbstractNoValue end
 
+"""
+    ComponentsToConditionOn{components}(values)
+
+The components of an action or an observation in the data that are there, when its other
+components are missing, as a session keeps it among its values to condition on. A
+[`SessionInfo`](@ref) makes one from a value such as
+`(; choice = 1, rt = ImputedMissingValue())`, which keeps `(; choice = 1)`: `values` is a
+`NamedTuple` with the components that are there, for a `NamedTuple`, and a tuple with them,
+for a tuple. `components` is their names, or their numbers in the tuple, in a tuple. Fitting
+scores it against the marginal distribution of those components, which
+[`CognitiveModeling.marginal_distribution`](@ref) gives with the components that
+[`components_argument`](@ref) returns. The values are kept in the field `values`.
+"""
+struct ComponentsToConditionOn{components,Tvalues}
+    values::Tvalues
+end
+function ComponentsToConditionOn{components}(values) where {components}
+    return ComponentsToConditionOn{components,typeof(values)}(values)
+end
+
+"""
+    components_argument(components_to_condition_on)
+
+Return how [`CognitiveModeling.marginal_distribution`](@ref) is told which components of a
+value `components_to_condition_on`, a [`ComponentsToConditionOn`](@ref), has: their names in
+a `Val`, as in `Val((:choice,))`, for the components of a `NamedTuple`, and their numbers in
+a tuple, as in `(1, 3)`, for those of a tuple. Used by the inference backends, which score
+the components against their marginal distribution.
+"""
+function components_argument(
+    ::ComponentsToConditionOn{components,<:NamedTuple}
+) where {components}
+    return Val(components)
+end
+function components_argument(
+    ::ComponentsToConditionOn{components,<:Tuple}
+) where {components}
+    return components
+end
+
 ## Types for how a session is set up, which are the same whatever it is fitted with ##
 
 """
@@ -165,13 +205,20 @@ table.
   value as it is, `missing` too. A function among them is called on each value instead,
   which is then missing when it returns `true`, such as `value -> value isa AbstractVector
   && any(ismissing, value)` for a vector with a missing element. `ImputedMissingValue()` can
-  also be put in the data directly. The arrays in the values that are kept are narrowed to
-  the types they hold, such as a `Vector{Float64}` for a `Vector{Union{Missing,Float64}}`
-  without a missing element.
+  also be put in the data directly. A `NamedTuple` or a tuple whose components are equal to
+  one of the values that aren't functions, or are `ImputedMissingValue()`, has only those
+  components missing, and is missing as a whole when every component is. The arrays in the
+  values that are kept are narrowed to the types they hold, such as a `Vector{Float64}` for
+  a `Vector{Union{Missing,Float64}}` without a missing element.
 - `impute_missing_observations::Bool=true` and `impute_missing_actions::Bool=true`: whether
   the observations and the actions that are `ImputedMissingValue()` are imputed, as latent
   variables. With `false`, nothing is sampled for them, and they are replaced by
-  [`UnimputedMissingValue`](@ref) here, which the models receive as it is.
+  [`UnimputedMissingValue`](@ref) here, which the models receive as it is. The missing
+  components of a value are imputed in the same way, each given the components in the data
+  and those imputed before it, and the components in the data are scored on their own. Both
+  need the distributions of the components from the distribution of the value, which an
+  inference backend gives for some kinds of distributions, and which is an informative
+  error otherwise.
 - `previous_observation` and `previous_action`: what the first timestep receives as the
   observation and the action before it, in the cognitive model's names, with
   [`BeforeFirstTimestep`](@ref) for each name by default, as in `simulate_session`. The
@@ -520,8 +567,11 @@ The same sessions with other `SaveTrajectories` for every one, see [`SessionInfo
   function of their values, which needs parentheses around it,
   `(:choicecol, :rtcol) => ((choice, rt) -> [choice, rt]) => :ssm_action`. When the model
   has only one kind of them in its attributes, the name can be left out of the last two, as
-  in `(; choice = :choicecol, rt = :rtcol)`. A missing value in any of the columns makes the
-  whole value missing.
+  in `(; choice = :choicecol, rt = :rtcol)`. With a `NamedTuple` or a `Tuple` of column
+  names, a missing value in one of the columns makes only that component of the value
+  missing, as in `(; choice = 1, rt = ImputedMissingValue())`, and when every column is
+  missing, the whole value is. With a function, a missing value in any of the columns makes
+  the whole value missing.
 - `action_columns`: the columns with the actions, in the same forms.
 - `session_columns`: the column or columns which separate sessions, such as `:id` or
   `(:id, :block)`. A session is every row with one combination of their values, in the

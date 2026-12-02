@@ -73,6 +73,7 @@ end
         include("vector_parameters.jl")
         include("multivariate_attributes.jl")
         include("outputs_of_any_type.jl")
+        include("missing_components.jl")
     end
 
     #What holds for every inference case that the suites share

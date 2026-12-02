@@ -789,7 +789,9 @@ end
 
 Return `log_weights`, a tuple with a number for each model of a [`ModelMixture`](@ref),
 with the log density of `value` under the model's distribution in the tuple
-`distributions_of_models` added to each. From the logarithms of the weights, the outputs of
+`distributions_of_models` added to each, as [`log_density_of_value_to_condition_on`](@ref)
+gives it, which for a value whose other components are missing is that of the components in
+the data. From the logarithms of the weights, the outputs of
 a timestep are added one after another, which gives the logarithm of the weight of each
 model times the densities of the values under it: the terms of the density of the values
 together, and the weights of the models given the values, before they are made to sum to
@@ -801,7 +803,8 @@ those that are missing, by [`add_known_value`](@ref), and by the method of
 """
 function add_log_densities(log_weights::Tuple, distributions_of_models::Tuple, value)
     return map(
-        (log_weight, distribution) -> log_weight + logpdf(distribution, value),
+        (log_weight, distribution) ->
+            log_weight + log_density_of_value_to_condition_on(distribution, value),
         log_weights,
         distributions_of_models,
     )
@@ -929,4 +932,60 @@ function check_components_are_outputs(
         )
     end
     return nothing
+end
+
+## The components of the values of an output of a mixture or a selection ##
+
+#The components of the values of an output of a mixture, such as the choice of a response with a choice and a response time: the mixture of what each model's distribution gives for them, with the weights as they are
+function CognitiveModeling.marginal_distribution(mixture::MixtureOfOutputs, components)
+    return MixtureOfOutputs(
+        mixture.weights,
+        map(
+            distribution -> marginal_distribution(distribution, components),
+            mixture.distributions_of_models,
+        ),
+    )
+end
+
+#One component of a value of an output of a mixture given others: the mixture of what each model's distribution gives for it, with the weights of the models given the known components
+function CognitiveModeling.conditional_distribution(
+    mixture::MixtureOfOutputs, component, known_components
+)
+    log_weights = map(
+        (weight, distribution) ->
+            log(weight) + log_density_of_known_components(distribution, known_components),
+        mixture.weights,
+        mixture.distributions_of_models,
+    )
+    return MixtureOfOutputs(
+        weights_given_values(mixture.weights, log_weights),
+        map(
+            distribution ->
+                conditional_distribution(distribution, component, known_components),
+            mixture.distributions_of_models,
+        ),
+    )
+end
+
+#The components of the values of an output of a selection: what the distribution of the selected model gives for them, with that of every model, so that the type doesn't depend on which is selected
+function CognitiveModeling.marginal_distribution(selected::SelectedOutput, components)
+    return SelectedOutput(
+        selected.index,
+        map(
+            distribution -> marginal_distribution(distribution, components),
+            selected.distributions_of_models,
+        ),
+    )
+end
+function CognitiveModeling.conditional_distribution(
+    selected::SelectedOutput, component, known_components
+)
+    return SelectedOutput(
+        selected.index,
+        map(
+            distribution ->
+                conditional_distribution(distribution, component, known_components),
+            selected.distributions_of_models,
+        ),
+    )
 end

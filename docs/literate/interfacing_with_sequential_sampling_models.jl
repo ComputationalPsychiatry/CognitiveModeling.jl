@@ -277,16 +277,29 @@ comparison = compare((;
 
 # ## Missing responses
 #
-# A trial without a response, or with only one of its two columns, has a missing response.
-# A missing response can't be imputed: a DDM can't be a variable that a sampler draws, since
-# its choice is discrete and its response time continuous. So such trials are left out of
-# the fit, with `impute_missing_actions = false`:
+# A trial without a response has a missing response as a whole. A whole response can't be
+# imputed: a DDM can't be a variable that a sampler draws, since its choice is discrete and
+# its response time continuous. So such trials are left out of the fit, with
+# `impute_missing_actions = false`.
+#
+# A trial with only one of its two columns has a response with one component missing, since
+# the response is read from the columns by their names. Below, the fifth trial of the first
+# participant has a choice but no response time, the sixth a response time but no choice,
+# and the seventh neither:
 
-#The fifth trial of the first participant has a choice but no response time
-data_with_missing = merge(data, (; rt=Vector{Union{Missing,Float64}}(data.rt)))
+#The data with a missing response time, a missing choice, and both missing
+data_with_missing = merge(
+    data,
+    (;
+        choice=Vector{Union{Missing,Int}}(data.choice),
+        rt=Vector{Union{Missing,Float64}}(data.rt),
+    ),
+)
 data_with_missing.rt[5] = missing
+data_with_missing.choice[6] = missing
+data_with_missing.choice[7] = missing
+data_with_missing.rt[7] = missing
 
-#The response of that trial is left out
 sessions_info_with_missing = MultipleSessionsInfo(
     DriftDiffusion(),
     data_with_missing;
@@ -296,108 +309,121 @@ sessions_info_with_missing = MultipleSessionsInfo(
     who_starts=EnvironmentStarts(),
     impute_missing_actions=false,
 )
-first(sessions_info_with_missing.sessions).actions.response[4:6]
+first(sessions_info_with_missing.sessions).actions.response[4:7]
 
-# ### A response with only one of its parts
+# ### A response with only one of its components
 #
-# A trial whose choice was recorded without its response time, or the other way round,
-# still says something. A distribution of one's own can split the DDM's distribution of a
-# response into its parts, and score only the part that is known: the probability of the
-# choice when the time is missing, and the density of the time, summed over both choices,
-# when the choice is missing. Its draws are those of the DDM, so the model simulates as
-# before.
+# A fit scores the component of a response that is in the data on its own, under its
+# marginal distribution, and imputes a missing component from its distribution given the
+# other, when missing actions are imputed. The DDM gives these with methods of two
+# functions, for the choice and the response time by their names: the choice on its own is
+# the probability that the evidence ends at its boundary, and the response time on its own
+# the density of the DDM summed over both choices. Given the choice, the response time has
+# the density of the DDM divided by the probability of the choice, and given the response
+# time, the choice has a probability in proportion to the density of the DDM at it.
 
-#The DDM's distribution of a response, which scores a response with a missing part by the part that is known
-struct ResponseWithMissingParts{Tddm} <:
-       Distributions.Distribution{Distributions.Multivariate,Distributions.ValueSupport}
-    ddm::Tddm
-end
-function Base.rand(rng::AbstractRNG, distribution::ResponseWithMissingParts)
-    return rand(rng, distribution.ddm)
-end
-
-#The probability that the evidence ends at the boundary of a choice, choice 1 being the upper boundary, as in the DDM
+#The probability that the evidence ends at the boundary of a choice, choice 1 being the upper boundary, as in the DDM. It is the ratio of expm1(x * z) and expm1(x), with x = -2να, written so that a large x doesn't overflow, and z itself without a drift
 function choice_probability(ddm::DDM, choice)
     (; ν, α, z) = ddm
-    upper_boundary = expm1(-2 * ν * α * z) / expm1(-2 * ν * α)
+    x = -2 * ν * α
+    upper_boundary = if iszero(x)
+        z
+    elseif x > 0
+        exp(x * (z - 1)) * expm1(-x * z) / expm1(-x)
+    else
+        expm1(x * z) / expm1(x)
+    end
     return choice == 1 ? upper_boundary : 1 - upper_boundary
 end
 
-function Distributions.logpdf(distribution::ResponseWithMissingParts, response::NamedTuple)
-    (; choice, rt) = response
-    ddm = distribution.ddm
-
-    #Without its time, the probability of the choice
-    ismissing(rt) && return log(choice_probability(ddm, choice))
-
-    #Without its choice, the density of the time, summed over both choices
-    ismissing(choice) && return logsumexp((logpdf(ddm, 1, rt), logpdf(ddm, 2, rt)))
-
-    return logpdf(ddm, choice, rt)
+#The response time of the DDM on its own, given its choice, or summed over both choices when the choice is nothing. It is longer than the non-decision time
+struct ResponseTime{Tddm,Tchoice} <: Distributions.ContinuousUnivariateDistribution
+    ddm::Tddm
+    choice::Tchoice
 end
-
-# The cognitive model is the first one, with its DDM in that distribution:
-
-struct DriftDiffusionWithMissingParts <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(
-    model::DriftDiffusionWithMissingParts, parameters
-)
-    return (;)
+function Distributions.logpdf(distribution::ResponseTime{<:Any,Nothing}, rt::Real)
+    return logsumexp((logpdf(distribution.ddm, 1, rt), logpdf(distribution.ddm, 2, rt)))
 end
-function CognitiveModeling.timestep_model(
-    model::DriftDiffusionWithMissingParts, context::ModelContext
-)
-    #The DDM of the first model
-    parameters = context.parameters
-    drift_rate = if context.input.stimulus == 1
-        parameters.drift_rate
-    else
-        -parameters.drift_rate
+function Distributions.logpdf(distribution::ResponseTime, rt::Real)
+    (; ddm, choice) = distribution
+    return logpdf(ddm, choice, rt) - log(choice_probability(ddm, choice))
+end
+function Base.rand(rng::AbstractRNG, distribution::ResponseTime)
+    #A response of the DDM, drawn again until it has the choice, when there is one
+    while true
+        response = rand(rng, distribution.ddm)
+        if distribution.choice === nothing || response.choice == distribution.choice
+            return response.rt
+        end
     end
-    ddm = DDM(
-        drift_rate,
-        parameters.boundary_separation,
-        parameters.starting_point,
-        parameters.non_decision_time,
-    )
-    return ModelOutput((; response=ResponseWithMissingParts(ddm)))
 end
-function CognitiveModeling.attribute_names(model::DriftDiffusionWithMissingParts)
-    return CognitiveModeling.attribute_names(DriftDiffusion())
-end
-function CognitiveModeling.parameter_domains(model::DriftDiffusionWithMissingParts)
-    return CognitiveModeling.parameter_domains(DriftDiffusion())
+Base.minimum(distribution::ResponseTime) = distribution.ddm.τ
+Base.maximum(distribution::ResponseTime) = Inf
+function Distributions.insupport(distribution::ResponseTime, rt::Real)
+    return rt > minimum(distribution)
 end
 
-# The responses are read from one column of `NamedTuple`s, so that a response with only one
-# part keeps it, where the two columns above make it missing as a whole. A function among
-# the `missing_action_values` makes a response missing when both of its parts are, and
-# such a response is left out:
+#The choice on its own, and the response time on its own
+function CognitiveModeling.marginal_distribution(ddm::DDM, ::Val{(:choice,)})
+    upper_boundary = choice_probability(ddm, 1)
+    return product_distribution((;
+        choice=Categorical([upper_boundary, 1 - upper_boundary])
+    ))
+end
+function CognitiveModeling.marginal_distribution(ddm::DDM, ::Val{(:rt,)})
+    return product_distribution((; rt=ResponseTime(ddm, nothing)))
+end
 
-#The responses in one column, where the fifth trial has only its choice, and the sixth only its time
-responses = Any[(; choice, rt) for (choice, rt) in zip(data.choice, data.rt)]
-responses[5] = (; choice=data.choice[5], rt=missing)
-responses[6] = (; choice=missing, rt=data.rt[6])
-data_with_parts = merge(data, (; response=responses))
+#The response time given the choice, and the choice given the response time
+function CognitiveModeling.conditional_distribution(
+    ddm::DDM, ::Val{:rt}, known_components::NamedTuple{(:choice,)}
+)
+    return ResponseTime(ddm, known_components.choice)
+end
+function CognitiveModeling.conditional_distribution(
+    ddm::DDM, ::Val{:choice}, known_components::NamedTuple{(:rt,)}
+)
+    densities = [pdf(ddm, choice, known_components.rt) for choice in (1, 2)]
+    return Categorical(densities ./ sum(densities))
+end
 
-sessions_info_with_parts = MultipleSessionsInfo(
-    DriftDiffusionWithMissingParts(),
-    data_with_parts;
+# Without imputation, each of the two responses counts with the component it has, and the
+# third is left out. The responses of different trials don't depend on each other, so the
+# fit is the same as with the missing components imputed:
+
+model_with_missing = full_model(
+    TuringBackend(), sessions_info_with_missing, IndependentParameters(priors)
+)
+chain_with_missing = sample(Xoshiro(2), model_with_missing, NUTS(), 500)
+
+# A missing response time is continuous, so NUTS samples it as a latent variable, given
+# the choice, when missing actions are imputed, as they are by default:
+
+#The data with only the response time of the fifth trial missing
+data_with_missing_time = merge(data, (; rt=Vector{Union{Missing,Float64}}(data.rt)))
+data_with_missing_time.rt[5] = missing
+sessions_info_with_missing_time = MultipleSessionsInfo(
+    DriftDiffusion(),
+    data_with_missing_time;
     observation_columns=:stimulus,
-    action_columns=:response,
+    action_columns=(; choice=:choice, rt=:rt),
     session_columns=:participant,
     who_starts=EnvironmentStarts(),
-    missing_action_values=(missing, response -> all(ismissing, response)),
-    impute_missing_actions=false,
 )
-first(sessions_info_with_parts.sessions).actions.response[4:7]
-
-# The model is fitted as before, and the two trials count with the part they have:
-
-model_with_parts = full_model(
-    TuringBackend(), sessions_info_with_parts, IndependentParameters(priors)
+model_with_missing_time = full_model(
+    TuringBackend(), sessions_info_with_missing_time, IndependentParameters(priors)
 )
-chain_with_parts = sample(Xoshiro(2), model_with_parts, NUTS(), 500)
+chain_with_missing_time = sample(Xoshiro(3), model_with_missing_time, NUTS(), 200)
+#The name of the imputed response time among the variables of the chain
+imputed_time_name = only(
+    filter(
+        name -> endswith(string(name), "rt.imputed"),
+        Turing.FlexiChains.parameters(chain_with_missing_time),
+    ),
+)
+
+# A missing choice is discrete, so a sampler of its own samples it, as the tutorial on
+# discrete parameters shows.
 
 # ## Automatic differentiation
 #

@@ -124,6 +124,7 @@ makedocs(;
                 "Sessions" => "internals/fitting.md",
                 "Parameter models" => "internals/parameter_models.md",
                 "Preparing models" => "internals/preparing_models.md",
+                "Preparing full models" => "internals/preparing_full_models.md",
                 "Within models" => "internals/within_models.md",
                 "Workflow and postprocessing" => "internals/workflow_and_postprocessing.md",
             ],

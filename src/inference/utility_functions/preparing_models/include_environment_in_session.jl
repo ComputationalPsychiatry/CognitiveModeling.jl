@@ -5,11 +5,17 @@
 
 Return whether any entry of `columns`, the observations or the actions in the data of a
 session with one vector for each name, is [`ImputedMissingValue`](@ref) or
-[`SimulatedMissingValue`](@ref). Used by [`SessionInfo`](@ref), to decide whether the
+[`SimulatedMissingValue`](@ref), or has a component that is, as
+[`has_latent_component`](@ref) says. Used by [`SessionInfo`](@ref), to decide whether the
 environment runs, and by [`check_environment_fits`](@ref).
 """
 function has_missing_entries(columns::NamedTuple)
-    return any(column -> any(value -> value isa LatentValueMarker, column), values(columns))
+    return any(
+        column -> any(
+            value -> value isa LatentValueMarker || has_latent_component(value), column
+        ),
+        values(columns),
+    )
 end
 
 """

@@ -63,4 +63,18 @@
             @test without.check_parameter_domains === check_parameter_domains
         end
     end
+
+    @testset "Data has entries to impute or simulate when a value is a marker for one, or has a component that is" begin
+        @test CognitiveModeling.has_missing_entries((;
+            choice=[true, ImputedMissingValue()]
+        ))
+        @test CognitiveModeling.has_missing_entries((;
+            response=[(; choice=1, rt=0.5), (; choice=2, rt=ImputedMissingValue())]
+        ))
+        @test CognitiveModeling.has_missing_entries((; pair=[(SimulatedMissingValue(), 1)]))
+        @test !CognitiveModeling.has_missing_entries((;
+            response=[(; choice=2, rt=UnimputedMissingValue())]
+        ))
+        @test !CognitiveModeling.has_missing_entries((; choice=[true, false]))
+    end
 end
