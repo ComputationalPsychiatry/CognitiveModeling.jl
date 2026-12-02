@@ -20,6 +20,23 @@ function Base.rand(rng::AbstractRNG, distribution::ChoiceAndTime)
     choice = rand(rng) < distribution.probability ? 1 : 2
     return (; choice, rt=randexp(rng) / distribution.rate)
 end
+#The choice and the time are independent, so each has its own distribution, given the other or not
+function components_of(distribution::ChoiceAndTime)
+    return (;
+        choice=Categorical([distribution.probability, 1 - distribution.probability]),
+        rt=Exponential(1 / distribution.rate),
+    )
+end
+function CognitiveModeling.marginal_distribution(
+    distribution::ChoiceAndTime, ::Val{names}
+) where {names}
+    return product_distribution(NamedTuple{names}(components_of(distribution)))
+end
+function CognitiveModeling.conditional_distribution(
+    distribution::ChoiceAndTime, ::Val{name}, known_components::NamedTuple
+) where {name}
+    return getfield(components_of(distribution), name)
+end
 
 #A cognitive model which responds with a choice and a time, and with a confidence, a number, around its choice probability
 struct RespondsWithChoiceAndTime <: AbstractCognitiveModel end
@@ -114,7 +131,7 @@ const RATES = [2.0, 3.0, 1.5]
               responses_by_hand(PROBABILITIES, RATES)
     end
 
-    @testset "A response with a value missing in one of its columns is left out, when missing actions aren't imputed" begin
+    @testset "A response with a value missing in one of its columns is scored by the other, when missing actions aren't imputed" begin
         table = (; RESPONSES_TABLE..., rt=Union{Missing,Float64}[RESPONSES_TABLE.rt...])
         table.rt[2] = missing
         model = full_model(
@@ -127,11 +144,12 @@ const RATES = [2.0, 3.0, 1.5]
                 PROBABILITIES,
             @varname(cognitive_parameters_model.rate.sessions) => RATES,
         )
-        #The confidence of that row still counts
+        #The choice of that row counts on its own, and its confidence still counts
         @test logjoint(model, values) ≈
             sum(p -> logpdf(Beta(2, 2), p), PROBABILITIES) +
               sum(r -> logpdf(LogNormal(0, 0.5), r), RATES) +
               responses_by_hand(PROBABILITIES, RATES; left_out=(2,)) +
+              log1p(-PROBABILITIES[1]) +
               logpdf(Normal(PROBABILITIES[1], 0.1), RESPONSES_TABLE.confidence[2])
     end
 

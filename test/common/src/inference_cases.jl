@@ -16,17 +16,28 @@ function simulated_data(pair, who_starts; n_steps=10, seed=1)
     return observations, actions, length(simulation.actions) - 1
 end
 
-#The columns with ImputedMissingValue() on the timesteps given for each name, in a NamedTuple of names and timesteps
+#The columns with ImputedMissingValue() on the timesteps given for each name, in a NamedTuple of names and timesteps, or
+#as a component of their values, on the timesteps given for each component, in a NamedTuple of components and timesteps
 function with_missing(columns::NamedTuple{names}, timesteps_by_name) where {names}
     return NamedTuple{names}(
         map(names) do name
             column = Vector{Any}(columns[name])
-            for t in get(timesteps_by_name, name, ())
-                column[t] = ImputedMissingValue()
-            end
+            mark_missing!(column, get(timesteps_by_name, name, ()))
             return identity.(column)
         end,
     )
+end
+function mark_missing!(column, timesteps::Tuple)
+    for t in timesteps
+        column[t] = ImputedMissingValue()
+    end
+    return column
+end
+function mark_missing!(column, timesteps_by_component::NamedTuple)
+    for (component, timesteps) in pairs(timesteps_by_component), t in timesteps
+        column[t] = merge(column[t], NamedTuple{(component,)}((ImputedMissingValue(),)))
+    end
+    return column
 end
 
 #The first timestep from the second on whose value is given, which a case can make missing
@@ -49,15 +60,33 @@ before_first_timestep(names) = NamedTuple{names}(map(_ -> BeforeFirstTimestep(),
 
 ## The log density of a session by hand ##
 #The values of a row of the data, with the value of the variable of each missing value that is imputed, named by
-#`imputed_name`, and UnimputedMissingValue() for each that isn't
+#`imputed_name`, and UnimputedMissingValue() for each that isn't, and the same for each missing component of a value,
+#named after the value and the component
 function filled_row(
     columns::NamedTuple{names}, t, imputes, imputed_name, variable
 ) where {names}
     return NamedTuple{names}(
         map(names) do name
-            value = columns[name][t]
-            value isa ImputedMissingValue || return value
-            return imputes ? variable(imputed_name(name)) : UnimputedMissingValue()
+            return filled_value(columns[name][t], name, imputes, imputed_name, variable)
+        end,
+    )
+end
+filled_value(value, name, imputes, imputed_name, variable) = value
+function filled_value(::ImputedMissingValue, name, imputes, imputed_name, variable)
+    return imputes ? variable(imputed_name(name)) : UnimputedMissingValue()
+end
+function filled_value(
+    value::NamedTuple{components}, name, imputes, imputed_name, variable
+) where {components}
+    return NamedTuple{components}(
+        map(components) do component
+            return filled_value(
+                value[component],
+                Symbol(name, :., component),
+                imputes,
+                imputed_name,
+                variable,
+            )
         end,
     )
 end
@@ -328,6 +357,39 @@ function session_cases(distributions)
                     pair=baseline,
                     who_starts,
                     missing_actions=(; choice=Tuple(1:10)),
+                ),
+            ],
+        )
+    end
+
+    #The model whose response has a choice and a time, with one of them missing, which is imputed given the other, or
+    #left out, so that the other is scored on its own
+    named_tuple_attributes = pair_named("NamedTupleAttributes")
+    for (who_starts, starts) in WHO_STARTS
+        append!(
+            cases,
+            [
+                session_case(
+                    "NamedTupleAttributes with a missing time, $starts",
+                    distributions;
+                    pair=named_tuple_attributes,
+                    who_starts,
+                    missing_actions=(; response=(; time=(3,))),
+                ),
+                session_case(
+                    "NamedTupleAttributes with a missing choice, $starts",
+                    distributions;
+                    pair=named_tuple_attributes,
+                    who_starts,
+                    missing_actions=(; response=(; choice=(4,))),
+                ),
+                session_case(
+                    "NamedTupleAttributes with a missing time not imputed, $starts",
+                    distributions;
+                    pair=named_tuple_attributes,
+                    who_starts,
+                    missing_actions=(; response=(; time=(3, 6))),
+                    impute_missing_actions=false,
                 ),
             ],
         )

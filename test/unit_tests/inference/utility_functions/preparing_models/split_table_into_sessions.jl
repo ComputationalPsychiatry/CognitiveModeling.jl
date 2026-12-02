@@ -122,31 +122,49 @@
         @test_throws "A column is specified by its name, a NamedTuple or a Tuple of names" CognitiveModeling.columns_used(
             "choicecol"
         )
-        #A missing value in any column used makes the whole value of the row missing
+        #A missing value in one of the columns of a NamedTuple makes that component of the value of the row missing
         named = CognitiveModeling.build_column(
             composite, (; choice=:choicecol, rt=:rtcol), (missing,), true
         )
-        @test named ==
-              [(; choice=true, rt=0.5), (; choice=false, rt=0.7), ImputedMissingValue()] &&
-            named isa
-              Vector{Union{ImputedMissingValue,@NamedTuple{choice::Bool,rt::Float64}}}
+        @test named == [
+            (; choice=true, rt=0.5),
+            (; choice=false, rt=0.7),
+            (; choice=ImputedMissingValue(), rt=0.9),
+        ]
+        @test named isa Vector{
+            Union{
+                @NamedTuple{choice::Bool,rt::Float64},
+                @NamedTuple{choice::ImputedMissingValue,rt::Float64},
+            },
+        }
         @test CognitiveModeling.build_column(composite, (:rtcol, :cue), (missing,), true) ==
             [(0.5, 1), (0.7, 2), (0.9, 3)]
+        #A value built by a function is missing as a whole when any of its columns is
         @test CognitiveModeling.build_column(
-            composite, (:rtcol, :cue) => (rt, cue) -> [rt, cue], (missing,), true
-        ) == [[0.5, 1.0], [0.7, 2.0], [0.9, 3.0]]
+            composite,
+            (:choicecol, :rtcol) => (choice, rt) -> [choice, rt],
+            (missing,),
+            true,
+        ) == [[1.0, 0.5], [0.0, 0.7], ImputedMissingValue()]
         @test CognitiveModeling.build_column(composite, :cue, (missing,), true) == [1, 2, 3]
-        #Any of the values which stand for a missing one does, and without imputation the whole value is the marker for that
+        #Any of the values which stand for a missing one does, in a tuple too, and without imputation a component is the marker for that
         @test CognitiveModeling.build_column(
             composite, (:choicecol, :cue), (missing, 2), false
-        ) == [(true, 1), UnimputedMissingValue(), UnimputedMissingValue()]
+        ) == [(true, 1), (false, UnimputedMissingValue()), (UnimputedMissingValue(), 3)]
+        #A value whose every component is missing is missing as a whole
+        @test CognitiveModeling.build_column(
+            (; choicecol=[true, missing], rtcol=[0.5, missing]),
+            (; choice=:choicecol, rt=:rtcol),
+            (missing,),
+            true,
+        ) == [(; choice=true, rt=0.5), ImputedMissingValue()]
         #A function among them is called on the value of each column used
         @test CognitiveModeling.build_column(
             composite,
             (:rtcol, :cue),
             (missing, value -> value isa Float64 && value > 0.8),
             true,
-        ) == [(0.5, 1), (0.7, 2), ImputedMissingValue()]
+        ) == [(0.5, 1), (0.7, 2), (ImputedMissingValue(), 3)]
         #A column given by its name alone is marked as mark_missing_values does, with its arrays narrowed
         ratings = (; ratings=Vector{Union{Missing,Float64}}[[0.1, missing], [0.3, 0.4]])
         has_missing_element(value) = value isa AbstractVector && any(ismissing, value)
@@ -165,8 +183,10 @@
             (missing,),
             true,
         )
-        @test CognitiveModeling.select_rows(columns, [1, 3]) ==
-            (; ssm_action=[(; choice=true, rt=0.5), ImputedMissingValue()], cue=[1, 3])
+        @test CognitiveModeling.select_rows(columns, [1, 3]) == (;
+            ssm_action=[(; choice=true, rt=0.5), (; choice=ImputedMissingValue(), rt=0.9)],
+            cue=[1, 3],
+        )
     end
 
     @testset "The columns are built for the whole table, and the rows of a session are selected from them" begin

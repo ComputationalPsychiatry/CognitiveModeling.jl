@@ -66,6 +66,7 @@ const KNOWN_FAILURES = [
             "ManyAttributes with a missing cue observed, environment starts",
             "VectorAttributes with its environment, environment starts",
             "NamedTupleAttributes with its environment, environment starts",
+            "NamedTupleAttributes with a missing time, environment starts",
             "ContinuousOutput with its environment, environment starts",
             "ContinuousOutput with a missing rating, environment starts",
             "ContinuousOutput with a missing reward observed, environment starts",

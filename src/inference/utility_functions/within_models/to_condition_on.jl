@@ -5,11 +5,18 @@
 
 Return whether a single action or observation in the data is a value to condition on:
 neither [`ImputedMissingValue`](@ref), [`SimulatedMissingValue`](@ref) nor an
-[`AbstractNoValue`](@ref), such as [`UnimputedMissingValue`](@ref) or [`NoValue`](@ref).
-Used by [`collect_values_to_condition_on`](@ref) and [`find_outputs_to_condition_on`](@ref).
+[`AbstractNoValue`](@ref), such as [`UnimputedMissingValue`](@ref) or [`NoValue`](@ref). A
+`NamedTuple` or a tuple with components is one when any of its components is in the data,
+which fitting then conditions on, as [`value_to_condition_on`](@ref) gives them. Used by
+[`collect_values_to_condition_on`](@ref) and [`find_outputs_to_condition_on`](@ref).
 """
 function is_value_to_condition_on(value)
     return !(value isa LatentValueMarker || value isa AbstractNoValue)
+end
+function is_value_to_condition_on(value::Union{NamedTuple,Tuple})
+    return isempty(value) || any(
+        component -> !(component isa Union{LatentValueMarker,AbstractNoValue}), Tuple(value)
+    )
 end
 
 """

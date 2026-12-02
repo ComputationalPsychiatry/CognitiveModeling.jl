@@ -78,7 +78,10 @@ variable with that distribution, named `timesteps[3].choice.imputed` or
 from [`decondition_sessions`](@ref), they are simulated in the same way, as latent variables
 named `timesteps[3].choice.simulated`. Where the data has [`UnimputedMissingValue`](@ref),
 or a marker for nothing happening, the models receive the marker as it is, and nothing is
-sampled or scored for it. The actions in the data are scored at the end as observed values,
+sampled or scored for it. A value with a component that is missing, such as a response
+whose response time is `ImputedMissingValue()`, has that component imputed given the
+components in the data, as a latent variable such as `timesteps[3].response.rt.imputed`,
+and the components in the data scored on their own. The actions in the data are scored at the end as observed values,
 in one product over every action and timestep, against the distributions the cognitive model
 gave for them, which Turing.jl's `pointwise_loglikelihoods` with `factorize = true` splits
 into the log-likelihood of each action, also of outputs whose values aren't numbers. The

@@ -6,26 +6,60 @@
 Return the values to condition on of each action or observation in `columns`, a `NamedTuple`
 with one vector per name, as a `NamedTuple` of vectors in the order of the timesteps.
 Fitting scores these against the distributions the model gave on the same timesteps: the
-actions against the cognitive model's, and the observations against the environment's. Each
-vector has the element type of its column without [`ImputedMissingValue`](@ref) and the
-other markers, so that a session without values to condition on for a name gets an empty
-vector of the same type as other sessions, which scores nothing. A name whose column can
-only hold those markers is left out, which is decided by its type, so that it is the same
-for every session of a table. Used by [`SessionInfo`](@ref), which keeps the results in its
-fields `actions_to_condition_on` and `observations_to_condition_on`.
+actions against the cognitive model's, and the observations against the environment's. A
+value with a component that isn't in the data is kept as a [`ComponentsToConditionOn`](@ref)
+with the components that are, as [`value_to_condition_on`](@ref) gives it. Each vector has
+the element type of its column without [`ImputedMissingValue`](@ref) and the other markers,
+with those values as [`type_to_condition_on`](@ref) gives their types, so that a session
+without values to condition on for a name gets an empty vector of the same type as other
+sessions, which scores nothing. A name whose column can only hold those markers is left out,
+which is decided by its type, so that it is the same for every session of a table. Used by
+[`SessionInfo`](@ref), which keeps the results in its fields `actions_to_condition_on` and
+`observations_to_condition_on`.
 """
 function collect_values_to_condition_on(columns::NamedTuple{names}) where {names}
     values_to_condition_on = map(columns) do column
-        element_type = Base.typesplit(
-            eltype(column), Union{LatentValueMarker,AbstractNoValue}
+        element_type = type_to_condition_on(
+            Base.typesplit(eltype(column), Union{LatentValueMarker,AbstractNoValue})
         )
-        return Vector{element_type}(filter(is_value_to_condition_on, column))
+        return Vector{element_type}(
+            map(value_to_condition_on, filter(is_value_to_condition_on, column))
+        )
     end
     names_with_a_type = Tuple(
         name for
         name in names if eltype(getproperty(values_to_condition_on, name)) !== Union{}
     )
     return NamedTuple{names_with_a_type}(values_to_condition_on)
+end
+
+"""
+    type_to_condition_on(type)
+
+Return the type of what [`value_to_condition_on`](@ref) gives for a value of `type`: the
+type itself, or for a `NamedTuple` or a tuple type with components that are markers, such
+as [`ImputedMissingValue`](@ref), the [`ComponentsToConditionOn`](@ref) type with the
+others. For a `Union`, it is the `Union` of what it gives for each of its types. Used by
+[`collect_values_to_condition_on`](@ref), so that the vectors of values to condition on of
+every session of a table have the same element type.
+"""
+function type_to_condition_on(type::Type)
+    type isa Union && return Union{map(type_to_condition_on, Base.uniontypes(type))...}
+
+    #Only a concrete NamedTuple or tuple type has components whose types are known
+    isconcretetype(type) && type <: Union{NamedTuple,Tuple} || return type
+    component_types = fieldtypes(type)
+    kept = [
+        index for (index, component_type) in enumerate(component_types) if
+        !(component_type <: Union{LatentValueMarker,AbstractNoValue})
+    ]
+    length(kept) == length(component_types) && return type
+    kept_types = Tuple{component_types[kept]...}
+    if type <: NamedTuple
+        kept_names = Tuple(fieldnames(type)[kept])
+        return ComponentsToConditionOn{kept_names,NamedTuple{kept_names,kept_types}}
+    end
+    return ComponentsToConditionOn{Tuple(kept),kept_types}
 end
 
 """
@@ -78,7 +112,8 @@ matches_missing_value(missing_value::Function, value) = missing_value(value) ===
 
 Return the marker which the missing values in the data of a session become:
 [`ImputedMissingValue`](@ref) when they are imputed, and [`UnimputedMissingValue`](@ref)
-when `impute` is `false`. Used by [`mark_missing_values`](@ref) and [`build_column`](@ref).
+when `impute` is `false`. Used by [`mark_missing_values`](@ref) and
+[`build_column_of_components`](@ref).
 """
 function missing_value_marker(impute::Bool)
     return impute ? ImputedMissingValue() : UnimputedMissingValue()
@@ -89,7 +124,8 @@ end
 
 Return whether `value` is missing in the data: [`ImputedMissingValue`](@ref) itself, or
 matched by one of `missing_values`, as [`matches_missing_value`](@ref) says. Used by
-[`build_column`](@ref), for a value which is built from several columns.
+[`build_column`](@ref) and [`build_column_of_components`](@ref), for a value which is
+built from several columns.
 """
 function is_missing_data_value(value, missing_values::Tuple)
     return value isa ImputedMissingValue ||
@@ -147,8 +183,10 @@ Return `columns`, a `NamedTuple` with one vector per name, or a single vector, w
 value which is matched by one of `missing_values`, as [`matches_missing_value`](@ref) says,
 replaced by the marker for a missing value: [`ImputedMissingValue`](@ref) when `impute` is
 `true`. When it is `false`, the marker is [`UnimputedMissingValue`](@ref), which every
-`ImputedMissingValue()` that is in the data already becomes too. The arrays in the values
-that are kept are narrowed to the types they hold, by [`narrow_arrays_in_values`](@ref).
+`ImputedMissingValue()` that is in the data already becomes too. A `NamedTuple` or a tuple
+whose components are some of the values that aren't functions has those components
+replaced, as [`mark_missing_components`](@ref) does. The arrays in the values that are kept
+are narrowed to the types they hold, by [`narrow_arrays_in_values`](@ref).
 
 A column gets the type of the marker in its element type when its element type allows one
 of the values, whether it holds one or not, so that sessions whose columns have the same
@@ -170,9 +208,11 @@ function mark_missing_values(column::AbstractVector, missing_values::Tuple, impu
     #Without imputation, a value which is marked as missing in the data already isn't imputed either
     values = impute ? missing_values : (missing_values..., ImputedMissingValue())
 
-    #Only the values that the column can hold are replaced in it
+    #Only the values that the column can hold are replaced in it, and then the components of the values that have them
     replaced_values = filter(value -> column_can_hold(column, value), values)
-    isempty(replaced_values) && return narrow_arrays_in_values(column)
+    if isempty(replaced_values)
+        return narrow_arrays_in_values(mark_missing_components(column, values, marker))
+    end
 
     #The element type loses a replaced value which is the only one of its type, such as Missing, and gets the type of the marker
     T = eltype(column)
@@ -187,7 +227,66 @@ function mark_missing_values(column::AbstractVector, missing_values::Tuple, impu
     end
 
     #The arrays of the values that are kept, such as vectors which a function didn't find missing, hold only their own types
-    return narrow_arrays_in_values(marked)
+    return narrow_arrays_in_values(mark_missing_components(marked, values, marker))
+end
+
+"""
+    mark_missing_components(column, missing_values, marker)
+
+Return `column` with the components of its `NamedTuple`s and tuples that are missing
+replaced by `marker`, [`ImputedMissingValue`](@ref) or [`UnimputedMissingValue`](@ref): a
+component that is `ImputedMissingValue()` or equal to one of `missing_values` that isn't a
+function, as [`is_missing_component`](@ref) says. A value whose every component is missing
+is `marker` as a whole. A function among `missing_values` is called on whole values, and not
+on their components. `column` itself is returned when nothing in it changes, so that a
+column marked for a whole table keeps its element type in each session, and otherwise its
+element type is the types it holds, as [`narrow_element_type`](@ref) gives it. Used by
+[`mark_missing_values`](@ref).
+"""
+function mark_missing_components(column::AbstractVector, missing_values::Tuple, marker)
+    #Asserted to be a Bool, since for an AbstractVector of unknown type any could return something else, which JET reports
+    any(
+        value -> with_missing_components_marked(value, missing_values, marker) !== value,
+        column,
+    )::Bool || return column
+    return narrow_element_type([
+        with_missing_components_marked(value, missing_values, marker) for value in column
+    ])
+end
+
+"""
+    with_missing_components_marked(value, missing_values, marker)
+
+Return `value` with each of its components that is missing, as
+[`is_missing_component`](@ref) says, replaced by `marker`, when it is a `NamedTuple` or a
+tuple, and `marker` itself when every component is, or is `marker` already. Any other value
+is returned as it is. Used by [`mark_missing_components`](@ref).
+"""
+with_missing_components_marked(value, missing_values::Tuple, marker) = value
+function with_missing_components_marked(
+    value::Union{NamedTuple,Tuple}, missing_values::Tuple, marker
+)
+    marked = map(
+        component -> is_missing_component(component, missing_values) ? marker : component,
+        value,
+    )
+    !isempty(marked) && all(component -> component === marker, marked) && return marker
+    return marked
+end
+
+"""
+    is_missing_component(component, missing_values)
+
+Return whether `component`, a component of a `NamedTuple` or a tuple in the data, is
+missing: [`ImputedMissingValue`](@ref) itself, or equal to one of `missing_values` that
+isn't a function, as `isequal` compares them. Used by
+[`with_missing_components_marked`](@ref).
+"""
+function is_missing_component(component, missing_values::Tuple)
+    return component isa ImputedMissingValue || any(
+        missing_value -> !(missing_value isa Function) && isequal(missing_value, component),
+        missing_values,
+    )
 end
 
 mark_missing_values(x, missing_values::Tuple, impute::Bool) = x
@@ -357,10 +456,10 @@ Throw an `ArgumentError` if a value in `observations` or in `actions`, each a `N
 of vectors under the names of `cognitive_model`, is outside its domain: an observation
 outside the domain of its input in [`input_domains`](@ref), and an action outside the domain
 of its output in [`output_domains`](@ref), as [`check_value_in_domain`](@ref) checks them.
-Markers, such as [`ImputedMissingValue`](@ref) and [`NoValue`](@ref), aren't checked. The
-error names the row of the table when `in_table` is `true`, and the timestep of the session
-otherwise. Used by [`SessionInfo`](@ref), and by [`MultipleSessionsInfo`](@ref) for a whole
-table.
+Markers, such as [`ImputedMissingValue`](@ref) and [`NoValue`](@ref), aren't checked, and
+neither are values with a missing component. The error names the row of the table when
+`in_table` is `true`, and the timestep of the session otherwise. Used by
+[`SessionInfo`](@ref), and by [`MultipleSessionsInfo`](@ref) for a whole table.
 """
 function check_data_in_domains(
     cognitive_model::AbstractTimestepModel,
@@ -386,8 +485,9 @@ end
 Check each value of each column in `columns` that has a domain in `domains` with
 [`check_value_in_domain`](@ref), as a [`DataValue`](@ref) of `kind`, `:observation` or
 `:action`, at its index in the column. A column without a domain, a domain without a column,
-and a marker such as [`ImputedMissingValue`](@ref) or [`NoValue`](@ref) aren't checked. Used
-by [`check_data_in_domains`](@ref).
+a marker such as [`ImputedMissingValue`](@ref) or [`NoValue`](@ref), and a value with a
+component that is one, as [`has_component_not_in_data`](@ref) says, aren't checked. Used by
+[`check_data_in_domains`](@ref).
 """
 function check_columns_in_domains(
     kind::Symbol, columns::NamedTuple, domains::NamedTuple, in_table::Bool
@@ -399,8 +499,12 @@ function check_columns_in_domains(
         domain = getproperty(domains, name)
         for (index, value) in enumerate(getproperty(columns, name))
 
-            #A marker of a value to sample or of nothing happening isn't a value of the domain
-            (value isa AbstractNoValue || value isa LatentValueMarker) && continue
+            #A marker of a value to sample or of nothing happening isn't a value of the domain, and a value with one as a component isn't a whole value of it
+            (
+                value isa AbstractNoValue ||
+                value isa LatentValueMarker ||
+                has_component_not_in_data(value)
+            ) && continue
             check_value_in_domain(DataValue(kind, index, in_table), name, value, domain)
         end
     end

@@ -3,7 +3,8 @@
 The internals of the sessions and of reading them from a table. Those of parameter
 models and of the utility functions are on pages of their own:
 [Parameter models](parameter_models.md),
-[Preparing models](preparing_models.md), [Within models](within_models.md) and
+[Preparing models](preparing_models.md), [Preparing full models](preparing_full_models.md),
+[Within models](within_models.md) and
 [Workflow and postprocessing](workflow_and_postprocessing.md).
 
 ```@index

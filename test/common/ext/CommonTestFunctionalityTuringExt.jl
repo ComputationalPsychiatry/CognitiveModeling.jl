@@ -79,6 +79,28 @@ function CommonTestFunctionality.choice_and_time(::DistributionsJl, probability,
     return ChoiceAndTimeDistribution(promote(probability, rate)...)
 end
 
+#The distribution of each component on its own, which are independent, so that a response with a missing component is scored by the component that is there, and its missing one imputed from its own distribution, given nothing
+function components_of(distribution::ChoiceAndTimeDistribution)
+    return (;
+        choice=Distributions.Categorical([
+            distribution.probability, 1 - distribution.probability
+        ]),
+        time=Distributions.Exponential(1 / distribution.rate),
+    )
+end
+function CognitiveModeling.marginal_distribution(
+    distribution::ChoiceAndTimeDistribution, ::Val{names}
+) where {names}
+    return Distributions.product_distribution(
+        NamedTuple{names}(components_of(distribution))
+    )
+end
+function CognitiveModeling.conditional_distribution(
+    distribution::ChoiceAndTimeDistribution, ::Val{name}, known_components::NamedTuple
+) where {name}
+    return getfield(components_of(distribution), name)
+end
+
 #A NamedTuple of a reward, true with a probability, and a cue from a normal distribution
 struct RewardAndCueDistribution{T<:Real} <:
        Distributions.Distribution{Distributions.Multivariate,Distributions.ValueSupport}

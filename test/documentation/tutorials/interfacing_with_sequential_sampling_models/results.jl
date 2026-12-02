@@ -1,8 +1,8 @@
 #What the model of the tutorial gave when it ran: responses with a choice and a response time, read from two columns of
 #the data, a fit that recovers the drift rate and the non-decision time of each participant, a log-likelihood for each
 #response, which add up to that of the sample, and a PSIS-LOO that prefers parameters for each participant to shared
-#ones, and whose estimates are unreliable only at the fastest responses, a missing response that is left out, and
-#responses with only one of their parts, scored by that part
+#ones, and whose estimates are unreliable only at the fastest responses, responses with a missing component, the DDM's
+#distributions of each component, and fits that score a component on its own and impute a missing response time
 using SequentialSamplingModels: SequentialSamplingModels
 using Statistics: mean
 
@@ -41,58 +41,73 @@ end
     )] == 1
 end
 
-@testset "A response with a missing column is missing, and left out" begin
+@testset "A response with a missing column has that component missing, and one without either is missing as a whole" begin
     responses = first(sessions_info_with_missing.sessions).actions.response
-    is_left_out(response) = response isa CognitiveModeling.UnimputedMissingValue
-    @test count(is_left_out, responses) == 1
-    @test is_left_out(responses[5])
+    @test responses[5] ===
+        (; choice=data.choice[5], rt=CognitiveModeling.UnimputedMissingValue())
+    @test responses[6] ===
+        (; choice=CognitiveModeling.UnimputedMissingValue(), rt=data.rt[6])
+    @test responses[7] isa CognitiveModeling.UnimputedMissingValue
+    @test count(
+        response -> response isa CognitiveModeling.UnimputedMissingValue, responses
+    ) == 1
 end
 
-@testset "A response with only one of its parts keeps it, is scored by it, and counts in the fit" begin
-    session_responses = first(sessions_info_with_parts.sessions).actions.response
-    @test session_responses[5].choice == data.choice[5] &&
-        ismissing(session_responses[5].rt)
-    @test ismissing(session_responses[6].choice) && session_responses[6].rt == data.rt[6]
-    @test !any(
-        response -> response isa CognitiveModeling.AbstractNoValue, session_responses
-    )
-
-    #The probability of a choice is the DDM's, which its cumulative distribution gives at a long time
+@testset "The DDM gives each component on its own, and given the other, which together give the whole response" begin
     ddm = DDM(1.0, 1.2, 0.5, 0.25)
+
+    #The probability of a choice is the DDM's, which its cumulative distribution gives at a long time, with a drift toward either boundary, and a number with a drift so strong that the ratio of expm1(-2ναz) and expm1(-2να) would overflow
+    for drift_ddm in (ddm, DDM(-1.0, 1.2, 0.5, 0.25)), choice in (1, 2)
+        @test choice_probability(drift_ddm, choice) ≈
+            SequentialSamplingModels.cdf(drift_ddm, choice, 60.0)
+    end
+    @test choice_probability(DDM(-400.0, 2.0, 0.5, 0.25), 2) ≈ 1
     for choice in (1, 2)
-        @test choice_probability(ddm, choice) ≈
-            SequentialSamplingModels.cdf(ddm, choice, 60.0)
+        marginal = CognitiveModeling.marginal_distribution(ddm, Val((:choice,)))
+        @test logpdf(marginal, (; choice)) ≈ log(choice_probability(ddm, choice))
     end
 
-    #Each part is scored as by hand
-    distribution = ResponseWithMissingParts(ddm)
-    @test logpdf(distribution, (; choice=1, rt=missing)) ≈ log(choice_probability(ddm, 1))
-    @test logpdf(distribution, (; choice=missing, rt=0.5)) ≈
-        log(pdf(ddm, 1, 0.5) + pdf(ddm, 2, 0.5))
-    @test logpdf(distribution, (; choice=2, rt=0.5)) ≈ logpdf(ddm, 2, 0.5)
+    #The response time on its own is summed over both choices
+    marginal = CognitiveModeling.marginal_distribution(ddm, Val((:rt,)))
+    @test logpdf(marginal, (; rt=0.5)) ≈ log(pdf(ddm, 1, 0.5) + pdf(ddm, 2, 0.5))
 
-    #A response missing both parts is missing as a whole, and left out
-    responses_with_both_missing = copy(responses)
-    responses_with_both_missing[1] = (; choice=missing, rt=missing)
-    both_missing = MultipleSessionsInfo(
-        DriftDiffusionWithMissingParts(),
-        merge(data, (; response=responses_with_both_missing));
-        observation_columns=:stimulus,
-        action_columns=:response,
-        session_columns=:participant,
-        who_starts=EnvironmentStarts(),
-        missing_action_values=(missing, response -> all(ismissing, response)),
-        impute_missing_actions=false,
+    #Each component given the other, with the other on its own, gives the whole response
+    for (choice, rt) in ((1, 0.5), (2, 0.9))
+        @test log(choice_probability(ddm, choice)) + logpdf(
+            CognitiveModeling.conditional_distribution(ddm, Val(:rt), (; choice)), rt
+        ) ≈ logpdf(ddm, choice, rt)
+        @test logpdf(marginal, (; rt)) + logpdf(
+            CognitiveModeling.conditional_distribution(ddm, Val(:choice), (; rt)), choice
+        ) ≈ logpdf(ddm, choice, rt)
+    end
+
+    #A response time drawn given a choice is longer than the non-decision time
+    conditional = CognitiveModeling.conditional_distribution(ddm, Val(:rt), (; choice=2))
+    @test all(rt -> rt > 0.25, rand(Xoshiro(1), conditional, 20))
+end
+
+@testset "The fits with missing components recover the drift rates, and impute a missing response time as a latent variable" begin
+    for (fitted_model, fitted_chain) in (
+        (model_with_missing, chain_with_missing),
+        (model_with_missing_time, chain_with_missing_time),
     )
-    @test first(both_missing.sessions).actions.response[1] isa
-        CognitiveModeling.UnimputedMissingValue
-
-    #The fit recovers the drift rates as the first one does
-    parameters_with_parts = sampled_session_parameters(model_with_parts, chain_with_parts)
-    drift_rates = [
-        mean(parameters_with_parts[@varname($participant.drift_rate)]) for
-        participant in (:P1, :P2, :P3)
-    ]
-    @test issorted(drift_rates)
-    @test all(abs.(drift_rates .- true_drift_rates) .< 0.6)
+        parameters = sampled_session_parameters(fitted_model, fitted_chain)
+        drift_rates = [
+            mean(parameters[@varname($participant.drift_rate)]) for
+            participant in (:P1, :P2, :P3)
+        ]
+        @test issorted(drift_rates)
+        @test all(abs.(drift_rates .- true_drift_rates) .< 0.6)
+    end
+    @test endswith(string(imputed_time_name), "timesteps[5].response.rt.imputed")
+    imputed_times = vec(chain_with_missing_time[imputed_time_name])
+    non_decision_times = vec(
+        chain_with_missing_time[@varname(
+            cognitive_parameters_model.non_decision_time.sessions
+        )],
+    )
+    @test all(
+        index -> imputed_times[index] > non_decision_times[index][1],
+        eachindex(imputed_times),
+    )
 end

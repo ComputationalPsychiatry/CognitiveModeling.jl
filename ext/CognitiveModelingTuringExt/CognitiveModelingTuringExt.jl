@@ -78,6 +78,13 @@ using CognitiveModeling:
     parameters_valid_in_every_model
 using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling: marginal_distribution, conditional_distribution
+using CognitiveModeling:
+    ComponentsToConditionOn,
+    components_argument,
+    throw_no_method_for_components,
+    has_latent_component,
+    components_in_data,
+    value_to_condition_on
 using CognitiveModeling: push_value!, is_value_to_condition_on
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
@@ -108,6 +115,8 @@ include("behavioral_models/behavioral_timestep.jl")
 include("behavioral_models/impute_missing_values.jl")
 include("utility_functions/multiple_behavioral_sessions.jl")
 include("utility_functions/behavioral_session.jl")
+#The components of values, such as the choice and the response time of a response, which are scored and imputed apart when some of them are missing
+include("utility_functions/components_of_values.jl")
 
 #The Turing.jl models of the parameter models, which give or sample the parameters of every session, each
 #in a file named as the file of its type in the package. The same kinds serve the parameters of the cognitive model and

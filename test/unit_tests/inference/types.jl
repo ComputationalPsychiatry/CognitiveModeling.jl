@@ -792,15 +792,27 @@ const COUNTER_TABLE = (;
         )
         @test sessions_info.sessions[1].actions.choice ==
             [(; choice=true, rt=0.5), (; choice=false, rt=0.7)]
-        @test sessions_info.sessions[2].actions.choice == [ImputedMissingValue()] &&
-            sessions_info.sessions[2].actions.choice isa
-              Vector{Union{ImputedMissingValue,@NamedTuple{choice::Bool,rt::Float64}}}
+        #A missing value in one of the columns makes that component missing, and the other component is conditioned on
+        @test sessions_info.sessions[2].actions.choice ==
+              [(; choice=ImputedMissingValue(), rt=0.9)] &&
+            sessions_info.sessions[2].actions.choice isa Vector{
+            Union{
+                @NamedTuple{choice::ImputedMissingValue,rt::Float64},
+                @NamedTuple{choice::Bool,rt::Float64},
+            },
+        }
         @test sessions_info.sessions[1].actions_to_condition_on ==
             (; choice=[(; choice=true, rt=0.5), (; choice=false, rt=0.7)])
-        #A session without a value to condition on has an empty vector of the same type, so that the sessions share a type
-        @test sessions_info.sessions[2].actions_to_condition_on.choice == [] &&
-            sessions_info.sessions[2].actions_to_condition_on.choice isa
-              Vector{@NamedTuple{choice::Bool,rt::Float64}}
+        @test sessions_info.sessions[2].actions_to_condition_on.choice ==
+            [CognitiveModeling.ComponentsToConditionOn{(:rt,)}((; rt=0.9))]
+        #The sessions share the type of their values to condition on, also one that has only some of them
+        @test eltype(sessions_info.sessions[1].actions_to_condition_on.choice) ==
+            eltype(sessions_info.sessions[2].actions_to_condition_on.choice) ==
+            Union{
+                @NamedTuple{choice::Bool,rt::Float64},
+                CognitiveModeling.ComponentsToConditionOn{(:rt,),@NamedTuple{rt::Float64}},
+            }
+        @test isconcretetype(eltype(sessions_info.sessions))
         @test MultipleSessionsInfo(
             SessionCounter(),
             table;
@@ -841,11 +853,12 @@ const COUNTER_TABLE = (;
             [1.0, UnimputedMissingValue()]
         @test sessions_info.sessions[2].observations.reward isa
             Vector{Union{UnimputedMissingValue,Float64}}
-        #A missing value in any column that an attribute is built from makes the whole value missing
+        #A missing value in a column that an attribute is built from by names makes that component missing
         @test sessions_info.sessions[1].actions.choice ==
             [(; choice=1, rt=0.5), (; choice=0, rt=0.7)]
-        @test sessions_info.sessions[2].actions.choice ==
-            [ImputedMissingValue(), ImputedMissingValue()]
+        @test sessions_info.sessions[2].actions.choice == [
+            (; choice=ImputedMissingValue(), rt=0.9), (; choice=1, rt=ImputedMissingValue())
+        ]
         @test isconcretetype(eltype(sessions_info.sessions))
         #A value which is equal to one of them without having its type is marked too, and every session then has the marker in its type
         with_code = MultipleSessionsInfo(

@@ -141,13 +141,21 @@ function Base.rand(rng::AbstractRNG, distribution::ChoiceAndTimeByHand)
     choice = rand(rng) < distribution.probability ? 1 : 2
     return (; choice, time=(-log(rand(rng)) / distribution.rate))
 end
+#A component that isn't there, such as one which wasn't imputed, is left out, which is the marginal of the other, since the two are independent
 function log_density(distribution::ChoiceAndTimeByHand, value)
-    choice_density = if value.choice == 1
+    choice_density = if value.choice isa AbstractNoValue
+        0.0
+    elseif value.choice == 1
         log(distribution.probability)
     else
         log1p(-distribution.probability)
     end
-    return choice_density + log(distribution.rate) - distribution.rate * value.time
+    time_density = if value.time isa AbstractNoValue
+        0.0
+    else
+        log(distribution.rate) - distribution.rate * value.time
+    end
+    return choice_density + time_density
 end
 function choice_and_time(::ByHand, probability, rate)
     return ChoiceAndTimeByHand(promote(probability, rate)...)

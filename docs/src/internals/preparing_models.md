@@ -1,18 +1,11 @@
 # Utility functions for preparing models
 
-What runs outside an inference backend's model: preparing the sessions and the parts of a
-full model once, before the model is made, and showing the sessions in the REPL.
+What runs outside an inference backend's model: preparing the sessions once, before the
+model is made, and showing them in the REPL. The parts of a full model are prepared as the
+page [Preparing full models](preparing_full_models.md) describes.
 
 ```@index
 Pages = ["preparing_models.md"]
-```
-
-## Preparing a full model
-
-```@autodocs
-Modules = [CognitiveModeling]
-Public = false
-Pages = ["inference/utility_functions/preparing_models/prepare_full_model.jl"]
 ```
 
 ## Preparing the data of a session
@@ -53,14 +46,6 @@ Pages = ["inference/utility_functions/preparing_models/include_environment_in_se
 Modules = [CognitiveModeling]
 Public = false
 Pages = ["inference/utility_functions/preparing_models/check_session_identifiers.jl"]
-```
-
-## Reading the columns that a parameter model uses
-
-```@autodocs
-Modules = [CognitiveModeling]
-Public = false
-Pages = ["inference/utility_functions/preparing_models/read_session_columns.jl"]
 ```
 
 ## Displaying sessions

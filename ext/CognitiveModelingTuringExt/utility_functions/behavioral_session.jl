@@ -33,8 +33,10 @@ end
 
 The distribution of a vector of values, each from its own distribution in `distributions`,
 for values that Distributions.jl's `product_distribution` doesn't score as a vector, such
-as arrays and `NamedTuple`s. The log density of the values is the sum of that of each. Used
-by [`product_of_distributions`](@ref).
+as arrays and `NamedTuple`s. The log density of the values is the sum of that of each, as
+[`log_density_of_value_to_condition_on`](@ref) gives it, which for a value whose other
+components are missing is that of the components in the data. Used by
+[`product_of_distributions`](@ref).
 """
 struct ProductOfValuesOfAnyType{Tdistributions<:AbstractVector} <:
        Distribution{Multivariate,ValueSupport}
@@ -42,7 +44,9 @@ struct ProductOfValuesOfAnyType{Tdistributions<:AbstractVector} <:
 end
 Base.length(product::ProductOfValuesOfAnyType) = length(product.distributions)
 function Distributions.logpdf(product::ProductOfValuesOfAnyType, values::AbstractVector)
-    return sum(map(logpdf, product.distributions, values); init=0.0)
+    return sum(
+        map(log_density_of_value_to_condition_on, product.distributions, values); init=0.0
+    )
 end
 function Distributions.loglikelihood(
     product::ProductOfValuesOfAnyType, values::AbstractVector
@@ -116,12 +120,13 @@ end
 Return the log density of each of `values`, the values to condition on of one output, under
 its distribution in `product`, the product of distributions of the output, as
 [`product_of_distributions`](@ref) makes it: for a [`ProductOfValuesOfAnyType`](@ref), the
-log density of each value under its own distribution, and for a product of
+log density of each value under its own distribution, as
+[`log_density_of_value_to_condition_on`](@ref) gives it, and for a product of
 Distributions.jl, what PartitionedDistributions.jl's `pointwise_conditional_logpdfs` gives,
 the log density of each of its numbers. Used by [`ProductOfOutputs`](@ref).
 """
 function pointwise_logpdfs_of_output(product::ProductOfValuesOfAnyType, values)
-    return map(logpdf, product.distributions, values)
+    return map(log_density_of_value_to_condition_on, product.distributions, values)
 end
 function pointwise_logpdfs_of_output(product, values)
     return PartitionedDistributions.pointwise_conditional_logpdfs(product, values)

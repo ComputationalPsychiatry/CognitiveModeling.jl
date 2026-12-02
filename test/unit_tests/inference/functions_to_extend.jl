@@ -42,6 +42,22 @@ end
         @test_throws "There is no conditional_distribution method for a distribution of type IndependentCoins{@NamedTuple{left::Float64, middle::Float64, right::Float64}} with the component 2 and the known components [1] => Bool[1]." CognitiveModeling.conditional_distribution(
             named, 2, [1] => [true]
         )
+
+        #Either error says how to do without a method: by treating a value as missing as a whole where any of its components is
+        whole_value_missing = "Or treat a value as missing as a whole where any of its components is, which needs no method: give missing in every column of the value on those rows, or build the value from its columns with a function, as in (:choice, :response_time) => ((choice, response_time) -> (; choice, response_time)), which makes the whole value missing when any of its columns is."
+        @test_throws whole_value_missing CognitiveModeling.marginal_distribution(
+            0.5, Val((:choice,))
+        )
+        @test_throws whole_value_missing CognitiveModeling.conditional_distribution(
+            0.5, Val(:rt), (; choice=true)
+        )
+        #The default methods throw through the fallbacks, which extensions add methods to for the distributions of other packages
+        @test_throws "There is no marginal_distribution method for a distribution of type Float64" CognitiveModeling.fallback_marginal_distribution(
+            0.5, Val((:choice,))
+        )
+        @test_throws "There is no conditional_distribution method for a distribution of type Float64" CognitiveModeling.fallback_conditional_distribution(
+            0.5, Val(:rt), (; choice=true)
+        )
     end
 
     @testset "A distribution of one's own has methods for the components it has: by name, in a Val, or by number" begin

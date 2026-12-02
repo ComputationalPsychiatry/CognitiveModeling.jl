@@ -22,6 +22,14 @@ Public = false
 Pages = ["inference/utility_functions/within_models/read_timestep_data.jl"]
 ```
 
+## The components of a value in the data
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/utility_functions/within_models/components_of_values.jl"]
+```
+
 ## Values to condition on
 
 ```@autodocs

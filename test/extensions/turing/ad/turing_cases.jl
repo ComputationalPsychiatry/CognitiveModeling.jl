@@ -89,7 +89,7 @@ end
 
 #The sessions of the cases of one session: every model with its environment, also when the agent starts for the
 #models where who starts makes a difference to what is differentiated, and the imputed actions and observations of each
-#continuous kind
+#continuous kind, also a continuous component of an action whose other component is in the data
 const SESSION_CASE_NAMES = [
     ["$(pair.name) with its environment, environment starts" for pair in MODEL_PAIRS];
     [
@@ -104,6 +104,7 @@ const SESSION_CASE_NAMES = [
         "ManyAttributes with a missing confidence and a missing report, environment starts",
         "ManyAttributes with a missing confidence not imputed, environment starts",
         "Baseline with a missing choice not imputed, environment starts",
+        "NamedTupleAttributes with a missing time, environment starts",
         "VectorAttributes with a missing ratings, environment starts",
         "VectorAttributes with a missing rewards observed, environment starts",
         "EveryFeature with a missing rating, environment starts",
