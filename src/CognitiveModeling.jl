@@ -67,7 +67,7 @@ include("inference/utility_functions/workflow_and_postprocessing/sampled_variabl
 include("inference/utility_functions/workflow_and_postprocessing/selected_models.jl")
 include("inference/workflow_and_postprocessing/get_sampled_variables.jl")
 include("inference/workflow_and_postprocessing/predict_session_trajectories.jl")
-include("inference/workflow_and_postprocessing/posterior_model_probabilities.jl")
+include("inference/workflow_and_postprocessing/model_selection_posterior.jl")
 include("inference/workflow_and_postprocessing/conditioning_sessions.jl")
 
 #What the package has for each of its extensions, which add the methods: the types and functions users reach through
@@ -117,7 +117,7 @@ export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
 export sampled_session_trajectories, sampled_session_parameters
 export sampled_parameters_model, sampled_downstream_model, predict_session_trajectories
-export posterior_model_probabilities
+export model_selection_posterior
 
 #What users call with the package's name, as in CognitiveModeling.timestep_model
 public timestep_model, initialize_state, attribute_names

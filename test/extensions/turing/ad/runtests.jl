@@ -94,7 +94,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException, in every form, on a session where an action or an observation is a vector which is missing on one timestep and imputed: the imputed vector is a view of the vector of parameters, a SubArray, which meets the recorded vectors, each a Vector{Float64}, in the loop over the timesteps. Enzyme.jl issue 4106 reports it",
+        bug="Enzyme throws an IllegalTypeAnalysisException, in every form, on a session where an action or an observation is a vector which is missing on one timestep and imputed: the imputed vector is a view of the vector of parameters, a SubArray, which meets the recorded vectors, each a Vector{Float64}, in the loop over the timesteps. Enzyme.jl issue 4106 reports it. A workaround is possible if it is needed: returning an imputed array as an Array of its own from turing_impute_value makes reverse mode with runtime activity right on the session with a missing vector action and on its full model, though not on the session with a missing vector observation",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
@@ -112,7 +112,7 @@ const KNOWN_FAILURES = [
         cases=["A parameter that is a vector"],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException, in every form, when a value of one of two types goes from one timestep to the next: on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds, and on sessions where the agent starts, so that an observation which is a number or imputed is carried to the next timestep. Without runtime activity, the full models throw the EnzymeRuntimeActivityError above instead. It is related to Enzyme.jl issue 4031, on a value that is one of two NamedTuples",
+        bug="Enzyme throws an IllegalTypeAnalysisException, in every form, when a value of one of two types goes from one timestep to the next: on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds, and on sessions where the agent starts, so that an observation which is a number or imputed is carried to the next timestep, and on a session whose confidence, among outputs of other kinds, isn't imputed where it is missing, so that it is a number on some timesteps and UnimputedMissingValue on others. A choice that isn't imputed, as the only output of its model, is right. Without runtime activity, the full models throw the EnzymeRuntimeActivityError above instead. It is related to Enzyme.jl issue 4031, on a value that is one of two NamedTuples",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
@@ -124,6 +124,7 @@ const KNOWN_FAILURES = [
             "EveryFeature with a missing rating, environment starts",
             "EveryFeature with its environment, agent starts",
             "EveryFeatureWithoutSampling with its environment, environment starts",
+            "ManyAttributes with a missing confidence not imputed, environment starts",
             "ContinuousOutput, sessions, agent starts",
             "Every feature with a regression, without missing values",
             "Every feature with a regression",

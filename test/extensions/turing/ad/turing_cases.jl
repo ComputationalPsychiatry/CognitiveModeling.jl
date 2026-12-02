@@ -102,6 +102,8 @@ const SESSION_CASE_NAMES = [
         "ManyAttributes with a missing confidence, environment starts",
         "ManyAttributes with a missing cue observed, environment starts",
         "ManyAttributes with a missing confidence and a missing report, environment starts",
+        "ManyAttributes with a missing confidence not imputed, environment starts",
+        "Baseline with a missing choice not imputed, environment starts",
         "VectorAttributes with a missing ratings, environment starts",
         "VectorAttributes with a missing rewards observed, environment starts",
         "EveryFeature with a missing rating, environment starts",

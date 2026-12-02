@@ -1,7 +1,8 @@
 #What the tutorial on mixtures and selections of models gave when it ran: the names of the mixture's parameters, the
 #weights and the probability of the learner on each trial from the fit of the mixture, the variables of the selection
-#by kind, the table with the probability of each model for each session, and the variables with one selected model for
-#the group. The tutorial is a sketch which takes very few samples, so its fits are only checked for their form
+#by kind, the table with the probability of each model for each session and its DataFrame, and the variables with one
+#selected model for the group. The tutorial is a sketch which takes very few samples, so its fits are only checked for
+#their form
 
 @testset "The mixture has its weights, and the parameters of its models named after them" begin
     @test mixture_parameter_names == (
@@ -37,6 +38,8 @@ end
     @test keys(probabilities_of_models) == (:session_id, :learner, :guesser)
     @test probabilities_of_models.session_id == ["P1", "P2", "P3", "P4"]
     @test probabilities_of_models.learner .+ probabilities_of_models.guesser ≈ ones(4)
+    @test names(probabilities_data_frame) == ["session_id", "learner", "guesser"]
+    @test probabilities_data_frame.learner == probabilities_of_models.learner
 end
 
 @testset "With one selected model for the group, it is a single value among the variables" begin

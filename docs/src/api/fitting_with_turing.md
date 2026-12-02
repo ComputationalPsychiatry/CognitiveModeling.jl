@@ -47,14 +47,15 @@ parameters_model_variables = sampled_parameters_model(model, chain)
 downstream_variables = sampled_downstream_model(model, chain)
 ```
 
-[`posterior_model_probabilities`](@ref) takes a model made by [`full_model`](@ref),
-[`multiple_sessions_model`](@ref) or [`session_model`](@ref) whose cognitive model is a
-[`ModelSelection`](@ref), and the `FlexiChain` that `sample` gives for it. A model of one's
-own around the sessions gives it the values that `returned(model, chain)` gives instead,
-with the session info.
+[`model_selection_posterior`](@ref) takes a model made by [`full_model`](@ref),
+[`multiple_sessions_model`](@ref) or [`session_model`](@ref) whose cognitive model or
+environment is a [`ModelSelection`](@ref), and the `FlexiChain` that `sample` gives for it,
+with `selection = :environment` or `selection = :cognitive_model` when both are. A model of
+one's own around the sessions gives it the values that `returned(model, chain)` gives
+instead, with the session info.
 
 ```julia
-probabilities = posterior_model_probabilities(model, chain)
+probabilities = model_selection_posterior(model, chain)
 ```
 
 ### Why the package has its own decondition and condition
