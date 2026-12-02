@@ -346,6 +346,19 @@ function session_cases(distributions)
                 missing_actions=(; confidence=(3,), report=(5,)),
             ),
         )
+
+        #The same model with a missing confidence that isn't imputed, which goes to the next timestep as the marker
+        push!(
+            cases,
+            session_case(
+                "ManyAttributes with a missing confidence not imputed, $starts",
+                distributions;
+                pair=many_attributes,
+                who_starts,
+                missing_actions=(; confidence=(3,)),
+                impute_missing_actions=false,
+            ),
+        )
     end
     return [case for case in cases]
 end

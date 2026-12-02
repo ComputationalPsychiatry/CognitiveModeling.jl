@@ -11,6 +11,7 @@
 # the session used each strategy, which compares the models.
 
 using CognitiveModeling
+using DataFrames: DataFrame
 using Random: Xoshiro
 using Statistics: mean
 using Turing
@@ -223,9 +224,9 @@ selection_model = full_model(
 # describes:
 
 priors = DynamicPPL.extract_priors(selection_model)
-names = collect(keys(priors))
-discrete = filter(name -> priors[name] isa DiscreteDistribution, names)
-continuous = filter(name -> !(priors[name] isa DiscreteDistribution), names)
+variable_names = collect(keys(priors))
+discrete = filter(name -> priors[name] isa DiscreteDistribution, variable_names)
+continuous = filter(name -> !(priors[name] isa DiscreteDistribution), variable_names)
 selection_chain = sample(
     Xoshiro(1),
     selection_model,
@@ -237,10 +238,15 @@ selection_chain = sample(
 )
 
 # The share of the samples in which a session selects a model is the posterior probability
-# of that model for the session. [`posterior_model_probabilities`](@ref) gives it for every
-# session and model, as a table with a row for each session:
+# of that model for the session. [`model_selection_posterior`](@ref) gives it for every
+# session and model, as a table with a row for each session and a column for each model:
 
-probabilities_of_models = posterior_model_probabilities(selection_model, selection_chain)
+probabilities_of_models = model_selection_posterior(selection_model, selection_chain)
+
+# The table is a `NamedTuple` of vectors, which a `DataFrame` takes as it is, for summaries
+# and plots:
+
+probabilities_data_frame = DataFrame(probabilities_of_models)
 
 # !!! warning "The selected models are hard to sample"
 #     The selected models of all the sessions are one variable, which `MH` proposes anew

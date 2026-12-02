@@ -1414,7 +1414,7 @@ end
                 )
 
                 #The probability of each model for each session is the share of the samples in which the session selects it
-                probabilities = posterior_model_probabilities(model, chain)
+                probabilities = model_selection_posterior(model, chain)
                 @test keys(probabilities) == (:session_id, :learner, :reactive)
                 @test probabilities.session_id == ["S1", "S2", "S3"]
                 selects_learner = first(possible_values)
@@ -1434,7 +1434,7 @@ end
                 merge((; selected_model=Categorical([0.4, 0.6])), priors_of_models)
             ),
         )
-        @test_throws "posterior_model_probabilities(model, chain) takes a FlexiChain, but the chain is of type" posterior_model_probabilities(
+        @test_throws "model_selection_posterior(model, chain) takes a FlexiChain, but the chain is of type" model_selection_posterior(
             model, [1.0 2.0]
         )
     end
