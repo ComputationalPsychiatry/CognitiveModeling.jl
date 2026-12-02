@@ -114,7 +114,7 @@
         )
     end
 
-    @testset "An environment which is a ModelSelection has its posterior too, and selection says which model it is when both are" begin
+    @testset "An environment which is a ModelSelection has its posterior too, and both have theirs under the names of the models when both are" begin
         environments = (;
             changing=BaselineEnvironment(Means()), fixed=WithoutStatesEnvironment(Means())
         )
@@ -143,19 +143,14 @@
             1,
         )
 
-        #Only the environment is a selection, so it is the one
+        #Only the environment is a selection, so its table is given
         only_environment = sessions_with_environment(Baseline(Means()))
         expected_of_environment = (;
             session_id=["S1", "S2"], changing=[1.0, 0.5], fixed=[0.0, 0.5]
         )
         @test model_selection_posterior(returned_values, only_environment) ==
             expected_of_environment
-        @test model_selection_posterior(
-            returned_values, only_environment; selection=:environment
-        ) == expected_of_environment
-        @test_throws "selection = :cognitive_model, but the cognitive model of the sessions is" model_selection_posterior(
-            returned_values, only_environment; selection=:cognitive_model
-        )
+
         #A single session has the selected model of the environment as one value
         single_session_values = reshape(
             [
@@ -169,31 +164,38 @@
             single_session_values, first(only_environment.sessions)
         ) == (; changing=0.5, fixed=0.5)
 
-        #Both are selections, which selection tells apart
+        #Both are selections, so the table of each is given under the name of the model
         both = sessions_with_environment(ModelSelection(learner_and_reactive))
-        @test_throws "Both the cognitive model and the environment of the sessions are ModelSelections" model_selection_posterior(
-            returned_values, both
+        @test model_selection_posterior(returned_values, both) == (;
+            cognitive_model=(;
+                session_id=["S1", "S2"], learner=[0.5, 0.0], reactive=[0.5, 1.0]
+            ),
+            environment=expected_of_environment,
         )
-        @test model_selection_posterior(returned_values, both; selection=:environment) ==
-            expected_of_environment
-        @test model_selection_posterior(
-            returned_values, both; selection=:cognitive_model
-        ) == (; session_id=["S1", "S2"], learner=[0.5, 0.0], reactive=[0.5, 1.0])
+        both_single_session_values = reshape(
+            [
+                (;
+                    cognitive_parameters=(; selected_model=1),
+                    environment_parameters=(; selected_model=1),
+                ),
+                (;
+                    cognitive_parameters=(; selected_model=1),
+                    environment_parameters=(; selected_model=2),
+                ),
+            ],
+            2,
+            1,
+        )
+        @test model_selection_posterior(both_single_session_values, first(both.sessions)) ==
+            (;
+            cognitive_model=(; learner=1.0, reactive=0.0),
+            environment=(; changing=0.5, fixed=0.5),
+        )
 
         #The returned values must have the selected model among the parameters of the environment
         @test_throws "with the parameter selected_model among the parameters of the environment" model_selection_posterior(
             reshape([(; cognitive_parameters=(;), environment_parameters=(;))], 1, 1),
             only_environment,
-        )
-
-        #A selection which is neither, and an environment named when it isn't a selection
-        @test_throws "selection says which model of the sessions is the ModelSelection, :cognitive_model or :environment, or is nothing for the one that is, but it is :environment_model." model_selection_posterior(
-            returned_values, both; selection=:environment_model
-        )
-        @test_throws "selection = :environment, but the sessions have no environment, which isn't a ModelSelection." model_selection_posterior(
-            reshape([returned_value([1, 2, 2])], 1, 1),
-            sessions_of(learner_and_reactive);
-            selection=:environment,
         )
     end
 

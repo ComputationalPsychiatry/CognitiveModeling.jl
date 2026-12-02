@@ -49,10 +49,10 @@ downstream_variables = sampled_downstream_model(model, chain)
 
 [`model_selection_posterior`](@ref) takes a model made by [`full_model`](@ref),
 [`multiple_sessions_model`](@ref) or [`session_model`](@ref) whose cognitive model or
-environment is a [`ModelSelection`](@ref), and the `FlexiChain` that `sample` gives for it,
-with `selection = :environment` or `selection = :cognitive_model` when both are. A model of
-one's own around the sessions gives it the values that `returned(model, chain)` gives
-instead, with the session info.
+environment is a [`ModelSelection`](@ref), and the `FlexiChain` that `sample` gives for it.
+When both are, it gives the probabilities of each under `cognitive_model` and
+`environment`. A model of one's own around the sessions gives it the values that
+`returned(model, chain)` gives instead, with the session info.
 
 ```julia
 probabilities = model_selection_posterior(model, chain)
