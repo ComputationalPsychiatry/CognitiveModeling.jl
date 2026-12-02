@@ -807,7 +807,9 @@ function run_timestep_both_models_by_hand(
     previous,
     evaluation,
 )
-    data_observation = select_row(session_info.observations, t)
+    data_observation = select_row(
+        session_info.observations, t, session_info.row_type_of_observations
+    )
     observation = if session_info.who_starts isa EnvironmentStarts
         data_observation
     else
@@ -825,6 +827,7 @@ function run_timestep_both_models_by_hand(
             session_info.who_starts,
         ),
         session_info.actions,
+        session_info.row_type_of_actions,
         t,
         evaluation,
     )
@@ -928,6 +931,7 @@ function cognitive_timestep_by_hand(
             session_info.who_starts,
         ),
         session_info.actions,
+        session_info.row_type_of_actions,
         t,
         evaluation,
     )
@@ -947,15 +951,19 @@ function environment_timestep_by_hand(
             session_info.who_starts,
         ),
         session_info.environment_observations,
+        session_info.row_type_of_environment_observations,
         t,
         evaluation,
     )
 end
 
 # One model's part of a timestep, the same for a cognitive model and an environment model: the model runs, and its
-# outputs are then taken from the data where it has values, and imputed from what the model gave where they are missing
-function run_timestep_one_model_by_hand(model, context, data_columns, t, evaluation)
-    data_output = select_row(data_columns, t)
+# outputs are then taken from the data, read as one of the types of its rows, where it has values, and imputed from what
+# the model gave where they are missing
+function run_timestep_one_model_by_hand(
+    model, context, data_columns, row_type, t, evaluation
+)
+    data_output = select_row(data_columns, t, row_type)
     model_output = check_model_output(timestep_model(model, context), model)
     output = impute_by_hand(data_output, model_output.output_distribution, evaluation)
     outputs_to_condition_on = find_outputs_to_condition_on(

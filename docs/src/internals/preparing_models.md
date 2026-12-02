@@ -23,6 +23,14 @@ Public = false
 Pages = ["inference/utility_functions/preparing_models/prepare_session_data.jl"]
 ```
 
+## The types of the rows of the data of a session
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/utility_functions/preparing_models/rows_of_data.jl"]
+```
+
 ## Splitting a table into sessions
 
 ```@autodocs

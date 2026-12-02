@@ -886,6 +886,79 @@ end
         @test isempty(JET.get_reports(result))
     end
 
+    @testset "A session where two outputs of one model can be missing calls nothing whose type the compiler doesn't know in its log density, since it reads each row as one of the types of its rows" begin
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+        DynamicPPL = Turing.DynamicPPL
+        observations = (;
+            reward=[true, false, true, true],
+            cue=[0.2, 0.4, 0.6, 0.8],
+            bonus=[0.0, 0.1, 0.0, 0.1],
+        )
+        parameters = (; learning_rate=0.3, inverse_temperature=2.0, noise=0.5)
+
+        #The JET reports of the log density of a session, evaluated as a sampler evaluates it, on the values of its variables in the space where they are unconstrained
+        function reports_of_log_density(session)
+            varinfo = DynamicPPL.VarInfo(
+                Xoshiro(2), session, DynamicPPL.InitFromPrior(), DynamicPPL.LinkAll()
+            )
+            log_density_function = DynamicPPL.LogDensityFunction(
+                session, DynamicPPL.getlogjoint_internal, varinfo
+            )
+            x = rand(Xoshiro(2), log_density_function, DynamicPPL.InitFromPrior())
+            return JET.get_reports(
+                JET.report_opt(
+                    DynamicPPL.LogDensityProblems.logdensity,
+                    (typeof(log_density_function), typeof(x));
+                    target_modules=(CognitiveModeling, extension),
+                ),
+            )
+        end
+
+        #A confidence and a report imputed on different timesteps, so that a row has one of three types
+        imputed = session_for_test(
+            ManyAttributes(DistributionsJl()),
+            parameters,
+            observations,
+            (;
+                choice=[true, false, true, true],
+                confidence=[0.6, ImputedMissingValue(), 0.7, 0.5],
+                report=[1.0, 0.0, ImputedMissingValue(), 1.0],
+            ),
+        )
+        @test length(
+            Base.uniontypes(
+                CognitiveModeling.type_of_rows(
+                    imputed.args.session_info.row_type_of_actions
+                ),
+            ),
+        ) == 3
+        @test collect(keys(@test_logs match_mode = :any rand(Xoshiro(1), imputed))) == [
+            @varname(timesteps[2].confidence.imputed), @varname(timesteps[3].report.imputed)
+        ]
+        @test isempty(reports_of_log_density(imputed))
+
+        #Every action missing together on one timestep and not imputed, so that a row has one of two types
+        not_imputed = session_for_test(
+            ManyAttributes(DistributionsJl()),
+            parameters,
+            observations,
+            (;
+                choice=[true, missing, true, true],
+                confidence=[0.6, missing, 0.7, 0.5],
+                report=[1.0, missing, 0.0, 1.0],
+            );
+            impute_missing_actions=false,
+        )
+        @test length(
+            Base.uniontypes(
+                CognitiveModeling.type_of_rows(
+                    not_imputed.args.session_info.row_type_of_actions
+                ),
+            ),
+        ) == 2
+        @test isempty(reports_of_log_density(not_imputed))
+    end
+
     @testset "More values than have a method with a statement for each are filled in too, one after another" begin
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
 

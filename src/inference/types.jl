@@ -184,7 +184,10 @@ Each argument is kept in a field of the same name, except the values that stand 
 missing one and whether they are imputed, whose work is done in the data here. The other
 fields are `includes_environment`, whether the session includes the environment, as
 `include_environment` decides it, `environment_observations`, the data of the environment's
-outputs in its own names, `previous_environment_observation`, the observation the
+outputs in its own names, `row_type_of_observations`, `row_type_of_actions` and
+`row_type_of_environment_observations`, the types of the rows of each timestep of the data
+that occur, which a fitted session reads its rows as, alike in every session of a
+[`MultipleSessionsInfo`](@ref), `previous_environment_observation`, the observation the
 environment starts from in its own names, `actions_to_condition_on` and
 `observations_to_condition_on`, the values in the data of each name, which fitting
 conditions on, with the observations in the environment's names, `n_timesteps`,
@@ -263,6 +266,9 @@ struct SessionInfo{
     Tenvironment_observations,
     Tprevious_environment_observation,
     Tinclude_environment,
+    Trow_type_of_observations,
+    Trow_type_of_actions,
+    Trow_type_of_environment_observations,
 }
     cognitive_model::Tcognitive_model
     environment::Tenvironment
@@ -276,6 +282,10 @@ struct SessionInfo{
     observations::Tobservations
     actions::Tactions
     environment_observations::Tenvironment_observations
+    #The types of the rows of each timestep that occur in the data, which a fitted session reads its rows as
+    row_type_of_observations::Trow_type_of_observations
+    row_type_of_actions::Trow_type_of_actions
+    row_type_of_environment_observations::Trow_type_of_environment_observations
     actions_to_condition_on::Tactions_to_condition_on
     observations_to_condition_on::Tobservations_to_condition_on
     n_timesteps::Int
@@ -406,6 +416,13 @@ function prepare_session(
         previous_observation, environment, observation_map, BeforeFirstTimestep()
     )
 
+    #The types of the rows of each timestep that occur in the data, which a fitted session reads its rows as, so that it doesn't look up what to call on every timestep when several columns can hold a marker
+    row_type_of_observations = RowType{row_types_that_occur(observations, n_timesteps)}()
+    row_type_of_actions = RowType{row_types_that_occur(actions, n_timesteps)}()
+    row_type_of_environment_observations = RowType{
+        row_types_that_occur(environment_observations, n_timesteps)
+    }()
+
     #The actions and observations in the data are scored at the end, the observations in the environment's names, and the sizes of the timesteps are returned with what is saved
     actions_to_condition_on = collect_values_to_condition_on(actions)
     observations_to_condition_on = collect_values_to_condition_on(environment_observations)
@@ -427,6 +444,9 @@ function prepare_session(
         observations,
         actions,
         environment_observations,
+        row_type_of_observations,
+        row_type_of_actions,
+        row_type_of_environment_observations,
         actions_to_condition_on,
         observations_to_condition_on,
         n_timesteps,
@@ -616,6 +636,9 @@ struct MultipleSessionsInfo{
             )
         end
         check_unique_session_symbol_names(session_ids)
+
+        #The types of the rows of the data are those of every session together, so that sessions with the same columns have one type
+        sessions = with_row_types_of_all(sessions)
         if !isconcretetype(eltype(sessions))
             throw(
                 ArgumentError(
