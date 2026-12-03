@@ -343,6 +343,29 @@ end
         @test_throws "There is no conditional_distribution method for a distribution of type NamedResponse" CognitiveModeling.conditional_distribution(
             named, Val(:choice), (; rt=0.5)
         )
+
+        #The error for a distribution of NamedTuples says what a package of distributions can add to PartitionedDistributions.jl instead
+        partitioned_distributions_instead = "A package of distributions can instead add methods of PartitionedDistributions.jl's marginal and conditional for it, which a fit with Turing.jl uses for a distribution of NamedTuples without a method of its own. Or treat a value"
+        @test_throws partitioned_distributions_instead CognitiveModeling.marginal_distribution(
+            without, Val((:choice,))
+        )
+        @test_throws partitioned_distributions_instead CognitiveModeling.conditional_distribution(
+            without, Val(:rt), (; choice=true)
+        )
+        @test_throws partitioned_distributions_instead CognitiveModeling.conditional_distribution(
+            without, Val(:rt), (;)
+        )
+        @test_throws partitioned_distributions_instead CognitiveModeling.conditional_distribution(
+            named, Val(:choice), (; rt=0.5)
+        )
+        #and that for a distribution of other values doesn't, since it isn't looked for there
+        error_of_other_values = try
+            CognitiveModeling.marginal_distribution(Exponential(1.0), Val((:choice,)))
+        catch error
+            error
+        end
+        @test error_of_other_values isa ArgumentError
+        @test !occursin("PartitionedDistributions", error_of_other_values.msg)
     end
 
     @testset "A session whose distribution has no components is an informative error when it imputes or scores a component, which says how to do without" begin

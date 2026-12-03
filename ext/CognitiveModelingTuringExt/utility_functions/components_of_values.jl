@@ -49,6 +49,19 @@ function log_density_of_known_components(distribution, known_components::Pair)
     )
 end
 
+"""
+    PARTITIONED_DISTRIBUTIONS_INSTEAD
+
+The sentence which the error for a distribution of `NamedTuple`s without the distributions
+of the components of its values adds: that a package of distributions can instead add
+methods of PartitionedDistributions.jl's marginal and conditional, which a fit with
+Turing.jl uses for such a distribution without a method of its own. Used by the methods of
+[`CognitiveModeling.fallback_marginal_distribution`](@ref) and
+[`CognitiveModeling.fallback_conditional_distribution`](@ref) for distributions of
+`NamedTuple`s, when they throw the error of [`throw_no_method_for_components`](@ref).
+"""
+const PARTITIONED_DISTRIBUTIONS_INSTEAD = "A package of distributions can instead add methods of PartitionedDistributions.jl's marginal and conditional for it, which a fit with Turing.jl uses for a distribution of NamedTuples without a method of its own."
+
 #Distributions whose values are NamedTuples, such as Distributions.jl's product of named components, have their components through the marginal and the conditional of PartitionedDistributions.jl, when it has methods for them, which it has for no other distributions of NamedTuples
 function CognitiveModeling.fallback_marginal_distribution(
     distribution::Distribution{<:Distributions.NamedTupleVariate}, components::Val{names}
@@ -56,7 +69,9 @@ function CognitiveModeling.fallback_marginal_distribution(
     if !hasmethod(
         PartitionedDistributions.marginal, Tuple{typeof(distribution),typeof(names)}
     )
-        return throw_no_method_for_components(:marginal, distribution, (components,))
+        return throw_no_method_for_components(
+            :marginal, distribution, (components,), PARTITIONED_DISTRIBUTIONS_INSTEAD
+        )
     end
     return marginal_through_partitioned_distributions(distribution, components)
 end
@@ -112,7 +127,10 @@ function conditional_through_partitioned_distributions(
 ) where {name}
     if !hasmethod(PartitionedDistributions.marginal, Tuple{typeof(distribution),Symbol})
         return throw_no_method_for_components(
-            :conditional, distribution, (component, known_components)
+            :conditional,
+            distribution,
+            (component, known_components),
+            PARTITIONED_DISTRIBUTIONS_INSTEAD,
         )
     end
     return marginal_of_component(distribution, Val(name))
@@ -125,7 +143,10 @@ function conditional_through_partitioned_distributions(
         PartitionedDistributions.marginal, Tuple{typeof(distribution),typeof(names)}
     )
         return throw_no_method_for_components(
-            :conditional, distribution, (component, known_components)
+            :conditional,
+            distribution,
+            (component, known_components),
+            PARTITIONED_DISTRIBUTIONS_INSTEAD,
         )
     end
     return conditional_in_marginal(
@@ -164,7 +185,10 @@ function conditional_in_marginal(
     value = NamedTuple{(name, known_names...)}((missing, values(known_components)...))
     if !applicable(PartitionedDistributions.conditional, marginal, value, name)
         return throw_no_method_for_components(
-            :conditional, distribution, (Val(name), known_components)
+            :conditional,
+            distribution,
+            (Val(name), known_components),
+            PARTITIONED_DISTRIBUTIONS_INSTEAD,
         )
     end
     return PartitionedDistributions.conditional(marginal, value, name)

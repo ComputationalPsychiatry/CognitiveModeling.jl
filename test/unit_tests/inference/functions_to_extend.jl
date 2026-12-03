@@ -58,6 +58,14 @@ end
         @test_throws "There is no conditional_distribution method for a distribution of type Float64" CognitiveModeling.fallback_conditional_distribution(
             0.5, Val(:rt), (; choice=true)
         )
+
+        #An extension which also looks in another package adds a sentence on what can be added there, before the way without a method
+        @test_throws "[1, 3]. An extension's other way. Or treat a value as missing as a whole" CognitiveModeling.throw_no_method_for_components(
+            :marginal, 0.5, (Val((:choice,)),), "An extension's other way."
+        )
+        @test_throws "[1, 3] => [0.3, 0.8]. An extension's other way. Or treat a value" CognitiveModeling.throw_no_method_for_components(
+            :conditional, 0.5, (2, [1] => [0.3]), "An extension's other way."
+        )
     end
 
     @testset "A distribution of one's own has methods for the components it has: by name, in a Val, or by number" begin
@@ -74,5 +82,20 @@ end
         @test CognitiveModeling.conditional_distribution(
             numbered, 2, [1, 3] => [true, false]
         ) == (; probability=0.5, given=[1, 3])
+    end
+
+    @testset "The functions that the distribution of an output can implement are public, but not exported" begin
+        for name in (:marginal_distribution, :conditional_distribution)
+            @test Base.ispublic(CognitiveModeling, name)
+            @test !Base.isexported(CognitiveModeling, name)
+        end
+        #What they fall back on, and their error, stay internal
+        for name in (
+            :fallback_marginal_distribution,
+            :fallback_conditional_distribution,
+            :throw_no_method_for_components,
+        )
+            @test !Base.ispublic(CognitiveModeling, name)
+        end
     end
 end

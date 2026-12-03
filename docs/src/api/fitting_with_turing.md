@@ -186,6 +186,17 @@ CognitiveModeling.turing_timestep_model
 CognitiveModeling.turing_initialize_state
 ```
 
+## Components of values from PartitionedDistributions.jl
+
+A distribution of `NamedTuple`s, whose type is a `Distribution{<:NamedTupleVariate}` of
+Distributions.jl, and which has no methods of
+[`CognitiveModeling.marginal_distribution`](@ref) and
+[`CognitiveModeling.conditional_distribution`](@ref) of its own, gets the distributions of
+the components of its values from PartitionedDistributions.jl's `marginal` and
+`conditional`, when those have methods for it, as they have for Distributions.jl's product
+of named components. A package of distributions can add such methods for its own
+distributions instead.
+
 ## Variables that only some samples have
 
 Turing.jl's samplers, and its `maximum_a_posteriori` and `maximum_likelihood`, take the

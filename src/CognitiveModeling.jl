@@ -137,5 +137,6 @@ public turing_behavioral_session, turing_multiple_behavioral_sessions, turing_fu
 public TrajectoryHistory,
     n_sessions, session_index, session_id_to_symbol, session_column_values
 public parameter_names, estimates_parameters, prepare_parameters_model, prepare_full_model
+public marginal_distribution, conditional_distribution
 
 end
