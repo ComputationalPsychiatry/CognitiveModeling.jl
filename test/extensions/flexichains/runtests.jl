@@ -559,9 +559,14 @@ end
                 IdenticalParameters((; environment__reward_probability=1)),
             ),
         )
-        #The samples are those of the chain, numbered as it is, without its log densities, and the parameters of the environment keep their prefix
-        @test entry_names(parameters_model_variables) ==
-            ["learning_rate.sessions", "environment__reward_probability.shared"]
+        #The samples are those of the chain, numbered as it is, without its log densities, and the parameters of the environment keep their prefix. The variables keep the order of the chain, which the Dict it was made from leaves open
+        in_order_of_chain = [
+            chopprefix(name, "parameters_model.") for
+            name in entry_names(full_chain) if startswith(name, "parameters_model.")
+        ]
+        @test entry_names(parameters_model_variables) == in_order_of_chain
+        @test Set(in_order_of_chain) ==
+            Set(["learning_rate.sessions", "environment__reward_probability.shared"])
         @test vec(entry(parameters_model_variables, "learning_rate.sessions")) ==
             vec(values_from(100.0))
         @test vec(
