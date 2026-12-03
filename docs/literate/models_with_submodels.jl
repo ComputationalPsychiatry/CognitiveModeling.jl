@@ -90,9 +90,10 @@ end
 # The model reads the parameters of each submodel under the name of its field, as in
 # `context.parameters.perception`, and keeps the state of each submodel that has one under
 # that name too. A submodel starts from an [`InitializationContext`](@ref) with its own
-# parameters, and the model's random number generator and who starts. Passing those two on
-# keeps a simulation reproducible when a submodel draws its initial state; without them, it
-# draws from the default random number generator:
+# parameters, and the model's random number generator and who starts. Passing on the
+# generator keeps a simulation reproducible when a submodel draws its initial state, which it
+# otherwise draws from the default random number generator, and passing on who starts tells
+# the submodel who moves first on each timestep:
 
 function CognitiveModeling.initialize_state(
     model::PerceivesAndResponds, context::InitializationContext

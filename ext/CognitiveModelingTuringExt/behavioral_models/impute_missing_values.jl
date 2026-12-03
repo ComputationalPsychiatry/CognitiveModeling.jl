@@ -236,15 +236,15 @@ end
 """
     distribution_to_impute_from(data_value, output, log_weights)
 
-Return what [`turing_impute_value`](@ref) takes for an output of a model on a timestep,
-from `output`, what the model gave for it. For a value that is missing in the data,
+Return what [`turing_impute_value`](@ref) takes for an output of a model on a timestep, from
+`output`, what the model gave for it. For a value that is missing in the data,
 [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), of an output of a
 [`ModelSelection`](@ref) whose selected model a fit sums out, and whose models give more
-than one output, it is the distribution of
-the output given the values of the timestep that are known: the [`MixtureOfOutputs`](@ref)
-of the distributions that the models gave for it, with the weights of the models given those
-values, from `log_weights`, as [`log_weights_given_values`](@ref) gives them, or with the
-weights of the mixture when no value is known, which `nothing` says. It is what
+than one output, it is the distribution of the output given the values of the timestep that
+are known: the [`MixtureOfOutputs`](@ref) of the distributions that the models gave for it,
+with the weights of the models given those values, from `log_weights`, as
+[`log_weights_given_values`](@ref) gives them, or with the weights of the mixture when no
+value is known, which `nothing` says. It is what
 [`CognitiveModeling.conditional_distribution`](@ref) gives for the output of the
 [`JointMixtureOfOutputs`](@ref) of the timestep, with the outputs whose values aren't known
 marginalized. A value with components of which some are missing has them imputed from the

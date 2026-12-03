@@ -117,16 +117,15 @@ end
     turing_timestep_of_each_model(::Val{names}, models, model, context)
 
 Turing.jl model which runs a timestep of each of `models`, a tuple of the models of `model`,
-a [`ModelSelection`](@ref), named in `names`: each with
-[`turing_timestep_model`](@ref) on the context that [`context_of_model`](@ref) makes of
-`context`, run under the model's name, so that a model which samples within its timesteps
-has its variables, named like `timesteps[3].learner.noise`. Each model has a statement of
-its own, in a method for each number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and
-with more models the first is taken off until that many are left. It returns what
-[`timestep_of_each_model`](@ref) returns for a simulation: what each model gave for the
-outputs, under the names of the selection, in a tuple, the state of each model under
-its name, and whether the parameters of each are valid, in a tuple. Used by the methods of
-`turing_timestep_model` of a selection.
+a [`ModelSelection`](@ref), named in `names`: each with [`turing_timestep_model`](@ref) on
+the context that [`context_of_model`](@ref) makes of `context`, run under the model's name,
+so that a model which samples within its timesteps has its variables, named like
+`timesteps[3].learner.noise`. Each model has a statement of its own, in a method for each
+number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and with more models the first is
+taken off until that many are left. It returns what [`timestep_of_each_model`](@ref) returns
+for a simulation: what each model gave for the outputs, under the names of the selection, in
+a tuple, the state of each model under its name, and whether the parameters of each are
+valid, in a tuple. Used by the methods of `turing_timestep_model` of a selection.
 """
 Turing.@model function turing_timestep_of_each_model(
     ::Val{names}, models::Tuple, model, context
@@ -446,12 +445,12 @@ end
 The distribution of an output of a [`ModelSelection`](@ref) whose selected model a fit sums
 out, on a timestep: the mixture of `distributions_of_models`, a tuple with the distribution
 that each of its models gave for the output, with `log_weights`, a tuple with the logarithm
-of the weight of each model, which sum to 1. Its log density at a
-value is the logarithm of the weighted sum of the densities of the models' distributions,
-and a sample is drawn from one of them, chosen with the weights. The distributions are kept
-in a tuple, so that models which give distributions of different types are mixed without
-losing their types. It is a distribution of the form of the models' distributions, such as
-one of numbers, with their kind of values, as [`variate_form_of`](@ref) and
+of the weight of each model. The weights sum to 1. Its log density at a value is the
+logarithm of the weighted sum of the densities of the models' distributions, and a sample is
+drawn from one of them, chosen with the weights. The distributions are kept in a tuple, so
+that models which give distributions of different types are mixed without losing their
+types. It is a distribution of the form of the models' distributions, such as one of
+numbers, with their kind of values, as [`variate_form_of`](@ref) and
 [`value_support_of`](@ref) read them. Used by [`mixture_output`](@ref).
 """
 struct MixtureOfOutputs{

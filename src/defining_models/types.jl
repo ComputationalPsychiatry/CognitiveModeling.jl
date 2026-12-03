@@ -32,9 +32,9 @@ perception_state = initialize_state(
     InitializationContext(context.parameters.perception, context.rng, context.who_starts),
 )
 ```
-Passing on `context.rng` and `context.who_starts` keeps a simulation reproducible when a
-submodel draws its initial state; without them, it draws from the default random number
-generator.
+Passing on `context.rng` keeps a simulation reproducible when a submodel draws its initial
+state, which it otherwise draws from the default random number generator, and
+`context.who_starts` tells the submodel who moves first on each timestep.
 """
 abstract type AbstractSubmodel end
 

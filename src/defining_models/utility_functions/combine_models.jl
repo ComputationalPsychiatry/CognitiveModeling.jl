@@ -112,10 +112,9 @@ end
     names_received_by_model(model_name, input_names, input_map, type_name)
 
 Return the names of the inputs that the model `model_name` of a [`ModelSelection`](@ref)
-receives, as the selection names them: `input_names`, those in
-the model's attributes, without a map, and the names that `input_map` takes with one, which
-must give exactly `input_names`, or an informative error is thrown. Used by
-[`check_models_to_combine`](@ref).
+receives, as the selection names them: `input_names`, those in the model's attributes,
+without a map, and the names that `input_map` takes with one, which must give exactly
+`input_names`, or an informative error is thrown. Used by [`check_models_to_combine`](@ref).
 """
 names_received_by_model(model_name, input_names::Tuple, ::Nothing, type_name) = input_names
 function names_received_by_model(
@@ -135,9 +134,9 @@ end
     names_given_by_model(model_name, output_names, output_map, type_name)
 
 Return the names of the outputs that the model `model_name` of a [`ModelSelection`](@ref)
-gives, as the selection names them: `output_names`, those in
-the model's attributes, without a map, and the names that `output_map` gives with one, which
-must take exactly `output_names`, or an informative error is thrown. Used by
+gives, as the selection names them: `output_names`, those in the model's attributes, without
+a map, and the names that `output_map` gives with one, which must take exactly
+`output_names`, or an informative error is thrown. Used by
 [`check_models_to_combine`](@ref).
 """
 names_given_by_model(model_name, output_names::Tuple, ::Nothing, type_name) = output_names
@@ -161,10 +160,9 @@ end
     combined_output_name(name, output_map)
 
 Return the name that a [`ModelSelection`](@ref) has for the input or the output `name` of
-one of its models: `name` without a map, the name that
-`input_map` takes for the input it gives as `name`, and the name that `output_map` gives the
-output it takes as `name`, or `nothing` when the map doesn't have it. Used by
-[`domains_of_combined_model`](@ref).
+one of its models: `name` without a map, the name that `input_map` takes for the input it
+gives as `name`, and the name that `output_map` gives the output it takes as `name`, or
+`nothing` when the map doesn't have it. Used by [`domains_of_combined_model`](@ref).
 """
 combined_input_name(name::Symbol, ::Nothing) = name
 function combined_input_name(
@@ -185,12 +183,12 @@ end
     domains_of_combined_model(model, read_domains, maps, combined_name, kind)
 
 Return the [`Domain`](@ref)s of the inputs or of the outputs of `model`, a
-[`ModelSelection`](@ref), in a `NamedTuple` under its names:
-those that `read_domains`, [`input_domains`](@ref) or [`output_domains`](@ref), gives for
-each of its models, under the name that `combined_name` gives them with the model's map in
-`maps`. An input or an output, as `kind` names it, that two models give different domains is
-an informative error, and so is a domain under a name that the map of its model doesn't
-have. Used by the methods of `input_domains` and `output_domains` of `ModelSelection`.
+[`ModelSelection`](@ref), in a `NamedTuple` under its names: those that `read_domains`,
+[`input_domains`](@ref) or [`output_domains`](@ref), gives for each of its models, under the
+name that `combined_name` gives them with the model's map in `maps`. An input or an output,
+as `kind` names it, that two models give different domains is an informative error, and so
+is a domain under a name that the map of its model doesn't have. Used by the methods of
+`input_domains` and `output_domains` of `ModelSelection`.
 """
 function domains_of_combined_model(
     model, read_domains::F, maps::NamedTuple, combined_name::G, kind::String
@@ -518,13 +516,13 @@ end
     timestep_of_each_model(::Val{names}, models, model, context)
 
 Run a timestep of each of `models`, a tuple of the models of `model`, a
-[`ModelSelection`](@ref), named in `names`, with
-[`timestep_model`](@ref) on the context that [`context_of_model`](@ref) makes of `context`.
-Return a `NamedTuple` with `outputs`, a tuple with what each model gave for the outputs,
-under the names of the selection, `new_state`, the state of each model under its name,
-as [`named_state`](@ref) keeps it, and `parameters_valid`, a tuple with whether the
-parameters of each model are valid, as the model gave it. The models are taken one at a time
-off the front of the tuple. Used by the methods of `timestep_model` of a selection.
+[`ModelSelection`](@ref), named in `names`, with [`timestep_model`](@ref) on the context
+that [`context_of_model`](@ref) makes of `context`. Return a `NamedTuple` with `outputs`, a
+tuple with what each model gave for the outputs, under the names of the selection,
+`new_state`, the state of each model under its name, as [`named_state`](@ref) keeps it, and
+`parameters_valid`, a tuple with whether the parameters of each model are valid, as the
+model gave it. The models are taken one at a time off the front of the tuple. Used by the
+methods of `timestep_model` of a selection.
 """
 function timestep_of_each_model(::Val{()}, ::Tuple{}, model, context::ModelContext)
     return (; outputs=(), new_state=(;), parameters_valid=())
