@@ -90,7 +90,10 @@ function CognitiveModeling.initialize_state(
 )
     return (;
         schedule=initialize_state(
-            environment.schedule, CognitiveModeling.context_of_submodel(context, :schedule)
+            environment.schedule,
+            InitializationContext(
+                context.parameters.schedule, context.rng, context.who_starts
+            ),
         )
     )
 end

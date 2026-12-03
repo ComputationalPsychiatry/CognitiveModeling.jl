@@ -125,6 +125,9 @@ using Random: Xoshiro, default_rng
         @test perception.rng === rng
         @test perception.who_starts === EnvironmentStarts()
         @test CognitiveModeling.context_of_submodel(context, :response).parameters === (;)
+
+        #It is internal: a model of one's own writes the context out
+        @test !Base.ispublic(CognitiveModeling, :context_of_submodel)
     end
 
     @testset "ModelOutput only takes named output distributions" begin

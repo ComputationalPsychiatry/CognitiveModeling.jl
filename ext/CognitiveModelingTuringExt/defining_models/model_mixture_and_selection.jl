@@ -1,10 +1,10 @@
-### MIXTURES AND SELECTIONS OF MODELS ###
+### SELECTIONS OF MODELS ###
 
 ## The state where a session starts ##
 
-#The state of a mixture or a selection of models before the first timestep: that of each model, from the Turing.jl version of its initialize_state, so that a model which samples its start has its variables, named under the model's name, as in initial_cognitive_state.learner.initial_offset
+#A selection per session which a fit sums out starts from the logarithm of the probability of each model before the data, and selects no model. The state of each model comes from the Turing.jl version of its initialize_state, so that a model which samples its start has its variables, named under the model's name, as in initial_cognitive_state.learner.initial_offset
 Turing.@model function CognitiveModeling.turing_initialize_state(
-    model::CombinationOfModels, context
+    model::SelectionWith{SelectedPerSession,MarginalizedFitting}, context
 )
     state ~ to_submodel(
         turing_initial_state_of_each_model(
@@ -12,22 +12,78 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
         ),
         false,
     )
-    return state
+    return merge(
+        (;
+            selected_model=NoValue(),
+            log_model_selection_posterior=log_probabilities_of_models(
+                model, context.parameters.selection_probabilities
+            ),
+        ),
+        state,
+    )
+end
+
+#A selection per session which a fit samples has its selected model as a variable of the session, as in initial_cognitive_state.selected_model, so that each session's can be given a sampler of its own
+Turing.@model function CognitiveModeling.turing_initialize_state(
+    model::SelectionWith{SelectedPerSession,SampledFitting}, context
+)
+    probabilities = check_probability_for_each_model(
+        context.parameters.selection_probabilities, Val(n_models(model))
+    )
+    selected_model ~ Categorical(probabilities)
+    state ~ to_submodel(
+        turing_initial_state_of_each_model(
+            Val(keys(model.models)), values(model.models), context
+        ),
+        false,
+    )
+    return merge((; selected_model, log_model_selection_posterior=NoValue()), state)
+end
+
+#A selection per timestep selects no model before the first timestep
+Turing.@model function CognitiveModeling.turing_initialize_state(
+    model::SelectionWith{SelectedPerTimestep}, context
+)
+    state ~ to_submodel(
+        turing_initial_state_of_each_model(
+            Val(keys(model.models)), values(model.models), context
+        ),
+        false,
+    )
+    return merge(
+        (; selected_model=NoValue(), log_model_selection_posterior=NoValue()), state
+    )
+end
+
+"""
+    log_probabilities_of_models(model, probabilities)
+
+Return the logarithm of each of `probabilities`, the parameter `selection_probabilities` of
+`model`, a [`ModelSelection`](@ref), under the names of its models, after checking that
+there is one for each model with [`check_probability_for_each_model`](@ref). A probability
+of 0 gives `-Inf`. Used for the state `log_model_selection_posterior` of a selection whose
+selected model a fit sums out, before the data of a session, and for the weights of its
+models on each timestep of a selection per timestep.
+"""
+function log_probabilities_of_models(model::ModelSelection, probabilities)
+    check_probability_for_each_model(probabilities, Val(n_models(model)))
+    return NamedTuple{keys(model.models)}(
+        ntuple(index -> log(probabilities[index]), Val(n_models(model)))
+    )
 end
 
 """
     turing_initial_state_of_each_model(::Val{names}, models, context)
 
-Turing.jl model which gives the state that a [`ModelMixture`](@ref) or a
-[`ModelSelection`](@ref) starts from, from `models`, a tuple of its models, named in
-`names`: the state of each from [`turing_initialize_state`](@ref) with the model's own
-context, which [`context_of_submodel`](@ref) makes from `context`, the
-[`InitializationContext`](@ref) of the combined model, run under the model's name, and kept
-under that name, as
+Turing.jl model which gives the states that the models of a [`ModelSelection`](@ref) start
+from, from `models`, a tuple of its models, named in `names`: the state of each from
+[`turing_initialize_state`](@ref) with the model's own context, which
+[`context_of_submodel`](@ref) makes from `context`, the [`InitializationContext`](@ref) of
+the selection, run under the model's name, and kept under that name, as
 [`named_state`](@ref) keeps it. Each model has a statement of its own, in a method for each
 number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and with more models the first is
-taken off until that many are left. Used by the method of `turing_initialize_state` of the
-two types.
+taken off until that many are left. Used by the methods of `turing_initialize_state` of a
+selection.
 """
 Turing.@model function turing_initial_state_of_each_model(
     ::Val{names}, models::Tuple, context
@@ -61,16 +117,15 @@ end
     turing_timestep_of_each_model(::Val{names}, models, model, context)
 
 Turing.jl model which runs a timestep of each of `models`, a tuple of the models of `model`,
-a [`ModelMixture`](@ref) or a [`ModelSelection`](@ref), named in `names`: each with
-[`turing_timestep_model`](@ref) on the context that [`context_of_model`](@ref) makes of
-`context`, run under the model's name, so that a model which samples within its timesteps
-has its variables, named like `timesteps[3].learner.noise`. Each model has a statement of
-its own, in a method for each number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and
-with more models the first is taken off until that many are left. It returns what
-[`timestep_of_each_model`](@ref) returns for a simulation: what each model gave for the
-outputs, under the names of the combined model, in a tuple, the state of each model under
-its name, and whether the parameters of each are valid, in a tuple. Used by the methods of
-`turing_timestep_model` of the two types.
+a [`ModelSelection`](@ref), named in `names`: each with [`turing_timestep_model`](@ref) on
+the context that [`context_of_model`](@ref) makes of `context`, run under the model's name,
+so that a model which samples within its timesteps has its variables, named like
+`timesteps[3].learner.noise`. Each model has a statement of its own, in a method for each
+number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and with more models the first is
+taken off until that many are left. It returns what [`timestep_of_each_model`](@ref) returns
+for a simulation: what each model gave for the outputs, under the names of the selection, in
+a tuple, the state of each model under its name, and whether the parameters of each are
+valid, in a tuple. Used by the methods of `turing_timestep_model` of a selection.
 """
 Turing.@model function turing_timestep_of_each_model(
     ::Val{names}, models::Tuple, model, context
@@ -114,9 +169,9 @@ end
 """
     MOST_MODELS_WRITTEN_OUT
 
-The largest number of models of a [`ModelMixture`](@ref) or a [`ModelSelection`](@ref) for
-which [`turing_initial_state_of_each_model`](@ref) and
-[`turing_timestep_of_each_model`](@ref) have a method with a statement for each model.
+The largest number of models of a [`ModelSelection`](@ref) for which
+[`turing_initial_state_of_each_model`](@ref) and [`turing_timestep_of_each_model`](@ref)
+have a method with a statement for each model.
 """
 const MOST_MODELS_WRITTEN_OUT = 8
 
@@ -221,9 +276,9 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
     end
 end
 
-#A timestep of a mixture of models: every model runs, and the outputs are mixed from the distributions that the models give for them, with the weights, where a simulation draws one of the models
+#A timestep of a selection per session which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the posterior probability of each model given the outputs of the session before, which the state keeps. The state is updated by this timestep's outputs once they are known, by state_after_outputs
 Turing.@model function CognitiveModeling.turing_timestep_model(
-    model::ModelMixture, context::ModelContext
+    model::SelectionWith{SelectedPerSession,MarginalizedFitting}, context::ModelContext
 )
     each_model ~ to_submodel(
         turing_timestep_of_each_model(
@@ -231,20 +286,20 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-
-    #The weights in a tuple, with one for each model
-    weights = weights_of_models(context.parameters.mixture_weights, Val(n_models(model)))
-
+    log_weights = context.previous_state.log_model_selection_posterior
     return ModelOutput(
-        mix_each_output(weights, each_model.outputs),
-        each_model.new_state;
+        mix_each_output(Tuple(log_weights), each_model.outputs),
+        merge(
+            (; selected_model=NoValue(), log_model_selection_posterior=log_weights),
+            each_model.new_state,
+        );
         parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
     )
 end
 
-#A timestep of a selection of models: every model runs, so that the variables of each are there whichever is selected, and each output has what the selected model gives for it
+#A timestep of a selection per session which a fit samples: every model runs, so that the variables of each are there whichever is selected, and each output has what the selected model gives for it
 Turing.@model function CognitiveModeling.turing_timestep_model(
-    model::ModelSelection, context::ModelContext
+    model::SelectionWith{SelectedPerSession,SampledFitting}, context::ModelContext
 )
     each_model ~ to_submodel(
         turing_timestep_of_each_model(
@@ -252,41 +307,80 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-    index = model_index(context.parameters.selected_model, Val(n_models(model)))
+    index = model_index(context.previous_state.selected_model, Val(n_models(model)))
     return ModelOutput(
         combine_each_output(
             given_by_models -> selected_output(index, given_by_models), each_model.outputs
         ),
-        each_model.new_state;
+        merge(
+            (; selected_model=index, log_model_selection_posterior=NoValue()),
+            each_model.new_state,
+        );
         parameters_valid=select_by_index(each_model.parameters_valid, index),
     )
 end
 
-"""
-    weights_of_models(weights, ::Val{n_models})
+#A timestep of a selection per timestep which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the selection probabilities. The state has the posterior probability of each model of the timestep once its outputs are known, from state_after_outputs
+Turing.@model function CognitiveModeling.turing_timestep_model(
+    model::SelectionWith{SelectedPerTimestep,MarginalizedFitting}, context::ModelContext
+)
+    each_model ~ to_submodel(
+        turing_timestep_of_each_model(
+            Val(keys(model.models)), values(model.models), model, context
+        ),
+        false,
+    )
+    log_weights = log_probabilities_of_models(
+        model, context.parameters.selection_probabilities
+    )
+    return ModelOutput(
+        mix_each_output(Tuple(log_weights), each_model.outputs),
+        merge(
+            (; selected_model=NoValue(), log_model_selection_posterior=log_weights),
+            each_model.new_state,
+        );
+        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+    )
+end
 
-Return `weights`, the parameter `mixture_weights` of a [`ModelMixture`](@ref) of `n_models`
-models, in a tuple, after checking that it has a weight for each model, with
-[`check_weight_for_each_model`](@ref). Used by the method of
-[`turing_timestep_model`](@ref) of a `ModelMixture`.
-"""
-function weights_of_models(weights, ::Val{n_models}) where {n_models}
-    check_weight_for_each_model(weights, Val(n_models))
-    return ntuple(index -> weights[index], Val(n_models))
+#A timestep of a selection per timestep which a fit samples: the model of the timestep is a variable of the timestep, as in timesteps[3].selected_model, every model runs, and each output has what the selected model gives for it
+Turing.@model function CognitiveModeling.turing_timestep_model(
+    model::SelectionWith{SelectedPerTimestep,SampledFitting}, context::ModelContext
+)
+    probabilities = check_probability_for_each_model(
+        context.parameters.selection_probabilities, Val(n_models(model))
+    )
+    selected_model ~ Categorical(probabilities)
+    each_model ~ to_submodel(
+        turing_timestep_of_each_model(
+            Val(keys(model.models)), values(model.models), model, context
+        ),
+        false,
+    )
+    return ModelOutput(
+        combine_each_output(
+            given_by_models -> selected_output(selected_model, given_by_models),
+            each_model.outputs,
+        ),
+        merge(
+            (; selected_model, log_model_selection_posterior=NoValue()),
+            each_model.new_state,
+        );
+        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+    )
 end
 
 """
     combine_each_output(combine, outputs_of_models)
 
-Return what a [`ModelMixture`](@ref) or a [`ModelSelection`](@ref) gives for each of its
-outputs on a timestep, in a `NamedTuple`: `combine` of what each of its models gave for the
-output, in a tuple in the order of the models. `outputs_of_models` is a tuple with the
-outputs of each model, each a `NamedTuple` with the names and the order of the outputs of
-the combined model. It goes through the outputs one at a time, with
-[`combine_first_of_each`](@ref), so that the compiler knows the type of what each model gave
-for each output, also when the outputs are of different types. Used by
-[`mix_each_output`](@ref) and by the method of [`turing_timestep_model`](@ref) of a
-`ModelSelection`.
+Return what a [`ModelSelection`](@ref) gives for each of its outputs on a timestep, in a
+`NamedTuple`: `combine` of what each of its models gave for the output, in a tuple in the
+order of the models. `outputs_of_models` is a tuple with the outputs of each model, each a
+`NamedTuple` with the names and the order of the outputs of the selection. It goes through
+the outputs one at a time, with [`combine_first_of_each`](@ref), so that the compiler knows
+the type of what each model gave for each output, also when the outputs are of different
+types. Used by [`mix_each_output`](@ref) and by the methods of
+[`turing_timestep_model`](@ref) of a selection which a fit samples.
 """
 function combine_each_output(
     combine::F, outputs_of_models::Tuple{NamedTuple{names},Vararg{NamedTuple{names}}}
@@ -315,62 +409,65 @@ function combine_first_of_each(combine::F, outputs_of_models::Tuple) where {F}
 end
 
 """
-    mix_each_output(weights, outputs_of_models)
+    mix_each_output(log_weights, outputs_of_models)
 
-Return what a [`ModelMixture`](@ref) gives for each of its outputs on a timestep, in a
-`NamedTuple`, from `outputs_of_models`, a tuple with the outputs of each model, as
-[`combine_each_output`](@ref) takes them, and `weights`, a tuple with the weight of each
-model. The output of a mixture with one output is its [`mixture_output`](@ref), a
-distribution which is scored as any other. The outputs of a mixture with more are each a
-[`jointly_mixed_output`](@ref), which are scored together, so that every output of a
-timestep is from the same model. How many outputs there are is in the type of
-`outputs_of_models`, so that the compiler knows which of the two it is. Used by the method
-of [`turing_timestep_model`](@ref) of a `ModelMixture`.
+Return what a [`ModelSelection`](@ref) whose selected model a fit sums out gives for each of
+its outputs on a timestep, in a `NamedTuple`, from `outputs_of_models`, a tuple with the
+outputs of each model, as [`combine_each_output`](@ref) takes them, and `log_weights`, a
+tuple with the logarithm of the weight of each model. The output of a selection with one
+output is its [`mixture_output`](@ref), a distribution which is scored as any other. The
+outputs of a selection with more are each a [`jointly_mixed_output`](@ref), which are scored
+together, so that every output of a timestep is from the same model. How many outputs there
+are is in the type of `outputs_of_models`, so that the compiler knows which of the two it
+is. Used by the methods of [`turing_timestep_model`](@ref) of a selection which a fit sums
+out.
 """
 function mix_each_output(
-    weights::Tuple,
+    log_weights::Tuple,
     outputs_of_models::Tuple{NamedTuple{<:Any,<:Tuple{Any}},Vararg{NamedTuple}},
 )
     return combine_each_output(
-        given_by_models -> mixture_output(weights, given_by_models), outputs_of_models
+        given_by_models -> mixture_output(log_weights, given_by_models), outputs_of_models
     )
 end
-function mix_each_output(weights::Tuple, outputs_of_models::Tuple)
+function mix_each_output(log_weights::Tuple, outputs_of_models::Tuple)
     return combine_each_output(
-        given_by_models -> jointly_mixed_output(weights, given_by_models), outputs_of_models
+        given_by_models -> jointly_mixed_output(log_weights, given_by_models),
+        outputs_of_models,
     )
 end
 
 ## What the models give together for an output ##
 
 """
-    MixtureOfOutputs(weights, distributions_of_models)
+    MixtureOfOutputs(log_weights, distributions_of_models)
 
-The distribution of an output of a [`ModelMixture`](@ref) on a timestep: the mixture of
-`distributions_of_models`, a tuple with the distribution that each of its models gave for
-the output, with `weights`, a tuple with the weight of each model. Its log density at a
-value is the logarithm of the weighted sum of the densities of the models' distributions,
-and a sample is drawn from one of them, chosen with the weights. The distributions are kept
-in a tuple, so that models which give distributions of different types are mixed without
-losing their types. It is a distribution of the form of the models' distributions, such as
-one of numbers, with their kind of values, as [`variate_form_of`](@ref) and
+The distribution of an output of a [`ModelSelection`](@ref) whose selected model a fit sums
+out, on a timestep: the mixture of `distributions_of_models`, a tuple with the distribution
+that each of its models gave for the output, with `log_weights`, a tuple with the logarithm
+of the weight of each model. The weights sum to 1. Its log density at a value is the
+logarithm of the weighted sum of the densities of the models' distributions, and a sample is
+drawn from one of them, chosen with the weights. The distributions are kept in a tuple, so
+that models which give distributions of different types are mixed without losing their
+types. It is a distribution of the form of the models' distributions, such as one of
+numbers, with their kind of values, as [`variate_form_of`](@ref) and
 [`value_support_of`](@ref) read them. Used by [`mixture_output`](@ref).
 """
 struct MixtureOfOutputs{
-    Tform<:VariateForm,Tsupport<:ValueSupport,Tweights<:Tuple,Tdistributions<:Tuple
+    Tform<:VariateForm,Tsupport<:ValueSupport,Tlog_weights<:Tuple,Tdistributions<:Tuple
 } <: Distribution{Tform,Tsupport}
-    weights::Tweights
+    log_weights::Tlog_weights
     distributions_of_models::Tdistributions
 
-    #Takes the weights and the distributions of the models, whose form and kind of values the mixture has
-    function MixtureOfOutputs(weights::Tuple, distributions_of_models::Tuple)
+    #Takes the logarithms of the weights, which are kept as logarithms since a weight that rounds to zero would give a gradient that isn't a number, and the distributions of the models, whose form and kind of values the mixture has
+    function MixtureOfOutputs(log_weights::Tuple, distributions_of_models::Tuple)
         return new{
             variate_form_of(distributions_of_models),
             value_support_of(distributions_of_models),
-            typeof(weights),
+            typeof(log_weights),
             typeof(distributions_of_models),
         }(
-            weights, distributions_of_models
+            log_weights, distributions_of_models
         )
     end
 end
@@ -378,13 +475,13 @@ end
 """
     SelectedOutput(index, distributions_of_models)
 
-The distribution of an output of a [`ModelSelection`](@ref) on a timestep: the one at
-`index` in `distributions_of_models`, a tuple with the distribution that each of its models
-gave for the output. Its log density at a value and its samples are those of that
-distribution. The distribution of every model is kept, so that its type doesn't depend on
-which model is selected. It is a distribution of the form of the models' distributions, with
-their kind of values, as for a [`MixtureOfOutputs`](@ref). Used by
-[`selected_output`](@ref).
+The distribution of an output of a [`ModelSelection`](@ref) whose selected model a fit
+samples, on a timestep: the one at `index` in `distributions_of_models`, a tuple with the
+distribution that each of its models gave for the output. Its log density at a value and its
+samples are those of that distribution. The distribution of every model is kept, so that its
+type doesn't depend on which model is selected. It is a distribution of the form of the
+models' distributions, with their kind of values, as for a [`MixtureOfOutputs`](@ref). Used
+by [`selected_output`](@ref).
 """
 struct SelectedOutput{Tform<:VariateForm,Tsupport<:ValueSupport,Tdistributions<:Tuple} <:
        Distribution{Tform,Tsupport}
@@ -404,29 +501,29 @@ struct SelectedOutput{Tform<:VariateForm,Tsupport<:ValueSupport,Tdistributions<:
 end
 
 """
-    JointlyMixedOutput(weights, distributions_of_models)
+    JointlyMixedOutput(log_weights, distributions_of_models)
 
-What a [`ModelMixture`](@ref) whose models give more than one output gives for one of them
-on a timestep: `distributions_of_models`, a tuple with the distribution that each of its
-models gave for the output, and `weights`, a tuple with the weight of each model, which
-every output of the timestep has. Every output of a timestep is from the same model, so the
-outputs of a timestep are scored and sampled together, and not each under a mixture of its
-own: it isn't a distribution, and its `logpdf` and `rand` throw an informative error. A
-session scores the outputs of each timestep together at its end, in a
-[`ProductOfJointlyMixedOutputs`](@ref), and imputes those that are missing in the data one
-after another, each given the others, in [`turing_impute_missing_values`](@ref). The
-distributions are of one form, as those of a [`MixtureOfOutputs`](@ref). Used by
-[`jointly_mixed_output`](@ref).
+What a [`ModelSelection`](@ref) whose selected model a fit sums out, and whose models give
+more than one output, gives for one of them on a timestep: `distributions_of_models`, a
+tuple with the distribution that each of its models gave for the output, and `log_weights`,
+a tuple with the logarithm of the weight of each model, which every output of the timestep
+has. Every output of a timestep is from the same model, so the outputs of a timestep are
+scored and sampled together, and not each under a mixture of its own: it isn't a
+distribution, and its `logpdf` and `rand` throw an informative error. A session scores the
+outputs of each timestep together at its end, in a [`ProductOfJointlyMixedOutputs`](@ref),
+and imputes those that are missing in the data one after another, each given the others, in
+[`turing_impute_missing_values`](@ref). The distributions are of one form, as those of a
+[`MixtureOfOutputs`](@ref). Used by [`jointly_mixed_output`](@ref).
 """
-struct JointlyMixedOutput{Tweights<:Tuple,Tdistributions<:Tuple}
-    weights::Tweights
+struct JointlyMixedOutput{Tlog_weights<:Tuple,Tdistributions<:Tuple}
+    log_weights::Tlog_weights
     distributions_of_models::Tdistributions
 
-    #Takes the weights and the distributions of the models, after checking that the distributions are of one form
-    function JointlyMixedOutput(weights::Tuple, distributions_of_models::Tuple)
+    #Takes the logarithms of the weights and the distributions of the models, after checking that the distributions are of one form
+    function JointlyMixedOutput(log_weights::Tuple, distributions_of_models::Tuple)
         variate_form_of(distributions_of_models)
-        return new{typeof(weights),typeof(distributions_of_models)}(
-            weights, distributions_of_models
+        return new{typeof(log_weights),typeof(distributions_of_models)}(
+            log_weights, distributions_of_models
         )
     end
 end
@@ -434,12 +531,12 @@ end
 """
     JointlyMixedOutputs
 
-The type of a `NamedTuple` with what a [`ModelMixture`](@ref) whose models give more than
-one output gives for some of them on a timestep: the [`JointlyMixedOutput`](@ref) of each,
-or the marker of an output that no model gave. The methods which keep, score and impute
-those outputs together are chosen by it. The outputs of any other model have the type too
-on a timestep where it gives none of them, and those methods then do what the methods for
-any outputs do.
+The type of a `NamedTuple` with what a [`ModelSelection`](@ref) whose selected model a fit
+sums out, and whose models give more than one output, gives for some of them on a timestep:
+the [`JointlyMixedOutput`](@ref) of each, or the marker of an output that no model gave. The
+methods which keep, score and impute those outputs together are chosen by it. The outputs of
+any other model have the type too on a timestep where it gives none of them, and those
+methods then do what the methods for any outputs do.
 """
 const JointlyMixedOutputs = NamedTuple{
     <:Any,<:Tuple{Vararg{Union{JointlyMixedOutput,AbstractNoValue}}}
@@ -474,7 +571,7 @@ same_variate_form(::Type{Tform}, ::Type{Tform}) where {Tform<:VariateForm} = Tfo
 function same_variate_form(form::Type, other_form::Type)
     return throw(
         ArgumentError(
-            "The models of a ModelMixture or a ModelSelection gave distributions of different forms for one output on a timestep, $form and $other_form, such as a number from one model and a vector from another, which can't be one output.",
+            "The models of a ModelSelection gave distributions of different forms for one output on a timestep, $form and $other_form, such as a number from one model and a vector from another, which can't be one output.",
         ),
     )
 end
@@ -514,86 +611,88 @@ joined_value_support(::Type{Continuous}, ::Type{Discrete}) = Continuous
 joined_value_support(::Type{<:ValueSupport}, ::Type{<:ValueSupport}) = ValueSupport
 
 """
-    mixture_output(weights, given_by_models)
+    mixture_output(log_weights, given_by_models)
 
-Return what a [`ModelMixture`](@ref) gives for an output on a timestep, from
-`given_by_models`, a tuple with what each of its models gave for it, and `weights`, a tuple
-with the weight of each model: the [`MixtureOfOutputs`](@ref) of the distributions, with a
-[`Deterministic`](@ref) number as a point mass, or the marker itself when no model gives the
-output on the timestep. Anything else is an informative error, from
-[`distribution_to_mix`](@ref). Used by [`mix_each_output`](@ref).
+Return what a [`ModelSelection`](@ref) whose selected model a fit sums out gives for an
+output on a timestep, from `given_by_models`, a tuple with what each of its models gave for
+it, and `log_weights`, a tuple with the logarithm of the weight of each model: the
+[`MixtureOfOutputs`](@ref) of the distributions, with a [`Deterministic`](@ref) number as a
+point mass, or the marker itself when no model gives the output on the timestep. Anything
+else is an informative error, from [`distribution_to_mix`](@ref). Used by
+[`mix_each_output`](@ref).
 """
-function mixture_output(weights::Tuple, given_by_models::Tuple{Vararg{AbstractNoValue}})
+function mixture_output(log_weights::Tuple, given_by_models::Tuple{Vararg{AbstractNoValue}})
     return first(given_by_models)
 end
-function mixture_output(weights::Tuple, given_by_models::Tuple)
-    return MixtureOfOutputs(weights, map(distribution_to_mix, given_by_models))
+function mixture_output(log_weights::Tuple, given_by_models::Tuple)
+    return MixtureOfOutputs(log_weights, map(distribution_to_mix, given_by_models))
 end
 
 """
     distribution_to_mix(given)
 
-Return `given`, what one model of a [`ModelMixture`](@ref) gave for an output on a
-timestep, as a distribution to mix: a distribution as it is, and the `Dirac` at the value of
-a [`Deterministic`](@ref) number. Anything else is an informative error: a marker for no
-output, which is only mixed with other markers, a [`JointlyMixedOutput`](@ref), which a
-model that is itself a mixture of models with more than one output gives, and what isn't a
-distribution of Distributions.jl. Used by [`mixture_output`](@ref) and
-[`jointly_mixed_output`](@ref).
+Return `given`, what one model of a [`ModelSelection`](@ref) whose selected model a fit sums
+out gave for an output on a timestep, as a distribution to mix: a distribution as it is, and
+the `Dirac` at the value of a [`Deterministic`](@ref) number. Anything else is an
+informative error: a marker for no output, which is only mixed with other markers, a
+[`JointlyMixedOutput`](@ref), which a model that is itself such a selection with more than
+one output gives, and what isn't a distribution of Distributions.jl. Used by
+[`mixture_output`](@ref) and [`jointly_mixed_output`](@ref).
 """
 distribution_to_mix(given::Distribution) = given
 distribution_to_mix(given::Deterministic{<:Real}) = Dirac(given.value)
 function distribution_to_mix(given::JointlyMixedOutput)
     return throw(
         ArgumentError(
-            "A model of a ModelMixture is itself a ModelMixture whose models give more than one output, whose outputs are scored together, and a mixture of such mixtures isn't fitted. Give the models of all of them in one ModelMixture.",
+            "A model of a ModelSelection which a fit sums out is itself such a ModelSelection whose models give more than one output, whose outputs are scored together, and a mixture of such mixtures isn't fitted. Give the models of all of them in one ModelSelection.",
         ),
     )
 end
 function distribution_to_mix(given::AbstractNoValue)
     return throw(
         ArgumentError(
-            "On a timestep, some models of a ModelMixture gave an output and others gave none for it, $(repr(given)), but the output of a mixture is mixed from what every model gives for it, or isn't given when none of them gives it.",
+            "On a timestep, some models of a ModelSelection gave an output and others gave none for it, $(repr(given)), but a fit which sums the selected model out mixes the output from what every model gives for it, or leaves it out when none of them gives it.",
         ),
     )
 end
 function distribution_to_mix(given)
     return throw(
         ArgumentError(
-            "A model of a ModelMixture gave $(repr(given)), of type $(typeof(given)), for an output, but a fitted mixture mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass.",
+            "A model of a ModelSelection gave $(repr(given)), of type $(typeof(given)), for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass.",
         ),
     )
 end
 
 """
-    jointly_mixed_output(weights, given_by_models)
+    jointly_mixed_output(log_weights, given_by_models)
 
-Return what a [`ModelMixture`](@ref) whose models give more than one output gives for one of
-them on a timestep, from `given_by_models`, a tuple with what each of its models gave for
-it, and `weights`, a tuple with the weight of each model: the [`JointlyMixedOutput`](@ref)
-of the distributions, with a [`Deterministic`](@ref) number as a point mass, or the marker
-itself when no model gives the output on the timestep, as for [`mixture_output`](@ref).
-Used by [`mix_each_output`](@ref).
+Return what a [`ModelSelection`](@ref) whose selected model a fit sums out, and whose models
+give more than one output, gives for one of them on a timestep, from `given_by_models`, a
+tuple with what each of its models gave for it, and `log_weights`, a tuple with the
+logarithm of the weight of each model: the [`JointlyMixedOutput`](@ref) of the
+distributions, with a [`Deterministic`](@ref) number as a point mass, or the marker itself
+when no model gives the output on the timestep, as for [`mixture_output`](@ref). Used by
+[`mix_each_output`](@ref).
 """
 function jointly_mixed_output(
-    weights::Tuple, given_by_models::Tuple{Vararg{AbstractNoValue}}
+    log_weights::Tuple, given_by_models::Tuple{Vararg{AbstractNoValue}}
 )
     return first(given_by_models)
 end
-function jointly_mixed_output(weights::Tuple, given_by_models::Tuple)
-    return JointlyMixedOutput(weights, map(distribution_to_mix, given_by_models))
+function jointly_mixed_output(log_weights::Tuple, given_by_models::Tuple)
+    return JointlyMixedOutput(log_weights, map(distribution_to_mix, given_by_models))
 end
 
 """
     selected_output(index, given_by_models)
 
-Return what a [`ModelSelection`](@ref) gives for an output on a timestep, from
-`given_by_models`, a tuple with what each of its models gave for it, and `index`, the number
-of the selected model: a [`SelectedOutput`](@ref) when every model gave a distribution of
-the same form, so that the type of the output doesn't depend on which model is selected, and
-otherwise what the selected model gave, as it is, such as a [`Deterministic`](@ref) or a
-marker for no output. Used by the method of [`turing_timestep_model`](@ref) of a
-`ModelSelection`.
+Return what a [`ModelSelection`](@ref) whose selected model a fit samples gives for an
+output on a timestep, from `given_by_models`, a tuple with what each of its models gave for
+it, and `index`, the number of the selected model: a [`SelectedOutput`](@ref) when every
+model gave a distribution of the same form, so that the type of the output doesn't depend on
+which model is selected, and otherwise what the selected model gave, as it is, such as a
+[`Deterministic`](@ref) or a marker for no output. Used by the methods of
+[`turing_timestep_model`](@ref) of a selection which a fit samples.
 """
 function selected_output(
     index::Integer, given_by_models::Tuple{Vararg{Distribution{Tform}}}
@@ -610,14 +709,14 @@ end
     log_density_of_mixture(mixture, value)
 
 Return the log density of `value` under `mixture`, a [`MixtureOfOutputs`](@ref): the
-logarithm of the sum of the densities of the models' distributions, each times its weight.
-Used by its methods of `logpdf`.
+logarithm of the sum of the densities of the models' distributions, each times its weight,
+from the logarithms of the weights. Used by its methods of `logpdf`.
 """
 function log_density_of_mixture(mixture::MixtureOfOutputs, value)
     return logsumexp(
         map(
-            (weight, distribution) -> log(weight) + logpdf(distribution, value),
-            mixture.weights,
+            (log_weight, distribution) -> log_weight + logpdf(distribution, value),
+            mixture.log_weights,
             mixture.distributions_of_models,
         ),
     )
@@ -641,7 +740,7 @@ function Base.rand(rng::AbstractRNG, mixture::MixtureOfOutputs)
     return apply_to_selected(
         distribution -> rand(rng, distribution),
         mixture.distributions_of_models,
-        draw_model_index(rng, mixture.weights),
+        draw_model_index_from_log_weights(rng, mixture.log_weights),
     )
 end
 
@@ -757,21 +856,22 @@ its own, as `scored_or_sampled` says.
 @noinline function throw_jointly_mixed_output_on_its_own(scored_or_sampled)
     return throw(
         ArgumentError(
-            "An output of a ModelMixture whose models give more than one output can't be $scored_or_sampled on its own: every output of a timestep is from the same model, so the outputs of a timestep are $scored_or_sampled together, as a fitted session does. A JointMixtureOfOutputs is their distribution together, and CognitiveModeling.marginal_distribution and CognitiveModeling.conditional_distribution give that of some of them.",
+            "An output of a ModelSelection which a fit sums out, and whose models give more than one output, can't be $scored_or_sampled on its own: every output of a timestep is from the same model, so the outputs of a timestep are $scored_or_sampled together, as a fitted session does. A JointMixtureOfOutputs is their distribution together, and CognitiveModeling.marginal_distribution and CognitiveModeling.conditional_distribution give that of some of them.",
         ),
     )
 end
 
 """
-    JointMixtureOfOutputs(weights, distributions_of_models)
+    JointMixtureOfOutputs(log_weights, distributions_of_models)
 
-The distribution of several outputs of a [`ModelMixture`](@ref) on one timestep together,
-whose values are `NamedTuple`s with a value for each of them: `distributions_of_models` is a
-`NamedTuple` with, for each of the outputs, a tuple with the distribution that each model
-gave for it, and `weights` a tuple with the weight of each model. Every value is from the
-same model: the density of the values is the sum over the models of the weight of the model
-times the densities of the values under its distributions, and a sample draws one model with
-the weights, and every value from its distributions. It has a method of
+The distribution of several outputs of a [`ModelSelection`](@ref) whose selected model a fit
+sums out, on one timestep together, whose values are `NamedTuple`s with a value for each of
+them: `distributions_of_models` is a `NamedTuple` with, for each of the outputs, a tuple
+with the distribution that each model gave for it, and `log_weights` a tuple with the
+logarithm of the weight of each model. Every value is from the same model: the density of
+the values is the sum over the models of the weight of the model times the densities of the
+values under its distributions, and a sample draws one model with the weights, and every
+value from its distributions. It has a method of
 [`CognitiveModeling.marginal_distribution`](@ref), for the outputs named in a `Val`, and one
 of [`CognitiveModeling.conditional_distribution`](@ref), for an output named in a `Val`
 given the values of others in a `NamedTuple`. A fitted session doesn't make one: it scores
@@ -779,9 +879,9 @@ the outputs of its timesteps together in a [`ProductOfJointlyMixedOutputs`](@ref
 imputes those that are missing in [`turing_impute_missing_values`](@ref), with the same
 sums.
 """
-struct JointMixtureOfOutputs{names,Tweights<:Tuple,Tdistributions<:NamedTuple{names}} <:
+struct JointMixtureOfOutputs{names,Tlog_weights<:Tuple,Tdistributions<:NamedTuple{names}} <:
        Distribution{Distributions.NamedTupleVariate{names},ValueSupport}
-    weights::Tweights
+    log_weights::Tlog_weights
     distributions_of_models::Tdistributions
 end
 
@@ -789,7 +889,7 @@ end
     add_log_densities(log_weights, distributions_of_models, value)
     add_log_densities_of_each(log_weights, distributions_of_outputs, values)
 
-Return `log_weights`, a tuple with a number for each model of a [`ModelMixture`](@ref),
+Return `log_weights`, a tuple with a number for each model of a [`ModelSelection`](@ref),
 with the log density of `value` under the model's distribution in the tuple
 `distributions_of_models` added to each, as [`log_density_of_value_to_condition_on`](@ref)
 gives it, which for a value whose other components are missing is that of the components in
@@ -827,25 +927,46 @@ function add_log_densities_of_each(
 end
 
 """
-    weights_given_values(weights, log_weights)
+    log_weights_given_values(log_weights_before, log_weights)
 
-Return the weights of the models of a [`ModelMixture`](@ref) given the values of some of its
-outputs on a timestep, in a tuple: the probability of each model given the values, from
-`log_weights`, the logarithm of each weight in the tuple `weights` plus the log density of
-the values under its model, as [`add_log_densities`](@ref) gives them. Values that no model
-gives leave `weights` as they are, where the probabilities would be zero divided by zero:
-the log density of such values is `-Inf` where they are scored. Used by
-[`distribution_to_impute_from`](@ref) and by the method of
-[`CognitiveModeling.conditional_distribution`](@ref) of a [`JointMixtureOfOutputs`](@ref).
+Return the logarithms of the weights of the models of a [`ModelSelection`](@ref) whose
+selected model a fit sums out, given the values of some of its outputs on a timestep, in a
+tuple: the logarithm of the probability of each model given the values, from `log_weights`,
+the logarithm of each weight before them plus the log density of the values under its model,
+as [`add_log_densities`](@ref) gives them, made to sum to 1 in the logarithm. Values that no
+model gives leave `log_weights_before`, the logarithms of the weights before them, as they
+are, where the probabilities would be zero divided by zero: the log density of such values
+is `-Inf` where they are scored. Used by [`distribution_to_impute_from`](@ref) and by the
+methods of [`CognitiveModeling.conditional_distribution`](@ref) of a
+[`MixtureOfOutputs`](@ref) and of a [`JointMixtureOfOutputs`](@ref).
 """
-function weights_given_values(weights::Tuple, log_weights::Tuple)
+function log_weights_given_values(log_weights_before::Tuple, log_weights::Tuple)
     log_density_of_values = logsumexp(log_weights)
 
     #The weights as they are, with the number type of the others, when no model gives the values
     if log_density_of_values == -Inf
-        return map((weight, log_weight) -> oftype(log_weight, weight), weights, log_weights)
+        return map(
+            (log_weight_before, log_weight) -> oftype(log_weight, log_weight_before),
+            log_weights_before,
+            log_weights,
+        )
     end
-    return map(log_weight -> exp(log_weight - log_density_of_values), log_weights)
+    return map(log_weight -> log_weight - log_density_of_values, log_weights)
+end
+
+"""
+    draw_model_index_from_log_weights(rng, log_weights)
+
+Return the number of a model drawn with `rng`, each with the weight whose logarithm is at
+its place in the tuple `log_weights`, as [`draw_model_index`](@ref) draws it from the
+weights. Used to sample a [`MixtureOfOutputs`](@ref), a [`JointMixtureOfOutputs`](@ref) and
+a [`ProductOfJointlyMixedOutputs`](@ref).
+"""
+function draw_model_index_from_log_weights(rng::AbstractRNG, log_weights::Tuple)
+    log_total = logsumexp(log_weights)
+    return draw_model_index(
+        rng, map(log_weight -> exp(log_weight - log_total), log_weights)
+    )
 end
 
 #The log density of a value for each output together: the logarithm of the sum over the models of the weight of the model times the densities of the values under its distributions
@@ -854,14 +975,14 @@ function Distributions.logpdf(
 ) where {names}
     return logsumexp(
         add_log_densities_of_each(
-            map(log, joint.weights), Tuple(joint.distributions_of_models), Tuple(values)
+            joint.log_weights, Tuple(joint.distributions_of_models), Tuple(values)
         ),
     )
 end
 
 #A sample of every output from the distributions of one model, drawn with the weights
 function Base.rand(rng::AbstractRNG, joint::JointMixtureOfOutputs)
-    index = draw_model_index(rng, joint.weights)
+    index = draw_model_index_from_log_weights(rng, joint.log_weights)
     return map(
         distributions_of_models -> apply_to_selected(
             distribution -> rand(rng, distribution), distributions_of_models, index
@@ -876,7 +997,7 @@ function CognitiveModeling.marginal_distribution(
 ) where {component_names}
     check_components_are_outputs(joint, component_names)
     return JointMixtureOfOutputs(
-        joint.weights, NamedTuple{component_names}(joint.distributions_of_models)
+        joint.log_weights, NamedTuple{component_names}(joint.distributions_of_models)
     )
 end
 
@@ -886,7 +1007,7 @@ function CognitiveModeling.conditional_distribution(
 ) where {component_name}
     check_components_are_outputs(joint, (component_name,))
     return MixtureOfOutputs(
-        joint.weights, getfield(joint.distributions_of_models, component_name)
+        joint.log_weights, getfield(joint.distributions_of_models, component_name)
     )
 end
 function CognitiveModeling.conditional_distribution(
@@ -905,12 +1026,12 @@ function CognitiveModeling.conditional_distribution(
 
     #The logarithm of the weight of each model times the densities of the known values under it
     log_weights = add_log_densities_of_each(
-        map(log, joint.weights),
+        joint.log_weights,
         Tuple(NamedTuple{known_names}(joint.distributions_of_models)),
         Tuple(known_components),
     )
     return MixtureOfOutputs(
-        weights_given_values(joint.weights, log_weights),
+        log_weights_given_values(joint.log_weights, log_weights),
         getfield(joint.distributions_of_models, component_name),
     )
 end
@@ -941,7 +1062,7 @@ end
 #The components of the values of an output of a mixture, such as the choice of a response with a choice and a response time: the mixture of what each model's distribution gives for them, with the weights as they are
 function CognitiveModeling.marginal_distribution(mixture::MixtureOfOutputs, components)
     return MixtureOfOutputs(
-        mixture.weights,
+        mixture.log_weights,
         map(
             distribution -> marginal_distribution(distribution, components),
             mixture.distributions_of_models,
@@ -954,13 +1075,13 @@ function CognitiveModeling.conditional_distribution(
     mixture::MixtureOfOutputs, component, known_components
 )
     log_weights = map(
-        (weight, distribution) ->
-            log(weight) + log_density_of_known_components(distribution, known_components),
-        mixture.weights,
+        (log_weight, distribution) ->
+            log_weight + log_density_of_known_components(distribution, known_components),
+        mixture.log_weights,
         mixture.distributions_of_models,
     )
     return MixtureOfOutputs(
-        weights_given_values(mixture.weights, log_weights),
+        log_weights_given_values(mixture.log_weights, log_weights),
         map(
             distribution ->
                 conditional_distribution(distribution, component, known_components),
@@ -989,5 +1110,111 @@ function CognitiveModeling.conditional_distribution(
                 conditional_distribution(distribution, component, known_components),
             selected.distributions_of_models,
         ),
+    )
+end
+
+## The posterior probability of each model once the outputs of a timestep are known ##
+
+"""
+    state_after_outputs(model, state, output_distributions, outputs)
+
+Return `state`, the new state that `model` gave on a timestep of a fitted session, once the
+outputs of the timestep are known: `outputs`, a `NamedTuple` with the values in the data and
+those imputed, for which `model` gave `output_distributions`. It is `state` as it is for
+every model but a [`ModelSelection`](@ref) whose selected model the fit sums out, whose
+state `log_model_selection_posterior` is updated by the outputs, as
+[`log_posterior_given_outputs`](@ref) gives it. Used by
+[`turing_run_timestep_one_model`](@ref).
+"""
+state_after_outputs(model, state, output_distributions, outputs) = state
+function state_after_outputs(
+    model::SelectionWith{<:AbstractSelectionTiming,MarginalizedFitting},
+    state::NamedTuple,
+    output_distributions::NamedTuple{names},
+    outputs::NamedTuple,
+) where {names}
+    log_posterior = log_posterior_given_outputs(
+        Tuple(state.log_model_selection_posterior),
+        Tuple(output_distributions),
+        Tuple(NamedTuple{names}(outputs)),
+    )
+    return merge(
+        state,
+        (; log_model_selection_posterior=NamedTuple{keys(model.models)}(log_posterior)),
+    )
+end
+
+"""
+    log_posterior_given_outputs(log_weights, output_distributions, values)
+
+Return the logarithm of the posterior probability of each model of a
+[`ModelSelection`](@ref) whose selected model a fit sums out, in a tuple, given the values
+of the outputs of a timestep: `log_weights`, the logarithm of the probability of each model
+before them, with the log density of each value in the tuple `values` under the distribution
+that each model gave for its output added, from the tuple `output_distributions`, as
+[`add_log_densities_of_outputs`](@ref) adds them, and then made to sum to 1 in the
+logarithm. When no model gives the values a density, the sum is `-Inf`, and they are kept as
+they are. Used by [`state_after_outputs`](@ref).
+"""
+function log_posterior_given_outputs(
+    log_weights::Tuple, output_distributions::Tuple, values::Tuple
+)
+    log_weights_with_values = add_log_densities_of_outputs(
+        log_weights, output_distributions, values
+    )
+    log_density_of_values = logsumexp(log_weights_with_values)
+    log_density_of_values == -Inf && return log_weights_with_values
+    return map(log_weight -> log_weight - log_density_of_values, log_weights_with_values)
+end
+
+"""
+    add_log_densities_of_outputs(log_weights, output_distributions, values)
+
+Return `log_weights`, a tuple with a number for each model of a [`ModelSelection`](@ref),
+with the log density of each value in the tuple `values` under the distribution that each
+model gave for its output added, from what the selection gave for the output in the tuple
+`output_distributions`: a [`MixtureOfOutputs`](@ref) or a [`JointlyMixedOutput`](@ref),
+whose distributions of the models are used, as [`add_log_densities`](@ref) adds them. A
+value whose other components are missing adds the log density of the components in the data,
+as [`value_to_condition_on`](@ref) gives them. A marker isn't a value, and an output that no
+model gave on the timestep leaves them as they are. It goes through the outputs one at a
+time. Used by [`log_posterior_given_outputs`](@ref).
+"""
+function add_log_densities_of_outputs(
+    log_weights::Tuple, output_distributions::Tuple{}, values::Tuple{}
+)
+    return log_weights
+end
+function add_log_densities_of_outputs(
+    log_weights::Tuple, output_distributions::Tuple, values::Tuple
+)
+    return add_log_densities_of_outputs(
+        add_log_densities_of_output(
+            log_weights, first(output_distributions), first(values)
+        ),
+        Base.tail(output_distributions),
+        Base.tail(values),
+    )
+end
+
+"""
+    add_log_densities_of_output(log_weights, output_distribution, value)
+
+Return `log_weights` with the log density of `value` under the distribution that each model
+gave for one output added, from `output_distribution`, what a [`ModelSelection`](@ref) whose
+selected model a fit sums out gave for the output, as [`add_log_densities_of_outputs`](@ref)
+describes. Used by `add_log_densities_of_outputs`.
+"""
+add_log_densities_of_output(log_weights::Tuple, output_distribution, value) = log_weights
+function add_log_densities_of_output(
+    log_weights::Tuple,
+    output_distribution::Union{MixtureOfOutputs,JointlyMixedOutput},
+    value,
+)
+    is_value_to_condition_on(value) || return log_weights
+    return add_log_densities(
+        log_weights,
+        output_distribution.distributions_of_models,
+        value_to_condition_on(value),
     )
 end

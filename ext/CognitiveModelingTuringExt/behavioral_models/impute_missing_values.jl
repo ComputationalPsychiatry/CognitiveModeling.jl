@@ -16,15 +16,16 @@ values by [`turing_impute_values_in_turn`](@ref). For an environment it runs und
 prefix `environment`, so that an observation and an action with the same name get a latent
 variable each.
 
-The outputs of a [`ModelMixture`](@ref) whose models give more than one output are from the
-same model on a timestep, so each of those that are missing is imputed given the others,
-under the same names: from the mixture of the distributions that the models gave for it,
-with the weights of the models given the values of the timestep that are in the data and
-those imputed before it, as [`distribution_to_impute_from`](@ref) gives it. The log
-densities of the imputed values and of the values in the data then add up to that of the
-outputs together. The weights are kept as [`log_weights_given_data`](@ref) and
-[`with_imputed_value`](@ref) give them, which is `nothing` for the outputs of any other
-model. Used by [`turing_run_timestep_one_model`](@ref).
+The outputs of a [`ModelSelection`](@ref) whose selected model a fit sums out, and whose
+models give more than one output, are from the same model on a timestep, so each of those
+that are missing is imputed given the others, under the same names: from the mixture of the
+distributions that the models gave for it, with the weights of the models given the values
+of the timestep that are in the data and those imputed before it, as
+[`distribution_to_impute_from`](@ref) gives it. The log densities of the imputed values and
+of the values in the data then add up to that of the outputs together. The weights are kept
+as [`log_weights_given_data`](@ref) and [`with_imputed_value`](@ref) give them, which is
+`nothing` for the outputs of any other model. Used by
+[`turing_run_timestep_one_model`](@ref).
 """
 Turing.@model function turing_impute_missing_values(
     data::NamedTuple{names}, distributions
@@ -128,7 +129,7 @@ Turing.jl model which fills in the outputs of one model on one timestep as
 [`turing_impute_missing_values`](@ref) does, for more values than have a method with a
 statement for each there. It fills in the first value with [`turing_impute_value`](@ref),
 from what [`distribution_to_impute_from`](@ref) gives for it with `log_weights`, the weights
-of the models of a [`ModelMixture`](@ref) as [`log_weights_given_data`](@ref) gives them,
+of the models of a [`ModelSelection`](@ref) as [`log_weights_given_data`](@ref) gives them,
 and calls itself for the values after the first, which are given the first too when it was
 imputed. The compiler doesn't follow a model which calls itself, so a session with that many
 outputs looks up what to call on every timestep while it runs. Used by
@@ -172,13 +173,14 @@ end
 """
     log_weights_given_data(data, distributions)
 
-Return the weights of the models of a [`ModelMixture`](@ref) whose models give more than one
-output given the values of one timestep that are in the data, as the missing outputs of the
-timestep are imputed with them: a tuple with, for each model, the logarithm of its weight
-plus the log densities under it of each value of `data` that is a value to condition on, as
-[`is_value_to_condition_on`](@ref) says, of an output that the models gave on the timestep,
-a [`JointlyMixedOutput`](@ref) in `distributions`. They are `nothing` when there is no such
-value, as for the outputs of any other model, which are each imputed on their own. Used by
+Return the weights of the models of a [`ModelSelection`](@ref) whose selected model a fit
+sums out, and whose models give more than one output, given the values of one timestep that
+are in the data, as the missing outputs of the timestep are imputed with them: a tuple with,
+for each model, the logarithm of its weight plus the log densities under it of each value of
+`data` that is a value to condition on, as [`is_value_to_condition_on`](@ref) says, of an
+output that the models gave on the timestep, a [`JointlyMixedOutput`](@ref) in
+`distributions`. They are `nothing` when there is no such value, as for the outputs of any
+other model, which are each imputed on their own. Used by
 [`turing_impute_missing_values`](@ref).
 """
 function log_weights_given_data(
@@ -207,10 +209,10 @@ end
 """
     add_known_value(log_weights, value, output)
 
-Return `log_weights`, the weights of the models of a [`ModelMixture`](@ref) given the values
-of a timestep that are known, as [`log_weights_given_data`](@ref) describes them, with
-`value` added to those values: the log density of `value` under the distribution that each
-model gave for its output, in `output`, a [`JointlyMixedOutput`](@ref), is added to the
+Return `log_weights`, the weights of the models of a [`ModelSelection`](@ref) given the
+values of a timestep that are known, as [`log_weights_given_data`](@ref) describes them,
+with `value` added to those values: the log density of `value` under the distribution that
+each model gave for its output, in `output`, a [`JointlyMixedOutput`](@ref), is added to the
 model's, starting from the logarithms of the weights of the mixture when no value was known,
 which `nothing` says. A value whose other components are missing adds the log density of the
 components that are in the data, as [`value_to_condition_on`](@ref) gives them. A marker
@@ -221,9 +223,7 @@ add_known_value(log_weights, value, output) = log_weights
 function add_known_value(::Nothing, value, output::JointlyMixedOutput)
     is_value_to_condition_on(value) || return nothing
     return add_log_densities(
-        map(log, output.weights),
-        output.distributions_of_models,
-        value_to_condition_on(value),
+        output.log_weights, output.distributions_of_models, value_to_condition_on(value)
     )
 end
 function add_known_value(log_weights::Tuple, value, output::JointlyMixedOutput)
@@ -236,14 +236,15 @@ end
 """
     distribution_to_impute_from(data_value, output, log_weights)
 
-Return what [`turing_impute_value`](@ref) takes for an output of a model on a timestep,
-from `output`, what the model gave for it. For a value that is missing in the data,
+Return what [`turing_impute_value`](@ref) takes for an output of a model on a timestep, from
+`output`, what the model gave for it. For a value that is missing in the data,
 [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), of an output of a
-[`ModelMixture`](@ref) whose models give more than one output, it is the distribution of
-the output given the values of the timestep that are known: the [`MixtureOfOutputs`](@ref)
-of the distributions that the models gave for it, with the weights of the models given those
-values, from `log_weights`, as [`weights_given_values`](@ref) gives them, or with the
-weights of the mixture when no value is known, which `nothing` says. It is what
+[`ModelSelection`](@ref) whose selected model a fit sums out, and whose models give more
+than one output, it is the distribution of the output given the values of the timestep that
+are known: the [`MixtureOfOutputs`](@ref) of the distributions that the models gave for it,
+with the weights of the models given those values, from `log_weights`, as
+[`log_weights_given_values`](@ref) gives them, or with the weights of the mixture when no
+value is known, which `nothing` says. It is what
 [`CognitiveModeling.conditional_distribution`](@ref) gives for the output of the
 [`JointMixtureOfOutputs`](@ref) of the timestep, with the outputs whose values aren't known
 marginalized. A value with components of which some are missing has them imputed from the
@@ -259,15 +260,15 @@ function distribution_to_impute_from(
     data_value::Union{NamedTuple,Tuple}, output::JointlyMixedOutput, ::Nothing
 )
     has_latent_component(data_value) || return output
-    return MixtureOfOutputs(output.weights, output.distributions_of_models)
+    return MixtureOfOutputs(output.log_weights, output.distributions_of_models)
 end
 function distribution_to_impute_from(
     data_value::Union{NamedTuple,Tuple}, output::JointlyMixedOutput, log_weights::Tuple
 )
     has_latent_component(data_value) || return output
     return MixtureOfOutputs(
-        weights_given_values(
-            output.weights,
+        log_weights_given_values(
+            output.log_weights,
             log_weights_without_value_in_data(log_weights, data_value, output),
         ),
         output.distributions_of_models,
@@ -276,21 +277,22 @@ end
 function distribution_to_impute_from(
     ::LatentValueMarker, output::JointlyMixedOutput, ::Nothing
 )
-    return MixtureOfOutputs(output.weights, output.distributions_of_models)
+    return MixtureOfOutputs(output.log_weights, output.distributions_of_models)
 end
 function distribution_to_impute_from(
     ::LatentValueMarker, output::JointlyMixedOutput, log_weights::Tuple
 )
     return MixtureOfOutputs(
-        weights_given_values(output.weights, log_weights), output.distributions_of_models
+        log_weights_given_values(output.log_weights, log_weights),
+        output.distributions_of_models,
     )
 end
 
 """
     with_imputed_value(log_weights, data_value, output, value)
 
-Return `log_weights`, the weights of the models of a [`ModelMixture`](@ref) given the values
-of a timestep that are known, with `value` added to those values, as
+Return `log_weights`, the weights of the models of a [`ModelSelection`](@ref) given the
+values of a timestep that are known, with `value` added to those values, as
 [`add_known_value`](@ref) adds one, when it was imputed or simulated from a
 [`JointlyMixedOutput`](@ref), as `data_value` and `output` say, so that the outputs after it
 are imputed given it too. A value that is in the data is among them already, and the outputs
@@ -317,11 +319,11 @@ end
 """
     log_weights_without_value_in_data(log_weights, data_value, output)
 
-Return `log_weights`, the weights of the models of a [`ModelMixture`](@ref) given the values
-of a timestep that are known, without the components of `data_value` that are in the data,
-a value of the output that `output`, a [`JointlyMixedOutput`](@ref), is for, whose other
-components are missing: the log density of those components under the distribution of each
-model is taken away from the model's, unless the model's weight is zero already, and
+Return `log_weights`, the weights of the models of a [`ModelSelection`](@ref) given the
+values of a timestep that are known, without the components of `data_value` that are in the
+data, a value of the output that `output`, a [`JointlyMixedOutput`](@ref), is for, whose
+other components are missing: the log density of those components under the distribution of
+each model is taken away from the model's, unless the model's weight is zero already, and
 `nothing` stays `nothing`. A value without a component in the data leaves them as they are.
 Used by [`distribution_to_impute_from`](@ref) and [`with_imputed_value`](@ref).
 """

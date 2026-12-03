@@ -69,7 +69,7 @@ end
 Create the initial state that `model` has before its first timestep, which can depend on
 its parameters, in `context.parameters`, as [`InitializationContext`](@ref) describes. A
 submodel has one too, as an [`AbstractSubmodel`](@ref), and a model with submodels gives
-each the context that [`context_of_submodel`](@ref) makes.
+each a context with its own parameters, as `AbstractSubmodel` shows.
 
 # Implementation
 Every model must add a method of this function, which throws an error otherwise. It returns

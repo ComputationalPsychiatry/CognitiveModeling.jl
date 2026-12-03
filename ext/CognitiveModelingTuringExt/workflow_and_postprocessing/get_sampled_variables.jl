@@ -46,7 +46,7 @@ function CognitiveModeling.sampled_session_parameters(
     end
 end
 
-#Reruns a full model, several sessions or a single session on every sample of the chain, and reads the model that each session selected from what it returns
+#Makes a copy of the model whose sessions save the state that the posterior of each selection of models is read from, reruns it on every sample of the chain, and reads the posterior from what the sessions saved
 function CognitiveModeling.model_selection_posterior(
     model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
 )
@@ -58,7 +58,10 @@ function CognitiveModeling.model_selection_posterior(
             ),
         )
     end
-    return model_selection_posterior(returned(model, chain), info_of(model))
+    saving_model = with_session_info(
+        model, with_selection_states_saved, "model_selection_posterior"
+    )
+    return model_selection_posterior(returned(saving_model, chain), info_of(saving_model))
 end
 
 #A chain of another kind is an error, which says what the functions take

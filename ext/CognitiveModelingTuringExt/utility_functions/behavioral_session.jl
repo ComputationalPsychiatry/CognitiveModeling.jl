@@ -102,11 +102,12 @@ Return the [`ProductOfOutputs`](@ref) of `values`, the values to condition on of
 output of a session, a `NamedTuple` with a vector for each output, each value under its
 distribution in `distributions`, a `NamedTuple` with a vector for each output too, with the
 product of distributions of each output that [`product_of_distributions`](@ref) chooses. The
-outputs of a [`ModelMixture`](@ref) whose models give more than one output, which a session
-keeps as [`JointlyMixedOutputForConditioning`](@ref), have a
-[`ProductOfJointlyMixedOutputs`](@ref) instead, which scores the outputs of each timestep
-together. Which of the two is in the types of the vectors, so that the compiler knows it.
-Used by [`turing_run_all_timesteps`](@ref).
+outputs of a [`ModelSelection`](@ref) whose selected model a fit sums out, and whose models
+give more than one output, which a session keeps as
+[`JointlyMixedOutputForConditioning`](@ref), have a [`ProductOfJointlyMixedOutputs`](@ref)
+instead, which scores the outputs of each timestep together. Which of the two is in the
+types of the vectors, so that the compiler knows it. Used by
+[`turing_run_all_timesteps`](@ref).
 """
 function product_of_outputs(distributions::NamedTuple, values::NamedTuple)
     return ProductOfOutputs(
@@ -253,12 +254,13 @@ end
     JointlyMixedOutputForConditioning(output, to_condition_on)
 
 A [`JointlyMixedOutput`](@ref) as a session keeps it among its distributions for
-conditioning: `output`, what a [`ModelMixture`](@ref) whose models give more than one output
-gave for one of them on a timestep, with `to_condition_on`, whether the output has a value
-to condition on in the data on that timestep. A session keeps the outputs of a timestep
-together, also those without a value to condition on, so that the vectors of its outputs
-have the same timesteps, and the outputs of each timestep are scored together. Used by the
-methods of [`initialize_output_distributions_for_conditioning`](@ref) and
+conditioning: `output`, what a [`ModelSelection`](@ref) whose selected model a fit sums out,
+and whose models give more than one output gave for one of them on a timestep, with
+`to_condition_on`, whether the output has a value to condition on in the data on that
+timestep. A session keeps the outputs of a timestep together, also those without a value to
+condition on, so that the vectors of its outputs have the same timesteps, and the outputs of
+each timestep are scored together. Used by the methods of
+[`initialize_output_distributions_for_conditioning`](@ref) and
 [`store_output_distributions_for_conditioning`](@ref) for those outputs.
 """
 struct JointlyMixedOutputForConditioning{Toutput<:JointlyMixedOutput}
@@ -269,12 +271,12 @@ end
 """
     output_for_conditioning(output, to_condition_on)
 
-Return `output`, what a [`ModelMixture`](@ref) whose models give more than one output gave
-for one of them on a timestep, as a session keeps it for scoring: a
-[`JointlyMixedOutputForConditioning`](@ref) with `to_condition_on`, whether it has a value
-to condition on, or the marker itself for an output that no model gave on the timestep.
-Used by the method of [`store_output_distributions_for_conditioning`](@ref) for those
-outputs.
+Return `output`, what a [`ModelSelection`](@ref) whose selected model a fit sums out, and
+whose models give more than one output gave for one of them on a timestep, as a session
+keeps it for scoring: a [`JointlyMixedOutputForConditioning`](@ref) with `to_condition_on`,
+whether it has a value to condition on, or the marker itself for an output that no model
+gave on the timestep. Used by the method of
+[`store_output_distributions_for_conditioning`](@ref) for those outputs.
 """
 function output_for_conditioning(output::JointlyMixedOutput, to_condition_on::Bool)
     return JointlyMixedOutputForConditioning(output, to_condition_on)
@@ -284,7 +286,7 @@ output_for_conditioning(no_value::AbstractNoValue, to_condition_on::Bool) = no_v
 """
     has_value_to_condition_on(kept_output)
 
-Return whether `kept_output`, an output of a [`ModelMixture`](@ref) on a timestep as a
+Return whether `kept_output`, an output of a [`ModelSelection`](@ref) on a timestep as a
 session keeps it for scoring, has a value to condition on in the data on that timestep,
 which a marker for no output never has. Used by [`ProductOfJointlyMixedOutputs`](@ref).
 """
@@ -330,20 +332,21 @@ end
     ProductOfJointlyMixedOutputs(outputs)
 
 The distribution of the values to condition on of every output of a session of a
-[`ModelMixture`](@ref) whose models give more than one output, a `NamedTuple` with a vector
-for each output. `outputs` is a `NamedTuple` with a vector for each output too, with what
-the mixture gave for it on each timestep where any output has a value to condition on, as a
-[`JointlyMixedOutputForConditioning`](@ref), so that entry `t` of every vector is from the
-same timestep. The vectors of values only have the values that are there, each in the order
-of its timesteps. The outputs of a timestep are from the same model: the log density of the
-values is the sum over the timesteps of the logarithm of the sum over the models of the
-weight of the model times the densities under it of the values that the timestep has. A
-sample draws a model for each timestep with the weights, and the values of the timestep from
-its distributions. Split with PartitionedDistributions.jl's `pointwise_conditional_logpdfs`,
-as DynamicPPL.jl's `pointwise_loglikelihoods` with `factorize = true` splits it, it gives a
-`NamedTuple` with a vector for each output, with the log density of each of its values given
-the values of the outputs before it on the same timestep, which add up to the log density
-of all the values. Used by [`product_of_outputs`](@ref).
+[`ModelSelection`](@ref) whose selected model a fit sums out, and whose models give more
+than one output, a `NamedTuple` with a vector for each output. `outputs` is a `NamedTuple`
+with a vector for each output too, with what the mixture gave for it on each timestep where
+any output has a value to condition on, as a [`JointlyMixedOutputForConditioning`](@ref), so
+that entry `t` of every vector is from the same timestep. The vectors of values only have
+the values that are there, each in the order of its timesteps. The outputs of a timestep are
+from the same model: the log density of the values is the sum over the timesteps of the
+logarithm of the sum over the models of the weight of the model times the densities under it
+of the values that the timestep has. A sample draws a model for each timestep with the
+weights, and the values of the timestep from its distributions. Split with
+PartitionedDistributions.jl's `pointwise_conditional_logpdfs`, as DynamicPPL.jl's
+`pointwise_loglikelihoods` with `factorize = true` splits it, it gives a `NamedTuple` with a
+vector for each output, with the log density of each of its values given the values of the
+outputs before it on the same timestep, which add up to the log density of all the values.
+Used by [`product_of_outputs`](@ref).
 """
 struct ProductOfJointlyMixedOutputs{names,Toutputs<:NamedTuple{names}} <:
        Distribution{Distributions.NamedTupleVariate{names},ValueSupport}
@@ -376,27 +379,27 @@ n_timesteps_kept(outputs::Tuple{}) = 0
 n_timesteps_kept(outputs::Tuple) = length(first(outputs))
 
 """
-    weights_of_timestep(outputs_of_timestep)
+    log_weights_of_timestep(outputs_of_timestep)
 
-Return the weights of the models of a [`ModelMixture`](@ref) on a timestep, from
-`outputs_of_timestep`, a tuple with each output of the timestep as a session keeps it for
-scoring: those of the first output that isn't a marker for no output, since every output of
-a timestep has the same weights. Used by the methods of a
-[`ProductOfJointlyMixedOutputs`](@ref).
+Return the logarithms of the weights of the models of a [`ModelSelection`](@ref) whose
+selected model a fit sums out on a timestep, from `outputs_of_timestep`, a tuple with each
+output of the timestep as a session keeps it for scoring: those of the first output that
+isn't a marker for no output, since every output of a timestep has the same weights. Used by
+the methods of a [`ProductOfJointlyMixedOutputs`](@ref).
 """
-function weights_of_timestep(
+function log_weights_of_timestep(
     outputs_of_timestep::Tuple{JointlyMixedOutputForConditioning,Vararg}
 )
-    return first(outputs_of_timestep).output.weights
+    return first(outputs_of_timestep).output.log_weights
 end
-function weights_of_timestep(outputs_of_timestep::Tuple{AbstractNoValue,Vararg})
-    return weights_of_timestep(Base.tail(outputs_of_timestep))
+function log_weights_of_timestep(outputs_of_timestep::Tuple{AbstractNoValue,Vararg})
+    return log_weights_of_timestep(Base.tail(outputs_of_timestep))
 end
 
 """
     add_log_densities_of_timestep(log_weights, outputs_of_timestep, values, n_values)
 
-Return `log_weights`, a tuple with a number for each model of a [`ModelMixture`](@ref),
+Return `log_weights`, a tuple with a number for each model of a [`ModelSelection`](@ref),
 with the log densities under the model of the values to condition on that one timestep has
 added to each, as [`add_log_densities`](@ref) adds one. `outputs_of_timestep` is a tuple
 with each output of the timestep as a session keeps it for scoring, `values` a tuple with
@@ -451,7 +454,7 @@ function Distributions.logpdf(
         )
         log_density += logsumexp(
             add_log_densities_of_timestep(
-                map(log, weights_of_timestep(outputs_of_timestep)),
+                log_weights_of_timestep(outputs_of_timestep),
                 outputs_of_timestep,
                 values_of_outputs,
                 n_values,
@@ -474,7 +477,9 @@ function Base.rand(
 
     #The number of the model of each timestep
     models_of_timesteps = map(1:n_timesteps_kept(outputs)) do t
-        return draw_model_index(rng, weights_of_timestep(map(vector -> vector[t], outputs)))
+        return draw_model_index_from_log_weights(
+            rng, log_weights_of_timestep(map(vector -> vector[t], outputs))
+        )
     end
 
     #The values of each output, each from the distribution of the model of its timestep
@@ -489,7 +494,7 @@ end
 """
     sample_values_of_output(rng, kept_outputs, models_of_timesteps)
 
-Return a sample of the values to condition on of one output of a [`ModelMixture`](@ref)
+Return a sample of the values to condition on of one output of a [`ModelSelection`](@ref)
 whose models give more than one output, in a vector: for each timestep where the output has
 a value to condition on, in `kept_outputs`, the vector of the output as a session keeps it,
 a value drawn with `rng` from the distribution of the model of the timestep, whose number is
@@ -534,7 +539,7 @@ function PartitionedDistributions.pointwise_conditional_logpdfs(
         )
         set_pointwise_log_densities_of_timestep!(
             pointwise,
-            map(log, weights_of_timestep(outputs_of_timestep)),
+            log_weights_of_timestep(outputs_of_timestep),
             0.0,
             outputs_of_timestep,
             values_of_outputs,

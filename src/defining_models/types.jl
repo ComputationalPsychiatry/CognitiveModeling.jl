@@ -16,16 +16,25 @@ model receives them bundled, in the contexts of [`timestep_model`](@ref) and
 [`initialize_state`](@ref): its own under their names, and those of each submodel in a
 `NamedTuple` under the submodel's name, as in `context.parameters.perception.learning_rate`.
 Its state keeps the state of each submodel that has one in the same way, under the
-submodel's name, and the model's own `initialize_state` and `timestep_model` build it. A
-submodel starts from the context that [`context_of_submodel`](@ref) gives it, with its own
-parameters, as in
-`initialize_state(model.perception, context_of_submodel(context, :perception))`. The
+submodel's name, and the model's own `initialize_state` and `timestep_model` build it. The
 defaults and the domains of the submodels' parameters are read from the submodels. A
 submodel has [`attribute_names`](@ref), with the names of its own attributes only,
 [`initialize_state`](@ref), [`default_parameters`](@ref), [`parameter_domains`](@ref) and
 [`prepare_state_for_saving`](@ref), as a model has them. What else it has, such as a
 function that updates it, and what that returns, is up to the model that holds it. In the
 REPL, a submodel shows as a model does.
+
+A submodel starts from a context with its own parameters, and the model's random number
+generator and who starts:
+```julia
+perception_state = initialize_state(
+    model.perception,
+    InitializationContext(context.parameters.perception, context.rng, context.who_starts),
+)
+```
+Passing on `context.rng` keeps a simulation reproducible when a submodel draws its initial
+state, which it otherwise draws from the default random number generator, and
+`context.who_starts` tells the submodel who moves first on each timestep.
 """
 abstract type AbstractSubmodel end
 
@@ -372,8 +381,8 @@ Each argument is kept in a field of the same name, such as `context.parameters`.
 
 # Arguments
 - `parameters`: the parameters of the model, in a `NamedTuple`, with those of each of its
-  submodels bundled under the submodel's name, as [`AbstractSubmodel`](@ref) describes.
-  [`context_of_submodel`](@ref) gives a submodel its own.
+  submodels bundled under the submodel's name, as [`AbstractSubmodel`](@ref) describes,
+  which also shows the context that a model gives each of its submodels.
 - `rng=default_rng()`: the random number generator to sample from if the state that the
   model starts from is random, so that a simulation can be reproduced. A model which samples
   from it says so with [`is_stochastic_at_initialization`](@ref).
@@ -711,8 +720,8 @@ names in the receiver's attributes, from [`attribute_names`](@ref). `NameMap()` 
 nothing on, for a receiver without inputs in its attributes. Without a map, the two must
 have the same names in their attributes.
 
-[`ModelMixture`](@ref) and [`ModelSelection`](@ref) take maps too, for the inputs that each
-of their models receives and the outputs that it gives.
+[`ModelSelection`](@ref) takes maps too, for the inputs that each of its models receives
+and the outputs that it gives.
 
 # Examples
 ```jldoctest

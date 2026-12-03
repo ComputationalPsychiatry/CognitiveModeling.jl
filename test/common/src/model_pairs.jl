@@ -345,57 +345,83 @@ const MODEL_PAIRS = [
 #The pair of a name
 pair_named(name) = only(filter(pair -> pair.name == name, MODEL_PAIRS))
 
-#A mixture and a selection of the baseline and the model without states, each with the baseline's environment. They are
-#beside the pairs above, which every suite goes through, since a simulated mixture draws the model of each timestep, so
-#that its log likelihood isn't that of the distributions it gave, and a selection has a parameter that isn't a real
-#number. The inference cases of full models use them, and the mixture of models with several outputs after them
-const MIXTURE_PAIR = (;
-    name="ModelMixture",
-    model=distributions -> ModelMixture((;
-        learner=Baseline(distributions), reactive=WithoutStates(distributions)
-    )),
-    environment=BaselineEnvironment,
-    cognitive_parameters=(;
-        mixture_weights=[0.7, 0.3],
-        learner__learning_rate=0.3,
-        learner__inverse_temperature=2.0,
-        reactive__inverse_temperature=1.5,
-    ),
-    environment_parameters=(; reward_probability=0.8),
+#Selections of the baseline and the model without states, each with the baseline's environment, in every form, and
+#selections of two models with more than one output each. They are beside the pairs above, which every suite goes
+#through, since a simulated selection draws its model, so that its log likelihood isn't that of the distributions it
+#gave. The inference cases of full models use them
+function selection_of_two_models(distributions, markers...)
+    return ModelSelection(
+        (; learner=Baseline(distributions), reactive=WithoutStates(distributions)),
+        markers...,
+    )
+end
+const PARAMETERS_OF_SELECTION_OF_TWO_MODELS = (;
+    selection_probabilities=[0.7, 0.3],
+    learner__learning_rate=0.3,
+    learner__inverse_temperature=2.0,
+    reactive__inverse_temperature=1.5,
 )
 const SELECTION_PAIR = (;
     name="ModelSelection",
-    model=distributions -> ModelSelection((;
-        learner=Baseline(distributions), reactive=WithoutStates(distributions)
-    )),
+    model=distributions -> selection_of_two_models(distributions),
     environment=BaselineEnvironment,
-    cognitive_parameters=(;
-        selected_model=2,
-        learner__learning_rate=0.3,
-        learner__inverse_temperature=2.0,
-        reactive__inverse_temperature=1.5,
-    ),
+    cognitive_parameters=PARAMETERS_OF_SELECTION_OF_TWO_MODELS,
+    environment_parameters=(; reward_probability=0.8),
+)
+const SAMPLED_SELECTION_PAIR = (;
+    name="ModelSelection with SampledFitting",
+    model=distributions -> selection_of_two_models(distributions, SampledFitting()),
+    environment=BaselineEnvironment,
+    cognitive_parameters=PARAMETERS_OF_SELECTION_OF_TWO_MODELS,
+    environment_parameters=(; reward_probability=0.8),
+)
+const SELECTION_PER_TIMESTEP_PAIR = (;
+    name="ModelSelection per timestep",
+    model=distributions -> selection_of_two_models(distributions, SelectedPerTimestep()),
+    environment=BaselineEnvironment,
+    cognitive_parameters=PARAMETERS_OF_SELECTION_OF_TWO_MODELS,
+    environment_parameters=(; reward_probability=0.8),
+)
+const SAMPLED_SELECTION_PER_TIMESTEP_PAIR = (;
+    name="ModelSelection per timestep with SampledFitting",
+    model=distributions ->
+        selection_of_two_models(distributions, SelectedPerTimestep(), SampledFitting()),
+    environment=BaselineEnvironment,
+    cognitive_parameters=PARAMETERS_OF_SELECTION_OF_TWO_MODELS,
     environment_parameters=(; reward_probability=0.8),
 )
 
-#A mixture of two models with more than one output each, the model with three of each attribute, with that model's
+#Selections of two models with more than one output each, the model with three of each attribute, with that model's
 #environment: one which learns slowly and responds with little noise, and one which learns fast and responds with more.
-#The outputs of each of its timesteps are from the same model, so they are scored together
-const MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR = (;
-    name="ModelMixture with several outputs",
-    model=distributions -> ModelMixture((;
-        careful=ManyAttributes(distributions), hasty=ManyAttributes(distributions)
-    )),
+#The outputs of each of their timesteps are from the same model, so they are scored together
+function selection_with_several_outputs(distributions, markers...)
+    return ModelSelection(
+        (; careful=ManyAttributes(distributions), hasty=ManyAttributes(distributions)),
+        markers...,
+    )
+end
+const PARAMETERS_OF_SELECTION_WITH_SEVERAL_OUTPUTS = (;
+    selection_probabilities=[0.6, 0.4],
+    careful__learning_rate=0.2,
+    careful__inverse_temperature=3.0,
+    careful__noise=0.2,
+    hasty__learning_rate=0.6,
+    hasty__inverse_temperature=1.0,
+    hasty__noise=0.4,
+)
+const SELECTION_WITH_SEVERAL_OUTPUTS_PAIR = (;
+    name="ModelSelection with several outputs",
+    model=distributions -> selection_with_several_outputs(distributions),
     environment=ManyAttributesEnvironment,
-    cognitive_parameters=(;
-        mixture_weights=[0.6, 0.4],
-        careful__learning_rate=0.2,
-        careful__inverse_temperature=3.0,
-        careful__noise=0.2,
-        hasty__learning_rate=0.6,
-        hasty__inverse_temperature=1.0,
-        hasty__noise=0.4,
-    ),
+    cognitive_parameters=PARAMETERS_OF_SELECTION_WITH_SEVERAL_OUTPUTS,
+    environment_parameters=(; reward_probability=0.8, noise=0.2, bonus_size=0.5),
+)
+const SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR = (;
+    name="ModelSelection per timestep with several outputs",
+    model=distributions ->
+        selection_with_several_outputs(distributions, SelectedPerTimestep()),
+    environment=ManyAttributesEnvironment,
+    cognitive_parameters=PARAMETERS_OF_SELECTION_WITH_SEVERAL_OUTPUTS,
     environment_parameters=(; reward_probability=0.8, noise=0.2, bonus_size=0.5),
 )
 

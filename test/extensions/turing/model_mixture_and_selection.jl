@@ -157,9 +157,33 @@ function CognitiveModeling.timestep_model(model::AlwaysChoosesTrue, context::Mod
     return ModelOutput((; choice=Deterministic(true)))
 end
 
-@testset "Mixtures and selections of models" begin
+#Chooses true with a probability of 0.6, and has valid parameters for as many timesteps as its parameter says
+struct TurnsInvalid <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::TurnsInvalid)
+    return ModelAttributes(;
+        parameters=:n_while_valid, states=:n_timesteps, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::TurnsInvalid, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(model::TurnsInvalid, context::ModelContext)
+    n_timesteps = context.previous_state.n_timesteps + 1
+    return ModelOutput(
+        (; choice=Bernoulli(0.6)),
+        (; n_timesteps);
+        parameters_valid=n_timesteps <= context.parameters.n_while_valid,
+    )
+end
+
+@testset "Selections of models" begin
     extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     distributions = DistributionsJl()
+    per_timestep(models) = ModelSelection(models, SelectedPerTimestep())
+    sampled_selection(models) = ModelSelection(models, SampledFitting())
+    selected_variable = @varname(initial_cognitive_state.selected_model)
     learner_and_reactive = (;
         learner=Baseline(distributions), reactive=WithoutStates(distributions)
     )
@@ -174,9 +198,10 @@ end
     #Two models which give a choice and a rating, with the values of VALUES_OF_RATERS
     raters = (; low=ChoiceAndRatingFromValue(-0.5), high=ChoiceAndRatingFromValue(1.0))
 
-    @testset "The log density of a session of a ModelMixture is the sum over its timesteps of the logarithm of the weighted sum of the models' likelihoods" begin
-        mixture = ModelMixture(learner_and_reactive)
-        with_weights(weights) = merge((; mixture_weights=weights), parameters_of_models)
+    @testset "The log density of a session of a ModelSelection per timestep is the sum over its timesteps of the logarithm of the weighted sum of the models' likelihoods" begin
+        mixture = per_timestep(learner_and_reactive)
+        with_weights(weights) =
+            merge((; selection_probabilities=weights), parameters_of_models)
         model = turing_session_of_combined_model(mixture, with_weights([0.7, 0.3]))
         @test logjoint(model, (;)) ≈ sum(log.(0.7 .* learner .+ 0.3 .* reactive))
 
@@ -200,7 +225,7 @@ end
         )
 
         #Three models, which give distributions of different types
-        three_models = ModelMixture((;
+        three_models = per_timestep((;
             learner_and_reactive..., halves=WithoutParameters(distributions)
         ))
         @test logjoint(
@@ -232,35 +257,328 @@ end
         )
     end
 
-    @testset "The log density of a session of a ModelSelection is that of the selected model" begin
+    @testset "The log density of a session of a ModelSelection per session which a fit sums out is the logarithm of the sum over the models of each one's probability times its likelihood of the whole session" begin
         selection = ModelSelection(learner_and_reactive)
-        for (selected, likelihoods) in
-            ((1, learner), (2, reactive), (false, learner), (true, reactive))
-            model = turing_session_of_combined_model(
-                selection, merge((; selected_model=selected), parameters_of_models)
-            )
-            @test logjoint(model, (;)) ≈ sum(log.(likelihoods))
-            @test isempty(keys(rand(Xoshiro(1), model)))
+        with_probabilities(probabilities) =
+            merge((; selection_probabilities=probabilities), parameters_of_models)
+        model = turing_session_of_combined_model(selection, with_probabilities([0.3, 0.7]))
+        whole = log(0.3 * prod(learner) + 0.7 * prod(reactive))
+        @test logjoint(model, (;)) ≈ whole
+        @test !(whole ≈ sum(log.(0.3 .* learner .+ 0.7 .* reactive)))
+
+        #It samples nothing of its own, where a simulation draws the model of the session
+        @test isempty(keys(rand(Xoshiro(1), model)))
+
+        #With all the probability on one model, it is that model's, also with probabilities that are integers
+        for (probabilities, likelihoods) in (
+            ([1.0, 0.0], learner),
+            ([0.0, 1.0], reactive),
+            ([1, 0], learner),
+            ([0, 1], reactive),
+        )
+            @test logjoint(
+                turing_session_of_combined_model(
+                    selection, with_probabilities(probabilities)
+                ),
+                (;),
+            ) ≈ sum(log.(likelihoods))
         end
-        @test sum(log.(learner)) != sum(log.(reactive))
-        @test_throws ParameterDomainError logjoint(
+
+        #By default each model is as probable as the other
+        @test logjoint(
+            turing_session_of_combined_model(selection, parameters_of_models), (;)
+        ) ≈ log(0.5 * prod(learner) + 0.5 * prod(reactive))
+
+        #When the agent starts, every model receives the reward of the timestep before, and none on the first
+        previous_rewards = [nothing; REWARDS_OF_COMBINED_MODELS[1:5]]
+        @test logjoint(
             turing_session_of_combined_model(
-                selection, merge((; selected_model=3), parameters_of_models)
+                selection, with_probabilities([0.3, 0.7]); who_starts=AgentStarts()
             ),
             (;),
+        ) ≈ log(
+            0.3 * prod(likelihoods_of_learner(0.3, 2.0; rewards=previous_rewards)) +
+            0.7 * prod(likelihoods_of_reactive(1.5; rewards=previous_rewards)),
+        )
+
+        #A choice that isn't recorded is left out of the likelihood of every model
+        left_out = [true, false, UnimputedMissingValue(), true, true, false]
+        recorded = [t for t in 1:6 if t != 3]
+        @test logjoint(
+            turing_session_of_combined_model(
+                selection, with_probabilities([0.3, 0.7]); choices=left_out
+            ),
+            (;),
+        ) ≈ log(0.3 * prod(learner[recorded]) + 0.7 * prod(reactive[recorded]))
+
+        #Probabilities that aren't a probability for each model are outside their domain
+        @test_throws ParameterDomainError logjoint(
+            turing_session_of_combined_model(selection, with_probabilities([0.7, 0.4])), (;)
         )
     end
 
-    @testset "A session of a ModelMixture or a ModelSelection calls nothing whose type the compiler doesn't know, so that its timesteps cost what those of its models do" begin
+    @testset "The state of a ModelSelection per session which a fit sums out has the posterior probability of each model given the outputs up to each timestep" begin
+        selection = ModelSelection(learner_and_reactive)
+        parameters = merge((; selection_probabilities=[0.3, 0.7]), parameters_of_models)
+        model = session_model(
+            TuringBackend(),
+            session_of_combined_model(
+                selection;
+                save_cognitive_trajectories=SaveTrajectories(;
+                    states=(:selected_model, :log_model_selection_posterior)
+                ),
+            ),
+            parameters,
+        )
+        states = model().saved_trajectories.states
+
+        #Before the first timestep, the probabilities before the data, and after each timestep those given the choices up to it
+        @test first(states).log_model_selection_posterior ===
+            (; learner=log(0.3), reactive=log(0.7))
+        for t in 1:6
+            of_learner = 0.3 * prod(learner[1:t])
+            of_reactive = 0.7 * prod(reactive[1:t])
+            posterior = states[t + 1].log_model_selection_posterior
+            @test keys(posterior) === (:learner, :reactive)
+            @test exp(posterior.learner) ≈ of_learner / (of_learner + of_reactive)
+            @test exp(posterior.reactive) ≈ of_reactive / (of_learner + of_reactive)
+        end
+        @test all(state -> state.selected_model === NoValue(), states)
+
+        #A model with a probability of zero keeps it after every timestep
+        zero_model = session_model(
+            TuringBackend(),
+            session_of_combined_model(
+                selection;
+                save_cognitive_trajectories=SaveTrajectories(;
+                    states=:log_model_selection_posterior
+                ),
+            ),
+            merge((; selection_probabilities=[0, 1]), parameters_of_models),
+        )
+        @test all(
+            state ->
+                state.log_model_selection_posterior === (; learner=(-Inf), reactive=0.0),
+            zero_model().saved_trajectories.states,
+        )
+    end
+
+    @testset "A missing choice of a ModelSelection per session which a fit sums out is imputed from the mixture with the posterior probabilities of the models, and then updates them as a choice in the data" begin
+        selection = ModelSelection(learner_and_reactive)
+        choices = [true, false, ImputedMissingValue(), true, true, false]
+        imputed = @varname(timesteps[3].choice.imputed)
+        model = turing_session_of_combined_model(
+            selection,
+            merge((; selection_probabilities=[0.3, 0.7]), parameters_of_models);
+            choices,
+        )
+        @test collect(keys(rand(Xoshiro(1), model))) == [imputed]
+        for value in (true, false)
+            filled = [true, false, value, true, true, false]
+            of_learner = prod(likelihoods_of_learner(0.3, 2.0; choices=filled))
+            of_reactive = prod(likelihoods_of_reactive(1.5; choices=filled))
+            @test logjoint(model, Dict(imputed => value)) ≈
+                log(0.3 * of_learner + 0.7 * of_reactive)
+
+            #The imputed choice has the probability of the mixture with the models' probabilities given the choices before it
+            before_learner = 0.3 * prod(learner[1:2])
+            before_reactive = 0.7 * prod(reactive[1:2])
+            learner_of_value = likelihoods_of_learner(0.3, 2.0; choices=filled)[3]
+            reactive_of_value = likelihoods_of_reactive(1.5; choices=filled)[3]
+            @test logprior(model, Dict(imputed => value)) ≈ log(
+                (before_learner * learner_of_value + before_reactive * reactive_of_value) /
+                (before_learner + before_reactive),
+            )
+        end
+    end
+
+    @testset "The gradient of a ModelSelection per session which a fit sums out is a number, also when the probability of a model rounds to zero, or is zero" begin
+        DynamicPPL = Turing.DynamicPPL
+        selection = ModelSelection(learner_and_reactive)
+
+        #A session whose learning rate is a variable, as a sampler differentiates it, on the unconstrained value of the learning rate
+        Turing.@model function with_learning_rate(model, parameters_of)
+            learning_rate ~ Beta(2, 2)
+            session ~ to_submodel(
+                session_model(
+                    TuringBackend(),
+                    session_of_combined_model(model),
+                    parameters_of(learning_rate),
+                ),
+                false,
+            )
+            return nothing
+        end
+        function log_density_and_gradient(model, parameters_of)
+            turing_model = with_learning_rate(model, parameters_of)
+            log_density_function = DynamicPPL.LogDensityFunction(
+                turing_model,
+                DynamicPPL.getlogjoint_internal,
+                DynamicPPL.VarInfo(
+                    Xoshiro(1),
+                    turing_model,
+                    DynamicPPL.InitFromPrior(),
+                    DynamicPPL.LinkAll(),
+                );
+                adtype=AutoForwardDiff(),
+            )
+            return DynamicPPL.LogDensityProblems.logdensity_and_gradient(
+                log_density_function, [0.2]
+            )
+        end
+        function of_selection(probabilities, reactive_inverse_temperature)
+            return learning_rate -> (;
+                selection_probabilities=probabilities,
+                learner__learning_rate=learning_rate,
+                learner__inverse_temperature=2.0,
+                reactive__inverse_temperature=reactive_inverse_temperature,
+            )
+        end
+
+        #A reactive model so sure of itself that it is very unlikely: its probability given the choices is far below the smallest floating-point number, so the log density and its gradient are the learner's, with the logarithm of its probability added
+        unlikely = log_density_and_gradient(selection, of_selection([0.5, 0.5], 1000.0))
+        learner_alone = log_density_and_gradient(
+            Baseline(distributions),
+            learning_rate -> (; learning_rate, inverse_temperature=2.0),
+        )
+        @test all(isfinite, unlikely[2])
+        @test unlikely[1] ≈ learner_alone[1] + log(0.5)
+        @test unlikely[2] ≈ learner_alone[2]
+
+        #A probability of zero, which leaves the learner's parameters out of the log density when it is the learner's
+        on_learner = log_density_and_gradient(selection, of_selection([1, 0], 1.5))
+        @test on_learner[1] ≈ learner_alone[1]
+        @test on_learner[2] ≈ learner_alone[2]
+        on_reactive = log_density_and_gradient(selection, of_selection([0.0, 1.0], 1.5))
+        @test all(isfinite, on_reactive[2])
+        @test on_reactive[2] ≈ log_density_and_gradient(
+            WithoutStates(distributions), learning_rate -> (; inverse_temperature=1.5)
+        )[2]
+    end
+
+    @testset "A ModelSelection per session which a fit samples has its selected model as a variable of the session, and the log density of that model" begin
+        selection = sampled_selection(learner_and_reactive)
+        model = turing_session_of_combined_model(
+            selection, merge((; selection_probabilities=[0.3, 0.7]), parameters_of_models)
+        )
+        @test collect(keys(rand(Xoshiro(1), model))) == [selected_variable]
+        @test rand(Xoshiro(1), model)[selected_variable] in (1, 2)
+        for (selected, probability, likelihoods) in ((1, 0.3, learner), (2, 0.7, reactive))
+            given = Dict(selected_variable => selected)
+            @test logjoint(model, given) ≈ log(probability) + sum(log.(likelihoods))
+            @test loglikelihood(model, given) ≈ sum(log.(likelihoods))
+        end
+        @test sum(log.(learner)) != sum(log.(reactive))
+
+        #A model with a probability of zero is never drawn, and has a log density of -Inf
+        certain = turing_session_of_combined_model(
+            selection, merge((; selection_probabilities=[0, 1]), parameters_of_models)
+        )
+        @test all(seed -> rand(Xoshiro(seed), certain)[selected_variable] == 2, 1:20)
+        @test logjoint(certain, Dict(selected_variable => 1)) == -Inf
+
+        #The state has the sampled model, and no posterior
+        saving = session_model(
+            TuringBackend(),
+            session_of_combined_model(
+                selection;
+                save_cognitive_trajectories=SaveTrajectories(;
+                    states=(:selected_model, :log_model_selection_posterior)
+                ),
+            ),
+            merge((; selection_probabilities=[0.3, 0.7]), parameters_of_models),
+        )
+        states = returned(saving, Dict(selected_variable => 2)).saved_trajectories.states
+        @test all(
+            state ->
+                state === (; selected_model=2, log_model_selection_posterior=NoValue()),
+            states,
+        )
+    end
+
+    @testset "A ModelSelection per timestep which a fit samples has the model of each timestep as a variable of the timestep" begin
+        selection = ModelSelection(
+            learner_and_reactive, SelectedPerTimestep(), SampledFitting()
+        )
+        model = turing_session_of_combined_model(
+            selection, merge((; selection_probabilities=[0.3, 0.7]), parameters_of_models)
+        )
+        variables = [@varname(timesteps[t].selected_model) for t in 1:6]
+        @test Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), model))) ==
+            Set(variables)
+        selected = [1, 2, 2, 1, 2, 1]
+        given = Dict(variables[t] => selected[t] for t in 1:6)
+        by_hand = sum(1:6) do t
+            return if selected[t] == 1
+                log(0.3) + log(learner[t])
+            else
+                log(0.7) + log(reactive[t])
+            end
+        end
+        @test logjoint(model, given) ≈ by_hand
+    end
+
+    @testset "The parameters of a fitted ModelSelection are valid when those of every model that can give its outputs are: every model when the fit sums out the selected model of a selection per session, the sampled model when it samples it, and every model of a selection per timestep" begin
+        #The second model's parameters turn invalid on the fourth of the six timesteps
+        learner_and_invalid = (; learner=Baseline(distributions), invalid=TurnsInvalid())
+        parameters_of_these(n_while_valid; probabilities=[1.0, 0.0]) = (;
+            selection_probabilities=probabilities,
+            learner__learning_rate=0.3,
+            learner__inverse_temperature=2.0,
+            invalid__n_while_valid=n_while_valid,
+        )
+        session_of(selection, n_while_valid; keywords...) =
+            turing_session_of_combined_model(
+                selection, parameters_of_these(n_while_valid; keywords...)
+            )
+
+        #A fit which sums the selected model of a selection per session out selects none, so every model's parameters must be valid, also those of a model with a probability of zero. The session ends before the timestep where they turn invalid
+        summed_out = session_of(ModelSelection(learner_and_invalid), 3)
+        @test logjoint(summed_out, (;)) == -Inf
+        saved = returned(summed_out, (;)).saved_trajectories
+        @test saved.parameters_valid === false && saved.n_timesteps == 3
+        @test logjoint(session_of(ModelSelection(learner_and_invalid), 6), (;)) ≈
+            sum(log.(learner))
+
+        #A fit which samples it needs only the parameters of the selected model to be valid
+        sampled = session_of(
+            sampled_selection(learner_and_invalid), 3; probabilities=[0.5, 0.5]
+        )
+        @test logjoint(sampled, Dict(selected_variable => 1)) ≈
+            log(0.5) + sum(log.(learner))
+        @test logjoint(sampled, Dict(selected_variable => 2)) == -Inf
+
+        #A selection per timestep needs every model's, also in a fit which samples the model of each timestep and samples the first model on every one
+        @test logjoint(session_of(per_timestep(learner_and_invalid), 3), (;)) == -Inf
+        sampled_per_timestep = session_of(
+            ModelSelection(learner_and_invalid, SelectedPerTimestep(), SampledFitting()),
+            3;
+            probabilities=[0.5, 0.5],
+        )
+        always_the_learner = Dict(@varname(timesteps[t].selected_model) => 1 for t in 1:6)
+        @test logjoint(sampled_per_timestep, always_the_learner) == -Inf
+        @test logjoint(
+            session_of(
+                ModelSelection(
+                    learner_and_invalid, SelectedPerTimestep(), SampledFitting()
+                ),
+                6;
+                probabilities=[0.5, 0.5],
+            ),
+            always_the_learner,
+        ) ≈ 6 * log(0.5) + sum(log.(learner))
+    end
+
+    @testset "A session of a ModelSelection calls nothing whose type the compiler doesn't know, so that its timesteps cost what those of its models do" begin
         #A Turing.jl model which calls itself for the models after the first hides the types of what it returns, and the session then looks up every call of a timestep while it runs. The methods with a statement for each model don't
         for (model, parameters) in (
             (
-                ModelMixture(learner_and_reactive),
-                merge((; mixture_weights=[0.7, 0.3]), parameters_of_models),
+                per_timestep(learner_and_reactive),
+                merge((; selection_probabilities=[0.7, 0.3]), parameters_of_models),
             ),
             (
                 ModelSelection(learner_and_reactive),
-                merge((; selected_model=2), parameters_of_models),
+                merge((; selection_probabilities=[0.3, 0.7]), parameters_of_models),
             ),
         )
             session = turing_session_of_combined_model(model, parameters)
@@ -272,18 +590,23 @@ end
             @test isempty(JET.get_reports(result))
         end
 
-        #Models which give more than one output, of different types, a choice and a rating: the outputs of each timestep of the mixture are kept and scored together. Also with a rating that isn't recorded on some timesteps
+        #Models which give more than one output, of different types, a choice and a rating: the outputs of each timestep of a selection which a fit sums out are kept and scored together. Also with a rating that isn't recorded on some timesteps
         some_ratings = [
             0.2, UnimputedMissingValue(), 1.1, 0.7, UnimputedMissingValue(), -0.1
         ]
         for (model, parameters, ratings) in (
             (
-                ModelMixture(raters),
-                (; mixture_weights=[0.3, 0.7]),
+                per_timestep(raters),
+                (; selection_probabilities=[0.3, 0.7]),
                 RATINGS_OF_COMBINED_MODELS,
             ),
-            (ModelMixture(raters), (; mixture_weights=[0.3, 0.7]), some_ratings),
-            (ModelSelection(raters), (; selected_model=2), RATINGS_OF_COMBINED_MODELS),
+            (per_timestep(raters), (; selection_probabilities=[0.3, 0.7]), some_ratings),
+            (
+                ModelSelection(raters),
+                (; selection_probabilities=[0.3, 0.7]),
+                RATINGS_OF_COMBINED_MODELS,
+            ),
+            (ModelSelection(raters), (; selection_probabilities=[0.3, 0.7]), some_ratings),
         )
             session = turing_session_of_raters(model, parameters; ratings)
             result = JET.report_opt(
@@ -294,11 +617,11 @@ end
             @test isempty(JET.get_reports(result))
         end
 
-        #A missing value among three outputs of a mixture, which is imputed with the weights of the models given the other outputs of its timestep: the weights have one type whichever outputs are in the data
+        #A missing value among three outputs of a selection per timestep, which is imputed with the weights of the models given the other outputs of its timestep: the weights have one type whichever outputs are in the data
         session = session_model(
             TuringBackend(),
             SessionInfo(
-                MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR.model(distributions),
+                SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR.model(distributions),
                 (;
                     reward=[true, false, true, true],
                     cue=[0.2, 0.4, 0.6, 0.8],
@@ -311,7 +634,7 @@ end
                 );
                 who_starts=EnvironmentStarts(),
             ),
-            MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR.cognitive_parameters,
+            SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR.cognitive_parameters,
         )
         @test collect(keys(@test_logs match_mode = :any rand(Xoshiro(1), session))) ==
             [@varname(timesteps[2].confidence.imputed)]
@@ -322,7 +645,7 @@ end
     end
 
     @testset "More models than have a method with a statement for each are run too, with the first taken off until that many are left" begin
-        #Nine copies of the model without states, of which the last is selected, with an inverse temperature of its own
+        #Nine copies of the model without states, of which the last has all the probability, with an inverse temperature of its own
         n_models = extension.MOST_MODELS_WRITTEN_OUT + 1
         names = ntuple(index -> Symbol(:reactive_, index), n_models)
         nine_models = NamedTuple{names}(ntuple(_ -> WithoutStates(distributions), n_models))
@@ -333,15 +656,17 @@ end
         )
         model = turing_session_of_combined_model(
             ModelSelection(nine_models),
-            merge((; selected_model=n_models), inverse_temperatures),
+            merge(
+                (; selection_probabilities=[zeros(n_models - 1); 1.0]), inverse_temperatures
+            ),
         )
         @test logjoint(model, (;)) ≈ sum(log.(likelihoods_of_reactive(n_models / 2)))
 
-        #A mixture of them with all the weight on the first and the last, in halves
+        #A selection per timestep of them with all the probability on the first and the last, in halves
         weights = [0.5; zeros(n_models - 2); 0.5]
         mixture = turing_session_of_combined_model(
-            ModelMixture(nine_models),
-            merge((; mixture_weights=weights), inverse_temperatures),
+            per_timestep(nine_models),
+            merge((; selection_probabilities=weights), inverse_temperatures),
         )
         @test logjoint(mixture, (;)) ≈ sum(
             log.(
@@ -351,17 +676,17 @@ end
         )
     end
 
-    @testset "A missing choice is a latent variable with the distribution of the combined model" begin
+    @testset "A missing choice is a latent variable with the distribution of the selection" begin
         choices = [true, false, ImputedMissingValue(), true, true, false]
         imputed = @varname(timesteps[3].choice.imputed)
         mixture_model = turing_session_of_combined_model(
-            ModelMixture(learner_and_reactive),
-            merge((; mixture_weights=[0.7, 0.3]), parameters_of_models);
+            per_timestep(learner_and_reactive),
+            merge((; selection_probabilities=[0.7, 0.3]), parameters_of_models);
             choices,
         )
         selection_model = turing_session_of_combined_model(
             ModelSelection(learner_and_reactive),
-            merge((; selected_model=2), parameters_of_models);
+            merge((; selection_probabilities=[0.0, 1.0]), parameters_of_models);
             choices,
         )
         for model in (mixture_model, selection_model)
@@ -405,17 +730,18 @@ end
             sum(logpdf.(Normal(0, 0.1), noise)) + logpdf(Normal(0, 0.2), initial_offset)
 
         mixture_model = turing_session_of_combined_model(
-            ModelMixture(models), merge((; mixture_weights=[0.4, 0.6]), parameters_of_these)
+            per_timestep(models),
+            merge((; selection_probabilities=[0.4, 0.6]), parameters_of_these),
         )
         @test Set(keys(rand(Xoshiro(1), mixture_model))) == Set(keys(values))
         @test logjoint(mixture_model, values) ≈
             sum(log.(0.4 .* noisy .+ 0.6 .* start)) + log_density_of_latents
 
-        #A selection has the variables of every model, also of the one that isn't selected
-        for (selected, likelihoods) in ((1, noisy), (2, start))
+        #A selection per session has the variables of every model, also of one without probability
+        for (probabilities, likelihoods) in (([1.0, 0.0], noisy), ([0.0, 1.0], start))
             selection_model = turing_session_of_combined_model(
                 ModelSelection(models),
-                merge((; selected_model=selected), parameters_of_these),
+                merge((; selection_probabilities=probabilities), parameters_of_these),
             )
             @test Set(keys(rand(Xoshiro(1), selection_model))) == Set(keys(values))
             @test logjoint(selection_model, values) ≈
@@ -423,9 +749,9 @@ end
         end
     end
 
-    @testset "The log density of a session of a ModelMixture whose models give more than one output is the sum over its timesteps of the logarithm of the weighted sum of the models' likelihoods of the outputs of the timestep together" begin
-        mixture = ModelMixture(raters)
-        model = turing_session_of_raters(mixture, (; mixture_weights=[0.3, 0.7]))
+    @testset "The log density of a session of a ModelSelection per timestep whose models give more than one output is the sum over its timesteps of the logarithm of the weighted sum of the models' likelihoods of the outputs of the timestep together" begin
+        mixture = per_timestep(raters)
+        model = turing_session_of_raters(mixture, (; selection_probabilities=[0.3, 0.7]))
         together = sum(
             log.(
                 likelihood_of_choice_and_rating.(
@@ -458,16 +784,19 @@ end
         #With all the weight on one model, it is that model's
         for (weights, value) in (([1.0, 0.0], -0.5), ([0.0, 1.0], 1.0))
             @test logjoint(
-                turing_session_of_raters(mixture, (; mixture_weights=weights)), (;)
+                turing_session_of_raters(mixture, (; selection_probabilities=weights)), (;)
             ) ≈
                 sum(logpdf.(BernoulliLogit(value), CHOICES_OF_COMBINED_MODELS)) +
                   sum(logpdf.(Normal(value, 1.0), RATINGS_OF_COMBINED_MODELS))
         end
 
         #Three models
-        three_raters = ModelMixture((; raters..., middle=ChoiceAndRatingFromValue(0.2)))
+        three_raters = per_timestep((; raters..., middle=ChoiceAndRatingFromValue(0.2)))
         @test logjoint(
-            turing_session_of_raters(three_raters, (; mixture_weights=[0.2, 0.5, 0.3])), (;)
+            turing_session_of_raters(
+                three_raters, (; selection_probabilities=[0.2, 0.5, 0.3])
+            ),
+            (;),
         ) ≈ sum(
             log.(
                 likelihood_of_choice_and_rating.(
@@ -480,8 +809,8 @@ end
         )
     end
 
-    @testset "An output of a ModelMixture which isn't recorded on a timestep is left out of the likelihood of that timestep" begin
-        mixture = ModelMixture(raters)
+    @testset "An output of a ModelSelection per timestep which isn't recorded on a timestep is left out of the likelihood of that timestep" begin
+        mixture = per_timestep(raters)
         left_out = UnimputedMissingValue()
         recorded(values) = [value === left_out ? nothing : value for value in values]
 
@@ -489,7 +818,7 @@ end
         choices = [true, false, left_out, true, left_out, false]
         ratings = [0.2, left_out, 1.1, 0.7, left_out, -0.1]
         model = turing_session_of_raters(
-            mixture, (; mixture_weights=[0.3, 0.7]); choices, ratings
+            mixture, (; selection_probabilities=[0.3, 0.7]); choices, ratings
         )
         @test logjoint(model, (;)) ≈ sum(
             log.(
@@ -503,7 +832,7 @@ end
         #An output that is recorded on no timestep is left out of every one, and the other is under its own mixture
         @test logjoint(
             turing_session_of_raters(
-                mixture, (; mixture_weights=[0.3, 0.7]); ratings=fill(left_out, 6)
+                mixture, (; selection_probabilities=[0.3, 0.7]); ratings=fill(left_out, 6)
             ),
             (;),
         ) ≈ sum(
@@ -518,7 +847,7 @@ end
         @test logjoint(
             turing_session_of_raters(
                 mixture,
-                (; mixture_weights=[0.3, 0.7]);
+                (; selection_probabilities=[0.3, 0.7]);
                 choices=Union{Bool,UnimputedMissingValue}[left_out for _ in 1:6],
                 ratings=Union{Float64,UnimputedMissingValue}[left_out for _ in 1:6],
             ),
@@ -526,9 +855,9 @@ end
         ) == 0
     end
 
-    @testset "An output which no model of a ModelMixture gives on some timesteps is left out of them, beside an output of every timestep" begin
+    @testset "An output which no model of a ModelSelection per timestep gives on some timesteps is left out of them, beside an output of every timestep" begin
         #The models rate on the timesteps with a reward only, which the data has no rating on the others for
-        mixture = ModelMixture((; low=RatesAfterReward(-0.5), high=RatesAfterReward(1.0)))
+        mixture = per_timestep((; low=RatesAfterReward(-0.5), high=RatesAfterReward(1.0)))
         ratings = [0.2, NoValue(), 1.1, 0.7, NoValue(), -0.1]
         by_hand = sum(
             log.(
@@ -540,27 +869,30 @@ end
             ),
         )
         @test logjoint(
-            turing_session_of_raters(mixture, (; mixture_weights=[0.3, 0.7]); ratings), (;)
+            turing_session_of_raters(
+                mixture, (; selection_probabilities=[0.3, 0.7]); ratings
+            ),
+            (;),
         ) ≈ by_hand
 
         #A missing rating on a timestep where no model rates stays the marker of the models, and isn't a latent variable
         with_missing = [0.2, ImputedMissingValue(), 1.1, 0.7, NoValue(), -0.1]
         model = turing_session_of_raters(
-            mixture, (; mixture_weights=[0.3, 0.7]); ratings=with_missing
+            mixture, (; selection_probabilities=[0.3, 0.7]); ratings=with_missing
         )
         @test isempty(keys(rand(Xoshiro(1), model)))
         @test logjoint(model, (;)) ≈ by_hand
 
         #A rating in the data on a timestep where no model rates is an error
-        @test_throws "A ModelMixture of the models low and high gave no output rating on a timestep where the data has -0.4 for it." logjoint(
-            turing_session_of_raters(mixture, (; mixture_weights=[0.3, 0.7])), (;)
+        @test_throws "A ModelSelection of the models low and high gave no output rating on a timestep where the data has -0.4 for it." logjoint(
+            turing_session_of_raters(mixture, (; selection_probabilities=[0.3, 0.7])), (;)
         )
     end
 
-    @testset "A missing output of a ModelMixture whose models give more than one output is a latent variable with the distribution of the output given the other outputs of its timestep" begin
-        mixture = ModelMixture(raters)
+    @testset "A missing output of a ModelSelection per timestep whose models give more than one output is a latent variable with the distribution of the output given the other outputs of its timestep" begin
+        mixture = per_timestep(raters)
         weights = (0.3, 0.7)
-        parameters = (; mixture_weights=[0.3, 0.7])
+        parameters = (; selection_probabilities=[0.3, 0.7])
         by_hand(choices, ratings) =
             sum(log.(likelihood_of_choice_and_rating.(Ref(weights), choices, ratings)))
 
@@ -642,7 +974,7 @@ end
             by_hand(CHOICES_OF_COMBINED_MODELS, RATINGS_OF_COMBINED_MODELS)
     end
 
-    @testset "The missing outputs of a timestep of a ModelMixture are imputed with log densities which add up to that of all its outputs together minus that of those in the data, also with more outputs than have a method with a statement for each" begin
+    @testset "The missing outputs of a timestep of a ModelSelection per timestep are imputed with log densities which add up to that of all its outputs together minus that of those in the data, also with more outputs than have a method with a statement for each" begin
         weights = (0.3, 0.7)
         for n_outputs in (3, extension.MOST_VALUES_WRITTEN_OUT + 1)
             names = ntuple(index -> Symbol(:output_, index), n_outputs)
@@ -652,7 +984,7 @@ end
                 ntuple(index -> (Normal(index, 1.0), Normal(-index, 2.0)), n_outputs)
             )
             outputs = map(
-                distributions -> extension.JointlyMixedOutput(weights, distributions),
+                distributions -> extension.JointlyMixedOutput(log.(weights), distributions),
                 distributions_of_models,
             )
 
@@ -683,7 +1015,7 @@ end
             names_in_data = Tuple(
                 name for (index, name) in enumerate(names) if !is_missing_output(index)
             )
-            joint = extension.JointMixtureOfOutputs(weights, distributions_of_models)
+            joint = extension.JointMixtureOfOutputs(log.(weights), distributions_of_models)
             of_those_in_data = CognitiveModeling.marginal_distribution(
                 joint, Val(names_in_data)
             )
@@ -694,7 +1026,7 @@ end
         end
     end
 
-    @testset "The log-likelihood of each output of a ModelMixture whose models give more than one is that of its value given the outputs before it on its timestep, which add up to that of the session" begin
+    @testset "The log-likelihood of each output of a ModelSelection per timestep whose models give more than one is that of its value given the outputs before it on its timestep, which add up to that of the session" begin
         #Three sessions with a choice and a rating, where a rating of the first and a choice of the third aren't recorded
         table = (;
             id=["S1", "S1", "S1", "S2", "S2", "S3", "S3", "S3", "S3"],
@@ -703,7 +1035,7 @@ end
             rating=[0.2, missing, 1.1, 0.7, 0.9, -0.1, 0.4, 1.3, -0.6],
         )
         sessions_info = MultipleSessionsInfo(
-            ModelMixture(raters),
+            per_timestep(raters),
             table;
             observation_columns=:reward,
             action_columns=(:choice, :rating),
@@ -714,7 +1046,7 @@ end
         model = full_model(
             TuringBackend(),
             sessions_info,
-            IndependentParameters((; mixture_weights=Dirichlet([2.0, 2.0]))),
+            IndependentParameters((; selection_probabilities=Dirichlet([2.0, 2.0]))),
         )
         chain = sample(Xoshiro(1), model, Prior(), 3; progress=false)
         pointwise = pointwise_loglikelihoods(model, chain; factorize=true)
@@ -722,7 +1054,7 @@ end
         recorded(value) = value === missing ? nothing : value
         for (session, id) in enumerate(unique(table.id)), draw in 1:3
             name = @varname(sessions[session].session_info.actions_to_condition_on)
-            weights = returned(model, chain)[draw, 1].cognitive_parameters.mixture_weights[session]
+            weights = returned(model, chain)[draw, 1].cognitive_parameters.selection_probabilities[session]
             rows = findall(==(id), table.id)
             each_value = pointwise[name][draw, 1]
 
@@ -748,29 +1080,45 @@ end
         end
     end
 
-    @testset "The observations of an environment which is a ModelMixture of environments with more than one output are scored and imputed together too, beside the actions of such a cognitive model" begin
-        #The model with three of each attribute and its environment, each as a mixture of two, in a session of the shared cases, whose log density by hand has the outputs of each timestep of each mixture together
-        pair = (;
-            name="ModelMixture with several outputs, with such an environment",
-            model=MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR.model,
-            environment=distributions -> ModelMixture((;
+    @testset "The observations of an environment which is a ModelSelection of environments with more than one output are scored and imputed together too, beside the actions of such a cognitive model, per timestep and per session" begin
+        #The model with three of each attribute and its environment, each as a selection of two, in a session of the shared cases, whose log density by hand has the outputs of each timestep of each selection together
+        environment_parameters = (;
+            selection_probabilities=[0.3, 0.7],
+            generous__reward_probability=0.9,
+            generous__noise=0.2,
+            generous__bonus_size=0.8,
+            stingy__reward_probability=0.4,
+            stingy__noise=0.3,
+            stingy__bonus_size=0.2,
+        )
+        environments(distributions, markers...) = ModelSelection(
+            (;
                 generous=ManyAttributesEnvironment(distributions),
                 stingy=ManyAttributesEnvironment(distributions),
-            )),
-            cognitive_parameters=MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR.cognitive_parameters,
-            environment_parameters=(;
-                mixture_weights=[0.3, 0.7],
-                generous__reward_probability=0.9,
-                generous__noise=0.2,
-                generous__bonus_size=0.8,
-                stingy__reward_probability=0.4,
-                stingy__noise=0.3,
-                stingy__bonus_size=0.2,
+            ),
+            markers...,
+        )
+        pairs_of_forms = (
+            (;
+                name="ModelSelection per timestep with several outputs, with such an environment",
+                model=SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR.model,
+                environment=distributions ->
+                    environments(distributions, SelectedPerTimestep()),
+                cognitive_parameters=SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR.cognitive_parameters,
+                environment_parameters,
+            ),
+            (;
+                name="ModelSelection with several outputs, with such an environment",
+                model=SELECTION_WITH_SEVERAL_OUTPUTS_PAIR.model,
+                environment=distributions -> environments(distributions),
+                cognitive_parameters=SELECTION_WITH_SEVERAL_OUTPUTS_PAIR.cognitive_parameters,
+                environment_parameters,
             ),
         )
 
         #Without missing values, with a missing action or a missing observation, with several of both, also on one timestep, and with a missing choice and a missing reward, which aren't numbers
-        for who_starts in (EnvironmentStarts(), AgentStarts()),
+        for pair in pairs_of_forms,
+            who_starts in (EnvironmentStarts(), AgentStarts()),
             (missing_actions, missing_observations) in (
                 ((;), (;)),
                 ((; confidence=(3,)), (;)),
@@ -807,41 +1155,50 @@ end
                 variables_of(sampled),
             )
         end
+
+        #An environment which is a selection is included by default, so that its observations inform which of its models it is
+        session_info = SessionInfo(
+            Baseline(distributions),
+            (; reward=REWARDS_OF_COMBINED_MODELS),
+            (; choice=CHOICES_OF_COMBINED_MODELS);
+            who_starts=EnvironmentStarts(),
+            environment=ModelSelection((;
+                steady=BaselineEnvironment(distributions),
+                other=BaselineEnvironment(distributions),
+            )),
+        )
+        @test session_info.includes_environment
     end
 
-    @testset "A ModelSelection of models which give more than one output scores each output under the distribution of the selected model" begin
+    @testset "A ModelSelection which a fit samples, of models which give more than one output, scores each output under the distribution of the selected model" begin
+        model = turing_session_of_raters(
+            sampled_selection(raters), (; selection_probabilities=[0.4, 0.6])
+        )
         for (selected, value) in ((1, -0.5), (2, 1.0))
-            @test logjoint(
-                turing_session_of_raters(
-                    ModelSelection(raters), (; selected_model=selected)
-                ),
-                (;),
-            ) ≈
+            @test loglikelihood(model, Dict(selected_variable => selected)) ≈
                 sum(logpdf.(BernoulliLogit(value), CHOICES_OF_COMBINED_MODELS)) +
                   sum(logpdf.(Normal(value, 1.0), RATINGS_OF_COMBINED_MODELS))
         end
 
-        #A selection of two mixtures of such models scores the outputs of each timestep together, under the selected mixture
+        #A sampled selection of two selections per timestep of such models scores the outputs of each timestep together, under the selected one
         other_values = (0.2, 2.0)
-        mixtures = ModelSelection((;
-            one=ModelMixture(raters),
-            other=ModelMixture((;
+        selections = sampled_selection((;
+            one=per_timestep(raters),
+            other=per_timestep((;
                 low=ChoiceAndRatingFromValue(0.2), high=ChoiceAndRatingFromValue(2.0)
             )),
         ))
+        model = turing_session_of_raters(
+            selections,
+            (;
+                selection_probabilities=[0.5, 0.5],
+                one__selection_probabilities=[0.3, 0.7],
+                other__selection_probabilities=[0.6, 0.4],
+            ),
+        )
         for (selected, weights, values) in
             ((1, (0.3, 0.7), VALUES_OF_RATERS), (2, (0.6, 0.4), other_values))
-            @test logjoint(
-                turing_session_of_raters(
-                    mixtures,
-                    (;
-                        selected_model=selected,
-                        one__mixture_weights=[0.3, 0.7],
-                        other__mixture_weights=[0.6, 0.4],
-                    ),
-                ),
-                (;),
-            ) ≈ sum(
+            @test loglikelihood(model, Dict(selected_variable => selected)) ≈ sum(
                 log.(
                     likelihood_of_choice_and_rating.(
                         Ref(weights),
@@ -852,12 +1209,22 @@ end
                 ),
             )
         end
+
+        #A selection per session which a fit sums out, of such models, has the logarithm of the sum over the models of each one's probability times its likelihood of all the outputs of the session
+        summed_out = turing_session_of_raters(
+            ModelSelection(raters), (; selection_probabilities=[0.4, 0.6])
+        )
+        of_each = map(VALUES_OF_RATERS) do value
+            return sum(logpdf.(BernoulliLogit(value), CHOICES_OF_COMBINED_MODELS)) +
+                   sum(logpdf.(Normal(value, 1.0), RATINGS_OF_COMBINED_MODELS))
+        end
+        @test logjoint(summed_out, (;)) ≈ log(0.4 * exp(of_each[1]) + 0.6 * exp(of_each[2]))
     end
 
-    @testset "The outputs of a ModelMixture are mixed whatever kind they are: numbers, a choice without randomness, and no output" begin
+    @testset "The outputs of a ModelSelection which a fit sums out are mixed whatever kind they are: numbers, a choice without randomness, and no output" begin
         #Ratings from normal distributions
         ratings = [0.2, 0.4, 0.6, 0.7, 0.5, 0.8]
-        raters = ModelMixture((;
+        raters = per_timestep((;
             slow=ContinuousOutput(distributions), fast=ContinuousOutput(distributions)
         ))
         rating_model = session_model(
@@ -869,7 +1236,7 @@ end
                 who_starts=EnvironmentStarts(),
             ),
             (;
-                mixture_weights=[0.25, 0.75],
+                selection_probabilities=[0.25, 0.75],
                 slow__learning_rate=0.1,
                 slow__noise=0.3,
                 fast__learning_rate=0.8,
@@ -889,7 +1256,7 @@ end
         )
 
         #A choice that a model gives without randomness is mixed as a point mass
-        with_point_mass = ModelMixture((;
+        with_point_mass = per_timestep((;
             learner=Baseline(distributions), always=AlwaysChoosesTrue()
         ))
         all_true = fill(true, 6)
@@ -897,7 +1264,7 @@ end
             turing_session_of_combined_model(
                 with_point_mass,
                 (;
-                    mixture_weights=[0.6, 0.4],
+                    selection_probabilities=[0.6, 0.4],
                     learner__learning_rate=0.3,
                     learner__inverse_temperature=2.0,
                 );
@@ -909,7 +1276,7 @@ end
             turing_session_of_combined_model(
                 with_point_mass,
                 (;
-                    mixture_weights=[0.6, 0.4],
+                    selection_probabilities=[0.6, 0.4],
                     learner__learning_rate=0.3,
                     learner__inverse_temperature=2.0,
                 ),
@@ -918,23 +1285,25 @@ end
         ) ≈ sum(log.(0.6 .* learner .+ 0.4 .* CHOICES_OF_COMBINED_MODELS))
 
         #What the models gave for an output, made into what the mixture gives for it
-        @test extension.mixture_output((0.5, 0.5), (NoValue(), NoValue())) === NoValue()
-        @test extension.mixture_output((0.5, 0.5), (Deterministic(1.0), Normal(0, 1))).distributions_of_models ===
-            (Dirac(1.0), Normal(0, 1))
-        @test_throws "On a timestep, some models of a ModelMixture gave an output and others gave none for it, NoValue(), but the output of a mixture is mixed from what every model gives for it, or isn't given when none of them gives it." extension.mixture_output(
-            (0.5, 0.5), (NoValue(), Normal(0, 1))
+        @test extension.mixture_output(log.((0.5, 0.5)), (NoValue(), NoValue())) ===
+            NoValue()
+        @test extension.mixture_output(
+            log.((0.5, 0.5)), (Deterministic(1.0), Normal(0, 1))
+        ).distributions_of_models === (Dirac(1.0), Normal(0, 1))
+        @test_throws "On a timestep, some models of a ModelSelection gave an output and others gave none for it, NoValue(), but a fit which sums the selected model out mixes the output from what every model gives for it, or leaves it out when none of them gives it." extension.mixture_output(
+            log.((0.5, 0.5)), (NoValue(), Normal(0, 1))
         )
-        @test_throws "A model of a ModelMixture gave Deterministic{Symbol}(:left), of type Deterministic{Symbol}, for an output, but a fitted mixture mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass." extension.mixture_output(
-            (0.5, 0.5), (Deterministic(:left), Normal(0, 1))
+        @test_throws "A model of a ModelSelection gave Deterministic{Symbol}(:left), of type Deterministic{Symbol}, for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass." extension.mixture_output(
+            log.((0.5, 0.5)), (Deterministic(:left), Normal(0, 1))
         )
-        @test_throws "The models of a ModelMixture or a ModelSelection gave distributions of different forms for one output on a timestep, Univariate and Multivariate, such as a number from one model and a vector from another, which can't be one output." extension.mixture_output(
-            (0.5, 0.5), (Normal(0, 1), MvNormal([0.0, 0.0], [1.0 0.0; 0.0 1.0]))
+        @test_throws "The models of a ModelSelection gave distributions of different forms for one output on a timestep, Univariate and Multivariate, such as a number from one model and a vector from another, which can't be one output." extension.mixture_output(
+            log.((0.5, 0.5)), (Normal(0, 1), MvNormal([0.0, 0.0], [1.0 0.0; 0.0 1.0]))
         )
     end
 
     @testset "MixtureOfOutputs scores a value under the weighted sum of the densities of its models' distributions, and samples from one of them" begin
         mixture = extension.MixtureOfOutputs(
-            (0.7, 0.3), (BernoulliLogit(0.2), Bernoulli(0.9))
+            log.((0.7, 0.3)), (BernoulliLogit(0.2), Bernoulli(0.9))
         )
         @test mixture isa Distribution{Univariate,Discrete}
         @test @inferred(logpdf(mixture, true)) ≈
@@ -953,22 +1322,25 @@ end
         @test sampled == expected
 
         #The kind of values is that of the models' distributions, and continuous when a point mass is mixed with a continuous one
-        continuous = extension.MixtureOfOutputs((0.5, 0.5), (Normal(0, 1), LogNormal(0, 1)))
+        continuous = extension.MixtureOfOutputs(
+            log.((0.5, 0.5)), (Normal(0, 1), LogNormal(0, 1))
+        )
         @test continuous isa Distribution{Univariate,Continuous}
-        @test extension.MixtureOfOutputs((0.5, 0.5), (Dirac(1.0), Normal(0, 1))) isa
+        @test extension.MixtureOfOutputs(log.((0.5, 0.5)), (Dirac(1.0), Normal(0, 1))) isa
             Distribution{Univariate,Continuous}
         @test logpdf(continuous, -1.0) ≈ log(0.5 * pdf(Normal(0, 1), -1.0))
         @test (minimum(continuous), maximum(continuous)) == (-Inf, Inf)
         @test (minimum(mixture), maximum(mixture)) == (false, true)
         @test insupport(continuous, -1.0) && insupport(mixture, true)
         @test !insupport(
-            extension.MixtureOfOutputs((0.5, 0.5), (LogNormal(0, 1), Exponential(1))), -1.0
+            extension.MixtureOfOutputs(log.((0.5, 0.5)), (LogNormal(0, 1), Exponential(1))),
+            -1.0,
         )
 
         #Vectors under a mixture of distributions of vectors, and values that aren't numbers, such as a choice and a time together
         identity_matrix = [1.0 0.0; 0.0 1.0]
         vectors = extension.MixtureOfOutputs(
-            (0.4, 0.6),
+            log.((0.4, 0.6)),
             (MvNormal([0.0, 0.0], identity_matrix), MvNormal([1.0, 1.0], identity_matrix)),
         )
         @test vectors isa Distribution{Multivariate,Continuous}
@@ -979,7 +1351,7 @@ end
         )
         @test length(rand(Xoshiro(1), vectors)) == 2
         responses = extension.MixtureOfOutputs(
-            (0.4, 0.6),
+            log.((0.4, 0.6)),
             (
                 choice_and_time(distributions, 0.3, 2.0),
                 choice_and_time(distributions, 0.8, 1.0),
@@ -1013,18 +1385,18 @@ end
         @test extension.selected_output(1, (Bernoulli(0.9), NoValue())) === Bernoulli(0.9)
     end
 
-    @testset "A ModelMixture gives the mixture of its one output on a timestep, and with more outputs what the models gave for each, which isn't scored or sampled on its own" begin
+    @testset "A ModelSelection which a fit sums out gives the mixture of its one output on a timestep, and with more outputs what the models gave for each, which isn't scored or sampled on its own" begin
         weights = (0.3, 0.7)
         one_output = @inferred extension.mix_each_output(
-            weights, ((; choice=BernoulliLogit(-0.5)), (; choice=BernoulliLogit(1.0)))
+            log.(weights), ((; choice=BernoulliLogit(-0.5)), (; choice=BernoulliLogit(1.0)))
         )
         @test one_output.choice === extension.MixtureOfOutputs(
-            weights, (BernoulliLogit(-0.5), BernoulliLogit(1.0))
+            log.(weights), (BernoulliLogit(-0.5), BernoulliLogit(1.0))
         )
 
         #The outputs of models which give a choice and a rating, of different types, with the weights in each
         two_outputs = @inferred extension.mix_each_output(
-            weights,
+            log.(weights),
             (
                 (; choice=BernoulliLogit(-0.5), rating=Normal(-0.5, 1.0)),
                 (; choice=BernoulliLogit(1.0), rating=Normal(1.0, 1.0)),
@@ -1032,37 +1404,39 @@ end
         )
         @test keys(two_outputs) === (:choice, :rating)
         @test two_outputs.choice === extension.JointlyMixedOutput(
-            weights, (BernoulliLogit(-0.5), BernoulliLogit(1.0))
+            log.(weights), (BernoulliLogit(-0.5), BernoulliLogit(1.0))
         )
-        @test two_outputs.rating ===
-            extension.JointlyMixedOutput(weights, (Normal(-0.5, 1.0), Normal(1.0, 1.0)))
+        @test two_outputs.rating === extension.JointlyMixedOutput(
+            log.(weights), (Normal(-0.5, 1.0), Normal(1.0, 1.0))
+        )
         @test two_outputs isa extension.JointlyMixedOutputs
         @test !(two_outputs.choice isa Distribution)
-        @test_throws "An output of a ModelMixture whose models give more than one output can't be scored on its own: every output of a timestep is from the same model, so the outputs of a timestep are scored together, as a fitted session does. A JointMixtureOfOutputs is their distribution together, and CognitiveModeling.marginal_distribution and CognitiveModeling.conditional_distribution give that of some of them." logpdf(
+        @test_throws "An output of a ModelSelection which a fit sums out, and whose models give more than one output, can't be scored on its own: every output of a timestep is from the same model, so the outputs of a timestep are scored together, as a fitted session does. A JointMixtureOfOutputs is their distribution together, and CognitiveModeling.marginal_distribution and CognitiveModeling.conditional_distribution give that of some of them." logpdf(
             two_outputs.choice, true
         )
-        @test_throws "An output of a ModelMixture whose models give more than one output can't be sampled on its own: every output of a timestep is from the same model, so the outputs of a timestep are sampled together, as a fitted session does." rand(
+        @test_throws "An output of a ModelSelection which a fit sums out, and whose models give more than one output, can't be sampled on its own: every output of a timestep is from the same model, so the outputs of a timestep are sampled together, as a fitted session does." rand(
             Xoshiro(1), two_outputs.choice
         )
 
         #An output that no model gives, a number without randomness, and what can't be mixed, as for the one output of a mixture
-        @test extension.jointly_mixed_output(weights, (NoValue(), NoValue())) === NoValue()
+        @test extension.jointly_mixed_output(log.(weights), (NoValue(), NoValue())) ===
+            NoValue()
         @test extension.jointly_mixed_output(
-            weights, (Deterministic(1.0), Normal(0, 1))
+            log.(weights), (Deterministic(1.0), Normal(0, 1))
         ).distributions_of_models === (Dirac(1.0), Normal(0, 1))
-        @test_throws "On a timestep, some models of a ModelMixture gave an output and others gave none for it, NoValue(), but the output of a mixture is mixed from what every model gives for it, or isn't given when none of them gives it." extension.jointly_mixed_output(
-            weights, (NoValue(), Normal(0, 1))
+        @test_throws "On a timestep, some models of a ModelSelection gave an output and others gave none for it, NoValue(), but a fit which sums the selected model out mixes the output from what every model gives for it, or leaves it out when none of them gives it." extension.jointly_mixed_output(
+            log.(weights), (NoValue(), Normal(0, 1))
         )
-        @test_throws "A model of a ModelMixture gave Deterministic{Symbol}(:left), of type Deterministic{Symbol}, for an output, but a fitted mixture mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass." extension.jointly_mixed_output(
-            weights, (Deterministic(:left), Normal(0, 1))
+        @test_throws "A model of a ModelSelection gave Deterministic{Symbol}(:left), of type Deterministic{Symbol}, for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass." extension.jointly_mixed_output(
+            log.(weights), (Deterministic(:left), Normal(0, 1))
         )
-        @test_throws "The models of a ModelMixture or a ModelSelection gave distributions of different forms for one output on a timestep, Univariate and Multivariate, such as a number from one model and a vector from another, which can't be one output." extension.jointly_mixed_output(
-            weights, (Normal(0, 1), MvNormal([0.0, 0.0], [1.0 0.0; 0.0 1.0]))
+        @test_throws "The models of a ModelSelection gave distributions of different forms for one output on a timestep, Univariate and Multivariate, such as a number from one model and a vector from another, which can't be one output." extension.jointly_mixed_output(
+            log.(weights), (Normal(0, 1), MvNormal([0.0, 0.0], [1.0 0.0; 0.0 1.0]))
         )
 
-        #A model which is itself a mixture of models with more than one output isn't mixed with others
-        @test_throws "A model of a ModelMixture is itself a ModelMixture whose models give more than one output, whose outputs are scored together, and a mixture of such mixtures isn't fitted. Give the models of all of them in one ModelMixture." extension.jointly_mixed_output(
-            weights, (two_outputs.choice, two_outputs.choice)
+        #A model which is itself a selection of models with more than one output, which a fit sums out, isn't mixed with others
+        @test_throws "A model of a ModelSelection which a fit sums out is itself such a ModelSelection whose models give more than one output, whose outputs are scored together, and a mixture of such mixtures isn't fitted. Give the models of all of them in one ModelSelection." extension.jointly_mixed_output(
+            log.(weights), (two_outputs.choice, two_outputs.choice)
         )
     end
 
@@ -1073,7 +1447,7 @@ end
             rating=(Normal(-0.5, 1.0), Normal(1.0, 1.0)),
             time=(Exponential(1.0), Exponential(2.0)),
         )
-        joint = extension.JointMixtureOfOutputs(weights, distributions_of_models)
+        joint = extension.JointMixtureOfOutputs(log.(weights), distributions_of_models)
         @test joint isa Distribution{
             Turing.Distributions.NamedTupleVariate{(:choice, :rating, :time)}
         }
@@ -1119,7 +1493,7 @@ end
         of_models = [
             0.3 * pdf(BernoulliLogit(-0.5), true), 0.7 * pdf(BernoulliLogit(1.0), true)
         ]
-        @test collect(conditional.weights) ≈ of_models ./ sum(of_models)
+        @test collect(exp.(conditional.log_weights)) ≈ of_models ./ sum(of_models)
         @test logpdf(conditional, 0.4) ≈
             log(density((; choice=true, rating=0.4))) - log(density((; choice=true)))
 
@@ -1138,19 +1512,19 @@ end
 
         #Given no values, an output has the weights of the mixture
         @test CognitiveModeling.conditional_distribution(joint, Val(:time), (;)) ===
-            extension.MixtureOfOutputs(weights, distributions_of_models.time)
+            extension.MixtureOfOutputs(log.(weights), distributions_of_models.time)
 
         #A value that only one model gives leaves all the weight on that model, and one that no model gives leaves the weights as they are, where its log density is -Inf
         points = extension.JointMixtureOfOutputs(
-            weights,
+            log.(weights),
             (; side=(Dirac(1.0), Dirac(2.0)), rating=(Normal(-0.5, 1.0), Normal(1.0, 1.0))),
         )
         @test CognitiveModeling.conditional_distribution(
             points, Val(:rating), (; side=2.0)
-        ).weights == (0.0, 1.0)
+        ).log_weights == (-Inf, 0.0)
         @test CognitiveModeling.conditional_distribution(
             points, Val(:rating), (; side=3.0)
-        ).weights === weights
+        ).log_weights === log.(weights)
         @test logpdf(points, (; side=3.0, rating=0.4)) == -Inf
 
         #Components that aren't outputs, a name that isn't in a tuple, and an output given itself are errors
@@ -1176,10 +1550,10 @@ end
         )
     end
 
-    @testset "A session keeps the outputs of each timestep of a ModelMixture whose models give more than one output together, and scores them in a ProductOfJointlyMixedOutputs" begin
+    @testset "A session keeps the outputs of each timestep of a ModelSelection per timestep whose models give more than one output together, and scores them in a ProductOfJointlyMixedOutputs" begin
         weights = (0.3, 0.7)
         outputs_with_values(low, high) = extension.mix_each_output(
-            weights,
+            log.(weights),
             (
                 (; choice=BernoulliLogit(low), rating=Normal(low, 1.0)),
                 (; choice=BernoulliLogit(high), rating=Normal(high, 1.0)),
@@ -1285,7 +1659,7 @@ end
 
         #A value that no model gives has a log density of -Inf, and the values after it on the timestep that of the mixture before it
         points = extension.mix_each_output(
-            weights,
+            log.(weights),
             (
                 (; side=Dirac(1.0), rating=Normal(-0.5, 1.0)),
                 (; side=Dirac(2.0), rating=Normal(1.0, 1.0)),
@@ -1311,22 +1685,22 @@ end
         ) == 0
     end
 
-    @testset "A full model samples the weights of a ModelMixture with the parameters of its models, with NUTS" begin
+    @testset "A full model samples the selection probabilities of a ModelSelection per timestep with the parameters of its models, with NUTS" begin
         sessions_info = sessions_for_test(
-            ModelMixture(learner_and_reactive); impute_missing_actions=false
+            per_timestep(learner_and_reactive); impute_missing_actions=false
         )
         model = full_model(
             TuringBackend(),
             sessions_info,
             IndependentParameters((;
-                mixture_weights=Dirichlet([2.0, 2.0]),
+                selection_probabilities=Dirichlet([2.0, 2.0]),
                 learner__learning_rate=Beta(2, 2),
                 learner__inverse_temperature=LogNormal(0, 0.5),
                 reactive__inverse_temperature=LogNormal(0, 0.5),
             )),
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
-            @varname(cognitive_parameters_model.mixture_weights.sessions),
+            @varname(cognitive_parameters_model.selection_probabilities.sessions),
             @varname(cognitive_parameters_model.learner__learning_rate.sessions),
             @varname(cognitive_parameters_model.learner__inverse_temperature.sessions),
             @varname(cognitive_parameters_model.reactive__inverse_temperature.sessions),
@@ -1336,12 +1710,13 @@ end
         @test all(
             sampled -> all(
                 weights -> length(weights) == 2 && sum(weights) ≈ 1,
-                sampled.cognitive_parameters.mixture_weights,
+                sampled.cognitive_parameters.selection_probabilities,
             ),
             returned(model, chain),
         )
         parameters = sampled_session_parameters(model, chain)
-        @test @varname(S1.mixture_weights) in Turing.FlexiChains.parameters(parameters)
+        @test @varname(S1.selection_probabilities) in
+            Turing.FlexiChains.parameters(parameters)
 
         #The log-likelihood of each choice is that of the mixture
         pointwise = pointwise_loglikelihoods(model, chain; factorize=true)
@@ -1351,103 +1726,252 @@ end
         @test sum(pointwise[name][1, 1].choice) ≈ whole[name][1, 1]
     end
 
-    @testset "A full model samples the selected model of a ModelSelection without gradients, and the parameters of its models with them" begin
-        #Every choice is recorded, since PG throws on a session with a choice that isn't
-        table = (; FULL_TABLE..., choice=coalesce.(FULL_TABLE.choice, true))
-        sessions_info = sessions_for_test(ModelSelection(learner_and_reactive), table)
-        priors_of_models = (;
-            learner__learning_rate=Beta(2, 2),
-            learner__inverse_temperature=LogNormal(0, 0.5),
-            reactive__inverse_temperature=LogNormal(0, 0.5),
-        )
-        selected = @varname(cognitive_parameters_model.selected_model.sessions)
-        of_models = (
-            @varname(cognitive_parameters_model.learner__learning_rate.sessions),
-            @varname(cognitive_parameters_model.learner__inverse_temperature.sessions),
-            @varname(cognitive_parameters_model.reactive__inverse_temperature.sessions),
-        )
-
-        #The number of the model from a categorical prior, and false or true from a Bernoulli prior
-        for (prior, values_of_sessions, possible_values) in (
-            (Categorical([0.4, 0.6]), [1, 2, 2], (1, 2)),
-            (Bernoulli(0.6), [false, true, true], (false, true)),
-        )
-            model = full_model(
-                TuringBackend(),
-                sessions_info,
-                IndependentParameters(merge((; selected_model=prior), priors_of_models)),
-            )
-            @test Set(keys(rand(Xoshiro(1), model))) == Set([selected, of_models...])
-
-            #The first session is the learner's, and the other two the reactive model's
-            given = Dict(
-                selected => values_of_sessions,
-                of_models[1] => [0.3, 0.3, 0.3],
-                of_models[2] => [2.0, 2.0, 2.0],
-                of_models[3] => [1.5, 1.5, 1.5],
-            )
-            log_prior =
-                sum(logpdf.(prior, values_of_sessions)) +
-                3 * (
-                    logpdf(Beta(2, 2), 0.3) +
-                    logpdf(LogNormal(0, 0.5), 2.0) +
-                    logpdf(LogNormal(0, 0.5), 1.5)
-                )
-            log_likelihood = sum(enumerate(unique(table.id))) do (session, id)
-                rows = findall(==(id), table.id)
-                rewards = table.reward[rows]
-                choices = table.choice[rows]
-                likelihoods = if session == 1
-                    likelihoods_of_learner(0.3, 2.0; rewards, choices)
-                else
-                    likelihoods_of_reactive(1.5; rewards, choices)
-                end
-                return sum(log.(likelihoods))
-            end
-            @test logjoint(model, given) ≈ log_prior + log_likelihood
-
-            #The selected model with MH and with PG, and the parameters of the models with NUTS, which only adapts inside Gibbs when sample is given the number of adaptation steps
-            for discrete_sampler in (MH(), PG(10))
-                chain = sample(
-                    Xoshiro(1),
-                    model,
-                    Gibbs(of_models => NUTS(), selected => discrete_sampler),
-                    10;
-                    nadapts=10,
-                    discard_initial=10,
-                    progress=false,
-                )
-                @test size(chain, 1) == 10
-                @test all(
-                    sampled -> all(
-                        in(possible_values), sampled.cognitive_parameters.selected_model
+    #The likelihood of the choices of each session of FULL_TABLE under each model, with the parameters of the models, and the probability of each model given them, when each session draws one model with the probabilities
+    table = (; FULL_TABLE..., choice=coalesce.(FULL_TABLE.choice, true))
+    function log_likelihoods_of_sessions(parameters; table=table)
+        return map(unique(table.id)) do id
+            rows = findall(==(id), table.id)
+            rewards = table.reward[rows]
+            choices = table.choice[rows]
+            return (
+                sum(
+                    log.(
+                        likelihoods_of_learner(
+                            parameters.learner__learning_rate,
+                            parameters.learner__inverse_temperature;
+                            rewards,
+                            choices,
+                        ),
                     ),
-                    returned(model, chain),
-                )
-
-                #The probability of each model for each session is the share of the samples in which the session selects it
-                probabilities = model_selection_posterior(model, chain)
-                @test keys(probabilities) == (:session_id, :learner, :reactive)
-                @test probabilities.session_id == ["S1", "S2", "S3"]
-                selects_learner = first(possible_values)
-                @test probabilities.learner == [
-                    count(sample -> sample[session] == selects_learner, chain[selected]) /
-                    10 for session in 1:3
-                ]
-                @test probabilities.learner .+ probabilities.reactive == ones(3)
-            end
+                ),
+                sum(
+                    log.(
+                        likelihoods_of_reactive(
+                            parameters.reactive__inverse_temperature; rewards, choices
+                        ),
+                    ),
+                ),
+            )
         end
+    end
+    function posterior_of_learner(log_likelihoods, probabilities)
+        of_learner = probabilities[1] * exp(log_likelihoods[1])
+        of_reactive = probabilities[2] * exp(log_likelihoods[2])
+        return of_learner / (of_learner + of_reactive)
+    end
+    priors_of_models = (;
+        learner__learning_rate=Beta(2, 2),
+        learner__inverse_temperature=LogNormal(0, 0.5),
+        reactive__inverse_temperature=LogNormal(0, 0.5),
+    )
+    of_models = (
+        @varname(cognitive_parameters_model.learner__learning_rate.sessions),
+        @varname(cognitive_parameters_model.learner__inverse_temperature.sessions),
+        @varname(cognitive_parameters_model.reactive__inverse_temperature.sessions),
+    )
+    selected_of_sessions = [
+        @varname(sessions[session].initial_cognitive_state.selected_model) for
+        session in 1:3
+    ]
 
-        #A chain of another kind and a model of one's own are errors, which say what to give
+    @testset "A full model samples the selected model of each session of a ModelSelection which a fit samples without gradients, and the parameters of its models with them" begin
+        sessions_info = sessions_for_test(sampled_selection(learner_and_reactive), table)
         model = full_model(
             TuringBackend(),
             sessions_info,
-            IndependentParameters(
-                merge((; selected_model=Categorical([0.4, 0.6])), priors_of_models)
-            ),
+            IndependentParameters(priors_of_models);
+            fixed_cognitive_parameters=(; selection_probabilities=[0.4, 0.6]),
         )
+        #A model with a variable in each session, which DynamicPPL warns about each time it makes the vector of the sessions, so the warnings are absorbed here and below
+        @test Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), model))) ==
+            Set([of_models..., selected_of_sessions...])
+
+        #The first session is the learner's, and the other two the reactive model's
+        values_of_models = (;
+            learner__learning_rate=0.3,
+            learner__inverse_temperature=2.0,
+            reactive__inverse_temperature=1.5,
+        )
+        given = Dict(
+            of_models[1] => fill(0.3, 3),
+            of_models[2] => fill(2.0, 3),
+            of_models[3] => fill(1.5, 3),
+            (
+                selected_of_sessions[session] => selected for
+                (session, selected) in enumerate((1, 2, 2))
+            )...,
+        )
+        log_prior =
+            log(0.4) +
+            2 * log(0.6) +
+            3 * (
+                logpdf(Beta(2, 2), 0.3) +
+                logpdf(LogNormal(0, 0.5), 2.0) +
+                logpdf(LogNormal(0, 0.5), 1.5)
+            )
+        of_sessions = log_likelihoods_of_sessions(values_of_models)
+        @test logjoint(model, given) ≈
+            log_prior + of_sessions[1][1] + of_sessions[2][2] + of_sessions[3][2]
+
+        #The selected models with MH, each session's on its own, and with PG, which takes every variable of the sessions together, and the parameters of the models with NUTS, which only adapts inside Gibbs when sample is given the number of adaptation steps
+        for discrete_components in (
+            Tuple(selected => MH() for selected in selected_of_sessions),
+            (@varname(sessions) => PG(10),),
+        )
+            chain = @test_logs match_mode = :any sample(
+                Xoshiro(1),
+                model,
+                Gibbs(of_models => NUTS(), discrete_components...),
+                10;
+                nadapts=10,
+                discard_initial=10,
+                progress=false,
+            )
+            @test size(chain, 1) == 10
+
+            #The probability of each model for each session is the share of the samples in which the session selects it
+            probabilities = @test_logs match_mode = :any model_selection_posterior(
+                model, chain
+            )
+            @test keys(probabilities) == (:session_id, :learner, :reactive)
+            @test probabilities.session_id == ["S1", "S2", "S3"]
+            @test probabilities.learner == [
+                count(==(1), vec(chain[selected])) / 10 for selected in selected_of_sessions
+            ]
+            @test probabilities.learner .+ probabilities.reactive == ones(3)
+        end
+
+        #A chain of another kind is an error, which says what to give
         @test_throws "model_selection_posterior(model, chain) takes a FlexiChain, but the chain is of type" model_selection_posterior(
             model, [1.0 2.0]
         )
+    end
+
+    @testset "A full model of a ModelSelection which a fit sums out has no discrete variable, and its posterior is the mean over the samples of each session's probability of each model given its choices" begin
+        sessions_info = sessions_for_test(ModelSelection(learner_and_reactive), table)
+        model = full_model(
+            TuringBackend(), sessions_info, IndependentParameters(priors_of_models)
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(of_models)
+        chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
+        @test size(chain, 1) == 20
+
+        #The probability of each session's models given its choices, with the equal probabilities by default, by hand for each sample
+        posterior = model_selection_posterior(model, chain)
+        samples = returned(model, chain)
+        by_hand = zeros(3)
+        for sampled in samples, session in 1:3
+            parameters = map(values -> values[session], sampled.cognitive_parameters)
+            by_hand[session] +=
+                posterior_of_learner(
+                    log_likelihoods_of_sessions(parameters)[session], (0.5, 0.5)
+                ) / length(samples)
+        end
+        @test posterior.learner ≈ by_hand
+        @test posterior.learner .+ posterior.reactive ≈ ones(3)
+
+        #How common each model is, as a Dirichlet prior shared by the sessions, which NUTS samples with the rest
+        how_common = full_model(
+            TuringBackend(),
+            sessions_info,
+            (
+                IdenticalParameters((; selection_probabilities=Dirichlet([1.0, 1.0]))),
+                IndependentParameters(priors_of_models),
+            ),
+        )
+        chain = sample(Xoshiro(2), how_common, NUTS(), 10; progress=false)
+        @test all(
+            sampled -> all(
+                probabilities -> sum(probabilities) ≈ 1,
+                sampled.cognitive_parameters.selection_probabilities,
+            ),
+            returned(how_common, chain),
+        )
+        @test length(model_selection_posterior(how_common, chain).learner) == 3
+
+        #The returned values of sessions which save the posterior give the same
+        saving = MultipleSessionsInfo(
+            sessions_info;
+            save_cognitive_trajectories=SaveTrajectories(;
+                states=:log_model_selection_posterior
+            ),
+        )
+        saving_model = full_model(
+            TuringBackend(), saving, IndependentParameters(priors_of_models)
+        )
+        chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
+        @test model_selection_posterior(returned(saving_model, chain), saving) ==
+            model_selection_posterior(model, chain)
+        #and those of sessions which don't are the error that says how to save it
+        @test_throws "Save it with save_cognitive_trajectories = SaveTrajectories(; states = :log_model_selection_posterior)" model_selection_posterior(
+            returned(model, chain), sessions_info
+        )
+    end
+
+    @testset "A fit which samples the selected model and one which sums it out give the same posterior of each session" begin
+        #With the parameters of the models fixed, so that the sampled fit has only the selected models, and the posterior given them is known exactly
+        values_of_models = (;
+            learner__learning_rate=0.3,
+            learner__inverse_temperature=2.0,
+            reactive__inverse_temperature=1.5,
+        )
+        parameters = merge((; selection_probabilities=[0.4, 0.6]), values_of_models)
+        exact = [
+            posterior_of_learner(log_likelihoods, (0.4, 0.6)) for
+            log_likelihoods in log_likelihoods_of_sessions(values_of_models)
+        ]
+
+        summed_out = full_model(
+            TuringBackend(),
+            sessions_for_test(ModelSelection(learner_and_reactive), table),
+            FixedParameters(parameters),
+        )
+        @test isempty(keys(rand(Xoshiro(1), summed_out)))
+        chain = sample(Xoshiro(1), summed_out, Prior(), 5; progress=false)
+        @test model_selection_posterior(summed_out, chain).learner ≈ exact
+
+        sampled = full_model(
+            TuringBackend(),
+            sessions_for_test(sampled_selection(learner_and_reactive), table),
+            FixedParameters(parameters),
+        )
+        chain = @test_logs match_mode = :any sample(
+            Xoshiro(1),
+            sampled,
+            Gibbs((selected => MH() for selected in selected_of_sessions)...),
+            4000;
+            progress=false,
+        )
+        sampled_posterior = @test_logs match_mode = :any model_selection_posterior(
+            sampled, chain
+        )
+        @test isapprox(sampled_posterior.learner, exact; atol=0.05)
+    end
+
+    @testset "A full model samples the selected model of each timestep of a ModelSelection per timestep which a fit samples" begin
+        sessions_info = sessions_for_test(
+            ModelSelection(learner_and_reactive, SelectedPerTimestep(), SampledFitting()),
+            table,
+        )
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            FixedParameters(
+                merge((; selection_probabilities=[0.4, 0.6]), parameters_of_models)
+            ),
+        )
+        variables = collect(keys(@test_logs match_mode = :any rand(Xoshiro(1), model)))
+        @test length(variables) == length(table.id)
+        @test @varname(sessions[3].timesteps[4].selected_model) in variables
+        chain = @test_logs match_mode = :any sample(
+            Xoshiro(1), model, Prior(), 20; progress=false
+        )
+        table_of_timesteps = @test_logs match_mode = :any model_selection_posterior(
+            model, chain
+        )
+        @test keys(table_of_timesteps) == (:session_id, :timestep, :learner, :reactive)
+        @test table_of_timesteps.session_id == table.id
+        @test table_of_timesteps.timestep == [1, 2, 3, 1, 2, 1, 2, 3, 4]
+        @test table_of_timesteps.learner .+ table_of_timesteps.reactive ≈ ones(9)
     end
 end

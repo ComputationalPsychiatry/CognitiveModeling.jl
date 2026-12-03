@@ -1196,7 +1196,10 @@ function CognitiveModeling.initialize_state(
 )
     return (;
         perception=initialize_state(
-            model.perception, CognitiveModeling.context_of_submodel(context, :perception)
+            model.perception,
+            InitializationContext(
+                context.parameters.perception, context.rng, context.who_starts
+            ),
         )
     )
 end
@@ -1253,7 +1256,10 @@ function CognitiveModeling.initialize_state(
 )
     return (;
         learning=initialize_state(
-            perception.learning, CognitiveModeling.context_of_submodel(context, :learning)
+            perception.learning,
+            InitializationContext(
+                context.parameters.learning, context.rng, context.who_starts
+            ),
         )
     )
 end
@@ -1563,9 +1569,9 @@ function log_density_of_latents_by_hand(model::EveryFeature, parameters, latents
     )
 end
 
-## Mixtures and selections of models ##
-#The parameters of one model of a mixture or a selection, from the flat parameters of the combined model, where their
-#names start with the name of the model and two underscores
+## Selections of models ##
+#The parameters of one model of a selection, from the flat parameters of the selection, where their names start with the
+#name of the model and two underscores
 function parameters_of_combined_model(parameters::NamedTuple, model_name)
     prefix = "$(model_name)__"
     names = filter(name -> startswith(string(name), prefix), collect(keys(parameters)))
@@ -1574,9 +1580,9 @@ function parameters_of_combined_model(parameters::NamedTuple, model_name)
     )
 end
 
-#The likelihood of the outputs of one timestep under one model of a mixture, by hand: the model received every input and
-#every output before it, whichever model gave them, so it is what the timestep adds to the model's log likelihood of the
-#timesteps up to it
+#The likelihood of the outputs of one timestep under one model of a selection, by hand: the model received every input
+#and every output before it, whichever model gave them, so it is what the timestep adds to the model's log likelihood of
+#the timesteps up to it
 function likelihood_of_timestep_by_hand(model, parameters, timesteps, t)
     return exp(
         log_likelihood_by_hand(model, parameters, timesteps[1:t]) -
@@ -1584,15 +1590,21 @@ function likelihood_of_timestep_by_hand(model, parameters, timesteps, t)
     )
 end
 
-#The log likelihood of the outputs of a mixture of models by hand: on each timestep, the logarithm of the sum of the
-#likelihoods of its outputs under each model, each times the weight of the model
-function log_likelihood_by_hand(model::ModelMixture, parameters, timesteps, latents=(;))
+#The log likelihood of the outputs of a selection per timestep which a fit sums out, by hand: on each timestep, the
+#logarithm of the sum of the likelihoods of its outputs under each model, each times the probability of the model
+function log_likelihood_by_hand(
+    model::CognitiveModeling.SelectionWith{SelectedPerTimestep,MarginalizedFitting},
+    parameters,
+    timesteps,
+    latents=(;),
+)
     model_names = keys(model.models)
     return sum(eachindex(timesteps); init=0.0) do t
         return log(
             sum(eachindex(model_names)) do index
                 name = model_names[index]
-                return parameters.mixture_weights[index] * likelihood_of_timestep_by_hand(
+                return parameters.selection_probabilities[index] *
+                       likelihood_of_timestep_by_hand(
                     model.models[name],
                     parameters_of_combined_model(parameters, name),
                     timesteps,
@@ -1603,11 +1615,79 @@ function log_likelihood_by_hand(model::ModelMixture, parameters, timesteps, late
     end
 end
 
-#The log likelihood of the outputs of a selection of models by hand: that of the selected model, the second for true
-function log_likelihood_by_hand(model::ModelSelection, parameters, timesteps, latents=(;))
-    selected = parameters.selected_model
-    name = keys(model.models)[selected isa Bool ? selected + 1 : selected]
+#The log likelihood of the outputs of a selection per session which a fit sums out, by hand: the logarithm of the sum of
+#the likelihoods of the whole session under each model, each times the probability of the model
+function log_likelihood_by_hand(
+    model::CognitiveModeling.SelectionWith{SelectedPerSession,MarginalizedFitting},
+    parameters,
+    timesteps,
+    latents=(;),
+)
+    model_names = keys(model.models)
+    return log(
+        sum(eachindex(model_names)) do index
+            name = model_names[index]
+            return parameters.selection_probabilities[index] * exp(
+                log_likelihood_by_hand(
+                    model.models[name],
+                    parameters_of_combined_model(parameters, name),
+                    timesteps,
+                ),
+            )
+        end,
+    )
+end
+
+#The log likelihood of the outputs of a selection per session which a fit samples, by hand: that of the sampled model
+function log_likelihood_by_hand(
+    model::CognitiveModeling.SelectionWith{SelectedPerSession,SampledFitting},
+    parameters,
+    timesteps,
+    latents,
+)
+    name = keys(model.models)[latents.selected_model]
     return log_likelihood_by_hand(
         model.models[name], parameters_of_combined_model(parameters, name), timesteps
+    )
+end
+
+#The log likelihood of the outputs of a selection per timestep which a fit samples, by hand: on each timestep, the
+#likelihood of its outputs under the model sampled for it
+function log_likelihood_by_hand(
+    model::CognitiveModeling.SelectionWith{SelectedPerTimestep,SampledFitting},
+    parameters,
+    timesteps,
+    latents,
+)
+    model_names = keys(model.models)
+    return sum(eachindex(timesteps); init=0.0) do t
+        name = model_names[latents.selected_model[t]]
+        return log(
+            likelihood_of_timestep_by_hand(
+                model.models[name],
+                parameters_of_combined_model(parameters, name),
+                timesteps,
+                t,
+            ),
+        )
+    end
+end
+
+#The log density of the models that a selection which a fit samples selected: the probability of the model of the
+#session, or of the model of each timestep
+function log_density_of_latents_by_hand(
+    model::CognitiveModeling.SelectionWith{SelectedPerSession,SampledFitting},
+    parameters,
+    latents,
+)
+    return log(parameters.selection_probabilities[latents.selected_model])
+end
+function log_density_of_latents_by_hand(
+    model::CognitiveModeling.SelectionWith{SelectedPerTimestep,SampledFitting},
+    parameters,
+    latents,
+)
+    return sum(
+        index -> log(parameters.selection_probabilities[index]), latents.selected_model
     )
 end

@@ -202,8 +202,9 @@ marker that the data has for them otherwise, such as `UnimputedMissingValue()` o
 output and which outputs to condition on at the timestep, as
 [`find_outputs_to_condition_on`](@ref) gives it, so that their values can be scored against
 the distributions at the end of the session, and whether the model's parameters are valid,
-as it gave it in its [`ModelOutput`](@ref). The row is read here and not given. Used by
-[`turing_run_timestep_both_models`](@ref).
+as it gave it in its [`ModelOutput`](@ref). The new state is what
+[`state_after_outputs`](@ref) gives once the outputs are known. The row is read here and not
+given. Used by [`turing_run_timestep_both_models`](@ref).
 """
 Turing.@model function turing_run_timestep_one_model(
     model, context, data_columns, row_type, t
@@ -225,11 +226,16 @@ Turing.@model function turing_run_timestep_one_model(
         data_output, model_output.output_distribution, model
     )
 
+    #A state which depends on the outputs once they are known, as the posterior probability of each model of a selection whose selected model the fit sums out, is updated with them
+    new_state = state_after_outputs(
+        model, model_output.new_state, model_output.output_distribution, output
+    )
+
     #Return the outputs, the model's new state, the distributions it gave, which outputs to condition on and whether the parameters are valid. The outputs can have one of two types, so they go in through build_named_entry
     return merge(
         build_named_entry(Val(:output), output),
         (;
-            new_state=model_output.new_state,
+            new_state=new_state,
             output_distribution=model_output.output_distribution,
             outputs_to_condition_on=outputs_to_condition_on,
             parameters_valid=model_output.parameters_valid,

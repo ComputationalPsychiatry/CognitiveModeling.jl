@@ -4,7 +4,7 @@ These are only used inside the package, and can change without notice. What user
 is under [API](@ref).
 
 - [Defining models](defining_models.md), and
-  [mixtures and selections of models](model_mixture_and_selection.md)
+  [selections of models](model_mixture_and_selection.md)
 - [Simulation](simulation.md)
 - [Saving trajectories](saving_trajectories.md)
 - [Fitting](fitting.md), with the internals of

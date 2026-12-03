@@ -67,19 +67,18 @@ CognitiveModeling.continuous_parameter_names
 ## Bundling the parameters of submodels
 
 A model is given its parameters and those of its submodels in one flat `NamedTuple`, and
-reads those of each submodel under the submodel's name. These go from one form to the other,
-and give a submodel the context it initializes with.
+reads those of each submodel under the submodel's name. These go from one form to the other.
 
 ```@docs
 CognitiveModeling.bundle_parameters
 CognitiveModeling.flatten_parameters
-CognitiveModeling.context_of_submodel
 ```
 
-## Mixtures and selections of models
+## Selections of models
 
-Several models can be combined into one model, whose outputs are those of one of them: of
-one that is drawn on each timestep, or of one that a parameter selects.
+Several models can be combined into one model, whose outputs are those of one of them,
+selected for a whole session or on each timestep, with probabilities that are a parameter of
+the selection.
 
 ```@autodocs
 Modules = [CognitiveModeling]

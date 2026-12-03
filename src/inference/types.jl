@@ -163,14 +163,15 @@ table.
 - `include_environment::Union{Nothing, Bool}=nothing`: whether the session includes
   `environment`, so that it runs on every timestep. By default, with `nothing`, it is
   included where an observation or an action is `ImputedMissingValue()` or
-  [`SimulatedMissingValue`](@ref), or where `save_environment_trajectories` saves anything:
-  the scored observations then inform what is imputed, such as which arm of a bandit a
-  missing choice was, from the reward that followed. It is also included in every session of
-  an inference backend's full model that estimates the environment's parameters, so that the
-  observations inform them. Otherwise it is left out, since the scores of its observations
-  would be the same for every value of the parameters, and the session has none of its
-  variables. With `true` it is always included, such as for a model of one's own which
-  estimates its parameters. With `false` it never is: an observation that is
+  [`SimulatedMissingValue`](@ref), where `save_environment_trajectories` saves anything, or
+  where the environment is a [`ModelSelection`](@ref): the scored observations then inform
+  what is imputed, such as which arm of a bandit a missing choice was, from the reward that
+  followed, and which of its models the environment selected. It is also included in every
+  session of an inference backend's full model that estimates the environment's parameters,
+  so that the observations inform them. Otherwise it is left out, since the scores of its
+  observations would be the same for every value of the parameters, and the session has none
+  of its variables. With `true` it is always included, such as for a model of one's own
+  which estimates its parameters. With `false` it never is: an observation that is
   `ImputedMissingValue()` and a selection in `save_environment_trajectories` are then
   errors, and an action that is `ImputedMissingValue()` is imputed without the observations
   informing it.
