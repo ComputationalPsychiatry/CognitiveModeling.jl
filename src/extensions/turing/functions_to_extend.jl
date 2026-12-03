@@ -71,7 +71,7 @@ enough for most models, since a starting state that is fitted is simply one that
 from a parameter there: a fitted session runs it with the parameters of each evaluation, so
 a prior on the parameter is a prior on the starting state. A model which samples something
 of its own when it initializes, as its method of
-[`with_stochastic_initialization`](@ref) says, needs to add a method, and sample it with
+[`is_stochastic_at_initialization`](@ref) says, needs to add a method, and sample it with
 `~`, as for [`turing_timestep_model`](@ref), and a fit of such a model without one is an
 error. Its variables are named under `initial_cognitive_state`, or
 `initial_environment_state` for an environment model.
@@ -83,7 +83,7 @@ using Turing
 
 struct UncertainStart <: AbstractCognitiveModel end
 
-CognitiveModeling.with_stochastic_initialization(model::UncertainStart) = true
+CognitiveModeling.is_stochastic_at_initialization(model::UncertainStart) = true
 
 #Where the expected reward starts, drawn around the parameter for it in a simulation
 function CognitiveModeling.initialize_state(

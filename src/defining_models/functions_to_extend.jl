@@ -76,7 +76,7 @@ Every model must add a method of this function, which throws an error otherwise.
 a `NamedTuple` with one entry for each state in the model's attributes, also when the state
 is a single object, as in `(; rl_env)`, and a model without a state returns an empty
 `NamedTuple`, `(;)`. A model whose initial state is random samples it from `context.rng`,
-and says so with [`with_stochastic_initialization`](@ref). For use within PPLs, this
+and says so with [`is_stochastic_at_initialization`](@ref). For use within PPLs, this
 function can also have special implementations: see the documentation for the specific PPL
 for details.
 
@@ -394,7 +394,7 @@ function is_stochastic(model::AbstractTimestepModel)
 end
 
 """
-    with_stochastic_initialization(model::AbstractTimestepModel)
+    is_stochastic_at_initialization(model::AbstractTimestepModel)
 
 Return whether `model`, a cognitive model or an environment model, samples randomly when it
 creates the state it starts from, from the random number generator in the context that
@@ -411,13 +411,13 @@ variables of the fit. A fit of a model which returns `true` without one is an er
 ```jldoctest
 julia> struct StartsUncertain <: AbstractCognitiveModel end
 
-julia> CognitiveModeling.with_stochastic_initialization(model::StartsUncertain) = true;
+julia> CognitiveModeling.is_stochastic_at_initialization(model::StartsUncertain) = true;
 
-julia> CognitiveModeling.with_stochastic_initialization(StartsUncertain())
+julia> CognitiveModeling.is_stochastic_at_initialization(StartsUncertain())
 true
 ```
 """
-function with_stochastic_initialization(model::AbstractTimestepModel)
+function is_stochastic_at_initialization(model::AbstractTimestepModel)
     return false
 end
 

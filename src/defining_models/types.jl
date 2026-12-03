@@ -376,7 +376,7 @@ Each argument is kept in a field of the same name, such as `context.parameters`.
   [`context_of_submodel`](@ref) gives a submodel its own.
 - `rng=default_rng()`: the random number generator to sample from if the state that the
   model starts from is random, so that a simulation can be reproduced. A model which samples
-  from it says so with [`with_stochastic_initialization`](@ref).
+  from it says so with [`is_stochastic_at_initialization`](@ref).
 - `who_starts=UnknownWhoStarts()`: who moves first on each timestep, [`AgentStarts`](@ref)
   or [`EnvironmentStarts`](@ref) as the simulation or the fitted session was told, or
   [`UnknownWhoStarts`](@ref) when neither is known.

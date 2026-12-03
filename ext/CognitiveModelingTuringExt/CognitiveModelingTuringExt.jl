@@ -64,7 +64,7 @@ using CognitiveModeling:
 using CognitiveModeling:
     stopping_criterion_of_either_model, check_stopping_criterion_not_met
 using CognitiveModeling: data_continues_after, session_parameters_valid
-using CognitiveModeling: is_stochastic, with_stochastic_initialization, describe_model
+using CognitiveModeling: is_stochastic, is_stochastic_at_initialization, describe_model
 using CognitiveModeling: context_of_submodel
 using CognitiveModeling:
     CombinationOfModels,

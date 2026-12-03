@@ -54,11 +54,11 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
     offset ~ Normal(0, 1)
     return (; total=context.parameters.start + offset)
 end
-CognitiveModeling.with_stochastic_initialization(model::SamplesWhenInitializing) = true
+CognitiveModeling.is_stochastic_at_initialization(model::SamplesWhenInitializing) = true
 
 #Says that it samples when it initializes, without a Turing version of its initialization
 struct DrawsItsStartWithoutTuringVersion <: AbstractCognitiveModel end
-function CognitiveModeling.with_stochastic_initialization(
+function CognitiveModeling.is_stochastic_at_initialization(
     model::DrawsItsStartWithoutTuringVersion
 )
     return true
@@ -197,7 +197,7 @@ struct DownstreamModelWithoutMethod <: AbstractDownstreamModel end
     end
 
     @testset "A model which says it samples when it initializes needs a Turing version of its initialization, or the default throws" begin
-        @test_throws "A cognitive model of type DrawsItsStartWithoutTuringVersion samples when it initializes, as its method of CognitiveModeling.with_stochastic_initialization says, but it has no method of CognitiveModeling.turing_initialize_state. Give it one which samples with ~" turing_initialize_state(
+        @test_throws "A cognitive model of type DrawsItsStartWithoutTuringVersion samples when it initializes, as its method of CognitiveModeling.is_stochastic_at_initialization says, but it has no method of CognitiveModeling.turing_initialize_state. Give it one which samples with ~" turing_initialize_state(
             DrawsItsStartWithoutTuringVersion(), InitializationContext((;))
         )()
         #So does a fitted session of it, when it is evaluated
@@ -211,7 +211,7 @@ struct DownstreamModelWithoutMethod <: AbstractDownstreamModel end
             session_model(TuringBackend(), session_info, (;)), (;)
         )
         #With its Turing version, which a model that says so has, its start is a variable
-        @test CognitiveModeling.with_stochastic_initialization(SamplesWhenInitializing())
+        @test CognitiveModeling.is_stochastic_at_initialization(SamplesWhenInitializing())
         @test collect(
             keys(
                 rand(
