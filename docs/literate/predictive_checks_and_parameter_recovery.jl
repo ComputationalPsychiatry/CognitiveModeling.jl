@@ -18,6 +18,7 @@
 using CognitiveModeling
 using Distributions: Bernoulli, BernoulliLogit, Beta, LogNormal, Normal
 using LogExpFunctions: logsumexp
+using MarginalLogDensities: MarginalLogDensities
 using PosteriorStats: compare, loo
 using Random: Xoshiro
 using Statistics: mean, var
@@ -351,6 +352,38 @@ information_criteria = (;
     aic=2 * n_parameters - 2 * maximum_likelihood_estimate.lp,
     bic=n_parameters * log(n_data_points) - 2 * maximum_likelihood_estimate.lp,
 )
+
+# The log evidence of a model, its marginal likelihood, is the logarithm of the probability
+# of the data averaged over the prior of its parameters: how well the model predicted the
+# data before it was fitted to them. The difference between the log evidences of two models
+# is the logarithm of their Bayes factor. DynamicPPL.jl's `marginalize`, with
+# [MarginalLogDensities.jl](https://github.com/ElOceanografo/MarginalLogDensities.jl)
+# loaded, estimates it by Laplace's method: with every variable marginalized, it takes the
+# posterior to be a normal distribution around its mode, and integrates that. The variables
+# are integrated in the unconstrained space that samplers work in, so the log density must
+# include the log-Jacobian of the transformation to that space, as `getlogjoint_internal`
+# does. The default of `marginalize`, `getlogjoint`, leaves it out:
+
+function laplace_log_evidence(model)
+    variables = collect(keys(rand(Xoshiro(11), model)))
+    marginal = DynamicPPL.marginalize(
+        model, variables; getlogprob=DynamicPPL.getlogjoint_internal
+    )
+    return marginal(Float64[])
+end
+log_evidences = (;
+    rescorla_wagner=laplace_log_evidence(model),
+    fixed_preference=laplace_log_evidence(fixed_preference_model),
+)
+
+# The model that learns has the larger log evidence, as it has the larger PSIS-LOO
+# estimate, and the logarithm of the Bayes factor in its favor is:
+
+log_bayes_factor = log_evidences.rescorla_wagner - log_evidences.fixed_preference
+
+# Laplace's method is accurate when the posterior is close to a normal distribution in the
+# unconstrained space. With many parameters, or a posterior far from normal, an estimate by
+# sampling, such as the stepping stone estimate of parallel tempering, can check it.
 
 # ## Turing.jl's functions or the package's
 #
