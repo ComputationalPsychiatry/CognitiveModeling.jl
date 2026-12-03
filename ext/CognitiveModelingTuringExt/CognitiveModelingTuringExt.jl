@@ -108,7 +108,7 @@ using LogExpFunctions: logsumexp
 
 include("extension_defaults.jl")
 #The Turing.jl models of the selections of models, and the distributions of their outputs
-include("defining_models/model_mixture_and_selection.jl")
+include("defining_models/model_selection.jl")
 #The full model, made from its parts, the Turing.jl models of the full model, the sessions, a session and a timestep, each in a file named after it, and the helpers they use, in files named after the models they serve
 include("full_model.jl")
 include("behavioral_models/full_model.jl")

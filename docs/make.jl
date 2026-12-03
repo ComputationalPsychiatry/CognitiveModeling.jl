@@ -94,7 +94,7 @@ makedocs(;
             "generated/predictive_checks_and_parameter_recovery.md",
             "generated/discrete_parameters.md",
             "generated/models_with_submodels.md",
-            "generated/mixtures_and_selections_of_models.md",
+            "generated/selecting_between_models.md",
             "generated/cognitive_abm_with_agents.md",
             "generated/interfacing_with_common_rl.md",
             "generated/interfacing_with_reinforcement_learning.md",
@@ -117,7 +117,7 @@ makedocs(;
         "Internals" => [
             "Overview" => "internals/index.md",
             "Defining models" => "internals/defining_models.md",
-            "Selections of models" => "internals/model_mixture_and_selection.md",
+            "Selections of models" => "internals/model_selection.md",
             "Simulation" => "internals/simulation.md",
             "Saving trajectories" => "internals/saving_trajectories.md",
             "Fitting" => [

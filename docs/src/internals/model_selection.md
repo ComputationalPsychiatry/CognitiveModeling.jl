@@ -1,7 +1,7 @@
 # Internals of selections of models
 
 ```@index
-Pages = ["model_mixture_and_selection.md"]
+Pages = ["model_selection.md"]
 ```
 
 ## Types
@@ -9,7 +9,7 @@ Pages = ["model_mixture_and_selection.md"]
 ```@autodocs
 Modules = [CognitiveModeling]
 Public = false
-Pages = ["defining_models/model_mixture_and_selection.jl"]
+Pages = ["defining_models/model_selection.jl"]
 ```
 
 ## Utility functions

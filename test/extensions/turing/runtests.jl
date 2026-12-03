@@ -63,7 +63,7 @@ end
         include("turing_behavioral_session.jl")
         include("full_model.jl")
         include("submodels.jl")
-        include("model_mixture_and_selection.jl")
+        include("model_selection.jl")
         include("parameter_models.jl")
         include("get_sampled_variables.jl")
         include("predict_session_trajectories.jl")

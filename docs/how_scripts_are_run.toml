@@ -30,7 +30,7 @@
 "predictive_checks_and_parameter_recovery.jl" = { run_in_build = "always", test_tier = "fast" }
 "discrete_parameters.jl" = { run_in_build = "always", test_tier = "fast" }
 "models_with_submodels.jl" = { run_in_build = "always", test_tier = "fast" }
-"mixtures_and_selections_of_models.jl" = { run_in_build = "always", test_tier = "fast" }
+"selecting_between_models.jl" = { run_in_build = "always", test_tier = "fast" }
 "cognitive_abm_with_agents.jl" = { run_in_build = "always", test_tier = "fast" }
 "interfacing_with_common_rl.jl" = { run_in_build = "always", test_tier = "fast" }
 "interfacing_with_reinforcement_learning.jl" = { run_in_build = "never", test_tier = "fast" }
