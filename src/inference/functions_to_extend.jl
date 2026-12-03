@@ -22,9 +22,8 @@ keeps:
 A distribution of one's own can add a method of this function, for the way its values name
 their components, so that a fitted session can score its values when some of their
 components are missing. Without one, an inference backend can take the marginal
-distribution from another package, such as Turing.jl from PartitionedDistributions.jl's
-`marginal` for a distribution of `NamedTuple`s that has a method of it, and otherwise the
-default throws an error which says which method to add.
+distribution from another package, as the documentation of the inference backend
+describes, and otherwise the default throws an error which says which method to add.
 
 # Examples
 A response whose choice is `true` with a probability, and whose response time is exponential
@@ -103,8 +102,7 @@ other component marginalized.
 A distribution of one's own can add a method of this function, for the way its values name
 their components, so that a fitted session can impute the components of its values that
 are missing. Without one, an inference backend can take the conditional distribution from
-another package, such as Turing.jl from PartitionedDistributions.jl's `marginal` and
-`conditional` for a distribution of `NamedTuple`s that has methods of them, and otherwise
+another package, as the documentation of the inference backend describes, and otherwise
 the default throws an error which says which method to add.
 
 # Examples
