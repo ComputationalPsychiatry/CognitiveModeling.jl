@@ -6,23 +6,35 @@
     model_selection_posterior(model, chain)
 
 Return the posterior probability of each model of a [`ModelSelection`](@ref) for fitted
-sessions whose cognitive model or environment is the selection: the share of the samples in
-which the parameter `selected_model` of a session selects the model. When both are
+sessions whose cognitive model or environment is the selection. When both are
 `ModelSelection`s, the probabilities of each are given under `cognitive_model` and
 `environment`.
+
+The probabilities are read from the states that the sessions saved, so the sessions of the
+first two forms must save the state that has them, as in
+`save_cognitive_trajectories = SaveTrajectories(; states = :log_model_selection_posterior)`:
+- With [`MarginalizedFitting`](@ref), the default, the state `log_model_selection_posterior`
+  has the posterior probability of each model for each sample of the fit, and the
+  probabilities are its mean over the samples: after the last timestep of a session for a
+  selection per session, and on each timestep for a selection per timestep.
+- With [`SampledFitting`](@ref), the state `selected_model` has the model that each sample
+  selected, and the probability of a model is the share of the samples that selected it.
 
 `returned_values` is a matrix with one element for each sample, with what an inference
 backend's model of the fitted sessions returned for that sample, as for
 [`sampled_session_parameters`](@ref): the full model or the model of several sessions, given
 with their `MultipleSessionsInfo`, or the model of a single session, given with its
 `SessionInfo`. The third form takes one of those models and a chain sampled from it, with a
-method of each inference backend for its own models.
+method of each inference backend for its own models, which saves the state itself.
 
 With several sessions, the probabilities are a table, a `NamedTuple` with a vector for each
-column: `session_id` has the data identifier of each session, in the order of the sessions,
-and the column under the name of each model has the probability of that model for each
-session. With a single session, they are a `NamedTuple` with the probability of each model
-under its name. The probabilities of a session sum to 1.
+column: `session_id` has the data identifier of each session, and the column under the name
+of each model has the probability of that model. A selection per session has a row for each
+session, in the order of the sessions. A selection per timestep has a row for each timestep
+of each session, with the timestep under `timestep`. With a single session, a selection per
+session gives a `NamedTuple` with the probability of each model under its name, and a
+selection per timestep a table with a row for each timestep. The probabilities of each row
+sum to 1.
 
 # Examples
 ```julia

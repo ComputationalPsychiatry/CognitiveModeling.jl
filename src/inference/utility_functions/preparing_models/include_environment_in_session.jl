@@ -25,9 +25,10 @@ end
 Return whether a session includes its environment, as the `include_environment` of
 [`SessionInfo`](@ref) says: always with `true`, which needs an environment, never with
 `false`, and with `nothing` only when an observation or an action is
-[`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), or the environment's
-trajectories are saved. A session without an environment never includes one. With `false`,
-it is an error when an observation is `ImputedMissingValue()` or the environment's
+[`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), the environment's
+trajectories are saved, or the environment is a [`ModelSelection`](@ref), whose selected
+model the observations inform. A session without an environment never includes one. With
+`false`, it is an error when an observation is `ImputedMissingValue()` or the environment's
 trajectories are saved, since those need the environment. Used by [`prepare_session`](@ref).
 """
 function decide_whether_environment_is_included(
@@ -65,8 +66,10 @@ function decide_whether_environment_is_included(
         return false
     end
 
-    #By default it is included when it is needed, or when an action is to be imputed, which the observations it scores inform
-    return needs_environment !== nothing || has_missing_entries(actions)
+    #By default it is included when it is needed, when an action is to be imputed, or when it selects one of several models, which the observations it scores inform
+    return needs_environment !== nothing ||
+           has_missing_entries(actions) ||
+           environment isa ModelSelection
 end
 
 """

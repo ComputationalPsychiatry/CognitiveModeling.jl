@@ -392,10 +392,10 @@ end
         @test_throws whole_value_missing logjoint(scoring, (;))
     end
 
-    @testset "The output of a mixture has the components of each model's distribution, weighted by the known components, and the output of a selection those of the selected model" begin
+    @testset "The output of a selection which a fit sums out has the components of each model's distribution, weighted by the known components, and the output of one which a fit samples those of the selected model" begin
         other = DependentResponse(0.2, 1.0, 3.0)
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
-        mixture = extension.MixtureOfOutputs((0.4, 0.6), (response, other))
+        mixture = extension.MixtureOfOutputs(log.((0.4, 0.6)), (response, other))
         marginal = CognitiveModeling.marginal_distribution(mixture, Val((:choice,)))
         @test logpdf(marginal, (; choice=true)) ≈ log(0.4 * 0.7 + 0.6 * 0.2)
         conditional = CognitiveModeling.conditional_distribution(
@@ -425,10 +425,13 @@ end
             true,
         )
 
-        #A session of a mixture of two such models imputes and scores the components with the mixture
-        mixed = ModelMixture((; careful=RespondsDependently(), hasty=RespondsDependently()))
+        #A session of a selection per timestep of two such models imputes and scores the components with the mixture
+        mixed = ModelSelection(
+            (; careful=RespondsDependently(), hasty=RespondsDependently()),
+            SelectedPerTimestep(),
+        )
         parameters = (;
-            mixture_weights=[0.4, 0.6],
+            selection_probabilities=[0.4, 0.6],
             careful__probability=0.7,
             careful__rate_if_true=2.0,
             careful__rate_if_false=0.5,
@@ -455,14 +458,14 @@ end
         @test logjoint(model, given) ≈ sum(value -> logpdf(mixture, value), responses)
     end
 
-    @testset "The missing components of an output of a ModelMixture whose models give more than one output are imputed given the other outputs of the timestep" begin
+    @testset "The missing components of an output of a ModelSelection which a fit sums out, and whose models give more than one output, are imputed given the other outputs of the timestep" begin
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
         other = DependentResponse(0.2, 1.0, 3.0)
         weights = (0.4, 0.6)
         outputs = (;
-            response=extension.JointlyMixedOutput(weights, (response, other)),
+            response=extension.JointlyMixedOutput(log.(weights), (response, other)),
             rating=extension.JointlyMixedOutput(
-                weights, (Normal(1.0, 1.0), Normal(-1.0, 2.0))
+                log.(weights), (Normal(1.0, 1.0), Normal(-1.0, 2.0))
             ),
         )
 

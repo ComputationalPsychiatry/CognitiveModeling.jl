@@ -1,4 +1,4 @@
-# Internals of mixtures and selections of models
+# Internals of selections of models
 
 ```@index
 Pages = ["model_mixture_and_selection.md"]

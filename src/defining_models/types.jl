@@ -720,8 +720,8 @@ names in the receiver's attributes, from [`attribute_names`](@ref). `NameMap()` 
 nothing on, for a receiver without inputs in its attributes. Without a map, the two must
 have the same names in their attributes.
 
-[`ModelMixture`](@ref) and [`ModelSelection`](@ref) take maps too, for the inputs that each
-of their models receives and the outputs that it gives.
+[`ModelSelection`](@ref) takes maps too, for the inputs that each of its models receives
+and the outputs that it gives.
 
 # Examples
 ```jldoctest

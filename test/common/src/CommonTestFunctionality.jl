@@ -55,7 +55,9 @@ export timestep_model_with_latents
 
 #Each cognitive model with the environment it runs with, and helpers to simulate them and to read their data
 export MODEL_PAIRS, PAIRS_WITH_MEANS, pair_named, simulate_pair
-export MIXTURE_PAIR, SELECTION_PAIR, MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR
+export SELECTION_PAIR, SAMPLED_SELECTION_PAIR
+export SELECTION_PER_TIMESTEP_PAIR, SAMPLED_SELECTION_PER_TIMESTEP_PAIR
+export SELECTION_WITH_SEVERAL_OUTPUTS_PAIR, SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR
 export inputs_received, timesteps_of, sizes_of_timesteps, columns, WHO_STARTS
 
 #What the models sampled in a session of an inference backend, read by the names of its variables

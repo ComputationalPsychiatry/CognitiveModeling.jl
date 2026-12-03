@@ -18,6 +18,23 @@ end
 function latents_from_variables(model::EveryFeatureWithoutSampling, variable, n_timesteps)
     return (; initial_offset=0.0, noise=zeros(n_timesteps))
 end
+#The model that a selection which a fit samples selected, for the session or for each timestep, of a cognitive model
+function latents_from_variables(
+    model::CognitiveModeling.SelectionWith{SelectedPerSession,SampledFitting},
+    variable,
+    n_timesteps,
+)
+    return (; selected_model=variable("initial_cognitive_state.selected_model"))
+end
+function latents_from_variables(
+    model::CognitiveModeling.SelectionWith{SelectedPerTimestep,SampledFitting},
+    variable,
+    n_timesteps,
+)
+    return (;
+        selected_model=[variable("timesteps[$t].selected_model") for t in 1:n_timesteps]
+    )
+end
 function latents_from_variables(
     environment::Union{SamplingWithinTimestepEnvironment,EveryFeatureEnvironment},
     variable,

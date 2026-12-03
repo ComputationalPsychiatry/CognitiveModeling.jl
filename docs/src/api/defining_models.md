@@ -74,10 +74,11 @@ CognitiveModeling.bundle_parameters
 CognitiveModeling.flatten_parameters
 ```
 
-## Mixtures and selections of models
+## Selections of models
 
-Several models can be combined into one model, whose outputs are those of one of them: of
-one that is drawn on each timestep, or of one that a parameter selects.
+Several models can be combined into one model, whose outputs are those of one of them,
+selected for a whole session or on each timestep, with probabilities that are a parameter of
+the selection.
 
 ```@autodocs
 Modules = [CognitiveModeling]

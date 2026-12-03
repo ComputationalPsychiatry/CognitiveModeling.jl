@@ -1,16 +1,16 @@
-#The checks of the models and of their domains are tested through the constructors, in model_mixture_and_selection.jl
+#The checks of the models and of their domains are tested through the constructor, in model_mixture_and_selection.jl
 using Random: Xoshiro
 
-@testset "Combining models" begin
+@testset "Selecting between models" begin
     @testset "The names that a model receives and gives are its own, or those of its map" begin
         @test CognitiveModeling.names_received_by_model(
-            :learner, (:reward, :cue), nothing, "ModelMixture"
+            :learner, (:reward, :cue), nothing, "ModelSelection"
         ) === (:reward, :cue)
         @test CognitiveModeling.names_received_by_model(
-            :learner, (:outcome,), NameMap(:reward => :outcome), "ModelMixture"
+            :learner, (:outcome,), NameMap(:reward => :outcome), "ModelSelection"
         ) === (:reward,)
         @test CognitiveModeling.names_received_by_model(
-            :learner, (), NameMap(), "ModelMixture"
+            :learner, (), NameMap(), "ModelSelection"
         ) === ()
         @test CognitiveModeling.names_given_by_model(
             :learner, (:choice,), nothing, "ModelSelection"
@@ -22,11 +22,11 @@ using Random: Xoshiro
             "ModelSelection",
         ) === (:time, :choice)
         @test CognitiveModeling.check_maps_of_models(
-            (; learner=NameMap()), (:learner, :guesser), "input_maps", "ModelMixture"
+            (; learner=NameMap()), (:learner, :guesser), "input_maps", "ModelSelection"
         ) === nothing
     end
 
-    @testset "The name of the combined model for an input or an output of one of its models" begin
+    @testset "The name of the selection for an input or an output of one of its models" begin
         @test CognitiveModeling.combined_input_name(:reward, nothing) === :reward
         @test CognitiveModeling.combined_input_name(
             :outcome, NameMap(:reward => :outcome, :cue)
@@ -46,53 +46,63 @@ using Random: Xoshiro
         ) === nothing
     end
 
-    @testset "ProbabilityOfEachModel says whether there is a weight for each model, which sum to 1" begin
+    @testset "ProbabilityOfEachModel says whether there is a probability for each model, which sum to 1" begin
         constraint = CognitiveModeling.ProbabilityOfEachModel{3}()
         @test constraint([0.2, 0.3, 0.5])
         @test constraint([1, 0, 0])
         @test constraint((0.25, 0.25, 0.5))
         @test !constraint([0.5, 0.5])
         @test !constraint([0.2, 0.3, 0.6])
-        @test repr(constraint) == "a weight for each of the 3 models, which sum to 1"
+        @test repr(constraint) == "a probability for each of the 3 models, which sum to 1"
         @test CognitiveModeling.name_of_constraint(constraint) ==
-            "a weight for each of the 3 models, which sum to 1"
+            "a probability for each of the 3 models, which sum to 1"
     end
 
-    @testset "The selected model is the number of a model, or false or true with two models" begin
-        @test CognitiveModeling.possible_selections(Val(2)) === (false, true, 1, 2)
-        @test CognitiveModeling.possible_selections(Val(4)) === 1:4
+    @testset "The markers of a selection are read in any order, with defaults" begin
+        @test CognitiveModeling.selection_markers(()) ===
+            (SelectedPerSession(), MarginalizedFitting())
+        @test CognitiveModeling.selection_markers((SampledFitting(),)) ===
+            (SelectedPerSession(), SampledFitting())
+        @test CognitiveModeling.selection_markers((
+            SampledFitting(), SelectedPerTimestep()
+        )) === (SelectedPerTimestep(), SampledFitting())
+        @test CognitiveModeling.selection_markers((
+            SelectedPerTimestep(), MarginalizedFitting()
+        )) === (SelectedPerTimestep(), MarginalizedFitting())
+        @test_throws ArgumentError CognitiveModeling.selection_markers((
+            SelectedPerTimestep(), SelectedPerTimestep()
+        ))
+        @test_throws ArgumentError CognitiveModeling.selection_markers((1,))
+    end
+
+    @testset "The selected model in the state is the number of a model" begin
         @test CognitiveModeling.model_index(1, Val(2)) === 1
         @test CognitiveModeling.model_index(2, Val(2)) === 2
-        @test CognitiveModeling.model_index(false, Val(2)) === 1
-        @test CognitiveModeling.model_index(true, Val(2)) === 2
         @test CognitiveModeling.model_index(3, Val(3)) === 3
         @test CognitiveModeling.model_index(0x02, Val(3)) === 2
         @test CognitiveModeling.model_index(2.0, Val(3)) === 2
-        @test @inferred(CognitiveModeling.model_index(true, Val(2))) === 2
         @test @inferred(CognitiveModeling.model_index(2, Val(3))) === 2
-        for (selected, n_models) in ((0, 2), (3, 2), (-1, 3), (1.5, 2), (:first, 2))
+        for (selected, n_models) in
+            ((0, 2), (3, 2), (-1, 3), (1.5, 2), (:first, 2), (NoValue(), 2))
             @test_throws ArgumentError CognitiveModeling.model_index(
                 selected, Val(n_models)
             )
         end
-        @test_throws "The parameter selected_model of a ModelSelection is 0, but it is the number of one of its 3 models, in their order, from 1 to 3." CognitiveModeling.model_index(
+        @test_throws "The state selected_model of a ModelSelection is 0, but it must be the number of one of its 3 models, in their order, from 1 to 3." CognitiveModeling.model_index(
             0, Val(3)
-        )
-        @test_throws "The parameter selected_model of a ModelSelection is false, but false and true select between two models, and it has 3. Give the number of the model, from 1 to 3." CognitiveModeling.model_index(
-            false, Val(3)
         )
     end
 
-    @testset "A mixture has a weight for each model, and draws a model with them" begin
-        @test CognitiveModeling.check_weight_for_each_model([0.5, 0.5], Val(2)) ==
+    @testset "A selection has a probability for each model, and draws a model with them" begin
+        @test CognitiveModeling.check_probability_for_each_model([0.5, 0.5], Val(2)) ==
             [0.5, 0.5]
-        @test_throws "The parameter mixture_weights of a ModelMixture has 2 weights, but it has a weight for each of its 3 models, in their order." CognitiveModeling.check_weight_for_each_model(
+        @test_throws "The parameter selection_probabilities of a ModelSelection has 2 probabilities, but it has a probability for each of its 3 models, in their order." CognitiveModeling.check_probability_for_each_model(
             [0.5, 0.5], Val(3)
         )
-        #The first model whose cumulative weight passes a uniform number, as by hand with the same generator
-        weights = [0.2, 0.5, 0.3]
+        #The first model whose cumulative probability passes a uniform number, as by hand with the same generator
+        probabilities = [0.2, 0.5, 0.3]
         rng = Xoshiro(5)
-        drawn = [CognitiveModeling.draw_model_index(rng, weights) for _ in 1:300]
+        drawn = [CognitiveModeling.draw_model_index(rng, probabilities) for _ in 1:300]
         by_hand = Xoshiro(5)
         expected = map(1:300) do _
             threshold = rand(by_hand)
@@ -100,10 +110,11 @@ using Random: Xoshiro
         end
         @test drawn == expected
         @test Set(drawn) == Set(1:3)
-        #A model without weight is never drawn, and the weights can be in a tuple
+        #A model without probability is never drawn, and the probabilities can be integers or in a tuple
         @test all(_ -> CognitiveModeling.draw_model_index(rng, [0.0, 1.0]) == 2, 1:50)
+        @test all(_ -> CognitiveModeling.draw_model_index(rng, [0, 1]) == 2, 1:50)
         @test all(_ -> CognitiveModeling.draw_model_index(rng, (1.0, 0.0)) == 1, 1:50)
-        @test @inferred(CognitiveModeling.draw_model_index(rng, weights)) isa Int
+        @test @inferred(CognitiveModeling.draw_model_index(rng, probabilities)) isa Int
     end
 
     @testset "select_by_index gives the element at an index, with the types it can have known" begin

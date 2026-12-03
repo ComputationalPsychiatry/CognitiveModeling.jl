@@ -861,24 +861,24 @@ function full_model_cases(distributions; missing_values=true)
             ),
         ),
         case(
-            "A mixture of two models",
+            "A selection per timestep of two models",
             distributions;
-            pair=MIXTURE_PAIR,
+            pair=SELECTION_PER_TIMESTEP_PAIR,
             parameters_model=IndependentParameters((;
-                mixture_weights=dirichlet(distributions, [2.0, 2.0]),
+                selection_probabilities=dirichlet(distributions, [2.0, 2.0]),
                 learner__learning_rate=beta(distributions, 2, 2),
                 learner__inverse_temperature=log_normal(distributions, 0, 0.5),
                 reactive__inverse_temperature=log_normal(distributions, 0, 0.5),
             )),
         ),
         case(
-            "A mixture of two models with several outputs",
+            "A selection per timestep of two models with several outputs",
             distributions;
-            pair=MIXTURE_WITH_SEVERAL_OUTPUTS_PAIR,
+            pair=SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR,
             #A missing confidence beside the other outputs of its timestep, and a missing confidence and report on one timestep, which are numbers, so that the case has gradients. They are in the first two sessions, since Mooncake.jl's forward mode throws when a session without latent variables is before one with them
             missing_actions=((; confidence=(3,)), (; confidence=(2,), report=(2,)), (;)),
             parameters_model=IndependentParameters((;
-                mixture_weights=dirichlet(distributions, [2.0, 2.0]),
+                selection_probabilities=dirichlet(distributions, [2.0, 2.0]),
                 careful__learning_rate=beta(distributions, 2, 2),
                 careful__inverse_temperature=log_normal(distributions, 0, 0.5),
                 careful__noise=log_normal(distributions, -1, 0.5),
@@ -888,11 +888,52 @@ function full_model_cases(distributions; missing_values=true)
             )),
         ),
         case(
-            "A selection of one of two models",
+            "A selection of one of two models, with how common each is",
             distributions;
             pair=SELECTION_PAIR,
+            #How common each model is, shared by the sessions, as in random-effects model selection, and the parameters of the models for each session
+            parameters_model=(
+                IdenticalParameters((;
+                    selection_probabilities=dirichlet(distributions, [1.0, 1.0])
+                )),
+                IndependentParameters((;
+                    learner__learning_rate=beta(distributions, 2, 2),
+                    learner__inverse_temperature=log_normal(distributions, 0, 0.5),
+                    reactive__inverse_temperature=log_normal(distributions, 0, 0.5),
+                )),
+            ),
+        ),
+        case(
+            "A selection of one of two models with several outputs",
+            distributions;
+            pair=SELECTION_WITH_SEVERAL_OUTPUTS_PAIR,
+            #The same missing values as for the selection per timestep, which the probability of each model given the outputs before them weighs. The selection probabilities have their default, each model as probable as the other
+            missing_actions=((; confidence=(3,)), (; confidence=(2,), report=(2,)), (;)),
             parameters_model=IndependentParameters((;
-                selected_model=categorical(distributions, [0.4, 0.6]),
+                careful__learning_rate=beta(distributions, 2, 2),
+                careful__inverse_temperature=log_normal(distributions, 0, 0.5),
+                careful__noise=log_normal(distributions, -1, 0.5),
+                hasty__learning_rate=beta(distributions, 2, 2),
+                hasty__inverse_temperature=log_normal(distributions, 0, 0.5),
+                hasty__noise=log_normal(distributions, -1, 0.5),
+            )),
+        ),
+        case(
+            "A sampled selection of one of two models",
+            distributions;
+            pair=SAMPLED_SELECTION_PAIR,
+            parameters_model=IndependentParameters((;
+                selection_probabilities=dirichlet(distributions, [2.0, 2.0]),
+                learner__learning_rate=beta(distributions, 2, 2),
+                learner__inverse_temperature=log_normal(distributions, 0, 0.5),
+                reactive__inverse_temperature=log_normal(distributions, 0, 0.5),
+            )),
+        ),
+        case(
+            "A sampled selection per timestep of two models",
+            distributions;
+            pair=SAMPLED_SELECTION_PER_TIMESTEP_PAIR,
+            parameters_model=IndependentParameters((;
                 learner__learning_rate=beta(distributions, 2, 2),
                 learner__inverse_temperature=log_normal(distributions, 0, 0.5),
                 reactive__inverse_temperature=log_normal(distributions, 0, 0.5),

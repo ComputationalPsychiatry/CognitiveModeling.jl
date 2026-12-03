@@ -116,7 +116,8 @@ const SESSION_CASE_NAMES = [
 const FULL_MODEL_CASE_NAMES_WITH_MISSING_VALUES = (
     "A parameter that is a vector",
     "Every feature with a regression",
-    "A mixture of two models with several outputs",
+    "A selection per timestep of two models with several outputs",
+    "A selection of one of two models with several outputs",
 )
 
 #Every case whose variables are continuous, and which has variables

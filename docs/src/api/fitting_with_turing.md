@@ -50,9 +50,20 @@ downstream_variables = sampled_downstream_model(model, chain)
 [`model_selection_posterior`](@ref) takes a model made by [`full_model`](@ref),
 [`multiple_sessions_model`](@ref) or [`session_model`](@ref) whose cognitive model or
 environment is a [`ModelSelection`](@ref), and the `FlexiChain` that `sample` gives for it.
-When both are, it gives the probabilities of each under `cognitive_model` and
+It reruns the model on every sample of the chain with sessions that save the state which the
+posterior is read from, so the sessions of the fit don't need to save anything. When both
+are selections, it gives the probabilities of each under `cognitive_model` and
 `environment`. A model of one's own around the sessions gives it the values that
-`returned(model, chain)` gives instead, with the session info.
+`returned(model, chain)` gives instead, with the session info, whose sessions must then save
+that state.
+
+The selected model of a selection which a fit samples, with [`SampledFitting`](@ref), is a
+discrete variable of each session, as in
+`sessions[2].initial_cognitive_state.selected_model`, or of each timestep of a selection per
+timestep, as in `sessions[2].timesteps[5].selected_model`. A sampler for discrete variables
+takes them, such as `MH()` for each session's on its own, or `PG` for the variables of all
+the sessions together, `@varname(sessions)`, in a `Gibbs` sampler beside `NUTS()` for the
+parameters.
 
 ```julia
 probabilities = model_selection_posterior(model, chain)

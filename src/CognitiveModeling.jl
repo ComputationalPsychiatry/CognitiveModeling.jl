@@ -86,7 +86,8 @@ export ImputedMissingValue, UnimputedMissingValue, SimulatedMissingValue
 export ModelContext, InitializationContext, ModelOutput, ModelAttributes, Deterministic
 export ValidByDefault
 export Domain, ParameterDomainError
-export ModelMixture, ModelSelection
+export ModelSelection, SelectedPerSession, SelectedPerTimestep
+export MarginalizedFitting, SampledFitting
 export FixedObservationsEnvironment, CommonRLEnvironment
 export InstantiatedModel, AgentStarts, EnvironmentStarts, UnknownWhoStarts
 export SaveTrajectories, SaveEverything, SessionTrajectories, NameMap
