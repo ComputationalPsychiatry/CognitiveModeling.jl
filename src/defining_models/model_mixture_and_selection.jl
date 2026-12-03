@@ -95,9 +95,9 @@ In a simulation, a selection per session draws its model when the session starts
 random number generator of its [`InitializationContext`](@ref), and a selection per timestep
 draws one on each timestep, with that of its [`ModelContext`](@ref). The state
 `selected_model` is the number of the drawn model, in the order of `models`, and every
-output of a timestep is that model's. A selection per session therefore says that it
-initializes stochastically, and a selection per timestep that it samples within its
-timesteps.
+output of a timestep is that model's. So a selection per session is
+[`CognitiveModeling.is_stochastic_at_initialization`](@ref), and a selection per timestep
+[`CognitiveModeling.is_stochastic`](@ref).
 
 A fit doesn't know which model was selected. With `MarginalizedFitting()`, an inference
 backend sums the selected model out: the outputs of each timestep are scored under the
@@ -118,11 +118,13 @@ models with the outputs of each timestep of a session, so it is the cognitive mo
 environment of a session itself, and not one of the models of another selection, where
 [`SampledFitting`](@ref) can be given to it instead.
 
-The parameters of the selection are valid on a timestep when those of the selected model
-are, and those of every model when no model is selected, and its
-[`CognitiveModeling.stopping_criterion`](@ref) is that of the selected model, or is met when
-that of any model is when no model is selected. The models are kept in the field `models`,
-the maps in `input_maps` and `output_maps`, and the markers in `timing` and `fitting`.
+The parameters of the selection are valid on a timestep when those of every model that can
+give its outputs are, and its [`CognitiveModeling.stopping_criterion`](@ref) is met when that
+of any of those models is. For a selection per session, these are the selected model, or
+every model when no model is selected, as in a fit which sums the selected model out. For a
+selection per timestep, they are every model, since any of them can give the outputs of the
+next timestep. The models are kept in the field `models`, the maps in `input_maps` and
+`output_maps`, and the markers in `timing` and `fitting`.
 
 # Examples
 ```jldoctest

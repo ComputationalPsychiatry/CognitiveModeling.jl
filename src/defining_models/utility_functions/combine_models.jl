@@ -573,7 +573,7 @@ Return whether the parameters of every model of a [`ModelSelection`](@ref) are v
 timestep, from `parameters_valid`, a tuple with what each model gave, combined with
 [`combine_parameters_valid`](@ref). Used when no model is selected for the whole session: by
 a selection per timestep, and by the models of an inference backend which sum the selected
-model out.
+model out of a selection per session.
 """
 parameters_valid_in_every_model(::Tuple{}) = ValidByDefault()
 function parameters_valid_in_every_model(parameters_valid::Tuple)

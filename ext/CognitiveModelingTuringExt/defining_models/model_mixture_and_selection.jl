@@ -367,7 +367,7 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
             (; selected_model, log_model_selection_posterior=NoValue()),
             each_model.new_state,
         );
-        parameters_valid=select_by_index(each_model.parameters_valid, selected_model),
+        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
     )
 end
 

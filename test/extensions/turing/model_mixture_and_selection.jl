@@ -157,6 +157,27 @@ function CognitiveModeling.timestep_model(model::AlwaysChoosesTrue, context::Mod
     return ModelOutput((; choice=Deterministic(true)))
 end
 
+#Chooses true with a probability of 0.6, and has valid parameters for as many timesteps as its parameter says
+struct TurnsInvalid <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::TurnsInvalid)
+    return ModelAttributes(;
+        parameters=:n_while_valid, states=:n_timesteps, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::TurnsInvalid, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(model::TurnsInvalid, context::ModelContext)
+    n_timesteps = context.previous_state.n_timesteps + 1
+    return ModelOutput(
+        (; choice=Bernoulli(0.6)),
+        (; n_timesteps);
+        parameters_valid=n_timesteps <= context.parameters.n_while_valid,
+    )
+end
+
 @testset "Selections of models" begin
     extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     distributions = DistributionsJl()
@@ -495,6 +516,57 @@ end
             end
         end
         @test logjoint(model, given) ≈ by_hand
+    end
+
+    @testset "The parameters of a fitted ModelSelection are valid when those of every model that can give its outputs are: every model when the fit sums out the selected model of a selection per session, the sampled model when it samples it, and every model of a selection per timestep" begin
+        #The second model's parameters turn invalid on the fourth of the six timesteps
+        learner_and_invalid = (; learner=Baseline(distributions), invalid=TurnsInvalid())
+        parameters_of_these(n_while_valid; probabilities=[1.0, 0.0]) = (;
+            selection_probabilities=probabilities,
+            learner__learning_rate=0.3,
+            learner__inverse_temperature=2.0,
+            invalid__n_while_valid=n_while_valid,
+        )
+        session_of(selection, n_while_valid; keywords...) =
+            turing_session_of_combined_model(
+                selection, parameters_of_these(n_while_valid; keywords...)
+            )
+
+        #A fit which sums the selected model of a selection per session out selects none, so every model's parameters must be valid, also those of a model with a probability of zero. The session ends before the timestep where they turn invalid
+        summed_out = session_of(ModelSelection(learner_and_invalid), 3)
+        @test logjoint(summed_out, (;)) == -Inf
+        saved = returned(summed_out, (;)).saved_trajectories
+        @test saved.parameters_valid === false && saved.n_timesteps == 3
+        @test logjoint(session_of(ModelSelection(learner_and_invalid), 6), (;)) ≈
+            sum(log.(learner))
+
+        #A fit which samples it needs only the parameters of the selected model to be valid
+        sampled = session_of(
+            sampled_selection(learner_and_invalid), 3; probabilities=[0.5, 0.5]
+        )
+        @test logjoint(sampled, Dict(selected_variable => 1)) ≈
+            log(0.5) + sum(log.(learner))
+        @test logjoint(sampled, Dict(selected_variable => 2)) == -Inf
+
+        #A selection per timestep needs every model's, also in a fit which samples the model of each timestep and samples the first model on every one
+        @test logjoint(session_of(per_timestep(learner_and_invalid), 3), (;)) == -Inf
+        sampled_per_timestep = session_of(
+            ModelSelection(learner_and_invalid, SelectedPerTimestep(), SampledFitting()),
+            3;
+            probabilities=[0.5, 0.5],
+        )
+        always_the_learner = Dict(@varname(timesteps[t].selected_model) => 1 for t in 1:6)
+        @test logjoint(sampled_per_timestep, always_the_learner) == -Inf
+        @test logjoint(
+            session_of(
+                ModelSelection(
+                    learner_and_invalid, SelectedPerTimestep(), SampledFitting()
+                ),
+                6;
+                probabilities=[0.5, 0.5],
+            ),
+            always_the_learner,
+        ) ≈ 6 * log(0.5) + sum(log.(learner))
     end
 
     @testset "A session of a ModelSelection calls nothing whose type the compiler doesn't know, so that its timesteps cost what those of its models do" begin
@@ -1710,7 +1782,8 @@ end
             IndependentParameters(priors_of_models);
             fixed_cognitive_parameters=(; selection_probabilities=[0.4, 0.6]),
         )
-        @test Set(keys(rand(Xoshiro(1), model))) ==
+        #A model with a variable in each session, which DynamicPPL warns about each time it makes the vector of the sessions, so the warnings are absorbed here and below
+        @test Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), model))) ==
             Set([of_models..., selected_of_sessions...])
 
         #The first session is the learner's, and the other two the reactive model's
@@ -1745,7 +1818,7 @@ end
             Tuple(selected => MH() for selected in selected_of_sessions),
             (@varname(sessions) => PG(10),),
         )
-            chain = sample(
+            chain = @test_logs match_mode = :any sample(
                 Xoshiro(1),
                 model,
                 Gibbs(of_models => NUTS(), discrete_components...),
@@ -1757,7 +1830,9 @@ end
             @test size(chain, 1) == 10
 
             #The probability of each model for each session is the share of the samples in which the session selects it
-            probabilities = model_selection_posterior(model, chain)
+            probabilities = @test_logs match_mode = :any model_selection_posterior(
+                model, chain
+            )
             @test keys(probabilities) == (:session_id, :learner, :reactive)
             @test probabilities.session_id == ["S1", "S2", "S3"]
             @test probabilities.learner == [
@@ -1860,14 +1935,17 @@ end
             sessions_for_test(sampled_selection(learner_and_reactive), table),
             FixedParameters(parameters),
         )
-        chain = sample(
+        chain = @test_logs match_mode = :any sample(
             Xoshiro(1),
             sampled,
             Gibbs((selected => MH() for selected in selected_of_sessions)...),
             4000;
             progress=false,
         )
-        @test isapprox(model_selection_posterior(sampled, chain).learner, exact; atol=0.05)
+        sampled_posterior = @test_logs match_mode = :any model_selection_posterior(
+            sampled, chain
+        )
+        @test isapprox(sampled_posterior.learner, exact; atol=0.05)
     end
 
     @testset "A full model samples the selected model of each timestep of a ModelSelection per timestep which a fit samples" begin
@@ -1885,8 +1963,12 @@ end
         variables = collect(keys(@test_logs match_mode = :any rand(Xoshiro(1), model)))
         @test length(variables) == length(table.id)
         @test @varname(sessions[3].timesteps[4].selected_model) in variables
-        chain = sample(Xoshiro(1), model, Prior(), 20; progress=false)
-        table_of_timesteps = model_selection_posterior(model, chain)
+        chain = @test_logs match_mode = :any sample(
+            Xoshiro(1), model, Prior(), 20; progress=false
+        )
+        table_of_timesteps = @test_logs match_mode = :any model_selection_posterior(
+            model, chain
+        )
         @test keys(table_of_timesteps) == (:session_id, :timestep, :learner, :reactive)
         @test table_of_timesteps.session_id == table.id
         @test table_of_timesteps.timestep == [1, 2, 3, 1, 2, 1, 2, 3, 4]
