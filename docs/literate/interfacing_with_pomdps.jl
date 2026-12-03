@@ -35,7 +35,9 @@ end
 
 # Its state is the belief, which starts as the problem's distribution over initial states.
 
-function CognitiveModeling.initialize_state(model::BayesianObserver, parameters)
+function CognitiveModeling.initialize_state(
+    model::BayesianObserver, context::InitializationContext
+)
     return (;
         belief=POMDPs.initialize_belief(
             model.pomdp_updater, POMDPs.initialstate(model.pomdp)

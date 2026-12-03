@@ -153,3 +153,26 @@ function continuous_parameter_names(
     discrete_names = discrete_parameter_names(model)
     return Tuple(name for name in names if !(name in discrete_names))
 end
+
+"""
+    context_of_submodel(context::InitializationContext, name::Symbol)
+
+Return the [`InitializationContext`](@ref) of the submodel under `name` of a model whose
+context is `context`: with the submodel's parameters, which the model's parameters have
+under `name`, and the model's random number generator and who starts. A model with
+submodels gives it to the [`initialize_state`](@ref) of each, as in
+`initialize_state(model.perception, context_of_submodel(context, :perception))`.
+
+# Examples
+```jldoctest
+julia> context = InitializationContext((; perception = (; initial_value = 0.5)));
+
+julia> CognitiveModeling.context_of_submodel(context, :perception).parameters
+(initial_value = 0.5,)
+```
+"""
+function context_of_submodel(context::InitializationContext, name::Symbol)
+    return InitializationContext(
+        getfield(context.parameters, name), context.rng, context.who_starts
+    )
+end

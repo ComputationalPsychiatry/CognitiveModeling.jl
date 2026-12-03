@@ -27,11 +27,30 @@ own. Used by the default of `turing_timestep_model`.
 end
 
 #Default implementation of turing_initialize_state for both kinds of model, which just calls the normal initialize_state function
-#Can be extended for specific models that sample when they initialize
+#Can be extended for specific models that sample when they initialize, and must be for those that say they do, which is
+#decided by their type, so the check costs nothing for the others
 Turing.@model function CognitiveModeling.turing_initialize_state(
-    model::AbstractTimestepModel, parameters
+    model::AbstractTimestepModel, context
 )
-    return initialize_state(model, parameters)
+    with_stochastic_initialization(model) && throw_without_turing_initialize_state(model)
+    return initialize_state(model, context)
+end
+
+"""
+    throw_without_turing_initialize_state(model)
+
+Throw an informative error for `model`, a cognitive model or an environment model which
+samples when it initializes, as its method of
+[`CognitiveModeling.with_stochastic_initialization`](@ref) says, but which has no method of
+[`CognitiveModeling.turing_initialize_state`](@ref) of its own. Used by the default of
+`turing_initialize_state`.
+"""
+@noinline function throw_without_turing_initialize_state(model)
+    return throw(
+        ArgumentError(
+            "$(uppercasefirst(describe_model(model))) samples when it initializes, as its method of CognitiveModeling.with_stochastic_initialization says, but it has no method of CognitiveModeling.turing_initialize_state. Give it one which samples with ~ what its initialize_state samples from context.rng, so that each of those values is a variable of the fit.",
+        ),
+    )
 end
 
 #Without a downstream model, nothing is sampled after the sessions

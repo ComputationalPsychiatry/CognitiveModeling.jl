@@ -153,11 +153,12 @@ end
 
 #The offset of where the expected reward starts, named initial_cognitive_state.initial_offset in a session
 Turing.@model function CognitiveModeling.turing_initialize_state(
-    model::Union{SampledInitialState,EveryFeature}, parameters
+    model::Union{SampledInitialState,EveryFeature}, context::InitializationContext
 )
-    initial_offset ~
-    CommonTestFunctionality.normal(model.distributions, 0.0, parameters.initial_noise)
-    state = CognitiveModeling.initialize_state(model, parameters)
+    initial_offset ~ CommonTestFunctionality.normal(
+        model.distributions, 0.0, context.parameters.initial_noise
+    )
+    state = CognitiveModeling.initialize_state(model, context)
     return merge(state, (; expected_reward=state.expected_reward + initial_offset))
 end
 

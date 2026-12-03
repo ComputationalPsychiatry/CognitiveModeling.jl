@@ -79,7 +79,11 @@ function CognitiveModeling.attribute_names(model::ChoiceAndRatingFromValue)
         parameters=(), states=(), inputs=:reward, outputs=(:choice, :rating)
     )
 end
-CognitiveModeling.initialize_state(model::ChoiceAndRatingFromValue, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::ChoiceAndRatingFromValue, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     model::ChoiceAndRatingFromValue, context::ModelContext
 )
@@ -129,7 +133,11 @@ function CognitiveModeling.attribute_names(model::RatesAfterReward)
         parameters=(), states=(), inputs=:reward, outputs=(:choice, :rating)
     )
 end
-CognitiveModeling.initialize_state(model::RatesAfterReward, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::RatesAfterReward, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::RatesAfterReward, context::ModelContext)
     rating = context.input.reward > 0 ? Normal(model.value, 1.0) : NoValue()
     return ModelOutput((; choice=BernoulliLogit(model.value), rating))
@@ -140,7 +148,11 @@ struct AlwaysChoosesTrue <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(model::AlwaysChoosesTrue)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
-CognitiveModeling.initialize_state(model::AlwaysChoosesTrue, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::AlwaysChoosesTrue, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::AlwaysChoosesTrue, context::ModelContext)
     return ModelOutput((; choice=Deterministic(true)))
 end

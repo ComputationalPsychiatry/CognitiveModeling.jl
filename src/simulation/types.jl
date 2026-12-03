@@ -2,7 +2,7 @@
 
 """
     InstantiatedModel(model, parameters; save_trajectories=SaveTrajectories(),
-                      check_parameter_domains=true)
+                      check_parameter_domains=true, rng=default_rng())
     InstantiatedModel(model, parameters, state, previous_output;
                       save_trajectories=SaveTrajectories(), check_parameter_domains=true)
 
@@ -14,10 +14,12 @@ Each argument is kept in a field of the same name, such as `agent.state`. Parame
 aren't given take the values in [`default_parameters`](@ref), if the model provides defaults
 for them, and `agent.parameters` has them all in the order of the model's attributes, as
 [`CognitiveModeling.get_parameter_names`](@ref) gives them. The state defaults to the output
-of [`initialize_state`](@ref) with the full parameters, and the previous output to every
-output being [`BeforeFirstTimestep`](@ref). The previous output and the state must be
-`NamedTuple`s, and the names of the parameters, of the previous output and of the state must
-be those in the model's attributes, from [`attribute_names`](@ref), or an error is thrown.
+of [`initialize_state`](@ref) with the full parameters and `rng`, the random number
+generator that a model which samples its initial state samples from, and the previous output
+to every output being [`BeforeFirstTimestep`](@ref). The previous output and the state must
+be `NamedTuple`s, and the names of the parameters, of the previous output and of the state
+must be those in the model's attributes, from [`attribute_names`](@ref), or an error is
+thrown.
 
 `agent.trajectories` holds a [`TrajectoryHistory`](@ref) with where the model started, which
 is timestep 0, and everything that happens to it, as selected by `save_trajectories`, a
@@ -52,7 +54,7 @@ models. See also [`simulate_session!`](@ref), [`simulate_timestep!`](@ref) and
 ```jldoctest
 julia> struct LearnsRewards <: AbstractCognitiveModel end
 
-julia> CognitiveModeling.initialize_state(::LearnsRewards, parameters) = (; expected_reward = 0.5);
+julia> CognitiveModeling.initialize_state(::LearnsRewards, context::InitializationContext) = (; expected_reward = 0.5);
 
 julia> function CognitiveModeling.timestep_model(::LearnsRewards, context::ModelContext)
            V = context.previous_state.expected_reward
@@ -96,12 +98,15 @@ function InstantiatedModel(
     parameters;
     save_trajectories::SaveTrajectories=SaveTrajectories(),
     check_parameter_domains::Bool=true,
+    rng::AbstractRNG=default_rng(),
 )
     parameters = merge_default_parameters(model, parameters)
     return InstantiatedModel(
         model,
         parameters,
-        initialize_state(model, bundle_parameters(model, parameters)),
+        initialize_state(
+            model, InitializationContext(bundle_parameters(model, parameters), rng)
+        ),
         output_before_first_timestep(model);
         save_trajectories,
         check_parameter_domains,
@@ -176,11 +181,13 @@ function starting_trajectories(
 end
 
 """
-    reset!(instantiated_model::InstantiatedModel)
+    reset!(instantiated_model::InstantiatedModel; rng=default_rng())
 
 Put `instantiated_model` back to where a new one starts, and return it.
 
-The state becomes the output of [`initialize_state`](@ref) with the parameters it has, the
+The state becomes the output of [`initialize_state`](@ref) with the parameters it has and
+`rng`, the random number generator that a model which samples its initial state samples
+from, the
 previous output has every output as [`BeforeFirstTimestep`](@ref) again, and `n_timesteps`
 is 0. The trajectories are new ones which start from there, as timestep 0 when the
 [`SaveTrajectories`](@ref) saves the initial timestep values, so trajectories that were read
@@ -197,7 +204,7 @@ using Distributions: Bernoulli
 
 struct RescorlaWagner <: AbstractCognitiveModel end
 
-function CognitiveModeling.initialize_state(model::RescorlaWagner, parameters)
+function CognitiveModeling.initialize_state(model::RescorlaWagner, context::InitializationContext)
     return (; expected_reward = 0.5)
 end
 
@@ -224,10 +231,12 @@ agent.state, agent.previous_output, agent.trajectories.states
 ((expected_reward = 0.5,), (choice = BeforeFirstTimestep(),), Any[(expected_reward = 0.5,)])
 ```
 """
-function reset!(instantiated_model::InstantiatedModel)
+function reset!(instantiated_model::InstantiatedModel; rng::AbstractRNG=default_rng())
     instantiated_model.state = initialize_state(
         instantiated_model.model,
-        bundle_parameters(instantiated_model.model, instantiated_model.parameters),
+        InitializationContext(
+            bundle_parameters(instantiated_model.model, instantiated_model.parameters), rng
+        ),
     )
     instantiated_model.previous_output = output_before_first_timestep(
         instantiated_model.model

@@ -1,7 +1,9 @@
 ## Models and environments for the sessions ##
 #Two continuous actions, so that missing ones can be imputed
 struct TwoContinuousActions <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::TwoContinuousActions, parameters)
+function CognitiveModeling.initialize_state(
+    model::TwoContinuousActions, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -24,7 +26,9 @@ end
 
 #Acts only on every second timestep, and saves the timestep size
 struct ActsEverySecondTimestep <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::ActsEverySecondTimestep, parameters)
+function CognitiveModeling.initialize_state(
+    model::ActsEverySecondTimestep, context::InitializationContext
+)
     return (; n_timesteps=0, timestep_size=0)
 end
 function CognitiveModeling.timestep_model(
@@ -45,7 +49,9 @@ end
 
 #Samples noise within each timestep in Turing
 struct NoisySessionModel <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::NoisySessionModel, parameters)
+function CognitiveModeling.initialize_state(
+    model::NoisySessionModel, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 Turing.@model function CognitiveModeling.turing_timestep_model(
@@ -66,7 +72,11 @@ end
 
 #Repeats its previous choice with a probability of 0.9, and chooses at random when there is none
 struct RepeatsPreviousChoice <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::RepeatsPreviousChoice, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::RepeatsPreviousChoice, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     model::RepeatsPreviousChoice, context::ModelContext
 )
@@ -87,7 +97,9 @@ end
 
 #Keeps who started as its state, to check what the model is told
 struct RecordsWhoStarts <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::RecordsWhoStarts, parameters)
+function CognitiveModeling.initialize_state(
+    model::RecordsWhoStarts, context::InitializationContext
+)
     return (; who_starts=UnknownWhoStarts())
 end
 function CognitiveModeling.timestep_model(model::RecordsWhoStarts, context::ModelContext)
@@ -101,7 +113,9 @@ end
 
 #Sets parameters_valid to false once its expected reward is above 0.99, which a high learning rate gives after rewards
 struct RejectsHighExpectedReward <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::RejectsHighExpectedReward, parameters)
+function CognitiveModeling.initialize_state(
+    model::RejectsHighExpectedReward, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -124,7 +138,9 @@ end
 #Adds noise to its expected reward on the timesteps where the expected reward is above 0.6, so that whether it samples
 #the noise, and on which timesteps, depends on its learning rate
 struct NoisyWhenExpectingHighReward <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::NoisyWhenExpectingHighReward, parameters)
+function CognitiveModeling.initialize_state(
+    model::NoisyWhenExpectingHighReward, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -158,7 +174,11 @@ end
 #Adds noise to its choices when its attention is below 0.5, so that whether it samples the noise depends on a parameter.
 #The noise hardly changes how likely the choices are, so the posterior of the attention is about its prior
 struct NoisyWhenInattentive <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::NoisyWhenInattentive, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::NoisyWhenInattentive, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     model::NoisyWhenInattentive, context::ModelContext
 )
@@ -182,8 +202,10 @@ end
 
 #Starts its expected reward from a parameter, so that the start is fitted with the rest
 struct StartsFromParameter <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::StartsFromParameter, parameters)
-    return (; expected_reward=parameters.initial_value)
+function CognitiveModeling.initialize_state(
+    model::StartsFromParameter, context::InitializationContext
+)
+    return (; expected_reward=context.parameters.initial_value)
 end
 function CognitiveModeling.timestep_model(model::StartsFromParameter, context::ModelContext)
     Vₜ =
@@ -209,14 +231,16 @@ end
 
 #Samples where its expected reward starts in Turing, around a parameter
 struct SamplesItsStart <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::SamplesItsStart, parameters)
-    return (; expected_reward=parameters.initial_value)
+function CognitiveModeling.initialize_state(
+    model::SamplesItsStart, context::InitializationContext
+)
+    return (; expected_reward=context.parameters.initial_value)
 end
 Turing.@model function CognitiveModeling.turing_initialize_state(
-    model::SamplesItsStart, parameters
+    model::SamplesItsStart, context::InitializationContext
 )
     start_noise ~ Normal(0, 0.1)
-    return (; expected_reward=parameters.initial_value + start_noise)
+    return (; expected_reward=context.parameters.initial_value + start_noise)
 end
 function CognitiveModeling.timestep_model(model::SamplesItsStart, context::ModelContext)
     Vₜ =
@@ -236,7 +260,9 @@ end
 
 #Gives the previous choice as the reward, scaled, so that filled in observations can be checked
 struct RewardsPreviousChoice <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(environment::RewardsPreviousChoice, parameters)
+function CognitiveModeling.initialize_state(
+    environment::RewardsPreviousChoice, context::InitializationContext
+)
     return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
@@ -257,7 +283,11 @@ CognitiveModeling.default_parameters(environment::RewardsPreviousChoice) = (; sc
 
 #Gives a symbol as the reward, which can't be scored as a point mass
 struct GivesSymbol <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::GivesSymbol, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::GivesSymbol, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(environment::GivesSymbol, context::ModelContext)
     return ModelOutput((; reward=Deterministic(:win)))
 end
@@ -267,7 +297,11 @@ end
 
 #Ends after a number of timesteps which is a parameter, counting them in its state, and always pays 1
 struct EndsAfterPulls <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::EndsAfterPulls, parameters) = (; pulls=0)
+function CognitiveModeling.initialize_state(
+    environment::EndsAfterPulls, context::InitializationContext
+)
+    return (; pulls=0)
+end
 function CognitiveModeling.timestep_model(
     environment::EndsAfterPulls, context::ModelContext
 )
@@ -289,7 +323,11 @@ end
 #Like EndsAfterPulls, but throws when it is asked for a timestep after it has ended, as an environment that can't run
 #another may
 struct ThrowsAfterPulls <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::ThrowsAfterPulls, parameters) = (; pulls=0)
+function CognitiveModeling.initialize_state(
+    environment::ThrowsAfterPulls, context::InitializationContext
+)
+    return (; pulls=0)
+end
 function CognitiveModeling.timestep_model(
     environment::ThrowsAfterPulls, context::ModelContext
 )
@@ -313,7 +351,9 @@ end
 #A cognitive model which stops when its expected reward is high enough, otherwise like the baseline with a default
 #inverse temperature
 struct StopsWhenSure <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::StopsWhenSure, parameters)
+function CognitiveModeling.initialize_state(
+    model::StopsWhenSure, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::StopsWhenSure, context::ModelContext)
@@ -333,7 +373,11 @@ end
 
 #Gives no observations at all
 struct GivesNothing <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::GivesNothing, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::GivesNothing, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(environment::GivesNothing, context::ModelContext)
     return ModelOutput((;))
 end
@@ -343,7 +387,11 @@ end
 
 #A bandit which pays a reward of 1 with a probability of 0.8 after a choice of true, and 0.2 after false, so that a reward says something about the choice before it
 struct PaysForChoice <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::PaysForChoice, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::PaysForChoice, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(environment::PaysForChoice, context::ModelContext)
     choice = context.input.choice
     choice isa AbstractNoValue && return ModelOutput((; reward=NoValue()))
@@ -355,7 +403,11 @@ end
 
 #Gives a distribution to sample its reward from
 struct NoisyRewards <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::NoisyRewards, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::NoisyRewards, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(environment::NoisyRewards, context::ModelContext)
     return ModelOutput((; reward=Normal(0.5, 1.0)))
 end
@@ -365,7 +417,11 @@ end
 
 #Gives the reward of NoisyRewards under another name, with a cue which isn't random, and takes the choice under another name, for maps of names
 struct NoisyPayoffs <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::NoisyPayoffs, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::NoisyPayoffs, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(environment::NoisyPayoffs, context::ModelContext)
     return ModelOutput((; payoff=Normal(0.5, 1.0), cue=Deterministic(1.0)))
 end
@@ -377,7 +433,11 @@ end
 
 #Samples a drift of its state within each timestep in Turing, and gives the state as a reward which isn't random
 struct DriftingRewards <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::DriftingRewards, parameters) = (; level=0.5)
+function CognitiveModeling.initialize_state(
+    environment::DriftingRewards, context::InitializationContext
+)
+    return (; level=0.5)
+end
 Turing.@model function CognitiveModeling.turing_timestep_model(
     environment::DriftingRewards, context::ModelContext
 )
@@ -391,7 +451,11 @@ end
 
 #Gives no reward before the first choice, and the previous choice afterwards
 struct RewardsAfterFirstChoice <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::RewardsAfterFirstChoice, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::RewardsAfterFirstChoice, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::RewardsAfterFirstChoice, context::ModelContext
 )

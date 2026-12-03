@@ -31,7 +31,9 @@ using Turing: DynamicPPL
 
 struct RescorlaWagner <: AbstractCognitiveModel end
 
-function CognitiveModeling.initialize_state(model::RescorlaWagner, parameters)
+function CognitiveModeling.initialize_state(
+    model::RescorlaWagner, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 
@@ -59,7 +61,11 @@ end
 
 struct BernoulliRewards <: AbstractEnvironmentModel end
 
-CognitiveModeling.initialize_state(environment::BernoulliRewards, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::BernoulliRewards, context::InitializationContext
+)
+    return (;)
+end
 
 function CognitiveModeling.timestep_model(
     environment::BernoulliRewards, context::ModelContext
@@ -275,7 +281,11 @@ rescorla_wagner_loo = loo(log_likelihood)
 
 struct FixedPreference <: AbstractCognitiveModel end
 
-CognitiveModeling.initialize_state(model::FixedPreference, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::FixedPreference, context::InitializationContext
+)
+    return (;)
+end
 
 function CognitiveModeling.timestep_model(model::FixedPreference, context::ModelContext)
     return ModelOutput((; choice=BernoulliLogit(context.parameters.preference)), (;))

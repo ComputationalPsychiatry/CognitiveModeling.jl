@@ -1,7 +1,11 @@
 ## Models for the tests ##
 #A cognitive model which chooses one of three options with probabilities that are a parameter, a vector, mixed with a lapse rate, a number, which makes every option equally likely and is zero unless it is given
 struct ChoosesWithProbabilities <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::ChoosesWithProbabilities, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::ChoosesWithProbabilities, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     model::ChoosesWithProbabilities, context::ModelContext
 )

@@ -29,7 +29,11 @@ using Statistics: mean
 struct DriftDiffusion <: AbstractCognitiveModel end
 
 #No state carries over from one trial to the next
-CognitiveModeling.initialize_state(model::DriftDiffusion, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::DriftDiffusion, context::InitializationContext
+)
+    return (;)
+end
 
 function CognitiveModeling.timestep_model(model::DriftDiffusion, context::ModelContext)
     #The drift points toward the boundary of the choice that matches the stimulus
@@ -78,7 +82,11 @@ end
 struct RandomStimuli <: AbstractEnvironmentModel end
 
 #The environment keeps no state either
-CognitiveModeling.initialize_state(model::RandomStimuli, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::RandomStimuli, context::InitializationContext
+)
+    return (;)
+end
 
 function CognitiveModeling.timestep_model(model::RandomStimuli, context::ModelContext)
     #Each stimulus is as likely as the other

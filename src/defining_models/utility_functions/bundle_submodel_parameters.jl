@@ -156,17 +156,19 @@ end
 """
     bundle_parameters(model::AbstractSubmodel, parameters::NamedTuple)
 
-Return the parameters of `model` as the model itself reads them, in `context.parameters` and
-in [`initialize_state`](@ref): its own parameters under their names, and those of each
-submodel bundled in a `NamedTuple` under the submodel's name, in the same way down through
-its submodels. `parameters` has every parameter of the model and of its submodels in one
-flat `NamedTuple`, under the names that [`CognitiveModeling.get_parameter_names`](@ref)
-gives, which is how a model is given its parameters everywhere else. A model without
-submodels gets its parameters as they are given, and a parameter that isn't given is an
-informative error. [`CognitiveModeling.flatten_parameters`](@ref) turns them back.
+Return the parameters of `model` as the model itself reads them, in `context.parameters` of
+[`timestep_model`](@ref) and of [`initialize_state`](@ref): its own parameters under their
+names, and those of each submodel bundled in a `NamedTuple` under the submodel's name, in
+the same way down through its submodels. `parameters` has every parameter of the model and
+of its submodels in one flat `NamedTuple`, under the names that
+[`CognitiveModeling.get_parameter_names`](@ref) gives, which is how a model is given its
+parameters everywhere else. A model without submodels gets its parameters as they are given,
+and a parameter that isn't given is an informative error.
+[`CognitiveModeling.flatten_parameters`](@ref) turns them back.
 
-Useful for calling a model's own functions by hand, such as `initialize_state`, with the
-parameters of an [`InstantiatedModel`](@ref) or of a fit.
+Useful for calling a model's own functions by hand, such as `initialize_state` with an
+[`InitializationContext`](@ref), with the parameters of an [`InstantiatedModel`](@ref) or of
+a fit.
 
 # Examples
 ```jldoctest

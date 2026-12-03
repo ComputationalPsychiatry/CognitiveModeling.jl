@@ -3,7 +3,9 @@
 ## A Rescorla-Wagner model in one, and as a perception and a response ##
 #The model in one, whose state is the expected reward
 struct LearnerInOne <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::LearnerInOne, parameters)
+function CognitiveModeling.initialize_state(
+    model::LearnerInOne, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::LearnerInOne, context::ModelContext)
@@ -24,7 +26,9 @@ end
 
 #The perception, which learns the expected reward, with a default and a domain for its learning rate
 struct LearnsExpectedReward <: AbstractSubmodel end
-function CognitiveModeling.initialize_state(perception::LearnsExpectedReward, parameters)
+function CognitiveModeling.initialize_state(
+    perception::LearnsExpectedReward, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.attribute_names(perception::LearnsExpectedReward)
@@ -78,10 +82,12 @@ end
 function CognitiveModeling.attribute_names(model::LearnerWithSubmodels)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
-function CognitiveModeling.initialize_state(model::LearnerWithSubmodels, parameters)
+function CognitiveModeling.initialize_state(
+    model::LearnerWithSubmodels, context::InitializationContext
+)
     return (;
         perception=CognitiveModeling.initialize_state(
-            model.perception, parameters.perception
+            model.perception, CognitiveModeling.context_of_submodel(context, :perception)
         ),
     )
 end
@@ -110,7 +116,9 @@ current_expected_reward(expected_reward::AbstractVector) = expected_reward[1]
 
 #A perception which keeps its expected reward in a vector that it changes in place, and copies it when it is saved
 struct LearnsInPlace <: AbstractSubmodel end
-function CognitiveModeling.initialize_state(perception::LearnsInPlace, parameters)
+function CognitiveModeling.initialize_state(
+    perception::LearnsInPlace, context::InitializationContext
+)
     return (; expected_reward=[0.5])
 end
 function CognitiveModeling.attribute_names(perception::LearnsInPlace)
@@ -129,7 +137,9 @@ end
 
 #A perception which also keeps how much its expected reward changed, so that it has two states
 struct LearnsAndKeepsChange <: AbstractSubmodel end
-function CognitiveModeling.initialize_state(perception::LearnsAndKeepsChange, parameters)
+function CognitiveModeling.initialize_state(
+    perception::LearnsAndKeepsChange, context::InitializationContext
+)
     return (; expected_reward=0.5, change=0.0)
 end
 function CognitiveModeling.attribute_names(perception::LearnsAndKeepsChange)
@@ -161,11 +171,11 @@ function CognitiveModeling.attribute_names(perception::PerceivesThroughLearning)
     return ModelAttributes(; parameters=(), states=(), inputs=(), outputs=())
 end
 function CognitiveModeling.initialize_state(
-    perception::PerceivesThroughLearning, parameters
+    perception::PerceivesThroughLearning, context::InitializationContext
 )
     return (;
         learning=CognitiveModeling.initialize_state(
-            perception.learning, parameters.learning
+            perception.learning, CognitiveModeling.context_of_submodel(context, :learning)
         ),
     )
 end
@@ -394,7 +404,9 @@ end
             (; perception=(; learning_rate=0.3), response=(; inverse_temperature=2.0))
         @test CognitiveModeling.flatten_parameters(agent.model, bundled) ===
             agent.parameters
-        @test CognitiveModeling.initialize_state(agent.model, bundled) == agent.state
+        @test CognitiveModeling.initialize_state(
+            agent.model, InitializationContext(bundled)
+        ) == agent.state
         simulate_timestep!(agent, (; reward=1.0))
         @test agent.state.perception.expected_reward ≈ 0.65
         reset!(agent)

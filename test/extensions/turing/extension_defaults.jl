@@ -1,7 +1,11 @@
 ## Models for the tests ##
 #Only has the normal functions, so it gets the defaults in Turing
 struct OnlyNormalFunction <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::OnlyNormalFunction, parameters) = (; total=0.0)
+function CognitiveModeling.initialize_state(
+    model::OnlyNormalFunction, context::InitializationContext
+)
+    return (; total=0.0)
+end
 function CognitiveModeling.timestep_model(model::OnlyNormalFunction, context::ModelContext)
     return ModelOutput(
         (; choice=Bernoulli(0.5)),
@@ -39,19 +43,48 @@ end
 
 #Samples when it initializes, in Turing
 struct SamplesWhenInitializing <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::SamplesWhenInitializing, parameters)
-    return (; total=parameters.start)
+function CognitiveModeling.initialize_state(
+    model::SamplesWhenInitializing, context::InitializationContext
+)
+    return (; total=context.parameters.start)
 end
 Turing.@model function CognitiveModeling.turing_initialize_state(
-    model::SamplesWhenInitializing, parameters
+    model::SamplesWhenInitializing, context::InitializationContext
 )
     offset ~ Normal(0, 1)
-    return (; total=parameters.start + offset)
+    return (; total=context.parameters.start + offset)
+end
+CognitiveModeling.with_stochastic_initialization(model::SamplesWhenInitializing) = true
+
+#Says that it samples when it initializes, without a Turing version of its initialization
+struct DrawsItsStartWithoutTuringVersion <: AbstractCognitiveModel end
+function CognitiveModeling.with_stochastic_initialization(
+    model::DrawsItsStartWithoutTuringVersion
+)
+    return true
+end
+function CognitiveModeling.initialize_state(
+    model::DrawsItsStartWithoutTuringVersion, context::InitializationContext
+)
+    return (; total=rand(context.rng))
+end
+function CognitiveModeling.timestep_model(
+    model::DrawsItsStartWithoutTuringVersion, context::ModelContext
+)
+    return ModelOutput(
+        (; choice=Bernoulli(0.5)),
+        (; total=context.previous_state.total + context.input.reward),
+    )
+end
+function CognitiveModeling.attribute_names(model::DrawsItsStartWithoutTuringVersion)
+    return ModelAttributes(; parameters=(), states=:total, inputs=:reward, outputs=:choice)
 end
 
 #An environment with only the normal functions
 struct OnlyNormalEnvironment <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(environment::OnlyNormalEnvironment, parameters)
+function CognitiveModeling.initialize_state(
+    environment::OnlyNormalEnvironment, context::InitializationContext
+)
     return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
@@ -66,7 +99,9 @@ end
 #Samples noise from the random number generator within its timesteps, and says so, but has no Turing version
 struct SamplesWithoutTuringVersion <: AbstractCognitiveModel end
 CognitiveModeling.is_stochastic(model::SamplesWithoutTuringVersion) = true
-function CognitiveModeling.initialize_state(model::SamplesWithoutTuringVersion, parameters)
+function CognitiveModeling.initialize_state(
+    model::SamplesWithoutTuringVersion, context::InitializationContext
+)
     return (; total=0.0)
 end
 function CognitiveModeling.timestep_model(
@@ -85,7 +120,9 @@ end
 #The same with its Turing version, which samples the noise with ~
 struct SamplesWithTuringVersion <: AbstractCognitiveModel end
 CognitiveModeling.is_stochastic(model::SamplesWithTuringVersion) = true
-function CognitiveModeling.initialize_state(model::SamplesWithTuringVersion, parameters)
+function CognitiveModeling.initialize_state(
+    model::SamplesWithTuringVersion, context::InitializationContext
+)
     return (; total=0.0)
 end
 Turing.@model function CognitiveModeling.turing_timestep_model(
@@ -105,7 +142,7 @@ end
 struct EnvironmentSamplesWithoutTuringVersion <: AbstractEnvironmentModel end
 CognitiveModeling.is_stochastic(environment::EnvironmentSamplesWithoutTuringVersion) = true
 function CognitiveModeling.initialize_state(
-    environment::EnvironmentSamplesWithoutTuringVersion, parameters
+    environment::EnvironmentSamplesWithoutTuringVersion, context::InitializationContext
 )
     return (;)
 end
@@ -129,16 +166,25 @@ struct DownstreamModelWithoutMethod <: AbstractDownstreamModel end
 
 @testset "turing_initialize_state" begin
     @testset "The default gives what initialize_state returns, for both kinds of model, and has no variables" begin
-        @test turing_initialize_state(OnlyNormalFunction(), (;))() ===
-            initialize_state(OnlyNormalFunction(), (;))
-        @test turing_initialize_state(OnlyNormalEnvironment(), (;))() === (; n_timesteps=0)
+        empty_context = InitializationContext((;))
+        @test turing_initialize_state(OnlyNormalFunction(), empty_context)() ===
+            initialize_state(OnlyNormalFunction(), empty_context)
+        @test turing_initialize_state(OnlyNormalEnvironment(), empty_context)() ===
+            (; n_timesteps=0)
         @test isempty(
-            keys(rand(Xoshiro(1), turing_initialize_state(OnlyNormalEnvironment(), (;))))
+            keys(
+                rand(
+                    Xoshiro(1),
+                    turing_initialize_state(OnlyNormalEnvironment(), empty_context),
+                ),
+            ),
         )
     end
 
     @testset "A model's own method is used instead of the default, with its variable" begin
-        model = turing_initialize_state(SamplesWhenInitializing(), (; start=0.5))
+        model = turing_initialize_state(
+            SamplesWhenInitializing(), InitializationContext((; start=0.5))
+        )
         @test collect(keys(rand(Xoshiro(1), model))) == [@varname(offset)]
         @test returned(model, (; offset=0.25)) === (; total=0.75)
         @test logjoint(model, (; offset=0.25)) ≈ logpdf(Normal(0, 1), 0.25)
@@ -146,8 +192,36 @@ struct DownstreamModelWithoutMethod <: AbstractDownstreamModel end
 
     @testset "A model without an initialize_state method gives the informative error" begin
         @test_throws "Each model must define" turing_initialize_state(
-            ModelWithoutMethods(), (;)
+            ModelWithoutMethods(), InitializationContext((;))
         )()
+    end
+
+    @testset "A model which says it samples when it initializes needs a Turing version of its initialization, or the default throws" begin
+        @test_throws "A cognitive model of type DrawsItsStartWithoutTuringVersion samples when it initializes, as its method of CognitiveModeling.with_stochastic_initialization says, but it has no method of CognitiveModeling.turing_initialize_state. Give it one which samples with ~" turing_initialize_state(
+            DrawsItsStartWithoutTuringVersion(), InitializationContext((;))
+        )()
+        #So does a fitted session of it, when it is evaluated
+        session_info = SessionInfo(
+            DrawsItsStartWithoutTuringVersion(),
+            (; reward=[1.0, 0.0]),
+            (; choice=[true, false]);
+            who_starts=EnvironmentStarts(),
+        )
+        @test_throws "samples when it initializes" logjoint(
+            session_model(TuringBackend(), session_info, (;)), (;)
+        )
+        #With its Turing version, which a model that says so has, its start is a variable
+        @test CognitiveModeling.with_stochastic_initialization(SamplesWhenInitializing())
+        @test collect(
+            keys(
+                rand(
+                    Xoshiro(1),
+                    turing_initialize_state(
+                        SamplesWhenInitializing(), InitializationContext((; start=0.5))
+                    ),
+                ),
+            ),
+        ) == [@varname(offset)]
     end
 end
 

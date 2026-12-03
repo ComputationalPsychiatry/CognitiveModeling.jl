@@ -34,11 +34,22 @@ end
     end
 
     @testset "A missing method for the initial state gives an informative error" begin
-        @test_throws "There is no initialize_state method for a cognitive model of type ModelWithoutMethods. Each model must define CognitiveModeling.initialize_state(model::ModelWithoutMethods, parameters)" CognitiveModeling.initialize_state(
-            ModelWithoutMethods(), (;)
+        @test_throws [
+            "There is no initialize_state method for a cognitive model of type ModelWithoutMethods with a context of type InitializationContext",
+            "Each model must define CognitiveModeling.initialize_state(model::ModelWithoutMethods, context::CognitiveModeling.InitializationContext)",
+        ] CognitiveModeling.initialize_state(
+            ModelWithoutMethods(), InitializationContext((;))
         )
-        @test_throws "There is no initialize_state method for an environment model of type EnvironmentWithoutMethods. Each model must define CognitiveModeling.initialize_state(model::EnvironmentWithoutMethods, parameters)" CognitiveModeling.initialize_state(
-            EnvironmentWithoutMethods(), (;)
+        @test_throws [
+            "There is no initialize_state method for an environment model of type EnvironmentWithoutMethods",
+            "Each model must define CognitiveModeling.initialize_state(model::EnvironmentWithoutMethods, context::CognitiveModeling.InitializationContext)",
+        ] CognitiveModeling.initialize_state(
+            EnvironmentWithoutMethods(), InitializationContext((;))
+        )
+
+        #A NamedTuple of parameters where the context goes is the same error, which names its type
+        @test_throws "There is no initialize_state method for a cognitive model of type ModelWithoutMethods with a context of type @NamedTuple{}" CognitiveModeling.initialize_state(
+            ModelWithoutMethods(), (;)
         )
     end
 
@@ -61,6 +72,11 @@ end
         #Neither kind of model samples within its timesteps by default
         @test CognitiveModeling.is_stochastic(model) === false
         @test CognitiveModeling.is_stochastic(EnvironmentWithoutMethods()) === false
+        #Nor when it initializes
+        @test CognitiveModeling.with_stochastic_initialization(model) === false
+        @test CognitiveModeling.with_stochastic_initialization(
+            EnvironmentWithoutMethods()
+        ) === false
     end
 
     @testset "A missing method for the names gives an informative error" begin
@@ -81,6 +97,8 @@ end
             :default_parameters,
             :stopping_criterion,
             :is_stochastic,
+            :with_stochastic_initialization,
+            :context_of_submodel,
             :turing_timestep_model,
         )
             @test Base.ispublic(CognitiveModeling, name)

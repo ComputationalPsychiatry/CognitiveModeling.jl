@@ -44,7 +44,9 @@ timestep_model_with_latents(model, context, latents, t) = timestep_model(model, 
 struct Baseline{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-CognitiveModeling.initialize_state(model::Baseline, parameters) = (; expected_reward=0.5)
+function CognitiveModeling.initialize_state(model::Baseline, context::InitializationContext)
+    return (; expected_reward=0.5)
+end
 function CognitiveModeling.timestep_model(model::Baseline, context::ModelContext)
     expected_reward = learn(
         context.previous_state.expected_reward,
@@ -87,7 +89,9 @@ end
 struct WithoutParameters{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::WithoutParameters, parameters)
+function CognitiveModeling.initialize_state(
+    model::WithoutParameters, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::WithoutParameters, context::ModelContext)
@@ -123,7 +127,11 @@ end
 struct WithoutStates{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-CognitiveModeling.initialize_state(model::WithoutStates, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::WithoutStates, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::WithoutStates, context::ModelContext)
     reward = value_or(context.input.reward, 0.5)
     logit = choice_logit(reward, context.parameters.inverse_temperature)
@@ -150,7 +158,11 @@ end
 struct WithoutInputs{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-CognitiveModeling.initialize_state(model::WithoutInputs, parameters) = (; habit=0.5)
+function CognitiveModeling.initialize_state(
+    model::WithoutInputs, context::InitializationContext
+)
+    return (; habit=0.5)
+end
 function CognitiveModeling.timestep_model(model::WithoutInputs, context::ModelContext)
     habit = learn(context.previous_state.habit, context.parameters.learning_rate, 1.0)
     logit = choice_logit(habit, context.parameters.inverse_temperature)
@@ -179,7 +191,9 @@ end
 
 #Learns the expected reward without acting, so it gives nothing to sample and has no distributions
 struct WithoutOutputs <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::WithoutOutputs, parameters)
+function CognitiveModeling.initialize_state(
+    model::WithoutOutputs, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::WithoutOutputs, context::ModelContext)
@@ -205,7 +219,9 @@ log_likelihood_by_hand(model::WithoutOutputs, parameters, timesteps, latents=(;)
 struct ManyAttributes{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::ManyAttributes, parameters)
+function CognitiveModeling.initialize_state(
+    model::ManyAttributes, context::InitializationContext
+)
     return (; expected_reward=0.5, last_reward=0.0, n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(model::ManyAttributes, context::ModelContext)
@@ -269,7 +285,9 @@ end
 struct VectorAttributes{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::VectorAttributes, parameters)
+function CognitiveModeling.initialize_state(
+    model::VectorAttributes, context::InitializationContext
+)
     return (; expected_rewards=[0.5, 0.5, 0.5])
 end
 function CognitiveModeling.timestep_model(model::VectorAttributes, context::ModelContext)
@@ -334,7 +352,9 @@ end
 struct NamedTupleAttributes{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::NamedTupleAttributes, parameters)
+function CognitiveModeling.initialize_state(
+    model::NamedTupleAttributes, context::InitializationContext
+)
     return (; beliefs=(; expected_reward=0.5, last_cue=0.5))
 end
 function CognitiveModeling.timestep_model(
@@ -406,7 +426,9 @@ end
 struct ContinuousOutput{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::ContinuousOutput, parameters)
+function CognitiveModeling.initialize_state(
+    model::ContinuousOutput, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::ContinuousOutput, context::ModelContext)
@@ -447,7 +469,9 @@ end
 struct SymbolOutput{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::SymbolOutput, parameters)
+function CognitiveModeling.initialize_state(
+    model::SymbolOutput, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::SymbolOutput, context::ModelContext)
@@ -495,7 +519,9 @@ end
 struct WithSymbolParameter{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::WithSymbolParameter, parameters)
+function CognitiveModeling.initialize_state(
+    model::WithSymbolParameter, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::WithSymbolParameter, context::ModelContext)
@@ -541,7 +567,9 @@ end
 struct WithDiscreteParameter{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::WithDiscreteParameter, parameters)
+function CognitiveModeling.initialize_state(
+    model::WithDiscreteParameter, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -585,7 +613,9 @@ end
 struct WithDefaultParameters{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::WithDefaultParameters, parameters)
+function CognitiveModeling.initialize_state(
+    model::WithDefaultParameters, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -611,7 +641,11 @@ end
 struct WithDomains{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-CognitiveModeling.initialize_state(model::WithDomains, parameters) = (; expected_reward=0.5)
+function CognitiveModeling.initialize_state(
+    model::WithDomains, context::InitializationContext
+)
+    return (; expected_reward=0.5)
+end
 function CognitiveModeling.timestep_model(model::WithDomains, context::ModelContext)
     return timestep_model(Baseline(model.distributions), context)
 end
@@ -634,7 +668,9 @@ end
 struct WithStoppingCriterion{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::WithStoppingCriterion, parameters)
+function CognitiveModeling.initialize_state(
+    model::WithStoppingCriterion, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -672,7 +708,9 @@ end
 struct DependsOnPreviousOutput{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::DependsOnPreviousOutput, parameters)
+function CognitiveModeling.initialize_state(
+    model::DependsOnPreviousOutput, context::InitializationContext
+)
     return (; expected_reward=0.5, n_timesteps=0)
 end
 #The pull of the previous choice: towards true after true, towards false after false, and none without one
@@ -734,7 +772,9 @@ end
 struct UsesTimestepSize{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::UsesTimestepSize, parameters)
+function CognitiveModeling.initialize_state(
+    model::UsesTimestepSize, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::UsesTimestepSize, context::ModelContext)
@@ -773,8 +813,10 @@ end
 struct InitialStateFromParameter{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::InitialStateFromParameter, parameters)
-    return (; expected_reward=parameters.initial_value)
+function CognitiveModeling.initialize_state(
+    model::InitialStateFromParameter, context::InitializationContext
+)
+    return (; expected_reward=context.parameters.initial_value)
 end
 function CognitiveModeling.timestep_model(
     model::InitialStateFromParameter, context::ModelContext
@@ -815,8 +857,10 @@ end
 struct SampledInitialState{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::SampledInitialState, parameters)
-    return (; expected_reward=parameters.initial_value)
+function CognitiveModeling.initialize_state(
+    model::SampledInitialState, context::InitializationContext
+)
+    return (; expected_reward=context.parameters.initial_value)
 end
 function CognitiveModeling.timestep_model(model::SampledInitialState, context::ModelContext)
     return timestep_model(Baseline(model.distributions), context)
@@ -853,7 +897,9 @@ struct SamplingWithinTimestep{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
 CognitiveModeling.is_stochastic(model::SamplingWithinTimestep) = true
-function CognitiveModeling.initialize_state(model::SamplingWithinTimestep, parameters)
+function CognitiveModeling.initialize_state(
+    model::SamplingWithinTimestep, context::InitializationContext
+)
     return (; expected_reward=0.5, noise=0.0)
 end
 #The state and the choice of the model after the noise of a timestep, which the Turing.jl method shares
@@ -923,7 +969,9 @@ end
 struct OutputNotEveryTimestep{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::OutputNotEveryTimestep, parameters)
+function CognitiveModeling.initialize_state(
+    model::OutputNotEveryTimestep, context::InitializationContext
+)
     return (; expected_reward=0.5, n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
@@ -958,7 +1006,9 @@ struct WithInvalidParameters{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
 const HIGHEST_VALID_EXPECTED_REWARD = 0.99
-function CognitiveModeling.initialize_state(model::WithInvalidParameters, parameters)
+function CognitiveModeling.initialize_state(
+    model::WithInvalidParameters, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -996,8 +1046,10 @@ end
 struct StateChangedInPlace{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::StateChangedInPlace, parameters)
-    return (; expected_reward=[0.5 * one(parameters.learning_rate)])
+function CognitiveModeling.initialize_state(
+    model::StateChangedInPlace, context::InitializationContext
+)
+    return (; expected_reward=[0.5 * one(context.parameters.learning_rate)])
 end
 function CognitiveModeling.timestep_model(model::StateChangedInPlace, context::ModelContext)
     expected_reward = context.previous_state.expected_reward
@@ -1026,9 +1078,9 @@ struct StateChangedInPlaceSavedWithDeepcopy{Tdistributions} <: AbstractCognitive
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    model::StateChangedInPlaceSavedWithDeepcopy, parameters
+    model::StateChangedInPlaceSavedWithDeepcopy, context::InitializationContext
 )
-    return initialize_state(StateChangedInPlace(model.distributions), parameters)
+    return initialize_state(StateChangedInPlace(model.distributions), context)
 end
 function CognitiveModeling.timestep_model(
     model::StateChangedInPlaceSavedWithDeepcopy, context::ModelContext
@@ -1053,7 +1105,9 @@ end
 struct StateChangesType{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(model::StateChangesType, parameters)
+function CognitiveModeling.initialize_state(
+    model::StateChangesType, context::InitializationContext
+)
     return (; expected_reward=1)
 end
 function CognitiveModeling.timestep_model(model::StateChangesType, context::ModelContext)
@@ -1077,8 +1131,10 @@ end
 #The perception learns the expected reward of choosing true, from an initial value which has a default, and with a
 #learning rate which has a domain
 struct LearnsRewards <: AbstractSubmodel end
-function CognitiveModeling.initialize_state(perception::LearnsRewards, parameters)
-    return (; expected_reward=parameters.initial_value)
+function CognitiveModeling.initialize_state(
+    perception::LearnsRewards, context::InitializationContext
+)
+    return (; expected_reward=context.parameters.initial_value)
 end
 function CognitiveModeling.attribute_names(perception::LearnsRewards)
     return ModelAttributes(;
@@ -1135,8 +1191,14 @@ end
 function CognitiveModeling.attribute_names(model::WithSubmodels)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
-function CognitiveModeling.initialize_state(model::WithSubmodels, parameters)
-    return (; perception=initialize_state(model.perception, parameters.perception))
+function CognitiveModeling.initialize_state(
+    model::WithSubmodels, context::InitializationContext
+)
+    return (;
+        perception=initialize_state(
+            model.perception, CognitiveModeling.context_of_submodel(context, :perception)
+        )
+    )
 end
 function CognitiveModeling.timestep_model(model::WithSubmodels, context::ModelContext)
     perception = perceive(
@@ -1187,9 +1249,13 @@ function CognitiveModeling.attribute_names(perception::PerceivesThroughLearning)
     return ModelAttributes(; parameters=(), states=(), inputs=(), outputs=())
 end
 function CognitiveModeling.initialize_state(
-    perception::PerceivesThroughLearning, parameters
+    perception::PerceivesThroughLearning, context::InitializationContext
 )
-    return (; learning=initialize_state(perception.learning, parameters.learning))
+    return (;
+        learning=initialize_state(
+            perception.learning, CognitiveModeling.context_of_submodel(context, :learning)
+        )
+    )
 end
 function perceive(perception::PerceivesThroughLearning, parameters, state, reward)
     return (;
@@ -1207,8 +1273,10 @@ end
 #saved, so that what is saved of a submodel's state is prepared by the submodel's own method. The vector has the number
 #type of the parameters, so that it can hold numbers of automatic differentiation
 struct LearnsRewardsInPlace <: AbstractSubmodel end
-function CognitiveModeling.initialize_state(perception::LearnsRewardsInPlace, parameters)
-    return (; expected_reward=[0.5 * one(parameters.learning_rate)])
+function CognitiveModeling.initialize_state(
+    perception::LearnsRewardsInPlace, context::InitializationContext
+)
+    return (; expected_reward=[0.5 * one(context.parameters.learning_rate)])
 end
 function CognitiveModeling.attribute_names(perception::LearnsRewardsInPlace)
     return ModelAttributes(;
@@ -1232,7 +1300,9 @@ end
 ## Methods from a supertype ##
 #A family of models, which defines the methods of its members once for all of them: each runs as the baseline
 abstract type BaselineFamily <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::BaselineFamily, parameters)
+function CognitiveModeling.initialize_state(
+    model::BaselineFamily, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::BaselineFamily, context::ModelContext)
@@ -1277,12 +1347,16 @@ struct EveryFeatureWithoutSampling{Tdistributions} <: EveryFeatureFamily
     distributions::Tdistributions
 end
 
-function CognitiveModeling.initialize_state(model::EveryFeatureFamily, parameters)
+function CognitiveModeling.initialize_state(
+    model::EveryFeatureFamily, context::InitializationContext
+)
     return (;
-        expected_reward=parameters.initial_value,
+        expected_reward=context.parameters.initial_value,
         noise=0.0,
         n_timesteps=0,
-        expected_rewards=[0.5 * one(eltype(parameters.learning_rates)) for _ in 1:3],
+        expected_rewards=[
+            0.5 * one(eltype(context.parameters.learning_rates)) for _ in 1:3
+        ],
         beliefs=(; last_cue=0.5),
     )
 end

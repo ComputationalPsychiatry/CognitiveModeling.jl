@@ -13,7 +13,11 @@ function CognitiveModeling.attribute_names(model::GivesTheSame)
     )
 end
 CognitiveModeling.default_parameters(model::GivesTheSame) = (; bonus=0.0)
-CognitiveModeling.initialize_state(model::GivesTheSame, parameters) = (; n_timesteps=0)
+function CognitiveModeling.initialize_state(
+    model::GivesTheSame, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
 function CognitiveModeling.timestep_model(model::GivesTheSame, context::ModelContext)
     return ModelOutput(
         (; choice=Deterministic(model.choice)),
@@ -31,7 +35,9 @@ function CognitiveModeling.attribute_names(model::RemembersWhatItReceived)
         outputs=:choice,
     )
 end
-function CognitiveModeling.initialize_state(model::RemembersWhatItReceived, parameters)
+function CognitiveModeling.initialize_state(
+    model::RemembersWhatItReceived, context::InitializationContext
+)
     return (; last_reward=nothing, previous_choice=nothing)
 end
 function CognitiveModeling.timestep_model(
@@ -55,7 +61,9 @@ function CognitiveModeling.attribute_names(model::NamesThingsDifferently)
         outputs=:response,
     )
 end
-function CognitiveModeling.initialize_state(model::NamesThingsDifferently, parameters)
+function CognitiveModeling.initialize_state(
+    model::NamesThingsDifferently, context::InitializationContext
+)
     return (; last_outcome=nothing, previous_response=nothing)
 end
 function CognitiveModeling.timestep_model(
@@ -75,7 +83,9 @@ struct ChoosesWithoutInputs <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(model::ChoosesWithoutInputs)
     return ModelAttributes(; parameters=(), states=:n_inputs, inputs=(), outputs=:choice)
 end
-function CognitiveModeling.initialize_state(model::ChoosesWithoutInputs, parameters)
+function CognitiveModeling.initialize_state(
+    model::ChoosesWithoutInputs, context::InitializationContext
+)
     return (; n_inputs=-1)
 end
 function CognitiveModeling.timestep_model(
@@ -93,7 +103,11 @@ function CognitiveModeling.attribute_names(model::GivesTwoOutputs)
         parameters=(), states=(), inputs=:reward, outputs=(:choice, :confidence)
     )
 end
-CognitiveModeling.initialize_state(model::GivesTwoOutputs, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::GivesTwoOutputs, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::GivesTwoOutputs, context::ModelContext)
     return ModelOutput((;
         choice=Deterministic(model.choice), confidence=Deterministic(model.choice / 10)
@@ -110,7 +124,9 @@ function CognitiveModeling.attribute_names(model::StopsAndTurnsInvalid)
         outputs=:choice,
     )
 end
-function CognitiveModeling.initialize_state(model::StopsAndTurnsInvalid, parameters)
+function CognitiveModeling.initialize_state(
+    model::StopsAndTurnsInvalid, context::InitializationContext
+)
     return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
@@ -145,7 +161,7 @@ function first_context(model, parameters; reward=1.0, rng=Xoshiro(1))
     bundled = CognitiveModeling.bundle_parameters(model, parameters)
     return ModelContext(
         (; reward),
-        CognitiveModeling.initialize_state(model, bundled),
+        CognitiveModeling.initialize_state(model, InitializationContext(bundled)),
         CognitiveModeling.output_before_first_timestep(model),
         bundled,
         1,
@@ -334,8 +350,9 @@ end
             learner=(; learning_rate=0.3, inverse_temperature=2.0),
             reactive=(; inverse_temperature=1.5),
         )
-        @test @inferred(CognitiveModeling.initialize_state(mixture, bundled)) ===
-            (; learner=(; expected_reward=0.5))
+        @test @inferred(
+            CognitiveModeling.initialize_state(mixture, InitializationContext(bundled))
+        ) === (; learner=(; expected_reward=0.5))
         #The defaults of the models are read under their names
         with_defaults = ModelMixture((; first=GivesTheSame(1), second=GivesTheSame(2)))
         @test CognitiveModeling.get_default_parameters(with_defaults) ===

@@ -16,7 +16,9 @@ reward_probability(choice::AbstractNoValue, probability) = 0.5
 struct BaselineEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(environment::BaselineEnvironment, parameters)
+function CognitiveModeling.initialize_state(
+    environment::BaselineEnvironment, context::InitializationContext
+)
     return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
@@ -59,7 +61,11 @@ end
 #The schedule of the baseline's rewards as a submodel: it has the probability of a reward as its parameter, and counts
 #the timesteps as its state
 struct RewardSchedule <: AbstractSubmodel end
-CognitiveModeling.initialize_state(schedule::RewardSchedule, parameters) = (; n_timesteps=0)
+function CognitiveModeling.initialize_state(
+    schedule::RewardSchedule, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
 function CognitiveModeling.attribute_names(schedule::RewardSchedule)
     return ModelAttributes(;
         parameters=:reward_probability, states=:n_timesteps, inputs=(), outputs=()
@@ -80,9 +86,13 @@ function CognitiveModeling.attribute_names(environment::WithSubmodelsEnvironment
     return ModelAttributes(; parameters=(), states=(), inputs=:choice, outputs=:reward)
 end
 function CognitiveModeling.initialize_state(
-    environment::WithSubmodelsEnvironment, parameters
+    environment::WithSubmodelsEnvironment, context::InitializationContext
 )
-    return (; schedule=initialize_state(environment.schedule, parameters.schedule))
+    return (;
+        schedule=initialize_state(
+            environment.schedule, CognitiveModeling.context_of_submodel(context, :schedule)
+        )
+    )
 end
 function CognitiveModeling.timestep_model(
     environment::WithSubmodelsEnvironment, context::ModelContext
@@ -106,7 +116,11 @@ end
 struct WithoutStatesEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
-CognitiveModeling.initialize_state(environment::WithoutStatesEnvironment, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::WithoutStatesEnvironment, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::WithoutStatesEnvironment, context::ModelContext
 )
@@ -131,7 +145,7 @@ struct WithoutParametersEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::WithoutParametersEnvironment, parameters
+    environment::WithoutParametersEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -162,7 +176,7 @@ struct WithoutInputsEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::WithoutInputsEnvironment, parameters
+    environment::WithoutInputsEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -199,7 +213,7 @@ end
 #cognitive model without inputs
 struct WithoutOutputsEnvironment <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
-    environment::WithoutOutputsEnvironment, parameters
+    environment::WithoutOutputsEnvironment, context::InitializationContext
 )
     return (; total_of_choices=0.0)
 end
@@ -228,7 +242,7 @@ struct OutputNotEveryTimestepEnvironment{Tdistributions} <: AbstractEnvironmentM
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::OutputNotEveryTimestepEnvironment, parameters
+    environment::OutputNotEveryTimestepEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -261,7 +275,7 @@ struct WithStoppingCriterionEnvironment{Tdistributions} <: AbstractEnvironmentMo
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::WithStoppingCriterionEnvironment, parameters
+    environment::WithStoppingCriterionEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -297,7 +311,7 @@ struct NoOutputBeforeFirstInputEnvironment{Tdistributions} <: AbstractEnvironmen
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::NoOutputBeforeFirstInputEnvironment, parameters
+    environment::NoOutputBeforeFirstInputEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -332,7 +346,7 @@ struct SamplingWithinTimestepEnvironment{Tdistributions} <: AbstractEnvironmentM
 end
 CognitiveModeling.is_stochastic(environment::SamplingWithinTimestepEnvironment) = true
 function CognitiveModeling.initialize_state(
-    environment::SamplingWithinTimestepEnvironment, parameters
+    environment::SamplingWithinTimestepEnvironment, context::InitializationContext
 )
     return (; level=0.5, drift=0.0)
 end
@@ -404,7 +418,9 @@ end
 struct OtherNamesEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
-function CognitiveModeling.initialize_state(environment::OtherNamesEnvironment, parameters)
+function CognitiveModeling.initialize_state(
+    environment::OtherNamesEnvironment, context::InitializationContext
+)
     return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
@@ -458,7 +474,7 @@ struct ManyAttributesEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::ManyAttributesEnvironment, parameters
+    environment::ManyAttributesEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0, last_choice=0.0, last_confidence=0.5)
 end
@@ -523,7 +539,7 @@ struct VectorAttributesEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::VectorAttributesEnvironment, parameters
+    environment::VectorAttributesEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -575,7 +591,7 @@ struct NamedTupleAttributesEnvironment{Tdistributions} <: AbstractEnvironmentMod
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::NamedTupleAttributesEnvironment, parameters
+    environment::NamedTupleAttributesEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -633,7 +649,7 @@ struct ContinuousInputEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
-    environment::ContinuousInputEnvironment, parameters
+    environment::ContinuousInputEnvironment, context::InitializationContext
 )
     return (;)
 end
@@ -675,7 +691,11 @@ end
 struct SymbolInputEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
 end
-CognitiveModeling.initialize_state(environment::SymbolInputEnvironment, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::SymbolInputEnvironment, context::InitializationContext
+)
+    return (;)
+end
 #Whether the choice is :right, or nothing before the first choice
 chose_right(choice::Symbol) = choice === :right
 chose_right(choice::AbstractNoValue) = choice
@@ -717,7 +737,7 @@ struct EveryFeatureEnvironment{Tdistributions} <: AbstractEnvironmentModel
 end
 CognitiveModeling.is_stochastic(environment::EveryFeatureEnvironment) = true
 function CognitiveModeling.initialize_state(
-    environment::EveryFeatureEnvironment, parameters
+    environment::EveryFeatureEnvironment, context::InitializationContext
 )
     return (; n_timesteps=0, level=0.0, drift=0.0)
 end

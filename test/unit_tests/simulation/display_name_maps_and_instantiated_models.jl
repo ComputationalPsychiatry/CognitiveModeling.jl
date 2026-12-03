@@ -1,6 +1,8 @@
 #Has more parameters than a display lists, and a large array in its state
 struct HasManyParameters <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::HasManyParameters, parameters)
+function CognitiveModeling.initialize_state(
+    model::HasManyParameters, context::InitializationContext
+)
     return (; values=collect(1.0:100.0))
 end
 function CognitiveModeling.attribute_names(model::HasManyParameters)

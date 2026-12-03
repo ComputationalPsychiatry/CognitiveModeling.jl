@@ -15,8 +15,14 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     bundled_cognitive_parameters = bundle_parameters(
         cognitive_model, cognitive_parameters_with_defaults
     )
-    initial_cognitive_state ~
-    to_submodel(turing_initialize_state(cognitive_model, bundled_cognitive_parameters))
+    initial_cognitive_state ~ to_submodel(
+        turing_initialize_state(
+            cognitive_model,
+            InitializationContext(
+                bundled_cognitive_parameters, default_rng(), session_info.who_starts
+            ),
+        ),
+    )
 
     #Check the names of the parameters, the state and the previous action against attribute_names, which is decided at compile time, and that each parameter is within its domain
     check_match_attribute_names(
@@ -86,10 +92,22 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     bundled_environment_parameters = bundle_parameters(
         environment, environment_parameters_with_defaults
     )
-    initial_cognitive_state ~
-    to_submodel(turing_initialize_state(cognitive_model, bundled_cognitive_parameters))
-    initial_environment_state ~
-    to_submodel(turing_initialize_state(environment, bundled_environment_parameters))
+    initial_cognitive_state ~ to_submodel(
+        turing_initialize_state(
+            cognitive_model,
+            InitializationContext(
+                bundled_cognitive_parameters, default_rng(), session_info.who_starts
+            ),
+        ),
+    )
+    initial_environment_state ~ to_submodel(
+        turing_initialize_state(
+            environment,
+            InitializationContext(
+                bundled_environment_parameters, default_rng(), session_info.who_starts
+            ),
+        ),
+    )
 
     #Check the names of both models against attribute_names, which is decided at compile time
     check_match_attribute_names(

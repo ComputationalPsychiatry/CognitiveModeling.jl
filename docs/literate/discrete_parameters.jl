@@ -22,7 +22,11 @@ using Turing: Bijectors, DynamicPPL
 
 struct LearnsOrNot <: AbstractCognitiveModel end
 
-CognitiveModeling.initialize_state(model::LearnsOrNot, parameters) = (; expected_reward=0.5)
+function CognitiveModeling.initialize_state(
+    model::LearnsOrNot, context::InitializationContext
+)
+    return (; expected_reward=0.5)
+end
 
 function CognitiveModeling.timestep_model(model::LearnsOrNot, context::ModelContext)
     V₋₁ = context.previous_state.expected_reward

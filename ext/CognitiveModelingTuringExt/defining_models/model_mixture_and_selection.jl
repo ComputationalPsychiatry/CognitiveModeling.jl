@@ -4,11 +4,11 @@
 
 #The state of a mixture or a selection of models before the first timestep: that of each model, from the Turing.jl version of its initialize_state, so that a model which samples its start has its variables, named under the model's name, as in initial_cognitive_state.learner.initial_offset
 Turing.@model function CognitiveModeling.turing_initialize_state(
-    model::CombinationOfModels, parameters
+    model::CombinationOfModels, context
 )
     state ~ to_submodel(
         turing_initial_state_of_each_model(
-            Val(keys(model.models)), values(model.models), parameters
+            Val(keys(model.models)), values(model.models), context
         ),
         false,
     )
@@ -16,31 +16,33 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
 end
 
 """
-    turing_initial_state_of_each_model(::Val{names}, models, parameters)
+    turing_initial_state_of_each_model(::Val{names}, models, context)
 
 Turing.jl model which gives the state that a [`ModelMixture`](@ref) or a
 [`ModelSelection`](@ref) starts from, from `models`, a tuple of its models, named in
 `names`: the state of each from [`turing_initialize_state`](@ref) with the model's own
-parameters in `parameters`, run under the model's name, and kept under that name, as
+context, which [`context_of_submodel`](@ref) makes from `context`, the
+[`InitializationContext`](@ref) of the combined model, run under the model's name, and kept
+under that name, as
 [`named_state`](@ref) keeps it. Each model has a statement of its own, in a method for each
 number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and with more models the first is
 taken off until that many are left. Used by the method of `turing_initialize_state` of the
 two types.
 """
 Turing.@model function turing_initial_state_of_each_model(
-    ::Val{names}, models::Tuple, parameters
+    ::Val{names}, models::Tuple, context
 ) where {names}
     name = first(names)
     state ~ to_submodel(
         prefix(
-            turing_initialize_state(first(models), getfield(parameters, name)),
+            turing_initialize_state(first(models), context_of_submodel(context, name)),
             VarName{name}(),
         ),
         false,
     )
     other_states ~ to_submodel(
         turing_initial_state_of_each_model(
-            Val(Base.tail(names)), Base.tail(models), parameters
+            Val(Base.tail(names)), Base.tail(models), context
         ),
         false,
     )
@@ -48,7 +50,7 @@ Turing.@model function turing_initial_state_of_each_model(
 end
 
 Turing.@model function turing_initial_state_of_each_model(
-    ::Val{()}, models::Tuple{}, parameters
+    ::Val{()}, models::Tuple{}, context
 )
     return (;)
 end
@@ -126,7 +128,7 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
     checked_outputs = [Symbol(:checked_output_, index) for index in indices]
 
     @eval Turing.@model function turing_initial_state_of_each_model(
-        ::Val{names}, models::NTuple{$n_models_written_out,Any}, parameters
+        ::Val{names}, models::NTuple{$n_models_written_out,Any}, context
     ) where {names}
 
         #The state of each model, from the Turing.jl version of its initialize_state, run under its name
@@ -136,7 +138,7 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
                     $(states[index]) ~ to_submodel(
                         prefix(
                             turing_initialize_state(
-                                models[$index], getfield(parameters, names[$index])
+                                models[$index], context_of_submodel(context, names[$index])
                             ),
                             VarName{names[$index]}(),
                         ),

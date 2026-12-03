@@ -19,7 +19,9 @@ function CognitiveModeling.attribute_names(
 end
 
 #Resets the environment from CommonRLInterface.jl and uses the object itself as the state, in a NamedTuple
-function CognitiveModeling.initialize_state(environment::CommonRLEnvironment, parameters)
+function CognitiveModeling.initialize_state(
+    environment::CommonRLEnvironment, context::InitializationContext
+)
     reset!(environment.rl_env)
     return (; rl_env=environment.rl_env)
 end

@@ -102,6 +102,31 @@ using Random: Xoshiro, default_rng
         )
     end
 
+    @testset "InitializationContext has the parameters, the generator and who starts, with the same defaults as ModelContext, by position and by name" begin
+        rng = Xoshiro(1)
+        context = InitializationContext(parameters, rng, AgentStarts())
+        @test context.parameters === parameters
+        @test context.rng === rng
+        @test context.who_starts === AgentStarts()
+        @test InitializationContext(; parameters, rng, who_starts=AgentStarts()) === context
+        @test InitializationContext(parameters).rng === default_rng()
+        @test InitializationContext(parameters).who_starts === UnknownWhoStarts()
+        @test InitializationContext(; parameters) === InitializationContext(parameters)
+        @test_throws UndefKeywordError InitializationContext(; rng)
+    end
+
+    @testset "A submodel's context has its own parameters, and the generator and who starts of its model" begin
+        rng = Xoshiro(1)
+        context = InitializationContext(
+            (; perception=(; initial_value=0.5), response=(;)), rng, EnvironmentStarts()
+        )
+        perception = CognitiveModeling.context_of_submodel(context, :perception)
+        @test perception.parameters === (; initial_value=0.5)
+        @test perception.rng === rng
+        @test perception.who_starts === EnvironmentStarts()
+        @test CognitiveModeling.context_of_submodel(context, :response).parameters === (;)
+    end
+
     @testset "ModelOutput only takes named output distributions" begin
         @test ModelOutput((; choice=0.7)).output_distribution === (; choice=0.7)
         @test ModelOutput((;)).output_distribution === (;)

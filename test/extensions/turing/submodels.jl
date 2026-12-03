@@ -6,7 +6,9 @@ function CognitiveModeling.attribute_names(perception::PerceivesRewards)
         parameters=:learning_rate, states=:expected_reward, inputs=(), outputs=()
     )
 end
-function CognitiveModeling.initialize_state(perception::PerceivesRewards, parameters)
+function CognitiveModeling.initialize_state(
+    perception::PerceivesRewards, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 
@@ -35,10 +37,12 @@ end
 function CognitiveModeling.attribute_names(model::BaselineOfSubmodels)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
-function CognitiveModeling.initialize_state(model::BaselineOfSubmodels, parameters)
+function CognitiveModeling.initialize_state(
+    model::BaselineOfSubmodels, context::InitializationContext
+)
     return (;
         perception=CognitiveModeling.initialize_state(
-            model.perception, parameters.perception
+            model.perception, CognitiveModeling.context_of_submodel(context, :perception)
         ),
     )
 end
@@ -65,7 +69,7 @@ function CognitiveModeling.attribute_names(perception::PerceivesRewardsAndChange
     )
 end
 function CognitiveModeling.initialize_state(
-    perception::PerceivesRewardsAndChanges, parameters
+    perception::PerceivesRewardsAndChanges, context::InitializationContext
 )
     return (; expected_reward=0.5, change=0.0)
 end
@@ -82,10 +86,12 @@ end
 function CognitiveModeling.attribute_names(model::BaselineKeepingChanges)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
-function CognitiveModeling.initialize_state(model::BaselineKeepingChanges, parameters)
+function CognitiveModeling.initialize_state(
+    model::BaselineKeepingChanges, context::InitializationContext
+)
     return (;
         perception=CognitiveModeling.initialize_state(
-            model.perception, parameters.perception
+            model.perception, CognitiveModeling.context_of_submodel(context, :perception)
         ),
     )
 end
@@ -128,11 +134,11 @@ function CognitiveModeling.attribute_names(perception::PerceivesRewardsThroughLe
     return ModelAttributes(; parameters=(), states=(), inputs=(), outputs=())
 end
 function CognitiveModeling.initialize_state(
-    perception::PerceivesRewardsThroughLearning, parameters
+    perception::PerceivesRewardsThroughLearning, context::InitializationContext
 )
     return (;
         learning=CognitiveModeling.initialize_state(
-            perception.learning, parameters.learning
+            perception.learning, CognitiveModeling.context_of_submodel(context, :learning)
         ),
     )
 end
@@ -158,10 +164,12 @@ end
 function CognitiveModeling.attribute_names(model::BaselineOfNestedSubmodels)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
-function CognitiveModeling.initialize_state(model::BaselineOfNestedSubmodels, parameters)
+function CognitiveModeling.initialize_state(
+    model::BaselineOfNestedSubmodels, context::InitializationContext
+)
     return (;
         perception=CognitiveModeling.initialize_state(
-            model.perception, parameters.perception
+            model.perception, CognitiveModeling.context_of_submodel(context, :perception)
         ),
     )
 end

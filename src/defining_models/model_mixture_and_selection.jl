@@ -253,9 +253,9 @@ end
 
 ## Running the models ##
 #The state has the state of each model that has one, under the model's name
-function initialize_state(model::CombinationOfModels, parameters)
+function initialize_state(model::CombinationOfModels, context::InitializationContext)
     return initial_state_of_each_model(
-        Val(keys(model.models)), values(model.models), parameters
+        Val(keys(model.models)), values(model.models), context
     )
 end
 

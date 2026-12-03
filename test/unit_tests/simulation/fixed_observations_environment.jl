@@ -1,6 +1,8 @@
 #A model with two observations, of which the cue shifts what it learns from the reward
 struct LearnsRewardsWithCues <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::LearnsRewardsWithCues, parameters)
+function CognitiveModeling.initialize_state(
+    model::LearnsRewardsWithCues, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -26,7 +28,11 @@ end
 
 #A model which only observes rewards, and takes no actions
 struct ObservesRewards <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::ObservesRewards, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::ObservesRewards, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::ObservesRewards, context::ModelContext)
     return ModelOutput((;))
 end
@@ -65,8 +71,9 @@ end
             parameters=(), states=:n_observations_given, inputs=(), outputs=(:reward, :cue)
         )
         @test environment isa FixedObservationsEnvironment{typeof(rewards)}
-        @test CognitiveModeling.initialize_state(environment, (;)) ===
-            (; n_observations_given=0)
+        @test CognitiveModeling.initialize_state(
+            environment, InitializationContext((;))
+        ) === (; n_observations_given=0)
         @test @inferred(CognitiveModeling.attribute_names(several)) isa ModelAttributes
     end
 

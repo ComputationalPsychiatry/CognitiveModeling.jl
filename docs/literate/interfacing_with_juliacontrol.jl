@@ -44,7 +44,9 @@ function target_at(timestep, timestep_size)
     return sin(0.5 * timestep * timestep_size) + 0.5 * sin(1.3 * timestep * timestep_size)
 end
 
-function CognitiveModeling.initialize_state(environment::FirstOrderPlant, parameters)
+function CognitiveModeling.initialize_state(
+    environment::FirstOrderPlant, context::InitializationContext
+)
     return (; plant_state=zeros(environment.system.nx), timestep=0)
 end
 
@@ -102,8 +104,10 @@ end
 # The limits of the force are given, since the controller's default limits need a number
 # type that ReverseDiff.jl's tracked numbers don't have.
 
-function CognitiveModeling.initialize_state(model::PIDController, parameters)
-    (; K, Ti, Td) = parameters
+function CognitiveModeling.initialize_state(
+    model::PIDController, context::InitializationContext
+)
+    (; K, Ti, Td) = context.parameters
     return (; pid=DiscretePID(; K, Ti, Td, Ts=model.timestep_size, umin=(-Inf), umax=Inf))
 end
 
@@ -230,7 +234,9 @@ chain = sample(Xoshiro(11), model, NUTS(300, 0.65), 300; progress=false)
 
 struct DriftingTarget <: AbstractEnvironmentModel end
 
-function CognitiveModeling.initialize_state(environment::DriftingTarget, parameters)
+function CognitiveModeling.initialize_state(
+    environment::DriftingTarget, context::InitializationContext
+)
     return (; target_position=0.0)
 end
 
@@ -264,8 +270,10 @@ CognitiveModeling.is_stochastic(environment::DriftingTarget) = true
 
 struct KalmanTracker <: AbstractCognitiveModel end
 
-function CognitiveModeling.initialize_state(model::KalmanTracker, parameters)
-    (; assumed_drift, assumed_cue_noise) = parameters
+function CognitiveModeling.initialize_state(
+    model::KalmanTracker, context::InitializationContext
+)
+    (; assumed_drift, assumed_cue_noise) = context.parameters
     T = typeof(assumed_drift * assumed_cue_noise)
     starting_belief = SimpleMvNormal(zeros(T, 1), ones(T, 1, 1))
     kalman_filter = KalmanFilter(

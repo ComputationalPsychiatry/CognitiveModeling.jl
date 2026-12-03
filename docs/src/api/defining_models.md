@@ -36,6 +36,7 @@ CognitiveModeling.input_domains
 CognitiveModeling.output_domains
 CognitiveModeling.stopping_criterion
 CognitiveModeling.is_stochastic
+CognitiveModeling.with_stochastic_initialization
 ```
 
 ## Functions that a model with submodels implements
@@ -66,11 +67,13 @@ CognitiveModeling.continuous_parameter_names
 ## Bundling the parameters of submodels
 
 A model is given its parameters and those of its submodels in one flat `NamedTuple`, and
-reads those of each submodel under the submodel's name. These go from one form to the other.
+reads those of each submodel under the submodel's name. These go from one form to the other,
+and give a submodel the context it initializes with.
 
 ```@docs
 CognitiveModeling.bundle_parameters
 CognitiveModeling.flatten_parameters
+CognitiveModeling.context_of_submodel
 ```
 
 ## Mixtures and selections of models

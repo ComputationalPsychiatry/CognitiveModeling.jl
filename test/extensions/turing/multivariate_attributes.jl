@@ -1,8 +1,10 @@
 ## Models for the tests ##
 #A cognitive model which learns the expected payoff of each option, a vector, with a learning rate for each option, a vector, from the payoffs of every option, a vector, beside the number of the trial, a number. It rates each option, a vector from a normal distribution over vectors, chooses an option with a probability in proportion to its expected payoff, a number, and counts the timesteps it learned on, a number
 struct RatesAndChoosesOptions <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::RatesAndChoosesOptions, parameters)
-    return (; expected_payoffs=0.5 .* one.(parameters.learning_rates), n_updates=0)
+function CognitiveModeling.initialize_state(
+    model::RatesAndChoosesOptions, context::InitializationContext
+)
+    return (; expected_payoffs=0.5 .* one.(context.parameters.learning_rates), n_updates=0)
 end
 function CognitiveModeling.timestep_model(
     model::RatesAndChoosesOptions, context::ModelContext

@@ -26,7 +26,7 @@ using CognitiveModeling
 
 #A Rescorla-Wagner model which chooses when it expects more than half a reward
 struct LearnsRewards <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::LearnsRewards, parameters) = (; expected_reward = 0.5)
+CognitiveModeling.initialize_state(model::LearnsRewards, context::InitializationContext) = (; expected_reward = 0.5)
 function CognitiveModeling.timestep_model(model::LearnsRewards, context::ModelContext)
     V₋₁ = context.previous_state.expected_reward
     Vₜ = V₋₁ + context.parameters.learning_rate * (context.input.reward - V₋₁)
@@ -104,7 +104,7 @@ function attribute_names(
 end
 
 #Starts before the first entry
-function initialize_state(::FixedObservationsEnvironment, parameters)
+function initialize_state(::FixedObservationsEnvironment, context::InitializationContext)
     return (; n_observations_given=0)
 end
 

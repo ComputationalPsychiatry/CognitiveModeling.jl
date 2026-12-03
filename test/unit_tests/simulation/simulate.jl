@@ -19,7 +19,7 @@ Base.rand(rng::AbstractRNG, reward::ZeroOrOne) = float(rand(rng) < reward.probab
 
 #Has two named actions, and receives a reward which it does nothing with
 struct TwoChoices <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::TwoChoices, parameters) = (;)
+CognitiveModeling.initialize_state(model::TwoChoices, context::InitializationContext) = (;)
 function CognitiveModeling.timestep_model(model::TwoChoices, context::ModelContext)
     return ModelOutput((;
         first_choice=ChooseWithProbability(0.0), second_choice=ChooseWithProbability(1.0)
@@ -38,7 +38,11 @@ end
 function CognitiveModeling.prepare_state_for_saving(model::LearnsInPlace, state)
     return model.prepare_state(state)
 end
-CognitiveModeling.initialize_state(model::LearnsInPlace, parameters) = (; values=[0.5, 0.5])
+function CognitiveModeling.initialize_state(
+    model::LearnsInPlace, context::InitializationContext
+)
+    return (; values=[0.5, 0.5])
+end
 function CognitiveModeling.timestep_model(model::LearnsInPlace, context::ModelContext)
     values = context.previous_state.values
     values[1] += context.parameters.learning_rate * (context.input.reward - values[1])
@@ -53,7 +57,7 @@ end
 #An environment which keeps who started as its state, to check what the environment is told
 struct EnvironmentRecordsWhoStarts <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
-    environment::EnvironmentRecordsWhoStarts, parameters
+    environment::EnvironmentRecordsWhoStarts, context::InitializationContext
 )
     return (; who_starts=UnknownWhoStarts())
 end
@@ -70,7 +74,9 @@ end
 
 #Keeps who started as its state, to check what the model is told
 struct RecordsWhoStarts <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::RecordsWhoStarts, parameters)
+function CognitiveModeling.initialize_state(
+    model::RecordsWhoStarts, context::InitializationContext
+)
     return (; who_starts=UnknownWhoStarts())
 end
 function CognitiveModeling.timestep_model(model::RecordsWhoStarts, context::ModelContext)
@@ -84,7 +90,11 @@ end
 
 #Has an action that is never taken, and a NamedTuple of actions
 struct ChoosesInGroups <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::ChoosesInGroups, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::ChoosesInGroups, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::ChoosesInGroups, context::ModelContext)
     return ModelOutput((;
         choice=ChooseWithProbability(1.0),
@@ -103,8 +113,10 @@ struct HasDefaults <: AbstractCognitiveModel end
 function CognitiveModeling.default_parameters(model::HasDefaults)
     return (; learning_rate=0.1, initial_value=0.5)
 end
-function CognitiveModeling.initialize_state(model::HasDefaults, parameters)
-    return (; expected_reward=parameters.initial_value)
+function CognitiveModeling.initialize_state(
+    model::HasDefaults, context::InitializationContext
+)
+    return (; expected_reward=context.parameters.initial_value)
 end
 function CognitiveModeling.timestep_model(model::HasDefaults, context::ModelContext)
     V₋₁ = context.previous_state.expected_reward
@@ -131,8 +143,10 @@ struct HasDefaultForLastParameter <: AbstractCognitiveModel end
 function CognitiveModeling.default_parameters(model::HasDefaultForLastParameter)
     return (; initial_value=0.5)
 end
-function CognitiveModeling.initialize_state(model::HasDefaultForLastParameter, parameters)
-    return (; expected_reward=parameters.initial_value)
+function CognitiveModeling.initialize_state(
+    model::HasDefaultForLastParameter, context::InitializationContext
+)
+    return (; expected_reward=context.parameters.initial_value)
 end
 function CognitiveModeling.attribute_names(model::HasDefaultForLastParameter)
     return ModelAttributes(;
@@ -145,7 +159,11 @@ end
 
 #Has no names, so it can't be simulated
 struct WithoutNames <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::WithoutNames, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::WithoutNames, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::WithoutNames, context::ModelContext)
     return ModelOutput((; choice=ChooseWithProbability(0.5)))
 end
@@ -155,7 +173,9 @@ struct RewardsWithDefaults <: AbstractEnvironmentModel end
 function CognitiveModeling.default_parameters(environment::RewardsWithDefaults)
     return (; reward_size=1.0, bias=0.0)
 end
-function CognitiveModeling.initialize_state(environment::RewardsWithDefaults, parameters)
+function CognitiveModeling.initialize_state(
+    environment::RewardsWithDefaults, context::InitializationContext
+)
     return (; last_choice=NoValue())
 end
 function CognitiveModeling.timestep_model(
@@ -181,7 +201,11 @@ end
 
 #Gives only a cue, which a model which learns from rewards can't use
 struct OnlyCues <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::OnlyCues, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::OnlyCues, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(environment::OnlyCues, context::ModelContext)
     return ModelOutput((; cue=Deterministic(2)))
 end
@@ -191,7 +215,11 @@ end
 
 #Has no names, so it can't be simulated
 struct EnvironmentWithoutNames <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::EnvironmentWithoutNames, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::EnvironmentWithoutNames, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::EnvironmentWithoutNames, context::ModelContext
 )
@@ -200,7 +228,11 @@ end
 
 #Changes a Vector in its state in place, and copies its state when it's saved
 struct CountsInPlace <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::CountsInPlace, parameters) = (; counts=[0])
+function CognitiveModeling.initialize_state(
+    environment::CountsInPlace, context::InitializationContext
+)
+    return (; counts=[0])
+end
 function CognitiveModeling.timestep_model(environment::CountsInPlace, context::ModelContext)
     context.previous_state.counts[1] += 1
     return ModelOutput((; reward=Deterministic(1.0)), context.previous_state)
@@ -215,7 +247,9 @@ end
 #Saves the timestep size it gets in its state, and does nothing with the one it observes. The state can't share the
 #name of the observation, since a model uses each name for one attribute
 struct SavesTimestepSize <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::SavesTimestepSize, parameters)
+function CognitiveModeling.initialize_state(
+    model::SavesTimestepSize, context::InitializationContext
+)
     return (; received_timestep_size=0)
 end
 function CognitiveModeling.timestep_model(model::SavesTimestepSize, context::ModelContext)
@@ -235,7 +269,11 @@ end
 
 #Gives the timestep size it gets as its observation
 struct ObservesTimestepSize <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::ObservesTimestepSize, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::ObservesTimestepSize, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::ObservesTimestepSize, context::ModelContext
 )
@@ -249,7 +287,11 @@ end
 
 #Returns a tuple instead of a ModelOutput
 struct ReturnsTuple <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::ReturnsTuple, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::ReturnsTuple, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::ReturnsTuple, context::ModelContext)
     return (ChooseWithProbability(0.5), (;))
 end
@@ -259,7 +301,11 @@ end
 
 #Returns the observation instead of a ModelOutput
 struct ReturnsObservation <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::ReturnsObservation, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::ReturnsObservation, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::ReturnsObservation, context::ModelContext
 )
@@ -271,13 +317,17 @@ end
 
 #Have a method for the initial state, but none for a timestep
 struct OnlyInitializesState <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::OnlyInitializesState, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::OnlyInitializesState, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.attribute_names(model::OnlyInitializesState)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
 struct EnvironmentOnlyInitializesState <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
-    environment::EnvironmentOnlyInitializesState, parameters
+    environment::EnvironmentOnlyInitializesState, context::InitializationContext
 )
     return (;)
 end
@@ -305,7 +355,11 @@ end
 
 #Has an observation that is never made, and a NamedTuple of observations, and takes no actions
 struct ObservesInGroups <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::ObservesInGroups, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::ObservesInGroups, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::ObservesInGroups, context::ModelContext
 )
@@ -323,7 +377,9 @@ end
 
 #Keeps the reward it gave on the timestep before in its state, as it receives it
 struct RemembersReward <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(environment::RemembersReward, parameters)
+function CognitiveModeling.initialize_state(
+    environment::RemembersReward, context::InitializationContext
+)
     return (; previous_reward=BeforeFirstTimestep())
 end
 function CognitiveModeling.timestep_model(
@@ -341,7 +397,9 @@ end
 
 #Counts its timesteps, gives a reward of 1 on each, and sets parameters_valid to false on its third
 struct InvalidOnThirdTimestep <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(environment::InvalidOnThirdTimestep, parameters)
+function CognitiveModeling.initialize_state(
+    environment::InvalidOnThirdTimestep, context::InitializationContext
+)
     return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
@@ -389,9 +447,9 @@ end
 wrapped_model(model::MaskedFlagsModel) = model.model
 wrapped_model(environment::MaskedFlagsEnvironment) = environment.environment
 function CognitiveModeling.initialize_state(
-    model::Union{MaskedFlagsModel,MaskedFlagsEnvironment}, parameters
+    model::Union{MaskedFlagsModel,MaskedFlagsEnvironment}, context::InitializationContext
 )
-    return CognitiveModeling.initialize_state(wrapped_model(model), parameters)
+    return CognitiveModeling.initialize_state(wrapped_model(model), context)
 end
 function CognitiveModeling.attribute_names(
     model::Union{MaskedFlagsModel,MaskedFlagsEnvironment}
@@ -433,7 +491,7 @@ struct MaskedFromSecondTimestep <: AbstractEnvironmentModel
     stops_after::Int
 end
 function CognitiveModeling.initialize_state(
-    environment::MaskedFromSecondTimestep, parameters
+    environment::MaskedFromSecondTimestep, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -466,7 +524,11 @@ end
 struct GivesUnwrapped{T} <: AbstractEnvironmentModel
     reward::T
 end
-CognitiveModeling.initialize_state(environment::GivesUnwrapped, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::GivesUnwrapped, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::GivesUnwrapped, context::ModelContext
 )
@@ -478,7 +540,11 @@ end
 struct ChoosesUnwrapped{T} <: AbstractCognitiveModel
     choice::T
 end
-CognitiveModeling.initialize_state(model::ChoosesUnwrapped, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::ChoosesUnwrapped, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::ChoosesUnwrapped, context::ModelContext)
     return ModelOutput((; choice=model.choice))
 end
@@ -583,7 +649,11 @@ end
 
 #An environment whose reward probability has a domain, and which gives the reward 1.0 on every timestep
 struct RewardsWithinDomain <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(::RewardsWithinDomain, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    ::RewardsWithinDomain, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(::RewardsWithinDomain, context::ModelContext)
     return ModelOutput((; reward=Deterministic(1.0)))
 end
@@ -751,8 +821,10 @@ end
 #Pays each option its size with a probability, a vector, and gives the number of the trial, a number. It counts how often each option was chosen, a vector, beside the number of trials, a number. Its sizes of payoffs are a vector, which grows from the first option to the last
 #No example model has a constraint on a parameter, which its sizes of payoffs have
 struct PaysEachOption <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(environment::PaysEachOption, parameters)
-    return (; n_choices=zeros(Int, length(parameters.payoff_sizes)), n_trials=0)
+function CognitiveModeling.initialize_state(
+    environment::PaysEachOption, context::InitializationContext
+)
+    return (; n_choices=zeros(Int, length(context.parameters.payoff_sizes)), n_trials=0)
 end
 function CognitiveModeling.timestep_model(
     environment::PaysEachOption, context::ModelContext
@@ -1873,7 +1945,10 @@ end
     end
 
     @testset "A missing method for the initial state gives an informative error, unless a state is given" begin
-        @test_throws "There is no initialize_state method for a cognitive model of type NeedsGivenState. Each model must define CognitiveModeling.initialize_state(model::NeedsGivenState, parameters), which returns (;) if the model has no state." simulate_for_test(
+        @test_throws [
+            "There is no initialize_state method for a cognitive model of type NeedsGivenState with a context of type",
+            "Each model must define CognitiveModeling.initialize_state(model::NeedsGivenState, context::CognitiveModeling.InitializationContext), which returns (;) if the model has no state.",
+        ] simulate_for_test(
             NeedsGivenState(), BaselineEnvironment(ByHand()); cognitive_parameters=(;)
         )
         @test_throws "There is no initialize_state method for an environment model of type EnvironmentNeedsGivenState" simulate_for_test(
@@ -4125,5 +4200,53 @@ end
         @test_throws "simulate_timestep! can't simulate a model whose parameters_valid must be masked" simulate_timestep!(
             agent, (; reward=1.0)
         )
+    end
+end
+
+#Draws where its expected reward starts from the random number generator of its context
+struct DrawsItsStart <: AbstractCognitiveModel end
+CognitiveModeling.with_stochastic_initialization(model::DrawsItsStart) = true
+function CognitiveModeling.attribute_names(model::DrawsItsStart)
+    return ModelAttributes(;
+        parameters=(), states=:expected_reward, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::DrawsItsStart, context::InitializationContext
+)
+    return (; expected_reward=rand(context.rng))
+end
+function CognitiveModeling.timestep_model(model::DrawsItsStart, context::ModelContext)
+    expected_reward = context.previous_state.expected_reward
+    return ModelOutput((; choice=Deterministic(expected_reward > 0.5)), (; expected_reward))
+end
+
+@testset "A model which draws the state it starts from draws it from the generator of the simulation" begin
+    @testset "A simulation is the same with the same generator, and starts elsewhere with another" begin
+        starting_state(rng) = first(
+            simulate_session(
+                DrawsItsStart(),
+                FixedObservationsEnvironment((; reward=[1.0, 0.0]));
+                who_starts=EnvironmentStarts(),
+                n_steps=2,
+                cognitive_parameters=(;),
+                environment_parameters=(;),
+                rng,
+                action_map=NameMap(),
+                save_cognitive_trajectories=SaveTrajectories(;
+                    states=:expected_reward, save_initial_timestep_values=true
+                ),
+            ).states,
+        )
+        @test starting_state(Xoshiro(1)) === starting_state(Xoshiro(1))
+        @test starting_state(Xoshiro(1)) !== starting_state(Xoshiro(2))
+        @test starting_state(Xoshiro(1)) === (; expected_reward=rand(Xoshiro(1)))
+    end
+
+    @testset "An instantiated model draws it when it is created and when it is reset, from the generator it is given" begin
+        agent = InstantiatedModel(DrawsItsStart(), (;); rng=Xoshiro(1))
+        @test agent.state === (; expected_reward=rand(Xoshiro(1)))
+        reset!(agent; rng=Xoshiro(2))
+        @test agent.state === (; expected_reward=rand(Xoshiro(2)))
     end
 end
