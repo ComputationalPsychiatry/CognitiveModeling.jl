@@ -125,7 +125,7 @@ export model_selection_posterior
 #What users call with the package's name, as in CognitiveModeling.timestep_model
 public timestep_model, initialize_state, attribute_names
 public prepare_state_for_saving, default_parameters, stopping_criterion, is_stochastic
-public is_stochastic_at_initialization, context_of_submodel
+public is_stochastic_at_initialization
 public parameter_domains, input_domains, output_domains
 public submodel_fields, submodels, uses_submodel_prefixes, get_attribute_names
 public get_parameter_names, get_default_parameters, get_parameter_domains

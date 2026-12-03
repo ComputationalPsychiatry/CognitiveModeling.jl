@@ -98,7 +98,6 @@ end
             :stopping_criterion,
             :is_stochastic,
             :is_stochastic_at_initialization,
-            :context_of_submodel,
             :turing_timestep_model,
         )
             @test Base.ispublic(CognitiveModeling, name)

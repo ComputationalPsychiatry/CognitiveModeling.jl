@@ -67,13 +67,11 @@ CognitiveModeling.continuous_parameter_names
 ## Bundling the parameters of submodels
 
 A model is given its parameters and those of its submodels in one flat `NamedTuple`, and
-reads those of each submodel under the submodel's name. These go from one form to the other,
-and give a submodel the context it initializes with.
+reads those of each submodel under the submodel's name. These go from one form to the other.
 
 ```@docs
 CognitiveModeling.bundle_parameters
 CognitiveModeling.flatten_parameters
-CognitiveModeling.context_of_submodel
 ```
 
 ## Mixtures and selections of models
