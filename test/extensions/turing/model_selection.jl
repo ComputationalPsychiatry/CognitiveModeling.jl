@@ -1700,10 +1700,10 @@ end
             )),
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
-            @varname(cognitive_parameters_model.selection_probabilities.sessions),
-            @varname(cognitive_parameters_model.learner__learning_rate.sessions),
-            @varname(cognitive_parameters_model.learner__inverse_temperature.sessions),
-            @varname(cognitive_parameters_model.reactive__inverse_temperature.sessions),
+            @varname(parameters_model.selection_probabilities.sessions),
+            @varname(parameters_model.learner__learning_rate.sessions),
+            @varname(parameters_model.learner__inverse_temperature.sessions),
+            @varname(parameters_model.reactive__inverse_temperature.sessions),
         ])
         chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
         @test size(chain, 1) == 20
@@ -1765,9 +1765,9 @@ end
         reactive__inverse_temperature=LogNormal(0, 0.5),
     )
     of_models = (
-        @varname(cognitive_parameters_model.learner__learning_rate.sessions),
-        @varname(cognitive_parameters_model.learner__inverse_temperature.sessions),
-        @varname(cognitive_parameters_model.reactive__inverse_temperature.sessions),
+        @varname(parameters_model.learner__learning_rate.sessions),
+        @varname(parameters_model.learner__inverse_temperature.sessions),
+        @varname(parameters_model.reactive__inverse_temperature.sessions),
     )
     selected_of_sessions = [
         @varname(sessions[session].initial_cognitive_state.selected_model) for
@@ -1780,7 +1780,7 @@ end
             TuringBackend(),
             sessions_info,
             IndependentParameters(priors_of_models);
-            fixed_cognitive_parameters=(; selection_probabilities=[0.4, 0.6]),
+            fixed_parameters=(; selection_probabilities=[0.4, 0.6]),
         )
         #A model with a variable in each session, which DynamicPPL warns about each time it makes the vector of the sessions, so the warnings are absorbed here and below
         @test Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), model))) ==

@@ -648,14 +648,34 @@ function full_model_case(
         columns_of_sessions=COLUMNS_OF_SESSIONS,
         sessions_keywords...,
     )
-    #The environment's parameters are fixed at the pair's, unless a parameter model gives them
+    #The environment's parameters are fixed at the pair's, under the names that the parameter model of a full model gives them, unless the parameter model gives them
     keywords = NamedTuple(full_model_keywords)
-    if !haskey(keywords, :environment_parameters_model)
-        keywords = merge(
-            (; fixed_environment_parameters=pair.environment_parameters), keywords
+    if !gives_environment_parameters(parameters_model)
+        fixed_parameters = merge(
+            get(keywords, :fixed_parameters, (;)),
+            with_environment_prefix(pair.environment_parameters),
         )
+        keywords = merge(keywords, (; fixed_parameters))
     end
     return merge(sessions, (; parameters_model, full_model_keywords=keywords))
+end
+
+#Whether a parameter model gives a parameter of the environment, whose name starts with environment__
+function gives_environment_parameters(parameters_model)
+    names = CognitiveModeling.parameter_names(
+        CognitiveModeling.as_parameters_model(parameters_model)
+    )
+    return names !== nothing &&
+           any(name -> CognitiveModeling.is_environment_parameter_name(name), names)
+end
+
+#The parameters of an environment under the names that the parameter model of a full model gives them
+function with_environment_prefix(environment_parameters::NamedTuple)
+    return NamedTuple{
+        map(CognitiveModeling.environment_parameter_name, keys(environment_parameters))
+    }(
+        values(environment_parameters)
+    )
 end
 
 #Every case of a full model with a kind of distributions of the models, which also gives the priors of the parameter
@@ -731,7 +751,7 @@ function full_model_cases(distributions; missing_values=true)
             parameters_model=IndependentParameters((;
                 learning_rate=beta(distributions, 2, 2)
             )),
-            fixed_cognitive_parameters=(; inverse_temperature=2.0),
+            fixed_parameters=(; inverse_temperature=2.0),
         ),
         case(
             "Hierarchical parameters, centered and non-centered",
@@ -798,13 +818,15 @@ function full_model_cases(distributions; missing_values=true)
             "Environment parameters estimated",
             distributions;
             pair=baseline,
-            parameters_model=IndependentParameters((;
-                learning_rate=beta(distributions, 2, 2),
-                inverse_temperature=log_normal(distributions, 0, 0.5),
-            )),
-            environment_parameters_model=IdenticalParameters((;
-                reward_probability=beta(distributions, 2, 2)
-            )),
+            parameters_model=CompositeParameters(
+                IndependentParameters((;
+                    learning_rate=beta(distributions, 2, 2),
+                    inverse_temperature=log_normal(distributions, 0, 0.5),
+                )),
+                IdenticalParameters((;
+                    environment__reward_probability=beta(distributions, 2, 2)
+                )),
+            ),
         ),
         case(
             "A discrete parameter",

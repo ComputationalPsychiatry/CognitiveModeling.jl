@@ -10,20 +10,19 @@ abstract type AbstractInferenceBackend end
 
 """
     full_model(backend::AbstractInferenceBackend, sessions_info::MultipleSessionsInfo,
-               cognitive_parameters_model;
-               environment_parameters_model=NoParameters(),
-               downstream_model=NoDownstreamModel(), fixed_cognitive_parameters=(;),
-               fixed_environment_parameters=(;), keywords...)
+               parameters_model; downstream_model=NoDownstreamModel(),
+               fixed_parameters=(;), keywords...)
     full_model(backend::AbstractInferenceBackend, session_info::SessionInfo,
-               cognitive_parameters_model; session_id=:session, keywords...)
+               parameters_model; session_id=:session, keywords...)
 
 Create the full model of the inference backend that `backend` marks, which fits a cognitive
-model to the sessions in `sessions_info`: a parameter model gives or samples the parameters
-of every session, `cognitive_parameters_model` for the cognitive model and
-`environment_parameters_model` for the environment model, the sessions run with them, and
-`downstream_model` can use the trajectories they saved. Every backend takes these arguments
-and keywords, which [`prepare_full_model`](@ref) prepares, and its page describes them and
-the keywords of its own. The package of the backend must be loaded.
+model to the sessions in `sessions_info`: `parameters_model` gives or samples the parameters
+of every session, for the cognitive model and for the environment model, whose parameters
+are named with the prefix `environment__`, as in `environment__reward_probability`, the
+sessions run with them, and `downstream_model` can use the trajectories they saved. Every
+backend takes these arguments and keywords, which [`prepare_full_model`](@ref) prepares, and
+its page describes them and the keywords of its own. The package of the backend must be
+loaded.
 
 A single session, a [`SessionInfo`](@ref), is fitted as a set of one session, with
 `session_id` as its data identifier, which names its entries in the chains of a fit, as in
@@ -44,12 +43,12 @@ end
 function full_model(
     backend::AbstractInferenceBackend,
     session_info::SessionInfo,
-    cognitive_parameters_model;
+    parameters_model;
     session_id=:session,
     keywords...,
 )
     sessions_info = MultipleSessionsInfo([session_info], [session_id])
-    return full_model(backend, sessions_info, cognitive_parameters_model; keywords...)
+    return full_model(backend, sessions_info, parameters_model; keywords...)
 end
 
 """

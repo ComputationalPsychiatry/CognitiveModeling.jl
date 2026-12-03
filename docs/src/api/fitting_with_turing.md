@@ -38,9 +38,10 @@ parameters = sampled_session_parameters(returned(own_model, chain), sessions_inf
 
 [`sampled_parameters_model`](@ref) and [`sampled_downstream_model`](@ref) take a model made
 by [`full_model`](@ref) and the `FlexiChain` that `sample` gives for it. The full model has
-the variables of its parameter models under `cognitive_parameters_model` and
-`environment_parameters_model`, and those of its downstream model under `downstream_model`,
-and the two functions give them without these names.
+the variables of its parameter model under `parameters_model`, where those of the
+environment's parameters have their names with the prefix `environment__`, and those of its
+downstream model under `downstream_model`, and the two functions give them without these
+names.
 
 ```julia
 parameters_model_variables = sampled_parameters_model(model, chain)

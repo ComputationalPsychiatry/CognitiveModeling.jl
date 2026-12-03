@@ -42,18 +42,15 @@ end
 ## The variables of the parts of a full model, read from a chain of FlexiChains.jl ##
 
 """
-    variables_of_parameters_models(chain, cognitive_parameters_model,
-                                   environment_parameters_model)
+    variables_of_parameters_model(chain, parameters_model)
 
-Return the variables of the two parameter models of a full model in `chain`, a `FlexiChain`
-of the full model's variables, as [`sampled_parameters_model`](@ref) gives them: those under
-`cognitive_parameters_model` without that name, and those under
-`environment_parameters_model` under `environment` instead, with the samples of `chain`. The
-types of the two parameter models are named in the error when neither has variables in
-`chain`. The package's extension for FlexiChains.jl has its method, and each inference
-backend calls it from its method of `sampled_parameters_model`.
+Return the variables under `parameters_model` in `chain`, a `FlexiChain` of a full model's
+variables, without that name, as [`sampled_parameters_model`](@ref) gives them, with the
+samples of `chain`. The type of `parameters_model` is named in the error when it has no
+variables in `chain`. The package's extension for FlexiChains.jl has its method, and each
+inference backend calls it from its method of `sampled_parameters_model`.
 """
-function variables_of_parameters_models end
+function variables_of_parameters_model end
 
 """
     variables_of_downstream_model(chain, downstream_model)

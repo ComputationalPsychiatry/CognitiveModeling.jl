@@ -40,6 +40,7 @@ using CognitiveModeling:
     has_environment,
     remake_session_without_environment,
     include_environments_if_estimated,
+    split_parameters_of_models,
     collect_parameters_in_session_order,
     prepare_full_model,
     parameter_names,

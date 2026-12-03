@@ -239,7 +239,7 @@ with_other_prior = full_model(
     TuringBackend(),
     sessions_of(selection, per_session.table),
     IndependentParameters(priors_of_models);
-    fixed_cognitive_parameters=(; selection_probabilities=[0.2, 0.8]),
+    fixed_parameters=(; selection_probabilities=[0.2, 0.8]),
 )
 other_prior_chain = sample(Xoshiro(1), with_other_prior, NUTS(), 50; progress=false)
 posterior_with_other_prior = model_selection_posterior(with_other_prior, other_prior_chain)
@@ -267,9 +267,9 @@ selected_of_sessions = [
     @varname(sessions[session].initial_cognitive_state.selected_model) for session in 1:4
 ]
 parameters_of_sessions = [
-    @varname(cognitive_parameters_model.learner__learning_rate.sessions),
-    @varname(cognitive_parameters_model.learner__inverse_temperature.sessions),
-    @varname(cognitive_parameters_model.guesser__bias.sessions),
+    @varname(parameters_model.learner__learning_rate.sessions),
+    @varname(parameters_model.learner__inverse_temperature.sessions),
+    @varname(parameters_model.guesser__bias.sessions),
 ]
 sampled_chain = sample(
     Xoshiro(1),

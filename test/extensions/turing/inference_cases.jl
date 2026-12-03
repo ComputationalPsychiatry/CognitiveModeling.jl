@@ -1,20 +1,15 @@
 #What holds for every inference case that the suites share, with the distributions of Distributions.jl. The log density of
 #the Turing.jl model of each case, at values drawn from it, is the log density by hand: that of a session, the sum of
-#those of several sessions, and for a full model, that of its parameter models on their own plus those of the sessions,
+#those of several sessions, and for a full model, that of its parameter model on its own plus those of the sessions,
 #with the parameters that the full model gives them. Each full model is then drawn from with Prior(), which needs no
 #gradients, and the functions that read a fit read the draws. NUTS fits two of them shortly, since it adds variables of its
 #own to a chain: the baseline without missing values, and every feature with a regression, whose missing values are
 #continuous, as NUTS needs
 
-#The log density of the parameter models of a full model on their own, at the values of the full model's variables, with
-#each model under the name of its keyword, as its variables are in the full model
-function parameter_models_log_density(case, values)
-    keywords_of_every_backend = (
-        :environment_parameters_model,
-        :downstream_model,
-        :fixed_cognitive_parameters,
-        :fixed_environment_parameters,
-    )
+#The log density of the parameter model of a full model on its own, at the values of the full model's variables, with its
+#variables under parameters_model, as they are in the full model
+function parameter_model_log_density(case, values)
+    keywords_of_every_backend = (:downstream_model, :fixed_parameters)
     prepared = CognitiveModeling.prepare_full_model(
         case.sessions_info,
         case.parameters_model;
@@ -23,19 +18,13 @@ function parameter_models_log_density(case, values)
             pairs(case.full_model_keywords),
         )...,
     )
-    models_and_names = (
-        (prepared.cognitive_parameters_model, @varname(cognitive_parameters_model)),
-        (prepared.environment_parameters_model, @varname(environment_parameters_model)),
+    model_on_its_own = prefix(
+        CognitiveModeling.turing_parameters_model(
+            prepared.parameters_model, prepared.sessions_info
+        ),
+        @varname(parameters_model),
     )
-    return sum(models_and_names) do (parameters_model, name)
-        model_on_its_own = prefix(
-            CognitiveModeling.turing_parameters_model(
-                parameters_model, prepared.sessions_info
-            ),
-            name,
-        )
-        return logjoint(model_on_its_own, values)
-    end
+    return logjoint(model_on_its_own, values)
 end
 
 #The cases of a full model that NUTS fits, whose latent variables are all continuous
@@ -134,7 +123,7 @@ end
         values = rand(Xoshiro(2), model)
         returned_values = returned(model, values)
         @test logjoint(model, values) ≈
-            parameter_models_log_density(case, values) + sessions_log_density_by_hand(
+            parameter_model_log_density(case, values) + sessions_log_density_by_hand(
             case,
             returned_values.cognitive_parameters,
             returned_values.environment_parameters,

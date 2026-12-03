@@ -26,8 +26,6 @@ end
         "P2.parameters_valid",
     ]
     @test 0 < final_expected_reward < 1
-    learning_rate_samples = chain[@varname(
-        cognitive_parameters_model.learning_rate.sessions
-    )]
+    learning_rate_samples = chain[@varname(parameters_model.learning_rate.sessions)]
     @test mean(first, learning_rate_samples) < mean(last, learning_rate_samples)
 end

@@ -12,9 +12,9 @@ end
 
 @testset "NUTS recovers the gains of each session" begin
     for (name, variable, tolerance) in (
-        (:K, @varname(cognitive_parameters_model.K.sessions), 0.3),
-        (:Ti, @varname(cognitive_parameters_model.Ti.sessions), 0.3),
-        (:Td, @varname(cognitive_parameters_model.Td.sessions), 0.05),
+        (:K, @varname(parameters_model.K.sessions), 0.3),
+        (:Ti, @varname(parameters_model.Ti.sessions), 0.3),
+        (:Td, @varname(parameters_model.Td.sessions), 0.05),
     )
         draws = vec(chain[variable])
         estimates = [mean(draw[session] for draw in draws) for session in 1:3]

@@ -1,5 +1,5 @@
 @testset "Including the environment in a session, or leaving it out" begin
-    @testset "With sampled environment parameters, every session with an environment runs it" begin
+    @testset "When the parameter model samples a parameter of the environment, named with the prefix environment__, every session with an environment runs it" begin
         #S1 has nothing missing, so it doesn't run its environment until the parameters are sampled
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
@@ -15,12 +15,22 @@
             NoParameters(), sessions_info
         ) === sessions_info
         @test CognitiveModeling.include_environments_if_estimated(
-            FixedParameters((; scale=2.0)), sessions_info
+            FixedParameters((; environment__scale=2.0)), sessions_info
+        ) === sessions_info
+        #Parameters of the cognitive model alone, and a model of one's own whose parameters aren't known, don't make it run
+        @test CognitiveModeling.include_environments_if_estimated(
+            IndependentParameters((; probability=1)), sessions_info
+        ) === sessions_info
+        @test CognitiveModeling.include_environments_if_estimated(
+            ParametersModelOfOwn(), sessions_info
         ) === sessions_info
         for sampling in (
-            IdenticalParameters((; scale=1)),
-            IndependentParameters((; scale=1)),
-            ParametersModelOfOwn(),
+            IdenticalParameters((; environment__scale=1)),
+            IndependentParameters((; environment__scale=1)),
+            CompositeParameters(
+                IndependentParameters((; probability=1)),
+                IdenticalParameters((; environment__scale=1)),
+            ),
         )
             sampled = CognitiveModeling.include_environments_if_estimated(
                 sampling, sessions_info
@@ -42,7 +52,7 @@
         @test !any(
             session -> session.includes_environment,
             CognitiveModeling.include_environments_if_estimated(
-                IdenticalParameters((; scale=1)), without
+                IdenticalParameters((; environment__scale=1)), without
             ).sessions,
         )
     end

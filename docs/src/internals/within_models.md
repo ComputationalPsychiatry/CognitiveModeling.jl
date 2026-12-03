@@ -53,3 +53,11 @@ Modules = [CognitiveModeling]
 Public = false
 Pages = ["inference/utility_functions/within_models/mask_fitted_timesteps.jl"]
 ```
+
+## Splitting the parameters of the cognitive model and of the environment
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/utility_functions/within_models/split_parameters_of_models.jl"]
+```

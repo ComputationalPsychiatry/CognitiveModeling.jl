@@ -156,18 +156,40 @@ function remake_session_including_environment(session_info::SessionInfo)
 end
 
 """
-    include_environments_if_estimated(environment_parameters_model, sessions_info)
+    include_environments_if_estimated(parameters_model, sessions_info)
 
-Return the sessions as a full model runs them with `environment_parameters_model`: as they
-are when it estimates nothing, and otherwise with every session that has an environment
-including it, so that the observations in the data inform the parameters. Used by
-[`prepare_full_model`](@ref).
+Return the sessions as a full model runs them with `parameters_model`, its parameter model:
+as they are when it estimates no parameter of the environment model, as
+[`estimates_environment_parameters`](@ref) says, and otherwise with every session that has
+an environment including it, so that the observations in the data inform the parameters.
+Used by [`prepare_full_model`](@ref).
 """
 function include_environments_if_estimated(
-    environment_parameters_model, sessions_info::MultipleSessionsInfo
+    parameters_model, sessions_info::MultipleSessionsInfo
 )
-    estimates_parameters(environment_parameters_model) || return sessions_info
+    estimates_environment_parameters(parameters_model) || return sessions_info
     return with_sessions(
         sessions_info, map(remake_session_including_environment, sessions_info.sessions)
     )
+end
+
+"""
+    estimates_environment_parameters(parameters_model)
+
+Return whether `parameters_model`, the parameter model of a full model, estimates a
+parameter of the environment model: whether it estimates its parameters, as
+[`estimates_parameters`](@ref) says, and gives one whose name starts with the prefix
+`environment__`, as [`parameter_names`](@ref) says, or, for a [`CompositeParameters`](@ref),
+whether any of its parts does. A parameter model whose parameters `parameter_names` doesn't
+know is taken to estimate none of the environment's. Used by
+[`include_environments_if_estimated`](@ref).
+"""
+function estimates_environment_parameters(parameters_model)
+    estimates_parameters(parameters_model) || return false
+    names = parameter_names(parameters_model)
+    names === nothing && return false
+    return any(is_environment_parameter_name, names)
+end
+function estimates_environment_parameters(parameters_model::CompositeParameters)
+    return any(estimates_environment_parameters, parameters_model.parts)
 end

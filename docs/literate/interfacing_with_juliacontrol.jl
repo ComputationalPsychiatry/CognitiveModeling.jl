@@ -216,8 +216,8 @@ model = full_model(
 )
 chain = sample(Xoshiro(11), model, NUTS(300, 0.65), 300; progress=false)
 
-# The chain has the gains of each session under `cognitive_parameters_model.K.sessions`,
-# `cognitive_parameters_model.Ti.sessions` and `cognitive_parameters_model.Td.sessions`.
+# The chain has the gains of each session under `parameters_model.K.sessions`,
+# `parameters_model.Ti.sessions` and `parameters_model.Td.sessions`.
 #
 # NUTS needs the gradient of the log density. ForwardDiff.jl, which is Turing.jl's default,
 # ReverseDiff.jl and Mooncake.jl 0.5 gave the right gradient for this model, when checked

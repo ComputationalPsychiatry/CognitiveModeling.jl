@@ -1,31 +1,26 @@
 ### MODEL OF THE FULL MODEL ###
 
-#The Turing.jl model of a full model, from the parts that full_model prepared, outside this model's body, with the variables of each part under the name of its keyword. Its docstring is in the package, beside full_model
+#The Turing.jl model of a full model, from the parts that full_model prepared, outside this model's body, with the variables of the parameter model under parameters_model and those of the downstream model under downstream_model. Its docstring is in the package, beside full_model
 Turing.@model function CognitiveModeling.turing_full_model(
     sessions_info::MultipleSessionsInfo,
-    cognitive_parameters_model;
-    environment_parameters_model=NoParameters(),
+    parameters_model;
     downstream_model=NoDownstreamModel(),
     parallelization=SerialSessions(),
 )
 
-    #Give or sample the cognitive parameters of every session, with the variables under cognitive_parameters_model
-    cognitive_parameters ~ to_submodel(
+    #Give or sample the parameters of every session, for the cognitive model and for the environment, with the variables under parameters_model
+    parameters ~ to_submodel(
         prefix(
-            turing_parameters_model(cognitive_parameters_model, sessions_info),
-            @varname(cognitive_parameters_model),
+            turing_parameters_model(parameters_model, sessions_info),
+            @varname(parameters_model),
         ),
         false,
     )
 
-    #Give or sample the parameters of the environment of every session, with the variables under environment_parameters_model
-    environment_parameters ~ to_submodel(
-        prefix(
-            turing_parameters_model(environment_parameters_model, sessions_info),
-            @varname(environment_parameters_model),
-        ),
-        false,
-    )
+    #Split them into the cognitive model's and the environment's, whose names start with environment__, which is decided when the model is compiled
+    parameters_of_models = split_parameters_of_models(parameters)
+    cognitive_parameters = parameters_of_models.cognitive_parameters
+    environment_parameters = parameters_of_models.environment_parameters
 
     #Run all behavioral sessions
     sessions_result ~ to_submodel(

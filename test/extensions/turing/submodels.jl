@@ -215,9 +215,8 @@ end
         TuringBackend(), sessions_of(BaselineOfSubmodels()), IndependentParameters(priors)
     )
     values = Dict(
-        @varname(cognitive_parameters_model.learning_rate.sessions) => [0.3, 0.5, 0.7],
-        @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-            [1.0, 2.0, 3.0],
+        @varname(parameters_model.learning_rate.sessions) => [0.3, 0.5, 0.7],
+        @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
     )
 
     @testset "The model has the log density of the same model in one, and its priors are given under the flat names" begin
@@ -234,11 +233,10 @@ end
         @test logjoint(
             prefixed,
             Dict(
-                @varname(cognitive_parameters_model.perception__learning_rate.sessions) =>
+                @varname(parameters_model.perception__learning_rate.sessions) =>
                     [0.3, 0.5, 0.7],
-                @varname(
-                    cognitive_parameters_model.response__inverse_temperature.sessions
-                ) => [1.0, 2.0, 3.0],
+                @varname(parameters_model.response__inverse_temperature.sessions) =>
+                    [1.0, 2.0, 3.0],
             ),
         ) ≈ logjoint(baseline, values)
         #A parameter model must give the flat names
@@ -332,12 +330,10 @@ end
         @test logjoint(
             nested_prefixed,
             Dict(
-                @varname(
-                    cognitive_parameters_model.perception__learning__learning_rate.sessions
-                ) => [0.3, 0.5, 0.7],
-                @varname(
-                    cognitive_parameters_model.response__inverse_temperature.sessions
-                ) => [1.0, 2.0, 3.0],
+                @varname(parameters_model.perception__learning__learning_rate.sessions) =>
+                    [0.3, 0.5, 0.7],
+                @varname(parameters_model.response__inverse_temperature.sessions) =>
+                    [1.0, 2.0, 3.0],
             ),
         ) ≈ logjoint(baseline, values)
         #The state of the innermost submodel has an entry named after both submodels, with the baseline's expected rewards

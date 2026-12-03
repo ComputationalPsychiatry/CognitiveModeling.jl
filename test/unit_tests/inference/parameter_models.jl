@@ -748,7 +748,7 @@ end
             HierarchicalRegressionParameters((;
                 probability=RegressionParameter(ContinuousPredictor(:age, 2))
             )),
-        ).cognitive_parameters_model.designs.probability.design_columns ==
+        ).parameters_model.designs.probability.design_columns ==
             (; age=[30.0, 40.0, 50.0, 60.0])
         @test CognitiveModeling.prepare_parameters_model(
             CompositeParameters(regression), sessions_info

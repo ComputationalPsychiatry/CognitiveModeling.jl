@@ -138,7 +138,7 @@ function with_session_info(
             args,
             (;
                 sessions_info=include_environments_if_estimated(
-                    model.defaults.environment_parameters_model, change(args.sessions_info)
+                    args.parameters_model, change(args.sessions_info)
                 ),
             ),
         )
@@ -188,15 +188,13 @@ end
 
 ### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, READ FROM A CHAIN ###
 
-#Reads the variables of the two parameter models of a full model from the chain, which has them under the names of their keywords
+#Reads the variables of the parameter model of a full model from the chain, which has them under parameters_model
 function CognitiveModeling.sampled_parameters_model(
     model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
 )
     check_is_full_model(model, "sampled_parameters_model")
-    return CognitiveModeling.variables_of_parameters_models(
-        chain,
-        model.args.cognitive_parameters_model,
-        model.defaults.environment_parameters_model,
+    return CognitiveModeling.variables_of_parameters_model(
+        chain, model.args.parameters_model
     )
 end
 
