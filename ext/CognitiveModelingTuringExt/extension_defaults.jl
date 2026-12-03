@@ -32,7 +32,7 @@ end
 Turing.@model function CognitiveModeling.turing_initialize_state(
     model::AbstractTimestepModel, context
 )
-    with_stochastic_initialization(model) && throw_without_turing_initialize_state(model)
+    is_stochastic_at_initialization(model) && throw_without_turing_initialize_state(model)
     return initialize_state(model, context)
 end
 
@@ -41,14 +41,14 @@ end
 
 Throw an informative error for `model`, a cognitive model or an environment model which
 samples when it initializes, as its method of
-[`CognitiveModeling.with_stochastic_initialization`](@ref) says, but which has no method of
+[`CognitiveModeling.is_stochastic_at_initialization`](@ref) says, but which has no method of
 [`CognitiveModeling.turing_initialize_state`](@ref) of its own. Used by the default of
 `turing_initialize_state`.
 """
 @noinline function throw_without_turing_initialize_state(model)
     return throw(
         ArgumentError(
-            "$(uppercasefirst(describe_model(model))) samples when it initializes, as its method of CognitiveModeling.with_stochastic_initialization says, but it has no method of CognitiveModeling.turing_initialize_state. Give it one which samples with ~ what its initialize_state samples from context.rng, so that each of those values is a variable of the fit.",
+            "$(uppercasefirst(describe_model(model))) samples when it initializes, as its method of CognitiveModeling.is_stochastic_at_initialization says, but it has no method of CognitiveModeling.turing_initialize_state. Give it one which samples with ~ what its initialize_state samples from context.rng, so that each of those values is a variable of the fit.",
         ),
     )
 end

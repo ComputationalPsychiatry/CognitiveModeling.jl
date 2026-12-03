@@ -19,7 +19,7 @@ Public = false
 Pages = ["inference/types.jl"]
 ```
 
-## Functions that the distribution of an output can implement
+## The defaults of the functions that the distribution of an output can implement
 
 ```@autodocs
 Modules = [CognitiveModeling]

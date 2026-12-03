@@ -36,7 +36,7 @@ CognitiveModeling.input_domains
 CognitiveModeling.output_domains
 CognitiveModeling.stopping_criterion
 CognitiveModeling.is_stochastic
-CognitiveModeling.with_stochastic_initialization
+CognitiveModeling.is_stochastic_at_initialization
 ```
 
 ## Functions that a model with submodels implements

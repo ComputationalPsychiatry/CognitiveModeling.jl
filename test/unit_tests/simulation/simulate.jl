@@ -4205,7 +4205,7 @@ end
 
 #Draws where its expected reward starts from the random number generator of its context
 struct DrawsItsStart <: AbstractCognitiveModel end
-CognitiveModeling.with_stochastic_initialization(model::DrawsItsStart) = true
+CognitiveModeling.is_stochastic_at_initialization(model::DrawsItsStart) = true
 function CognitiveModeling.attribute_names(model::DrawsItsStart)
     return ModelAttributes(;
         parameters=(), states=:expected_reward, inputs=:reward, outputs=:choice

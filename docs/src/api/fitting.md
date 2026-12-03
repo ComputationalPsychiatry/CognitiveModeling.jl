@@ -60,6 +60,19 @@ CognitiveModeling.session_id_to_symbol
 CognitiveModeling.session_column_values
 ```
 
+## Functions that the distribution of an output can implement
+
+A fitted session scores the components of a value that are in the data when others are
+missing, such as the choice of a response whose response time is missing, and can impute
+the missing ones. The distribution of the output gives the distributions of its components
+with methods of these functions. They are public, but not exported.
+
+```@autodocs
+Modules = [CognitiveModeling]
+Private = false
+Pages = ["inference/functions_to_extend.jl"]
+```
+
 ## Workflow and postprocessing
 
 What is done with the sessions and with an inference backend's model around a fit.

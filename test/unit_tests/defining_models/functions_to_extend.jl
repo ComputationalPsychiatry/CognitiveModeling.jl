@@ -73,8 +73,8 @@ end
         @test CognitiveModeling.is_stochastic(model) === false
         @test CognitiveModeling.is_stochastic(EnvironmentWithoutMethods()) === false
         #Nor when it initializes
-        @test CognitiveModeling.with_stochastic_initialization(model) === false
-        @test CognitiveModeling.with_stochastic_initialization(
+        @test CognitiveModeling.is_stochastic_at_initialization(model) === false
+        @test CognitiveModeling.is_stochastic_at_initialization(
             EnvironmentWithoutMethods()
         ) === false
     end
@@ -97,7 +97,7 @@ end
             :default_parameters,
             :stopping_criterion,
             :is_stochastic,
-            :with_stochastic_initialization,
+            :is_stochastic_at_initialization,
             :context_of_submodel,
             :turing_timestep_model,
         )
