@@ -564,23 +564,6 @@ function select_by_index(values::Tuple, index::Integer)
     return index == 1 ? first(values) : select_by_index(Base.tail(values), index - 1)
 end
 
-"""
-    parameters_valid_in_every_model(parameters_valid)
-
-Return whether the parameters of every model of a [`ModelSelection`](@ref) are valid on a
-timestep, from `parameters_valid`, a tuple with what each model gave, combined with
-[`combine_parameters_valid`](@ref). Used when no model is selected for the whole session: by
-a selection per timestep, and by the models of an inference backend which sum the selected
-model out of a selection per session.
-"""
-parameters_valid_in_every_model(::Tuple{}) = ValidByDefault()
-function parameters_valid_in_every_model(parameters_valid::Tuple)
-    return combine_parameters_valid(
-        first(parameters_valid),
-        parameters_valid_in_every_model(Base.tail(parameters_valid)),
-    )
-end
-
 ## The stopping criteria of the models ##
 
 """

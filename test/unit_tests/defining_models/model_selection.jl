@@ -706,7 +706,7 @@ end
         )
     end
 
-    @testset "The parameters of a ModelSelection per session are valid when those of the selected model are, and those of one per timestep when those of every model are" begin
+    @testset "The parameters of a ModelSelection are valid when those of the selected model are, for a whole session or on a timestep" begin
         models = (; same=GivesTheSame(1), other=StopsAndTurnsInvalid())
         parameters_of_these = (;
             same__bonus=0.0, other__n_until_stopping=3, other__n_while_valid=0
@@ -717,11 +717,13 @@ end
                 first_context(selection, with_probabilities(probabilities, parameters)),
             )
         end
-        #The second model's parameters are invalid from the first timestep on
+        #The second model's parameters are invalid from the first timestep on, which matters only when it is selected
         @test output_of(ModelSelection(models), [1.0, 0.0]).parameters_valid ===
             ValidByDefault()
         @test output_of(ModelSelection(models), [0.0, 1.0]).parameters_valid === false
         @test output_of(ModelSelection(models, SelectedPerTimestep()), [1.0, 0.0]).parameters_valid ===
+            ValidByDefault()
+        @test output_of(ModelSelection(models, SelectedPerTimestep()), [0.0, 1.0]).parameters_valid ===
             false
         #Models whose parameters are always valid leave it at that
         @test output_of(

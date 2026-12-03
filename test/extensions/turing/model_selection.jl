@@ -178,6 +178,30 @@ function CognitiveModeling.timestep_model(model::TurnsInvalid, context::ModelCon
     )
 end
 
+#Chooses with a logit of its parameter while its parameters are valid, for as many timesteps as its other parameter says, and with a logit that isn't a number after that
+struct TurnsInvalidAndNotANumber <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::TurnsInvalidAndNotANumber)
+    return ModelAttributes(;
+        parameters=(:slope, :n_while_valid),
+        states=:n_timesteps,
+        inputs=:reward,
+        outputs=:choice,
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::TurnsInvalidAndNotANumber, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(
+    model::TurnsInvalidAndNotANumber, context::ModelContext
+)
+    n_timesteps = context.previous_state.n_timesteps + 1
+    parameters_valid = n_timesteps <= context.parameters.n_while_valid
+    logit = context.parameters.slope * (parameters_valid ? 1.0 : NaN)
+    return ModelOutput((; choice=BernoulliLogit(logit)), (; n_timesteps); parameters_valid)
+end
+
 @testset "Selections of models" begin
     extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     distributions = DistributionsJl()
@@ -518,55 +542,142 @@ end
         @test logjoint(model, given) ≈ by_hand
     end
 
-    @testset "The parameters of a fitted ModelSelection are valid when those of every model that can give its outputs are: every model when the fit sums out the selected model of a selection per session, the sampled model when it samples it, and every model of a selection per timestep" begin
-        #The second model's parameters turn invalid on the fourth of the six timesteps
+    @testset "A model of a fitted ModelSelection whose parameters are invalid can't give the outputs: a fit which sums out the selected model gives it a weight of zero, for the rest of the session or on the timestep, and in a fit which samples it, it can't be the selected model" begin
+        #The second model's parameters turn invalid on the fourth of the six timesteps. It chooses true with a probability of 0.6
         learner_and_invalid = (; learner=Baseline(distributions), invalid=TurnsInvalid())
-        parameters_of_these(n_while_valid; probabilities=[1.0, 0.0]) = (;
+        invalid = [choice ? 0.6 : 0.4 for choice in CHOICES_OF_COMBINED_MODELS]
+        parameters_of_these(n_while_valid; probabilities=[0.5, 0.5]) = (;
             selection_probabilities=probabilities,
             learner__learning_rate=0.3,
             learner__inverse_temperature=2.0,
             invalid__n_while_valid=n_while_valid,
         )
-        session_of(selection, n_while_valid; keywords...) =
+        session_of(selection, n_while_valid; probabilities=[0.5, 0.5], keywords...) =
             turing_session_of_combined_model(
-                selection, parameters_of_these(n_while_valid; keywords...)
+                selection, parameters_of_these(n_while_valid; probabilities); keywords...
             )
 
-        #A fit which sums the selected model of a selection per session out selects none, so every model's parameters must be valid, also those of a model with a probability of zero. The session ends before the timestep where they turn invalid
+        #A fit which sums out the selected model of a selection per session: the log density of the session is the logarithm of the sum over the models of each model's selection probability times its likelihood, which is zero for the model whose parameters turn invalid
         summed_out = session_of(ModelSelection(learner_and_invalid), 3)
-        @test logjoint(summed_out, (;)) == -Inf
+        @test logjoint(summed_out, (;)) ≈ log(0.5) + sum(log.(learner))
         saved = returned(summed_out, (;)).saved_trajectories
-        @test saved.parameters_valid === false && saved.n_timesteps == 3
+        @test saved.parameters_valid === true && saved.n_timesteps == 6
         @test logjoint(session_of(ModelSelection(learner_and_invalid), 6), (;)) ≈
-            sum(log.(learner))
+            log(0.5 * prod(learner) + 0.5 * prod(invalid))
+        @test logjoint(
+            session_of(ModelSelection(learner_and_invalid), 3; probabilities=[1.0, 0.0]),
+            (;),
+        ) ≈ sum(log.(learner))
 
-        #A fit which samples it needs only the parameters of the selected model to be valid
-        sampled = session_of(
-            sampled_selection(learner_and_invalid), 3; probabilities=[0.5, 0.5]
+        #The posterior probability of that model is zero from the timestep where its parameters turn invalid on
+        states = session_of(
+            ModelSelection(learner_and_invalid),
+            3;
+            save_cognitive_trajectories=SaveTrajectories(;
+                states=:log_model_selection_posterior
+            ),
+        )().saved_trajectories.states
+        for t in 4:6
+            @test states[t + 1].log_model_selection_posterior.invalid == -Inf
+            @test states[t + 1].log_model_selection_posterior.learner ≈ 0.0 atol = 1e-12
+        end
+        @test states[4].log_model_selection_posterior.invalid > -Inf
+
+        #Its parameters are invalid when those of no model with a weight above zero are valid, and the session then ends before that timestep
+        only_invalid = session_of(
+            ModelSelection(learner_and_invalid), 3; probabilities=[0.0, 1.0]
         )
+        @test logjoint(only_invalid, (;)) == -Inf
+        saved = returned(only_invalid, (;)).saved_trajectories
+        @test saved.parameters_valid === false && saved.n_timesteps == 3
+
+        #A missing choice after the model turned invalid is imputed from the other model alone
+        imputed = @varname(timesteps[5].choice.imputed)
+        with_missing = session_of(
+            ModelSelection(learner_and_invalid),
+            3;
+            choices=[true, false, true, true, ImputedMissingValue(), false],
+        )
+        for value in (true, false)
+            filled = [true, false, true, true, value, false]
+            of_learner = likelihoods_of_learner(0.3, 2.0; choices=filled)
+            @test logprior(with_missing, Dict(imputed => value)) ≈ log(of_learner[5])
+            @test logjoint(with_missing, Dict(imputed => value)) ≈
+                log(0.5) + sum(log.(of_learner))
+        end
+
+        #A fit which samples it needs only the parameters of the selected model to be valid, and its log density summed over the selected models is that of the fit which sums it out
+        sampled = session_of(sampled_selection(learner_and_invalid), 3)
         @test logjoint(sampled, Dict(selected_variable => 1)) ≈
             log(0.5) + sum(log.(learner))
         @test logjoint(sampled, Dict(selected_variable => 2)) == -Inf
+        @test log(
+            sum(exp, [logjoint(sampled, Dict(selected_variable => k)) for k in 1:2])
+        ) ≈ logjoint(summed_out, (;))
 
-        #A selection per timestep needs every model's, also in a fit which samples the model of each timestep and samples the first model on every one
-        @test logjoint(session_of(per_timestep(learner_and_invalid), 3), (;)) == -Inf
+        #A selection per timestep which a fit sums out gives the model a weight of zero on the timesteps where its parameters are invalid
+        summed_out_per_timestep = session_of(per_timestep(learner_and_invalid), 3)
+        @test logjoint(summed_out_per_timestep, (;)) ≈
+            sum(log.(0.5 .* learner[1:3] .+ 0.5 .* invalid[1:3])) +
+              sum(log.(0.5 .* learner[4:6]))
+
+        #A fit which samples the model of each timestep needs only the parameters of the selected model of the timestep to be valid, and its log density summed over every sequence of selected models is that of the fit which sums them out
         sampled_per_timestep = session_of(
-            ModelSelection(learner_and_invalid, SelectedPerTimestep(), SampledFitting()),
-            3;
-            probabilities=[0.5, 0.5],
+            ModelSelection(learner_and_invalid, SelectedPerTimestep(), SampledFitting()), 3
         )
-        always_the_learner = Dict(@varname(timesteps[t].selected_model) => 1 for t in 1:6)
-        @test logjoint(sampled_per_timestep, always_the_learner) == -Inf
-        @test logjoint(
-            session_of(
-                ModelSelection(
-                    learner_and_invalid, SelectedPerTimestep(), SampledFitting()
-                ),
-                6;
-                probabilities=[0.5, 0.5],
+        selected_in(sequence) =
+            Dict(@varname(timesteps[t].selected_model) => sequence[t] for t in 1:6)
+        @test logjoint(sampled_per_timestep, selected_in(fill(1, 6))) ≈
+            6 * log(0.5) + sum(log.(learner))
+        @test logjoint(sampled_per_timestep, selected_in([2, 2, 2, 1, 1, 1])) ≈
+            6 * log(0.5) + sum(log.(invalid[1:3])) + sum(log.(learner[4:6]))
+        @test logjoint(sampled_per_timestep, selected_in([1, 1, 1, 2, 1, 1])) == -Inf
+        @test log(
+            sum(
+                sequence -> exp(logjoint(sampled_per_timestep, selected_in(sequence))),
+                Iterators.product(ntuple(_ -> 1:2, 6)...),
             ),
-            always_the_learner,
-        ) ≈ 6 * log(0.5) + sum(log.(learner))
+        ) ≈ logjoint(summed_out_per_timestep, (;))
+    end
+
+    @testset "A model of a ModelSelection which a fit sums out adds nothing once it has a weight of zero, also when its densities aren't numbers, and the gradient with ForwardDiff is then a number" begin
+        DynamicPPL = Turing.DynamicPPL
+        selection = ModelSelection((;
+            learner=Baseline(distributions), not_a_number=TurnsInvalidAndNotANumber()
+        ))
+
+        #The slope of the second model is a variable, with a standard normal prior, and the model's logit isn't a number once its parameters are invalid, from the fourth timestep on
+        Turing.@model function with_slope(model)
+            slope ~ Normal(0, 1)
+            session ~ to_submodel(
+                session_model(
+                    TuringBackend(),
+                    session_of_combined_model(model),
+                    (;
+                        selection_probabilities=[0.5, 0.5],
+                        learner__learning_rate=0.3,
+                        learner__inverse_temperature=2.0,
+                        not_a_number__slope=slope,
+                        not_a_number__n_while_valid=3,
+                    ),
+                ),
+                false,
+            )
+            return nothing
+        end
+        turing_model = with_slope(selection)
+        @test logjoint(turing_model, (; slope=0.5)) ≈
+            logpdf(Normal(0, 1), 0.5) + log(0.5) + sum(log.(learner))
+
+        #The likelihood of the session doesn't depend on the slope, whose model has a likelihood of zero, so the gradient is that of the prior
+        log_density_function = DynamicPPL.LogDensityFunction(
+            turing_model, DynamicPPL.getlogjoint_internal; adtype=AutoForwardDiff()
+        )
+        log_density, gradient = DynamicPPL.LogDensityProblems.logdensity_and_gradient(
+            log_density_function, [0.5]
+        )
+        @test log_density ≈ logpdf(Normal(0, 1), 0.5) + log(0.5) + sum(log.(learner))
+        @test gradient ≈ [-0.5]
     end
 
     @testset "A session of a ModelSelection calls nothing whose type the compiler doesn't know, so that its timesteps cost what those of its models do" begin

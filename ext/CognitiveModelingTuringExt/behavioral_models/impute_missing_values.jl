@@ -334,7 +334,7 @@ function log_weights_without_value_in_data(
     is_value_to_condition_on(data_value) || return log_weights
     known = value_to_condition_on(data_value)
     return map(
-        (log_weight, distribution) -> if log_weight == -Inf
+        (log_weight, distribution) -> if is_minus_infinity(log_weight)
             log_weight
         else
             log_weight - log_density_of_value_to_condition_on(distribution, known)

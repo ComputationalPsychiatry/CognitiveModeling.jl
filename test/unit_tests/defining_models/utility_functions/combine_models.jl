@@ -144,19 +144,4 @@ using Random: Xoshiro
         @test @inferred(CognitiveModeling.state_of_model(state, Val(:guesser))) === (;)
         @test @inferred(CognitiveModeling.map_of_model(maps, Val(:learner))) === nothing
     end
-
-    @testset "The parameters of every model are valid when each of them is" begin
-        valid_by_default = ValidByDefault()
-        @test CognitiveModeling.parameters_valid_in_every_model(()) === valid_by_default
-        @test CognitiveModeling.parameters_valid_in_every_model((
-            valid_by_default, valid_by_default
-        )) === valid_by_default
-        @test CognitiveModeling.parameters_valid_in_every_model((
-            valid_by_default, true, valid_by_default
-        )) === true
-        @test CognitiveModeling.parameters_valid_in_every_model((true, false)) === false
-        @test CognitiveModeling.parameters_valid_in_every_model((
-            false, valid_by_default
-        )) === false
-    end
 end

@@ -277,7 +277,55 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
     end
 end
 
-#A timestep of a selection per session which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the posterior probability of each model given the outputs of the session before, which the state keeps. The state is updated by this timestep's outputs once they are known, by state_after_outputs
+"""
+    weights_of_valid_models(log_weights, parameters_valid)
+
+Return the weights with which a [`ModelSelection`](@ref) whose selected model a fit sums out
+mixes the outputs of a timestep, from `log_weights`, a tuple with the logarithm of the
+weight of each model before the timestep, and `parameters_valid`, a tuple with whether the
+parameters of each model are valid on the timestep, as it gave it in its
+[`ModelOutput`](@ref). A model whose parameters are invalid can't give the outputs, so its
+weight is zero. It returns a `NamedTuple` with `log_weights`, the logarithms of the weights
+of the models whose parameters are valid, made to sum to 1, and `-Inf` for the others,
+`log_total`, the logarithm of the sum of the weights of the models whose parameters are
+valid before they are made to sum to 1, and `parameters_valid`, whether that sum is above
+zero. When it is zero, the weights are as they were. When the parameters of every model are
+[`ValidByDefault`](@ref), the weights are as they are, `log_total` is `nothing` and
+`parameters_valid` is `ValidByDefault()`. Used by the methods of
+[`turing_timestep_model`](@ref) of a selection whose selected model a fit sums out, which
+add `log_total` to the log density.
+"""
+function weights_of_valid_models(
+    log_weights::Tuple, parameters_valid::Tuple{Vararg{ValidByDefault}}
+)
+    return (; log_weights, log_total=nothing, parameters_valid=ValidByDefault())
+end
+function weights_of_valid_models(log_weights::Tuple, parameters_valid::Tuple)
+
+    #The weight of a model whose parameters are invalid is zero
+    log_weights_of_valid = map(
+        (log_weight, valid) ->
+            ifelse(parameters_are_valid(valid), log_weight, oftype(log_weight, -Inf)),
+        log_weights,
+        parameters_valid,
+    )
+
+    #The weights of the others are made to sum to 1, unless they are all zero, when the weights are left as they were
+    log_total = logsumexp(log_weights_of_valid)
+    any_valid = !is_minus_infinity(log_total)
+    made_to_sum_to_one = map(
+        (log_weight, log_weight_of_valid) -> ifelse(
+            any_valid,
+            log_weight_of_valid - log_total,
+            oftype(log_weight_of_valid - log_total, log_weight),
+        ),
+        log_weights,
+        log_weights_of_valid,
+    )
+    return (; log_weights=made_to_sum_to_one, log_total, parameters_valid=any_valid)
+end
+
+#A timestep of a selection per session which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the posterior probability of each model given the outputs of the session before, which the state keeps. A model whose parameters are invalid can't give the outputs, so its weight is zero from this timestep on, and the probability that a model which can give them does is added to the log density. The state is updated by this timestep's outputs once they are known, by state_after_outputs
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerSession,MarginalizedFitting}, context::ModelContext
 )
@@ -287,14 +335,25 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-    log_weights = context.previous_state.log_model_selection_posterior
+    weights = weights_of_valid_models(
+        Tuple(context.previous_state.log_model_selection_posterior),
+        each_model.parameters_valid,
+    )
+    if weights.log_total !== nothing
+        Turing.@addlogprob! weights.log_total
+    end
     return ModelOutput(
-        mix_each_output(Tuple(log_weights), each_model.outputs),
+        mix_each_output(weights.log_weights, each_model.outputs),
         merge(
-            (; selected_model=NoValue(), log_model_selection_posterior=log_weights),
+            (;
+                selected_model=NoValue(),
+                log_model_selection_posterior=NamedTuple{keys(model.models)}(
+                    weights.log_weights
+                ),
+            ),
             each_model.new_state,
         );
-        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+        parameters_valid=weights.parameters_valid,
     )
 end
 
@@ -321,7 +380,7 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
     )
 end
 
-#A timestep of a selection per timestep which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the selection probabilities. The state has the posterior probability of each model of the timestep once its outputs are known, from state_after_outputs
+#A timestep of a selection per timestep which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the selection probabilities. A model whose parameters are invalid can't give the outputs, so its weight is zero on this timestep, and the probability that a model which can give them is selected is added to the log density. The state has the posterior probability of each model of the timestep once its outputs are known, from state_after_outputs
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerTimestep,MarginalizedFitting}, context::ModelContext
 )
@@ -331,20 +390,31 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-    log_weights = log_probabilities_of_models(
-        model, context.parameters.selection_probabilities
+    weights = weights_of_valid_models(
+        Tuple(
+            log_probabilities_of_models(model, context.parameters.selection_probabilities)
+        ),
+        each_model.parameters_valid,
     )
+    if weights.log_total !== nothing
+        Turing.@addlogprob! weights.log_total
+    end
     return ModelOutput(
-        mix_each_output(Tuple(log_weights), each_model.outputs),
+        mix_each_output(weights.log_weights, each_model.outputs),
         merge(
-            (; selected_model=NoValue(), log_model_selection_posterior=log_weights),
+            (;
+                selected_model=NoValue(),
+                log_model_selection_posterior=NamedTuple{keys(model.models)}(
+                    weights.log_weights
+                ),
+            ),
             each_model.new_state,
         );
-        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+        parameters_valid=weights.parameters_valid,
     )
 end
 
-#A timestep of a selection per timestep which a fit samples: the model of the timestep is a variable of the timestep, as in timesteps[3].selected_model, every model runs, and each output has what the selected model gives for it
+#A timestep of a selection per timestep which a fit samples: the model of the timestep is a variable of the timestep, as in timesteps[3].selected_model, every model runs, and each output has what the selected model gives for it. Only the selected model gives the outputs, so only its parameters must be valid
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerTimestep,SampledFitting}, context::ModelContext
 )
@@ -367,7 +437,7 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
             (; selected_model, log_model_selection_posterior=NoValue()),
             each_model.new_state,
         );
-        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+        parameters_valid=select_by_index(each_model.parameters_valid, selected_model),
     )
 end
 
@@ -707,16 +777,45 @@ end
 ## Scoring and sampling them ##
 
 """
+    add_log_density(log_weight, log_density)
+
+Return `log_weight`, the logarithm of the weight of a model of a [`ModelSelection`](@ref)
+whose selected model a fit sums out, plus `log_density`, the log density of a value under
+the model's distribution, or `log_weight` itself when it is `-Inf`, for a model without
+weight, such as one whose parameters are invalid, whose density then adds nothing, also
+when it isn't a number. The result has the number type of the sum. Used wherever the
+weights of the models and the densities of values under them are added.
+"""
+function add_log_density(log_weight, log_density)
+    sum_of_logs = log_weight + log_density
+    return ifelse(
+        is_minus_infinity(log_weight), oftype(sum_of_logs, log_weight), sum_of_logs
+    )
+end
+
+"""
+    is_minus_infinity(log_number)
+
+Return whether `log_number`, the logarithm of a weight or of a density, is `-Inf`, from its
+value alone, also for a number that carries derivatives, such as a dual number of
+ForwardDiff.jl, whose `==` compares the derivatives too. Used by [`add_log_density`](@ref)
+and wherever the weights of the models of a [`ModelSelection`](@ref) are checked for zero.
+"""
+is_minus_infinity(log_number) = isinf(log_number) & (log_number < 0)
+
+"""
     log_density_of_mixture(mixture, value)
 
 Return the log density of `value` under `mixture`, a [`MixtureOfOutputs`](@ref): the
 logarithm of the sum of the densities of the models' distributions, each times its weight,
-from the logarithms of the weights. Used by its methods of `logpdf`.
+from the logarithms of the weights, as [`add_log_density`](@ref) adds them. Used by its
+methods of `logpdf`.
 """
 function log_density_of_mixture(mixture::MixtureOfOutputs, value)
     return logsumexp(
         map(
-            (log_weight, distribution) -> log_weight + logpdf(distribution, value),
+            (log_weight, distribution) ->
+                add_log_density(log_weight, logpdf(distribution, value)),
             mixture.log_weights,
             mixture.distributions_of_models,
         ),
@@ -894,8 +993,9 @@ Return `log_weights`, a tuple with a number for each model of a [`ModelSelection
 with the log density of `value` under the model's distribution in the tuple
 `distributions_of_models` added to each, as [`log_density_of_value_to_condition_on`](@ref)
 gives it, which for a value whose other components are missing is that of the components in
-the data. From the logarithms of the weights, the outputs of
-a timestep are added one after another, which gives the logarithm of the weight of each
+the data, and as [`add_log_density`](@ref) adds it, so that a model without weight adds
+nothing. From the logarithms of the weights, the outputs of a timestep are added one after
+another, which gives the logarithm of the weight of each
 model times the densities of the values under it: the terms of the density of the values
 together, and the weights of the models given the values, before they are made to sum to
 one. The second form adds each of `values`, a tuple with the values of several outputs,
@@ -906,8 +1006,9 @@ those that are missing, by [`add_known_value`](@ref), and by the method of
 """
 function add_log_densities(log_weights::Tuple, distributions_of_models::Tuple, value)
     return map(
-        (log_weight, distribution) ->
-            log_weight + log_density_of_value_to_condition_on(distribution, value),
+        (log_weight, distribution) -> add_log_density(
+            log_weight, log_density_of_value_to_condition_on(distribution, value)
+        ),
         log_weights,
         distributions_of_models,
     )
@@ -945,7 +1046,7 @@ function log_weights_given_values(log_weights_before::Tuple, log_weights::Tuple)
     log_density_of_values = logsumexp(log_weights)
 
     #The weights as they are, with the number type of the others, when no model gives the values
-    if log_density_of_values == -Inf
+    if is_minus_infinity(log_density_of_values)
         return map(
             (log_weight_before, log_weight) -> oftype(log_weight, log_weight_before),
             log_weights_before,
@@ -1076,8 +1177,9 @@ function CognitiveModeling.conditional_distribution(
     mixture::MixtureOfOutputs, component, known_components
 )
     log_weights = map(
-        (log_weight, distribution) ->
-            log_weight + log_density_of_known_components(distribution, known_components),
+        (log_weight, distribution) -> add_log_density(
+            log_weight, log_density_of_known_components(distribution, known_components)
+        ),
         mixture.log_weights,
         mixture.distributions_of_models,
     )
@@ -1164,7 +1266,7 @@ function log_posterior_given_outputs(
         log_weights, output_distributions, values
     )
     log_density_of_values = logsumexp(log_weights_with_values)
-    log_density_of_values == -Inf && return log_weights_with_values
+    is_minus_infinity(log_density_of_values) && return log_weights_with_values
     return map(log_weight -> log_weight - log_density_of_values, log_weights_with_values)
 end
 

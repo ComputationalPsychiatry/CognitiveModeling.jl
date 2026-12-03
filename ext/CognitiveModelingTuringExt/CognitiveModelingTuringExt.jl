@@ -76,8 +76,7 @@ using CognitiveModeling:
     select_by_index,
     model_index,
     check_probability_for_each_model,
-    draw_model_index,
-    parameters_valid_in_every_model
+    draw_model_index
 using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling: with_selection_states_saved
 using CognitiveModeling: marginal_distribution, conditional_distribution

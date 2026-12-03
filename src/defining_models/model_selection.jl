@@ -118,12 +118,18 @@ models with the outputs of each timestep of a session, so it is the cognitive mo
 environment of a session itself, and not one of the models of another selection, where
 [`SampledFitting`](@ref) can be given to it instead.
 
-The parameters of the selection are valid on a timestep when those of every model that can
-give its outputs are, and its [`CognitiveModeling.stopping_criterion`](@ref) is met when that
-of any of those models is. For a selection per session, these are the selected model, or
-every model when no model is selected, as in a fit which sums the selected model out. For a
-selection per timestep, they are every model, since any of them can give the outputs of the
-next timestep. The models are kept in the field `models`, the maps in `input_maps` and
+A model whose parameters are invalid on a timestep can't give the outputs. In a simulation,
+and in a fit which samples the selected model, the parameters of the selection are valid on
+a timestep when those of the selected model are. In a fit which sums the selected model out,
+an inference backend gives a model whose parameters are invalid a weight of zero, for the
+rest of the session in a selection per session and for the timestep in a selection per
+timestep, and the parameters of the selection are invalid when no model with a weight above
+zero is valid. So the posterior probability of a model is the same in both fits, and
+includes the probability, under its prior, that its parameters are valid. The
+[`CognitiveModeling.stopping_criterion`](@ref) of a selection per session is met when that
+of the selected model is, or that of any of its models when no model is selected, as in a
+fit which sums the selected model out, and that of a selection per timestep when that of any
+of its models is. The models are kept in the field `models`, the maps in `input_maps` and
 `output_maps`, and the markers in `timing` and `fitting`.
 
 # Examples
@@ -319,7 +325,7 @@ function timestep_model(model::SelectionWith{SelectedPerSession}, context::Model
         Val(keys(model.models)), values(model.models), model, context
     )
 
-    #The outputs are those of the model selected for the session, and the state has the state of every model
+    #The outputs are those of the model selected for the session, whose parameters must be valid, and the state has the state of every model
     index = model_index(context.previous_state.selected_model, Val(n_models(model)))
     return ModelOutput(
         select_by_index(each_model.outputs, index),
@@ -344,14 +350,14 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
     )
     index = draw_model_index(context.rng, probabilities)
 
-    #The outputs are those of the model that was drawn, and the state has the state of every model
+    #The outputs are those of the model that was drawn, whose parameters must be valid, and the state has the state of every model
     return ModelOutput(
         select_by_index(each_model.outputs, index),
         merge(
             (; selected_model=index, log_model_selection_posterior=NoValue()),
             each_model.new_state,
         );
-        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+        parameters_valid=select_by_index(each_model.parameters_valid, index),
     )
 end
 
