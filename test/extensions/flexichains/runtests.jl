@@ -4,7 +4,9 @@ using JET: JET
 ## A model and its sessions ##
 #A model which predicts the next outcome with its expected value, for the session info
 struct PredictsNextOutcome <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::PredictsNextOutcome, parameters)
+function CognitiveModeling.initialize_state(
+    model::PredictsNextOutcome, context::InitializationContext
+)
     return (; expected_value=0.0)
 end
 function CognitiveModeling.timestep_model(model::PredictsNextOutcome, context::ModelContext)

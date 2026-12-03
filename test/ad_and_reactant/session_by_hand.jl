@@ -64,7 +64,9 @@ using Random: default_rng
 # A Rescorla-Wagner model which gives its action as a Taction of its probability. Its state starts as a Float64, whatever
 # number type the parameters have
 struct LearnsRewards{Taction} <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::LearnsRewards, parameters)
+function CognitiveModeling.initialize_state(
+    model::LearnsRewards, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -112,7 +114,7 @@ end
 # An environment whose reward is around the size of the action, and which counts the timesteps in its state
 struct NoisyRewardsFollowActions <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
-    environment::NoisyRewardsFollowActions, parameters
+    environment::NoisyRewardsFollowActions, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -134,7 +136,7 @@ end
 # The same environment under other names than the model's, which maps of names pass on
 struct NoisyPayoffsFollowLevers <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
-    environment::NoisyPayoffsFollowLevers, parameters
+    environment::NoisyPayoffsFollowLevers, context::InitializationContext
 )
     return (; n_timesteps=0)
 end
@@ -155,7 +157,9 @@ end
 
 # The same environment as NoisyRewardsFollowActions, which ends after four timesteps
 struct NoisyRewardsUntilEnd <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(environment::NoisyRewardsUntilEnd, parameters)
+function CognitiveModeling.initialize_state(
+    environment::NoisyRewardsUntilEnd, context::InitializationContext
+)
     return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
@@ -174,7 +178,9 @@ end
 
 # A model which takes no action before it has received a reward, which is on the first timestep when the agent starts
 struct ActsAfterFirstReward <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::ActsAfterFirstReward, parameters)
+function CognitiveModeling.initialize_state(
+    model::ActsAfterFirstReward, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -194,7 +200,9 @@ end
 # A Rescorla-Wagner model which sets parameters_valid to false once its expected reward is above 0.95, which a compiler
 # traces when the parameters are traced
 struct TurnsInvalidByHand <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::TurnsInvalidByHand, parameters)
+function CognitiveModeling.initialize_state(
+    model::TurnsInvalidByHand, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::TurnsInvalidByHand, context::ModelContext)
@@ -211,7 +219,9 @@ end
 
 # A Rescorla-Wagner model whose stopping criterion is met once its expected reward is above 0.8
 struct StopsAboveByHand <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::StopsAboveByHand, parameters)
+function CognitiveModeling.initialize_state(
+    model::StopsAboveByHand, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::StopsAboveByHand, context::ModelContext)
@@ -243,7 +253,9 @@ Base.:|(first::Bool, second::MasksByHand) = MasksByHand(first | second.value)
 # A Rescorla-Wagner model with a choice around its expected reward, whose stopping criterion is met once its expected reward
 # is above 0.8, as the stand-in, so that a session of it is masked from its first check of the criterion on
 struct StopsAboveMaskedByHand <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::StopsAboveMaskedByHand, parameters)
+function CognitiveModeling.initialize_state(
+    model::StopsAboveMaskedByHand, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -290,7 +302,10 @@ function session_by_hand(
     cognitive_parameters = merge_default_parameters(cognitive_model, cognitive_parameters)
     bundled_cognitive_parameters = bundle_parameters(cognitive_model, cognitive_parameters)
     initial_cognitive_state = initialize_state(
-        cognitive_model, bundled_cognitive_parameters
+        cognitive_model,
+        InitializationContext(
+            bundled_cognitive_parameters, default_rng(), session_info.who_starts
+        ),
     )
 
     #Check the names against attribute_names, and that each parameter is within its domain
@@ -343,10 +358,16 @@ function session_by_hand(
     bundled_cognitive_parameters = bundle_parameters(cognitive_model, cognitive_parameters)
     bundled_environment_parameters = bundle_parameters(environment, environment_parameters)
     initial_cognitive_state = initialize_state(
-        cognitive_model, bundled_cognitive_parameters
+        cognitive_model,
+        InitializationContext(
+            bundled_cognitive_parameters, default_rng(), session_info.who_starts
+        ),
     )
     initial_environment_state = initialize_state(
-        environment, bundled_environment_parameters
+        environment,
+        InitializationContext(
+            bundled_environment_parameters, default_rng(), session_info.who_starts
+        ),
     )
 
     #Check the names of both models against attribute_names, and that each parameter is within its domain

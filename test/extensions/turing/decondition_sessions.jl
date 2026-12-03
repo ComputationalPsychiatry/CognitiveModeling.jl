@@ -1,7 +1,11 @@
 #Gives the reward of NoisyRewards under another name, with a cue which is random and which the map doesn't pass on,
 #so that the cue is a latent variable on every timestep
 struct NoisyPayoffsAndCues <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::NoisyPayoffsAndCues, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::NoisyPayoffsAndCues, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::NoisyPayoffsAndCues, context::ModelContext
 )

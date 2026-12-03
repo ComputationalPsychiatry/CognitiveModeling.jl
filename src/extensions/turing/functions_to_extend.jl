@@ -58,19 +58,22 @@ end
 function turing_timestep_model end
 
 """
-    turing_initialize_state(model::AbstractTimestepModel, parameters)
+    turing_initialize_state(model::AbstractTimestepModel, context::InitializationContext)
 
 Create a Turing.jl model which gives the state of `model`, a cognitive model or an
 environment model, before the first timestep, to be used as a submodel, as
-[`initialize_state`](@ref) does. This needs Turing.jl to be loaded.
+[`initialize_state`](@ref) does with the same [`InitializationContext`](@ref). This needs
+Turing.jl to be loaded.
 
 # Implementation
 A model can add a method of this function. The default calls `initialize_state`, which is
 enough for most models, since a starting state that is fitted is simply one that is copied
 from a parameter there: a fitted session runs it with the parameters of each evaluation, so
 a prior on the parameter is a prior on the starting state. A model which samples something
-of its own when it initializes needs to add a method, and sample it with `~`, as for
-[`turing_timestep_model`](@ref). Its variables are named under `initial_cognitive_state`, or
+of its own when it initializes, as its method of
+[`with_stochastic_initialization`](@ref) says, needs to add a method, and sample it with
+`~`, as for [`turing_timestep_model`](@ref), and a fit of such a model without one is an
+error. Its variables are named under `initial_cognitive_state`, or
 `initial_environment_state` for an environment model.
 
 # Examples
@@ -80,13 +83,24 @@ using Turing
 
 struct UncertainStart <: AbstractCognitiveModel end
 
+CognitiveModeling.with_stochastic_initialization(model::UncertainStart) = true
+
+#Where the expected reward starts, drawn around the parameter for it in a simulation
+function CognitiveModeling.initialize_state(
+        model::UncertainStart,
+        context::InitializationContext,
+    )
+    (; initial_value, initial_noise) = context.parameters
+    return (; expected_reward = initial_value + initial_noise * randn(context.rng))
+end
+
 Turing.@model function CognitiveModeling.turing_initialize_state(
         model::UncertainStart,
-        parameters,
+        context::InitializationContext,
     )
 
     #Sample where the expected reward starts, around the parameter for it
-    V₀ ~ Normal(parameters.initial_value, parameters.initial_noise)
+    V₀ ~ Normal(context.parameters.initial_value, context.parameters.initial_noise)
 
     return (; expected_reward = V₀)
 end

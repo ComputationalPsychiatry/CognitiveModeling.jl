@@ -16,7 +16,9 @@ Base.rand(rng::AbstractRNG, reward::SampledReward) = float(rand(rng) < reward.pr
 #A Rescorla-Wagner model which gives its action as a Taction of its probability. Its state starts as a Float64, whatever
 #number type the parameters have
 struct LearnsRewards{Taction} <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::LearnsRewards, parameters)
+function CognitiveModeling.initialize_state(
+    model::LearnsRewards, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
@@ -45,7 +47,11 @@ end
 
 #An environment which takes the choice, and whose reward is sampled whatever it is
 struct SampledRewards <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::SampledRewards, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::SampledRewards, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::SampledRewards, context::ModelContext
 )

@@ -38,8 +38,10 @@ function CognitiveModeling.parameter_domains(perception::Perception)
     return (; learning_rate=Domain(; lower=0, upper=1))
 end
 
-function CognitiveModeling.initialize_state(perception::Perception, parameters)
-    return (; expected_reward=parameters.initial_value, prediction_error=0.0)
+function CognitiveModeling.initialize_state(
+    perception::Perception, context::InitializationContext
+)
+    return (; expected_reward=context.parameters.initial_value, prediction_error=0.0)
 end
 
 # What a submodel does is written as functions of one's own, with any names and arguments.
@@ -86,14 +88,18 @@ function CognitiveModeling.attribute_names(model::PerceivesAndResponds)
 end
 
 # The model reads the parameters of each submodel under the name of its field, as in
-# `parameters.perception`, and keeps the state of each submodel that has one under that
-# name too:
+# `context.parameters.perception`, and keeps the state of each submodel that has one under
+# that name too. A submodel starts from the context that
+# [`CognitiveModeling.context_of_submodel`](@ref) gives it, with its own parameters and the
+# model's random number generator:
 
-function CognitiveModeling.initialize_state(model::PerceivesAndResponds, parameters)
+function CognitiveModeling.initialize_state(
+    model::PerceivesAndResponds, context::InitializationContext
+)
     return (;
         n_rewards=0,
         perception=CognitiveModeling.initialize_state(
-            model.perception, parameters.perception
+            model.perception, CognitiveModeling.context_of_submodel(context, :perception)
         ),
     )
 end

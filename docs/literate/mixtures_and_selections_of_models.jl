@@ -34,7 +34,9 @@ function CognitiveModeling.attribute_names(model::Learner)
     )
 end
 
-CognitiveModeling.initialize_state(model::Learner, parameters) = (; expected_reward=0.5)
+function CognitiveModeling.initialize_state(model::Learner, context::InitializationContext)
+    return (; expected_reward=0.5)
+end
 
 function CognitiveModeling.timestep_model(model::Learner, context::ModelContext)
     V₋₁ = context.previous_state.expected_reward
@@ -51,7 +53,7 @@ function CognitiveModeling.attribute_names(model::Guesser)
     return ModelAttributes(; parameters=:bias, states=(), inputs=:reward, outputs=:choice)
 end
 
-CognitiveModeling.initialize_state(model::Guesser, parameters) = (;)
+CognitiveModeling.initialize_state(model::Guesser, context::InitializationContext) = (;)
 
 function CognitiveModeling.timestep_model(model::Guesser, context::ModelContext)
     return ModelOutput((; choice=BernoulliLogit(context.parameters.bias)), (;))

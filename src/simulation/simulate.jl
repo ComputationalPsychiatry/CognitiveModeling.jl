@@ -1212,13 +1212,14 @@ still differentiated.
   either model turn invalid, which stops the simulation.
 - `previous_cognitive_state=initialize_state(cognitive_model, ...)`: the state of
   `cognitive_model` before the first timestep, by default its initial state from the full
-  parameters. A state that `cognitive_model` changes in place will be changed.
+  parameters, `rng` and `who_starts`, in an [`InitializationContext`](@ref). A state that
+  `cognitive_model` changes in place will be changed.
 - `previous_action=output_before_first_timestep(cognitive_model)`: the action before the
   first timestep. By default every action is [`BeforeFirstTimestep`](@ref), with the names
   from [`attribute_names`](@ref).
 - `previous_environment_state=initialize_state(environment, ...)`: the state of
   `environment` before the first timestep, by default its initial state from the full
-  parameters.
+  parameters, `rng` and `who_starts`.
 - `previous_observation=output_before_first_timestep(environment)`: the observation before
   the first timestep. By default every observation is `BeforeFirstTimestep()`, with the
   names from `attribute_names` of `environment`.
@@ -1234,7 +1235,7 @@ using Distributions: Bernoulli, BernoulliLogit
 #A cognitive model which learns the expected reward
 struct RescorlaWagner <: AbstractCognitiveModel end
 
-function CognitiveModeling.initialize_state(model::RescorlaWagner, parameters)
+function CognitiveModeling.initialize_state(model::RescorlaWagner, context::InitializationContext)
     return (; expected_reward = 0.5)
 end
 
@@ -1251,7 +1252,7 @@ end
 #An environment which takes the choice, and gives a reward with a fixed probability whatever it is
 struct BernoulliRewards <: AbstractEnvironmentModel end
 
-function CognitiveModeling.initialize_state(environment::BernoulliRewards, parameters)
+function CognitiveModeling.initialize_state(environment::BernoulliRewards, context::InitializationContext)
     return (;)
 end
 
@@ -1315,15 +1316,24 @@ function simulate_session(
     warn_on_invalid_parameters::Bool=true,
     previous_cognitive_state=initialize_state(
         cognitive_model,
-        bundle_parameters(
-            cognitive_model, merge_default_parameters(cognitive_model, cognitive_parameters)
+        InitializationContext(
+            bundle_parameters(
+                cognitive_model,
+                merge_default_parameters(cognitive_model, cognitive_parameters),
+            ),
+            rng,
+            who_starts,
         ),
     ),
     previous_action=output_before_first_timestep(cognitive_model),
     previous_environment_state=initialize_state(
         environment,
-        bundle_parameters(
-            environment, merge_default_parameters(environment, environment_parameters)
+        InitializationContext(
+            bundle_parameters(
+                environment, merge_default_parameters(environment, environment_parameters)
+            ),
+            rng,
+            who_starts,
         ),
     ),
     previous_observation=output_before_first_timestep(environment),
@@ -1463,7 +1473,7 @@ using Distributions: Bernoulli
 
 struct RandomChoices <: AbstractCognitiveModel end
 
-function CognitiveModeling.initialize_state(model::RandomChoices, parameters)
+function CognitiveModeling.initialize_state(model::RandomChoices, context::InitializationContext)
     return (;)
 end
 
@@ -1477,7 +1487,7 @@ end
 
 struct TimestepCounter <: AbstractEnvironmentModel end
 
-function CognitiveModeling.initialize_state(model::TimestepCounter, parameters)
+function CognitiveModeling.initialize_state(model::TimestepCounter, context::InitializationContext)
     return (; n_timesteps = 0)
 end
 
@@ -1723,8 +1733,8 @@ simulation.
 - `timestep_size=1`: how much time this timestep covers.
 - `rng::AbstractRNG=default_rng()`: the random number generator to sample from.
 - `previous_state=initialize_state(model, ...)`: the state of `model` before this timestep,
-  by default its initial state from the full parameters. A state that `model` changes in
-  place will be changed.
+  by default its initial state from the full parameters and `rng`, in an
+  [`InitializationContext`](@ref). A state that `model` changes in place will be changed.
 - `previous_output=output_before_first_timestep(model)`: the output before this timestep.
   By default every output is [`BeforeFirstTimestep`](@ref).
 - `check_parameter_domains::Bool=true`: whether the parameters are checked against their
@@ -1739,7 +1749,7 @@ using Distributions: Bernoulli
 
 struct RescorlaWagner <: AbstractCognitiveModel end
 
-function CognitiveModeling.initialize_state(model::RescorlaWagner, parameters)
+function CognitiveModeling.initialize_state(model::RescorlaWagner, context::InitializationContext)
     return (; expected_reward = 0.5)
 end
 
@@ -1781,7 +1791,10 @@ function simulate_timestep(
     timestep_size=1,
     rng::AbstractRNG=default_rng(),
     previous_state=initialize_state(
-        model, bundle_parameters(model, merge_default_parameters(model, parameters))
+        model,
+        InitializationContext(
+            bundle_parameters(model, merge_default_parameters(model, parameters)), rng
+        ),
     ),
     previous_output=output_before_first_timestep(model),
     check_parameter_domains::Bool=true,
@@ -1852,7 +1865,7 @@ using Distributions: Bernoulli
 
 struct RescorlaWagner <: AbstractCognitiveModel end
 
-function CognitiveModeling.initialize_state(model::RescorlaWagner, parameters)
+function CognitiveModeling.initialize_state(model::RescorlaWagner, context::InitializationContext)
     return (; expected_reward = 0.5)
 end
 

@@ -33,7 +33,11 @@ end
 
 #An environment which gives a reward around a mean which is a parameter, so that the rewards in the data inform the mean
 struct RewardsAroundMean <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::RewardsAroundMean, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::RewardsAroundMean, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::RewardsAroundMean, context::ModelContext
 )
@@ -47,7 +51,11 @@ end
 
 #An environment which gives a reward with a probability which it calls the learning rate, like the cognitive model does
 struct RewardsWithLearningRate <: AbstractEnvironmentModel end
-CognitiveModeling.initialize_state(environment::RewardsWithLearningRate, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::RewardsWithLearningRate, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     environment::RewardsWithLearningRate, context::ModelContext
 )
@@ -1168,7 +1176,9 @@ end
 
 #The environment with rewards around a mean, with a domain for the mean
 struct BoundedRewardsAroundMean <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(::BoundedRewardsAroundMean, parameters)
+function CognitiveModeling.initialize_state(
+    ::BoundedRewardsAroundMean, context::InitializationContext
+)
     return (;)
 end
 function CognitiveModeling.timestep_model(::BoundedRewardsAroundMean, context::ModelContext)

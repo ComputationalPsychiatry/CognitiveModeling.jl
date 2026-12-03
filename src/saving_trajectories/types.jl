@@ -311,7 +311,7 @@ stayed valid. On one line, as inside a vector, they show the number of timesteps
 ```jldoctest
 julia> struct LearnsRewards <: AbstractCognitiveModel end
 
-julia> CognitiveModeling.initialize_state(::LearnsRewards, parameters) = (; expected_reward = 0.5);
+julia> CognitiveModeling.initialize_state(::LearnsRewards, context::InitializationContext) = (; expected_reward = 0.5);
 
 julia> function CognitiveModeling.timestep_model(::LearnsRewards, context::ModelContext)
            V = context.previous_state.expected_reward

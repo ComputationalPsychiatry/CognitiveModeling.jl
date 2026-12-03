@@ -57,7 +57,11 @@ end
 #A cognitive model which responds with a choice and a time that depend on each other, with the parameters of their
 #distribution
 struct RespondsDependently <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::RespondsDependently, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::RespondsDependently, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::RespondsDependently, context::ModelContext)
     (; probability, rate_if_true, rate_if_false) = context.parameters
     return ModelOutput((;
@@ -76,7 +80,11 @@ const DEPENDENT_PARAMETERS = (; probability=0.7, rate_if_true=2.0, rate_if_false
 
 #A cognitive model which responds with a choice and a time from Distributions.jl's product of named components
 struct RespondsWithProduct <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::RespondsWithProduct, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::RespondsWithProduct, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::RespondsWithProduct, context::ModelContext)
     return ModelOutput((;
         response=product_distribution((;
@@ -131,7 +139,11 @@ function Base.rand(rng::AbstractRNG, ::WithoutComponents)
     return rand(rng, DependentResponse(0.6, 2.0, 2.0))
 end
 struct RespondsWithoutComponents <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::RespondsWithoutComponents, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::RespondsWithoutComponents, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(
     model::RespondsWithoutComponents, context::ModelContext
 )

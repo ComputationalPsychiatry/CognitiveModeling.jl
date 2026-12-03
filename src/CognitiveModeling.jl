@@ -83,7 +83,8 @@ include("extensions/turing/turing_models.jl")
 export AbstractCognitiveModel, AbstractEnvironmentModel, AbstractSubmodel
 export AbstractNoValue, NoValue, BeforeFirstTimestep
 export ImputedMissingValue, UnimputedMissingValue, SimulatedMissingValue
-export ModelContext, ModelOutput, ModelAttributes, Deterministic, ValidByDefault
+export ModelContext, InitializationContext, ModelOutput, ModelAttributes, Deterministic
+export ValidByDefault
 export Domain, ParameterDomainError
 export ModelMixture, ModelSelection
 export FixedObservationsEnvironment, CommonRLEnvironment
@@ -124,6 +125,7 @@ export model_selection_posterior
 #What users call with the package's name, as in CognitiveModeling.timestep_model
 public timestep_model, initialize_state, attribute_names
 public prepare_state_for_saving, default_parameters, stopping_criterion, is_stochastic
+public with_stochastic_initialization, context_of_submodel
 public parameter_domains, input_domains, output_domains
 public submodel_fields, submodels, uses_submodel_prefixes, get_attribute_names
 public get_parameter_names, get_default_parameters, get_parameter_domains

@@ -29,7 +29,9 @@ using Turing
 
 struct RescorlaWagner <: AbstractCognitiveModel end
 
-function CognitiveModeling.initialize_state(model::RescorlaWagner, parameters)
+function CognitiveModeling.initialize_state(
+    model::RescorlaWagner, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 
@@ -57,7 +59,11 @@ end
 
 struct BernoulliRewards <: AbstractEnvironmentModel end
 
-CognitiveModeling.initialize_state(environment::BernoulliRewards, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    environment::BernoulliRewards, context::InitializationContext
+)
+    return (;)
+end
 
 function CognitiveModeling.timestep_model(
     environment::BernoulliRewards, context::ModelContext

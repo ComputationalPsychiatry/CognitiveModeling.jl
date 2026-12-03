@@ -12,17 +12,20 @@ beliefs of a hierarchical Gaussian filter, subtypes this type directly.
 A model says which of its fields hold submodels with [`submodel_fields`](@ref), and a
 submodel can have submodels of its own. The parameters of a model with submodels are given
 flat, under the names that [`CognitiveModeling.get_attribute_names`](@ref) gives, and the
-model receives them bundled, in its context and in [`initialize_state`](@ref): its own under
-their names, and those of each submodel in a `NamedTuple` under the submodel's name, as in
-`context.parameters.perception.learning_rate`. Its state keeps the state of each submodel
-that has one in the same way, under the submodel's name, and the model's own
-`initialize_state` and [`timestep_model`](@ref) build it, as in
-`(; perception = initialize_state(model.perception, parameters.perception))`. The defaults
-and the domains of the submodels' parameters are read from the submodels. A submodel has [`attribute_names`](@ref), with the
-names of its own attributes only, [`initialize_state`](@ref), [`default_parameters`](@ref),
-[`parameter_domains`](@ref) and [`prepare_state_for_saving`](@ref), as a model has them.
-What else it has, such as a function that updates it, and what that returns, is up to the
-model that holds it. In the REPL, a submodel shows as a model does.
+model receives them bundled, in the contexts of [`timestep_model`](@ref) and
+[`initialize_state`](@ref): its own under their names, and those of each submodel in a
+`NamedTuple` under the submodel's name, as in `context.parameters.perception.learning_rate`.
+Its state keeps the state of each submodel that has one in the same way, under the
+submodel's name, and the model's own `initialize_state` and `timestep_model` build it. A
+submodel starts from the context that [`context_of_submodel`](@ref) gives it, with its own
+parameters, as in
+`initialize_state(model.perception, context_of_submodel(context, :perception))`. The
+defaults and the domains of the submodels' parameters are read from the submodels. A
+submodel has [`attribute_names`](@ref), with the names of its own attributes only,
+[`initialize_state`](@ref), [`default_parameters`](@ref), [`parameter_domains`](@ref) and
+[`prepare_state_for_saving`](@ref), as a model has them. What else it has, such as a
+function that updates it, and what that returns, is up to the model that holds it. In the
+REPL, a submodel shows as a model does.
 """
 abstract type AbstractSubmodel end
 
@@ -355,6 +358,60 @@ function ModelContext(;
     return ModelContext(
         input, previous_state, previous_output, parameters, timestep_size, rng, who_starts
     )
+end
+
+"""
+    InitializationContext(parameters, rng=default_rng(), who_starts=UnknownWhoStarts())
+    InitializationContext(; parameters, rng=default_rng(), who_starts=UnknownWhoStarts())
+
+Everything a model needs to create the state it has before its first timestep, which
+[`initialize_state`](@ref) receives. The arguments can be given by name, which says what
+each one is, or in this order.
+
+Each argument is kept in a field of the same name, such as `context.parameters`.
+
+# Arguments
+- `parameters`: the parameters of the model, in a `NamedTuple`, with those of each of its
+  submodels bundled under the submodel's name, as [`AbstractSubmodel`](@ref) describes.
+  [`context_of_submodel`](@ref) gives a submodel its own.
+- `rng=default_rng()`: the random number generator to sample from if the state that the
+  model starts from is random, so that a simulation can be reproduced. A model which samples
+  from it says so with [`with_stochastic_initialization`](@ref).
+- `who_starts=UnknownWhoStarts()`: who moves first on each timestep, [`AgentStarts`](@ref)
+  or [`EnvironmentStarts`](@ref) as the simulation or the fitted session was told, or
+  [`UnknownWhoStarts`](@ref) when neither is known.
+
+# Examples
+```jldoctest
+julia> context = InitializationContext(; parameters = (; initial_value = 0.5));
+
+julia> context.parameters
+(initial_value = 0.5,)
+
+julia> InitializationContext((; initial_value = 0.5)).who_starts
+UnknownWhoStarts()
+```
+"""
+struct InitializationContext{Tparameters,Trng,Twho_starts}
+    parameters::Tparameters
+    rng::Trng
+    who_starts::Twho_starts
+end
+
+#Sets the generator to the default one and who starts to unknown if they aren't specified
+function InitializationContext(
+    parameters, rng::AbstractRNG=default_rng(), who_starts=UnknownWhoStarts()
+)
+    return InitializationContext{typeof(parameters),typeof(rng),typeof(who_starts)}(
+        parameters, rng, who_starts
+    )
+end
+
+#Takes the arguments by name, with the same defaults as the positional form
+function InitializationContext(;
+    parameters, rng::AbstractRNG=default_rng(), who_starts=UnknownWhoStarts()
+)
+    return InitializationContext(parameters, rng, who_starts)
 end
 
 """

@@ -58,18 +58,23 @@ struct TemporalDifferenceAgent <: AbstractCognitiveModel
     n_actions::Int
 end
 
-function CognitiveModeling.initialize_state(model::TemporalDifferenceAgent, parameters)
+function CognitiveModeling.initialize_state(
+    model::TemporalDifferenceAgent, context::InitializationContext
+)
 
-    #The learner, with the learning rate and the discount factor from the parameters
+    #The learner, with the learning rate and the discount factor from the context.parameters
     rl_approximator = TabularQApproximator(;
         n_state=model.n_states, n_action=model.n_actions
     )
     rl_learner = TDLearner(
-        rl_approximator, :SARS; α=parameters.learning_rate, γ=parameters.discount
+        rl_approximator,
+        :SARS;
+        α=context.parameters.learning_rate,
+        γ=context.parameters.discount,
     )
 
     #The explorer, which picks any action with a probability of epsilon
-    rl_explorer = EpsilonGreedyExplorer(parameters.epsilon; is_break_tie=true)
+    rl_explorer = EpsilonGreedyExplorer(context.parameters.epsilon; is_break_tie=true)
 
     #The agent's memory of the last transition, which the learner learns from
     rl_traces = CircularArraySARTSTraces(;
@@ -146,12 +151,17 @@ struct TemporalDifferenceLearner <: AbstractCognitiveModel
     n_actions::Int
 end
 
-function CognitiveModeling.initialize_state(model::TemporalDifferenceLearner, parameters)
+function CognitiveModeling.initialize_state(
+    model::TemporalDifferenceLearner, context::InitializationContext
+)
     rl_approximator = TabularQApproximator(;
         n_state=model.n_states, n_action=model.n_actions
     )
     rl_learner = TDLearner(
-        rl_approximator, :SARS; α=parameters.learning_rate, γ=parameters.discount
+        rl_approximator,
+        :SARS;
+        α=context.parameters.learning_rate,
+        γ=context.parameters.discount,
     )
 
     #The learner needs the observation before the action too, so that is kept in the state

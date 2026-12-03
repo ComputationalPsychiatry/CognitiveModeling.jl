@@ -64,8 +64,8 @@ end
         @test CognitiveModeling.prepare_state_for_saving(
             PerceptionForTest(), (; expected_reward=0.5)
         ) == (; expected_reward=0.5)
-        @test_throws "There is no initialize_state method for a submodel of type ResponseForTest." CognitiveModeling.initialize_state(
-            ResponseForTest(), (;)
+        @test_throws "There is no initialize_state method for a submodel of type ResponseForTest with a context of type" CognitiveModeling.initialize_state(
+            ResponseForTest(), InitializationContext((;))
         )
         @test_throws "There is no attribute_names method for a submodel of type SubmodelWithoutMethods." CognitiveModeling.attribute_names(
             SubmodelWithoutMethods()

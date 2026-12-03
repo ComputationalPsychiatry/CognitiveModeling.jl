@@ -40,7 +40,7 @@ CommonRLInterface.terminated(rl_env::TallyBandit) = sum(rl_env.tallies) >= 3
 #Pulls the arm in its parameters, and keeps the last reward in its state. The parameter can't be called arm as well, since a
 #model uses a name for one attribute
 struct PullsArm <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::PullsArm, parameters)
+function CognitiveModeling.initialize_state(model::PullsArm, context::InitializationContext)
     return (; last_reward=NoValue())
 end
 function CognitiveModeling.timestep_model(model::PullsArm, context::ModelContext)
@@ -60,7 +60,11 @@ end
 
 #Has two actions, of which a map passes one on to the environment, and only the reward as an input
 struct PullsTwoArms <: AbstractCognitiveModel end
-CognitiveModeling.initialize_state(model::PullsTwoArms, parameters) = (;)
+function CognitiveModeling.initialize_state(
+    model::PullsTwoArms, context::InitializationContext
+)
+    return (;)
+end
 function CognitiveModeling.timestep_model(model::PullsTwoArms, context::ModelContext)
     return ModelOutput((; first=Deterministic(1), second=Deterministic(2)))
 end
@@ -121,7 +125,7 @@ end
     @testset "The environment object is reset and used as the state, in a NamedTuple" begin
         rl_env = CountingBandit(2, 0)
         @test CognitiveModeling.initialize_state(
-            CommonRLEnvironment(rl_env; action_name=:arm), (;)
+            CommonRLEnvironment(rl_env; action_name=:arm), InitializationContext((;))
         ) === (; rl_env)
         @test rl_env.pulls == 0
     end

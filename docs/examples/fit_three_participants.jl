@@ -13,8 +13,10 @@ import Turing.FlexiChains.Makie as FM
 struct PredictingRescorlaWagner <: AbstractCognitiveModel end
 
 #The expected value starts at a parameter, which is 0 unless it is given
-function CognitiveModeling.initialize_state(model::PredictingRescorlaWagner, parameters)
-    return (; expected_value=parameters.initial_value)
+function CognitiveModeling.initialize_state(
+    model::PredictingRescorlaWagner, context::InitializationContext
+)
+    return (; expected_value=context.parameters.initial_value)
 end
 
 function CognitiveModeling.timestep_model(

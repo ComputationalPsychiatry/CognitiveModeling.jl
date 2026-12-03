@@ -64,33 +64,41 @@ function timestep_model(model::AbstractTimestepModel, context)
 end
 
 """
-    initialize_state(model::AbstractSubmodel, parameters)
+    initialize_state(model::AbstractSubmodel, context::InitializationContext)
 
 Create the initial state that `model` has before its first timestep, which can depend on
-`parameters`. A submodel has one too, as an [`AbstractSubmodel`](@ref).
+its parameters, in `context.parameters`, as [`InitializationContext`](@ref) describes. A
+submodel has one too, as an [`AbstractSubmodel`](@ref), and a model with submodels gives
+each the context that [`context_of_submodel`](@ref) makes.
 
 # Implementation
 Every model must add a method of this function, which throws an error otherwise. It returns
 a `NamedTuple` with one entry for each state in the model's attributes, also when the state
 is a single object, as in `(; rl_env)`, and a model without a state returns an empty
-`NamedTuple`, `(;)`. For use within PPLs, this function can also have special
-implementations: see the documentation for the specific PPL for details.
+`NamedTuple`, `(;)`. A model whose initial state is random samples it from `context.rng`,
+and says so with [`with_stochastic_initialization`](@ref). For use within PPLs, this
+function can also have special implementations: see the documentation for the specific PPL
+for details.
 
 # Examples
 ```jldoctest
 julia> struct RescorlaWagner <: AbstractCognitiveModel end
 
-julia> function CognitiveModeling.initialize_state(model::RescorlaWagner, parameters)
-           return (; expected_reward = parameters.initial_value)
+julia> function CognitiveModeling.initialize_state(
+           model::RescorlaWagner, context::InitializationContext
+       )
+           return (; expected_reward = context.parameters.initial_value)
        end;
 
-julia> CognitiveModeling.initialize_state(RescorlaWagner(), (; initial_value = 0.5))
+julia> CognitiveModeling.initialize_state(
+           RescorlaWagner(), InitializationContext((; initial_value = 0.5))
+       )
 (expected_reward = 0.5,)
 ```
 """
-function initialize_state(model::AbstractSubmodel, parameters)
+function initialize_state(model::AbstractSubmodel, context)
     return error(
-        "There is no initialize_state method for $(describe_model(model)). Each model must define CognitiveModeling.initialize_state(model::$(typeof(model)), parameters), which returns (;) if the model has no state.",
+        "There is no initialize_state method for $(describe_model(model)) with a context of type $(typeof(context)). Each model must define CognitiveModeling.initialize_state(model::$(typeof(model)), context::CognitiveModeling.InitializationContext), which returns (;) if the model has no state.",
     )
 end
 
@@ -382,6 +390,34 @@ true
 ```
 """
 function is_stochastic(model::AbstractTimestepModel)
+    return false
+end
+
+"""
+    with_stochastic_initialization(model::AbstractTimestepModel)
+
+Return whether `model`, a cognitive model or an environment model, samples randomly when it
+creates the state it starts from, from the random number generator in the context that
+[`initialize_state`](@ref) receives, such as a starting value drawn around a parameter.
+
+# Implementation
+A model which samples when it initializes must add a method of this function which returns
+`true`. The default returns `false`. Such a model also needs, for each inference backend it
+is fitted with, a method of that backend's version of [`initialize_state`](@ref), such as
+[`CognitiveModeling.turing_initialize_state`](@ref), which samples the same values as
+variables of the fit. A fit of a model which returns `true` without one is an error.
+
+# Examples
+```jldoctest
+julia> struct StartsUncertain <: AbstractCognitiveModel end
+
+julia> CognitiveModeling.with_stochastic_initialization(model::StartsUncertain) = true;
+
+julia> CognitiveModeling.with_stochastic_initialization(StartsUncertain())
+true
+```
+"""
+function with_stochastic_initialization(model::AbstractTimestepModel)
     return false
 end
 

@@ -230,7 +230,9 @@ end
             model,
             ModelContext(;
                 input=(; reward=true),
-                previous_state=CognitiveModeling.initialize_state(model, parameters),
+                previous_state=CognitiveModeling.initialize_state(
+                    model, InitializationContext(parameters)
+                ),
                 previous_output=(; choice=previous_choice),
                 parameters,
             ),

@@ -309,7 +309,9 @@ const REGRESSION_FULL_TABLE = merge(
 
 #A Rescorla-Wagner model which only learns from its rewards when uses_rewards is true, a discrete parameter, with an inverse temperature of 5
 struct LearnsOrNot <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(model::LearnsOrNot, parameters)
+function CognitiveModeling.initialize_state(
+    model::LearnsOrNot, context::InitializationContext
+)
     return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(model::LearnsOrNot, context::ModelContext)
