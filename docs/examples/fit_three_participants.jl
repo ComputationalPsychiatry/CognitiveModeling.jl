@@ -110,13 +110,13 @@ sessions_info = MultipleSessionsInfo(
 ## The Turing model ##
 
 #Each participant has their own parameters, all from the same priors. The initial value isn't fitted, so it takes its default.
-#The parameters are named after the parameters model's names, under cognitive_parameters_model, so the learning rate of the
-#third participant is cognitive_parameters_model.learning_rate.sessions[3]
-cognitive_parameters_model = IndependentParameters((;
+#The parameters are named after the parameters model's names, under parameters_model, so the learning rate of the
+#third participant is parameters_model.learning_rate.sessions[3]
+parameters_model = IndependentParameters((;
     learning_rate=Beta(2, 2), noise=LogNormal(-2, 1)
 ))
 
-model = full_model(TuringBackend(), sessions_info, cognitive_parameters_model)
+model = full_model(TuringBackend(), sessions_info, parameters_model)
 
 ## Fitting ##
 
@@ -154,10 +154,10 @@ end
 Makie.plot(chain)
 
 #The learning rates of the participants side by side, with their medians and intervals
-FM.forestplot(chain, @varname(cognitive_parameters_model.learning_rate.sessions))
+FM.forestplot(chain, @varname(parameters_model.learning_rate.sessions))
 
 #The same as densities
-FM.ridgeline(chain, @varname(cognitive_parameters_model.learning_rate.sessions))
+FM.ridgeline(chain, @varname(parameters_model.learning_rate.sessions))
 
 #The learning rates again, named after the participants
 FM.forestplot(

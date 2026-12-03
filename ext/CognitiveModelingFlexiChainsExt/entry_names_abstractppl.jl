@@ -60,13 +60,3 @@ Return `name`, the name of an entry under `prefix`, without `prefix`, with the `
 the installed FlexiChains.jl. Used by [`entries_under`](@ref).
 """
 without_prefix(name::VarName, prefix::VarName) = VarNameFunctions.unprefix(name, prefix)
-
-"""
-    with_prefix(name, prefix_name)
-
-Return `name`, the name of an entry, under `prefix_name`, a `Symbol`, with the `VarName` of
-the installed FlexiChains.jl. Used by [`variables_of_parameters_models`](@ref).
-"""
-function with_prefix(name::VarName, prefix_name::Symbol)
-    return VarNameFunctions.prefix(name, VarName{prefix_name}())
-end

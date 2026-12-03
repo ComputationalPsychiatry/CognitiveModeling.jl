@@ -26,4 +26,5 @@ end
     include("components_of_values.jl")
     include("to_condition_on.jl")
     include("save_fitted_session_trajectories.jl")
+    include("split_parameters_of_models.jl")
 end

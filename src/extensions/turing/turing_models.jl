@@ -237,65 +237,62 @@ its variables into the parameters.
 function turing_multiple_behavioral_sessions end
 
 """
-    full_model(::TuringBackend, sessions_info::MultipleSessionsInfo,
-               cognitive_parameters_model;
-               environment_parameters_model=NoParameters(),
-               downstream_model=NoDownstreamModel(), fixed_cognitive_parameters=(;),
-               fixed_environment_parameters=(;), parallelization=SerialSessions())
+    full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, parameters_model;
+               downstream_model=NoDownstreamModel(), fixed_parameters=(;),
+               parallelization=SerialSessions())
 
 Create the Turing.jl model which fits a cognitive model to several sessions, in three parts:
-`cognitive_parameters_model` gives or samples the cognitive parameters of every session, and
-`environment_parameters_model` those of the environment model, the sessions in
-`sessions_info` run with them as [`turing_multiple_behavioral_sessions`](@ref), and
-`downstream_model` can do something with the trajectories they saved, such as a regression
-of a measurement on a state. The parts are prepared with [`prepare_full_model`](@ref), and
-the model is [`turing_full_model`](@ref) of the prepared parts. This needs Turing.jl to be
-loaded.
+`parameters_model` gives or samples the parameters of every session, for the cognitive model
+and for the environment model, the sessions in `sessions_info` run with them as
+[`turing_multiple_behavioral_sessions`](@ref), and `downstream_model` can do something with
+the trajectories they saved, such as a regression of a measurement on a state. The parts are
+prepared with [`prepare_full_model`](@ref), and the model is [`turing_full_model`](@ref) of
+the prepared parts. This needs Turing.jl to be loaded.
 
 # Arguments
 - `sessions_info::MultipleSessionsInfo`: the sessions, prepared once with
   [`MultipleSessionsInfo`](@ref).
-- `cognitive_parameters_model`: the parameter model of the cognitive model, which gives or
-  estimates its parameters for every session: a subtype of
+- `parameters_model`: the parameter model, which gives or estimates the parameters of every
+  session, for the cognitive model and for the environment model: a subtype of
   [`AbstractParametersModel`](@ref), such as [`IndependentParameters`](@ref) with a prior
   for each parameter. A tuple of parameter models, or a `NamedTuple` of them, is made into a
-  [`CompositeParameters`](@ref) of them, with each part of a `NamedTuple` under its name. So
-  is a tuple or a `NamedTuple` given as `environment_parameters_model`.
-- `environment_parameters_model=NoParameters()`: the parameter model of the environment
-  model of the sessions, when they have one. By default the environment's parameters take
-  its default values, and [`FixedParameters`](@ref) gives others. When they are estimated,
-  every session includes its environment, also those with nothing to impute, so that the
-  observations in the data inform them, which is an error for a session prepared with
-  `include_environment = false`. Sessions without an environment take no parameters.
+  [`CompositeParameters`](@ref) of them, with each part of a `NamedTuple` under its name.
+  The parameters of the environment model are named with the prefix `environment__`, as in
+  `environment__reward_probability`, and the environment model gets them without it. Those
+  that the parameter model doesn't give take the environment's default values. When it
+  estimates any of them, every session includes its environment, also those with nothing to
+  impute, so that the observations in the data inform them, which is an error for a session
+  prepared with `include_environment = false`. Sessions without an environment take no
+  parameters of one.
 - `downstream_model=NoDownstreamModel()`: a final submodel which is run after the sessions,
   such as for correlations with other kinds of data: a subtype of
   [`AbstractDownstreamModel`](@ref). The default samples nothing.
-- `fixed_cognitive_parameters::NamedTuple=(;)` and
-  `fixed_environment_parameters::NamedTuple=(;)`: values which every session gets for the
-  parameters they name, such as `(; initial_value = 0.3)`, while the parameter models give
-  the others. A parameter is either fixed here or given by its parameter model, and a fixed
-  parameter must be one in the model's attributes.
+- `fixed_parameters::NamedTuple=(;)`: values which every session gets for the parameters
+  they name, such as `(; initial_value = 0.3)`, or `(; environment__reward_probability =
+  0.7)` for a parameter of the environment model, while the parameter model gives the
+  others. A parameter is either fixed here or given by the parameter model, and a fixed
+  parameter must be one in the attributes of its model.
 - `parallelization=SerialSessions()`: whether the sessions run over the threads Julia was
   started with, with `ParallelSessions()`. **The model must then be marked with
   `setthreadsafe(model, true)` from DynamicPPL before it is sampled**: without the mark, a
   threaded model has a wrong log density with no error, so the sessions throw an error
   instead.
 
-The variables of each part are under the name of its keyword: those of the cognitive
-parameter model under `cognitive_parameters_model`, named after the parameters, such as
-`cognitive_parameters_model.learning_rate.sessions` with `IndependentParameters`, where
-`cognitive_parameters_model.learning_rate.sessions[3]` is the learning rate of the third
-session, those of the environment's parameter model under `environment_parameters_model`,
-and those of the downstream model under `downstream_model`, as in `downstream_model.slope`.
-A part of a [`CompositeParameters`](@ref) that is given with a name has its variables under
-that name too. The variables of the sessions are under `sessions[i]`. `rand(model)` shows
-every variable's name.
+The variables of the parameter model are under `parameters_model`, named after the
+parameters, such as `parameters_model.learning_rate.sessions` with `IndependentParameters`,
+where `parameters_model.learning_rate.sessions[3]` is the learning rate of the third
+session, and `parameters_model.environment__reward_probability.sessions` for a parameter of
+the environment model. Those of the downstream model are under `downstream_model`, as in
+`downstream_model.slope`. A part of a [`CompositeParameters`](@ref) that is given with a
+name has its variables under that name too. The variables of the sessions are under
+`sessions[i]`. `rand(model)` shows every variable's name.
 
 The model returns a `NamedTuple` with `cognitive_parameters`, `environment_parameters`,
-`saved_trajectories` and `downstream_values`: the cognitive parameters and the environment
-parameters of every session as the parameter models gave them, the trajectories each session
-saved, as [`turing_multiple_behavioral_sessions`](@ref) returns them, and what the
-downstream model returned. `returned(model, chain)` gives them for each sample, so a fitted
+`saved_trajectories` and `downstream_values`: the parameters of every session as the
+parameter model gave them, split into those of the cognitive model and those of the
+environment model, without the prefix, the trajectories each session saved, as
+[`turing_multiple_behavioral_sessions`](@ref) returns them, and what the downstream model
+returned. `returned(model, chain)` gives them for each sample, so a fitted
 state is read from the chain without simulating again.
 
 When a cognitive model or an environment model sets `parameters_valid` to `false` in its
@@ -349,12 +346,12 @@ sessions_info = MultipleSessionsInfo(
 )
 
 #Each session has its own parameters, from the same priors
-cognitive_parameters_model = IndependentParameters((;
+parameters_model = IndependentParameters((;
     learning_rate = Beta(2, 2),
     inverse_temperature = LogNormal(0, 1),
 ))
 
-model = full_model(TuringBackend(), sessions_info, cognitive_parameters_model)
+model = full_model(TuringBackend(), sessions_info, parameters_model)
 chain = sample(model, NUTS(), 1000)
 
 #The parameters and the expected rewards of every session, for each sample
@@ -366,23 +363,23 @@ returned_values[1].saved_trajectories[2].states
 sessions_without_saving = MultipleSessionsInfo(
     sessions_info; save_cognitive_trajectories = SaveTrajectories(),
 )
-unsaved = full_model(TuringBackend(), sessions_without_saving, cognitive_parameters_model)
+unsaved = full_model(TuringBackend(), sessions_without_saving, parameters_model)
 chain = sample(unsaved, NUTS(), 1000)
 returned_values = returned(model, chain)
 ```
 """
-full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, cognitive_parameters_model)
+full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, parameters_model)
 
 #The parts are prepared by full_model, outside the model's body, which is differentiated
 """
-    turing_full_model(sessions_info::MultipleSessionsInfo, cognitive_parameters_model;
-                      environment_parameters_model=NoParameters(),
+    turing_full_model(sessions_info::MultipleSessionsInfo, parameters_model;
                       downstream_model=NoDownstreamModel(),
                       parallelization=SerialSessions())
 
 Create the Turing.jl model of a full model from parts that [`prepare_full_model`](@ref)
-prepared: the parameter models give or sample the cognitive and the environment parameters
-of every session, the sessions run with them as
+prepared: the parameter model gives or samples the parameters of every session, which
+[`CognitiveModeling.split_parameters_of_models`](@ref) splits into those of the cognitive
+model and those of the environment model, the sessions run with them as
 [`turing_multiple_behavioral_sessions`](@ref), and the downstream model runs after them, as
 [`full_model`](@ref) with [`TuringBackend`](@ref) describes, which prepares the parts and
 returns this model. This needs Turing.jl to be loaded.

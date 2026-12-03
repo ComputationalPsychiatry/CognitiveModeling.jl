@@ -6,12 +6,15 @@
 Return the names of the parameters that `parameters_model` gives every session, as a tuple
 of `Symbol`s, or `nothing` when they aren't known before it runs.
 [`prepare_full_model`](@ref) checks them against the parameters of the cognitive model and
-of the environment model, and [`CompositeParameters`](@ref) checks that no two of its parts
-give the same one.
+of the environment model, whose names start with `environment__`, and reads from them
+whether the parameter model estimates parameters of the environment.
+[`CompositeParameters`](@ref) checks that no two of its parts give the same one.
 
 # Implementation
 A parameter model of one's own can add a method of this function. The default returns
-`nothing`, so that nothing is checked before a fit.
+`nothing`, so that nothing is checked before a fit, and a full model takes the parameter
+model to estimate no parameter of the environment, so a parameter model which estimates
+them needs a method for the environment of every session to run.
 
 # Examples
 ```jldoctest
@@ -27,9 +30,10 @@ parameter_names(parameters_model::AbstractParametersModel) = nothing
 Return whether `parameters_model`, a parameter model, estimates the parameters it gives from
 the data, instead of being given their values: `false` for [`NoParameters`](@ref),
 [`FixedParameters`](@ref) and [`SessionwiseFixedParameters`](@ref), whether any part does
-for a [`CompositeParameters`](@ref), and `true` for every other kind. When the environment's
-parameters are estimated, a full model includes the environment in every session, so that
-the observations in the data inform them.
+for a [`CompositeParameters`](@ref), and `true` for every other kind. When a parameter
+model estimates a parameter of the environment, one whose name starts with `environment__`,
+a full model includes the environment in every session, so that the observations in the data
+inform it.
 
 # Implementation
 A parameter model of one's own can add a method of this function. The default returns

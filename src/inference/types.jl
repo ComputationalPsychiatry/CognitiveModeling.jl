@@ -826,7 +826,8 @@ end
 
 Supertype for parameter models: the part of a full model, the model that an inference
 backend fits to several sessions, which gives or estimates the parameters of every session,
-for the cognitive model and for the environment model alike. The package comes with
+for the cognitive model and for the environment model, whose parameters are named with the
+prefix `environment__`, as in `environment__reward_probability`. The package comes with
 [`NoParameters`](@ref), [`FixedParameters`](@ref), [`SessionwiseFixedParameters`](@ref),
 [`IdenticalParameters`](@ref), [`IndependentParameters`](@ref),
 [`HierarchicalGroupedParameters`](@ref) and [`HierarchicalRegressionParameters`](@ref), and

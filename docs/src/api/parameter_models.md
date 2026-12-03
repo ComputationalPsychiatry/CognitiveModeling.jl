@@ -5,6 +5,14 @@ environment model, which is the same for every inference backend. The sessions t
 are on the page [Fitting](fitting.md), and each backend's page says how its models sample
 the parameters: [Fitting with Turing.jl](fitting_with_turing.md).
 
+One parameter model gives the parameters of both models. Those of the environment model are
+named with the prefix `environment__`, as in `environment__reward_probability`, in the
+priors, in the formulas of a regression and in the names of the variables, and the full
+model gives them to the environment model without it. A parameter of each model can then
+come from the same parts of a parameter model, such as a varying effect of a regression
+which is correlated across a parameter of the cognitive model and one of the environment, as
+for the two agents of a dyad.
+
 ```@index
 Pages = ["parameter_models.md"]
 ```

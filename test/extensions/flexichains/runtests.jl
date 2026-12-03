@@ -529,7 +529,7 @@ end
         )
     end
 
-    @testset "The variables of the parameter models and of the downstream model are those under their names in the chain of a full model, without them, with the environment's parameter model's under environment" begin
+    @testset "The variables of the parameter model and of the downstream model are those under their names in the chain of a full model, without them" begin
         name_of(names...) = extension.entry_name(names...)
         #Values that differ in each of three iterations of two chains
         values_from(start) =
@@ -539,10 +539,10 @@ end
             2,
             Dict(
                 FlexiChains.Parameter(
-                    name_of(:cognitive_parameters_model, :learning_rate, :sessions)
+                    name_of(:parameters_model, :learning_rate, :sessions)
                 ) => values_from(100.0),
                 FlexiChains.Parameter(
-                    name_of(:environment_parameters_model, :reward_probability, :shared)
+                    name_of(:parameters_model, :environment__reward_probability, :shared)
                 ) => values_from(200.0),
                 FlexiChains.Parameter(name_of(:sessions, :choice)) => values_from(300.0),
                 FlexiChains.Parameter(name_of(:downstream_model, :slope)) =>
@@ -552,18 +552,20 @@ end
             iter_indices=11:13,
             chain_indices=[4, 7],
         )
-        parameters_model_variables = CognitiveModeling.variables_of_parameters_models(
+        parameters_model_variables = CognitiveModeling.variables_of_parameters_model(
             full_chain,
-            IndependentParameters((; learning_rate=1)),
-            IdenticalParameters((; reward_probability=1)),
+            CompositeParameters(
+                IndependentParameters((; learning_rate=1)),
+                IdenticalParameters((; environment__reward_probability=1)),
+            ),
         )
-        #The samples are those of the chain, numbered as it is, without its log densities
+        #The samples are those of the chain, numbered as it is, without its log densities, and the parameters of the environment keep their prefix
         @test entry_names(parameters_model_variables) ==
-            ["learning_rate.sessions", "environment.reward_probability.shared"]
+            ["learning_rate.sessions", "environment__reward_probability.shared"]
         @test vec(entry(parameters_model_variables, "learning_rate.sessions")) ==
             vec(values_from(100.0))
         @test vec(
-            entry(parameters_model_variables, "environment.reward_probability.shared")
+            entry(parameters_model_variables, "environment__reward_probability.shared")
         ) == vec(values_from(200.0))
         @test FlexiChains.iter_indices(parameters_model_variables) == 11:13 &&
             FlexiChains.chain_indices(parameters_model_variables) == [4, 7]
@@ -576,57 +578,27 @@ end
         @test FlexiChains.iter_indices(downstream_variables) == 11:13 &&
             FlexiChains.chain_indices(downstream_variables) == [4, 7]
 
-        #The environment's parameter model alone has its variables in the chain too
-        only_environment = full_chain[[
-            FlexiChains.Parameter(
-                name_of(:environment_parameters_model, :reward_probability, :shared)
-            ),
-        ]]
-        @test entry_names(
-            CognitiveModeling.variables_of_parameters_models(
-                only_environment,
-                FixedParameters((; learning_rate=0.3)),
-                IdenticalParameters((; reward_probability=1)),
-            ),
-        ) == ["environment.reward_probability.shared"]
-
         #Parts without variables are errors, which name their types
         only_sessions = full_chain[[FlexiChains.Parameter(name_of(:sessions, :choice))]]
-        @test_throws "The parameter models of the full model sample no variables: the cognitive model's is a FixedParameters, and the environment model's a NoParameters. sampled_session_parameters gives the parameters that they gave each session." CognitiveModeling.variables_of_parameters_models(
-            only_sessions, FixedParameters((; learning_rate=0.3)), NoParameters()
+        @test_throws "The parameter model of the full model, a FixedParameters, samples no variables. sampled_session_parameters gives the parameters that it gave each session." CognitiveModeling.variables_of_parameters_model(
+            only_sessions, FixedParameters((; learning_rate=0.3))
         )
         @test_throws "The downstream model of the full model, a NoDownstreamModel, samples no variables." CognitiveModeling.variables_of_downstream_model(
             only_sessions, NoDownstreamModel()
         )
 
-        #A variable of the cognitive model's parameter model can be named environment, unless the environment's parameter
-        #model has variables too, which are under that name
+        #A variable of the parameter model can be named environment
         named_environment = FlexiChains.Parameter(
-            name_of(:cognitive_parameters_model, :environment, :shared)
+            name_of(:parameters_model, :environment, :shared)
         )
-        without_environment = FlexiChains.FlexiChain{FlexiChains.VarName}(
+        with_named_environment = FlexiChains.FlexiChain{FlexiChains.VarName}(
             3, 2, Dict(named_environment => values_from(0.0))
         )
         @test entry_names(
-            CognitiveModeling.variables_of_parameters_models(
-                without_environment, IdenticalParameters((; environment=1)), NoParameters()
+            CognitiveModeling.variables_of_parameters_model(
+                with_named_environment, IdenticalParameters((; environment=1))
             ),
         ) == ["environment.shared"]
-        clashing = FlexiChains.FlexiChain{FlexiChains.VarName}(
-            3,
-            2,
-            Dict(
-                named_environment => values_from(0.0),
-                FlexiChains.Parameter(
-                    name_of(:environment_parameters_model, :reward_probability, :shared)
-                ) => values_from(200.0),
-            ),
-        )
-        @test_throws "The chain has the variables of the environment model's parameter model under environment, but the cognitive model's parameter model samples the variable environment.shared too." CognitiveModeling.variables_of_parameters_models(
-            clashing,
-            IdenticalParameters((; environment=1)),
-            IdenticalParameters((; reward_probability=1)),
-        )
     end
 
     @testset "A state or a parameter of the cognitive model can be named environment, unless the environment has entries in the chain too, which are under that name" begin

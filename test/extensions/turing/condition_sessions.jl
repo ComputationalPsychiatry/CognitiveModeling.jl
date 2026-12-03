@@ -11,19 +11,17 @@
     draw = @test_logs match_mode = :any rand(Xoshiro(1), deconditioned)
     simulated_choices = Turing.DynamicPPL.subset(draw, [@varname(simulated_sessions)])
     parameter_names = [
-        @varname(cognitive_parameters_model.learning_rate.sessions),
-        @varname(cognitive_parameters_model.inverse_temperature.sessions),
+        @varname(parameters_model.learning_rate.sessions),
+        @varname(parameters_model.inverse_temperature.sessions),
     ]
     #Two sets of parameters to evaluate the models at
     some_parameters = Dict(
-        @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
-        @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-            [1.0, 2.0, 3.0],
+        @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+        @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
     )
     other_parameters = Dict(
-        @varname(cognitive_parameters_model.learning_rate.sessions) => [0.9, 0.5, 0.1],
-        @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-            [4.0, 0.5, 1.5],
+        @varname(parameters_model.learning_rate.sessions) => [0.9, 0.5, 0.1],
+        @varname(parameters_model.inverse_temperature.sessions) => [4.0, 0.5, 1.5],
     )
 
     @testset "The simulated choices are the data of the copy, which has only the parameters as variables" begin
@@ -56,7 +54,7 @@
 
     @testset "A value that has no place in the data is an error, which names it" begin
         #The draw's parameters aren't data
-        @test_throws "the sessions have none for cognitive_parameters_model.inverse_temperature.sessions, cognitive_parameters_model.learning_rate.sessions. Such variables are named as in simulated_sessions[1].timesteps[1].choice.simulated" condition_sessions(
+        @test_throws "the sessions have none for parameters_model.inverse_temperature.sessions, parameters_model.learning_rate.sessions. Such variables are named as in simulated_sessions[1].timesteps[1].choice.simulated" condition_sessions(
             deconditioned, draw
         )
         #Nor is a choice at a timestep that the session doesn't have, or one that is data already

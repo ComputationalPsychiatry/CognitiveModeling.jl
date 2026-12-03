@@ -112,7 +112,7 @@ which collections the values can be given.
 """
 function condition_sessions end
 
-#Reads the table with the settings that read the sessions' own, and checks that it has the same sessions, since the parameter models of a full model are prepared for them
+#Reads the table with the settings that read the sessions' own, and checks that it has the same sessions, since the parameter model of a full model is prepared for them
 function condition_sessions(sessions_info::MultipleSessionsInfo, table)
     #The settings that read the sessions' table
     column_settings = sessions_info.column_settings

@@ -129,9 +129,8 @@ const RATES = [2.0, 3.0, 1.5]
             TuringBackend(), sessions_info, IndependentParameters(RESPONSE_PRIORS)
         )
         values = Dict(
-            @varname(cognitive_parameters_model.choice_probability.sessions) =>
-                PROBABILITIES,
-            @varname(cognitive_parameters_model.rate.sessions) => RATES,
+            @varname(parameters_model.choice_probability.sessions) => PROBABILITIES,
+            @varname(parameters_model.rate.sessions) => RATES,
         )
         @test logjoint(model, values) ≈
             sum(p -> logpdf(Beta(2, 2), p), PROBABILITIES) +
@@ -148,9 +147,8 @@ const RATES = [2.0, 3.0, 1.5]
             IndependentParameters(RESPONSE_PRIORS),
         )
         values = Dict(
-            @varname(cognitive_parameters_model.choice_probability.sessions) =>
-                PROBABILITIES,
-            @varname(cognitive_parameters_model.rate.sessions) => RATES,
+            @varname(parameters_model.choice_probability.sessions) => PROBABILITIES,
+            @varname(parameters_model.rate.sessions) => RATES,
         )
         #The choice of that row counts on its own, and its confidence still counts
         @test logjoint(model, values) ≈
@@ -169,7 +167,7 @@ const RATES = [2.0, 3.0, 1.5]
         @test all(isfinite, vec(chain[:logjoint]))
         @test all(
             draw -> all(0 .< draw .< 1),
-            vec(chain[@varname(cognitive_parameters_model.choice_probability.sessions)]),
+            vec(chain[@varname(parameters_model.choice_probability.sessions)]),
         )
     end
 
@@ -192,7 +190,7 @@ const RATES = [2.0, 3.0, 1.5]
         model = full_model(
             TuringBackend(), sessions_info, IndependentParameters((; mean=Normal(0, 1)))
         )
-        values = Dict(@varname(cognitive_parameters_model.mean.sessions) => [0.2, -0.1])
+        values = Dict(@varname(parameters_model.mean.sessions) => [0.2, -0.1])
         @test logjoint(model, values) ≈
             logpdf(Normal(0, 1), 0.2) +
               logpdf(Normal(0, 1), -0.1) +
@@ -210,12 +208,10 @@ const RATES = [2.0, 3.0, 1.5]
         whole = pointwise_loglikelihoods(model, chain)
         for (session, id) in enumerate(unique(RESPONSES_TABLE.id)), draw in 1:3
             name = @varname(sessions[session].session_info.actions_to_condition_on)
-            probability = chain[@varname(
-                cognitive_parameters_model.choice_probability.sessions
-            )][
+            probability = chain[@varname(parameters_model.choice_probability.sessions)][
                 draw, 1
             ][session]
-            rate = chain[@varname(cognitive_parameters_model.rate.sessions)][draw, 1][session]
+            rate = chain[@varname(parameters_model.rate.sessions)][draw, 1][session]
             rows = findall(==(id), RESPONSES_TABLE.id)
             each_value = pointwise[name][draw, 1]
             #A value for each row of the session, in the order of its timesteps
@@ -285,7 +281,7 @@ const RATES = [2.0, 3.0, 1.5]
         )
         chain = sample(Xoshiro(1), model, Prior(), 2; progress=false)
         pointwise = pointwise_loglikelihoods(model, chain; factorize=true)
-        means = chain[@varname(cognitive_parameters_model.mean.sessions)][1, 1]
+        means = chain[@varname(parameters_model.mean.sessions)][1, 1]
         @test pointwise[@varname(sessions[1].session_info.actions_to_condition_on)][1, 1].report ≈
             [
             logpdf(MvNormal(fill(means[1], 2), IDENTITY_2), [0.1, 0.5]),

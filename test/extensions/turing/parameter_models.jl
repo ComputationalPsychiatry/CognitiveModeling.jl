@@ -271,15 +271,12 @@ end
         ))
         model = full_model(TuringBackend(), sessions_info, hierarchical)
         values = Dict(
-            @varname(cognitive_parameters_model.learning_rate.mean.group) =>
-                (; a=0.5, b=-1.0),
-            @varname(cognitive_parameters_model.learning_rate.sd.group) => (; a=1.0, b=2.0),
-            @varname(cognitive_parameters_model.learning_rate.session_z) =>
-                [0.1, 0.2, -0.3],
-            @varname(cognitive_parameters_model.inverse_temperature.mean.group) => 0.3,
-            @varname(cognitive_parameters_model.inverse_temperature.sd.group) => 0.5,
-            @varname(cognitive_parameters_model.inverse_temperature.session_z) =>
-                [1.0, 0.0, -1.0],
+            @varname(parameters_model.learning_rate.mean.group) => (; a=0.5, b=-1.0),
+            @varname(parameters_model.learning_rate.sd.group) => (; a=1.0, b=2.0),
+            @varname(parameters_model.learning_rate.session_z) => [0.1, 0.2, -0.3],
+            @varname(parameters_model.inverse_temperature.mean.group) => 0.3,
+            @varname(parameters_model.inverse_temperature.sd.group) => 0.5,
+            @varname(parameters_model.inverse_temperature.session_z) => [1.0, 0.0, -1.0],
         )
         learning_rates = to_unit_interval.([
             0.5 + 1.0 * 0.1, -1.0 + 2.0 * 0.2, 0.5 + 1.0 * -0.3
@@ -552,25 +549,20 @@ end
 
     @testset "The full model fits the sessions with the parameters of their regressions, for the cognitive model and for the environment" begin
         model = full_model(TuringBackend(), sessions_info, regression)
-        #The variables of the regression are under cognitive_parameters_model
+        #The variables of the regression are under parameters_model
         full_model_values = Dict(
-            @varname(cognitive_parameters_model.learning_rate.coef) =>
+            @varname(parameters_model.learning_rate.coef) =>
                 (; intercept=0.5, age=0.01, group_b=-1.0, age_by_group_b=0.02),
-            @varname(cognitive_parameters_model.learning_rate.participant.intercept.sd) =>
-                2.0,
-            @varname(
-                cognitive_parameters_model.learning_rate.participant.intercept.deviation_z
-            ) => [0.3, -0.4],
-            @varname(cognitive_parameters_model.learning_rate.participant.age.sd) => 0.1,
-            @varname(
-                cognitive_parameters_model.learning_rate.participant.age.deviation_z
-            ) => [0.5, -1.0],
-            @varname(cognitive_parameters_model.learning_rate.session.intercept.sd) => 0.5,
-            @varname(
-                cognitive_parameters_model.learning_rate.session.intercept.deviation_z
-            ) => [0.1, 0.2, -0.3],
-            @varname(cognitive_parameters_model.inverse_temperature.coef) =>
-                (; intercept=0.7),
+            @varname(parameters_model.learning_rate.participant.intercept.sd) => 2.0,
+            @varname(parameters_model.learning_rate.participant.intercept.deviation_z) =>
+                [0.3, -0.4],
+            @varname(parameters_model.learning_rate.participant.age.sd) => 0.1,
+            @varname(parameters_model.learning_rate.participant.age.deviation_z) =>
+                [0.5, -1.0],
+            @varname(parameters_model.learning_rate.session.intercept.sd) => 0.5,
+            @varname(parameters_model.learning_rate.session.intercept.deviation_z) =>
+                [0.1, 0.2, -0.3],
+            @varname(parameters_model.inverse_temperature.coef) => (; intercept=0.7),
         )
         @test returned(model, full_model_values).cognitive_parameters.learning_rate ≈
             learning_rates
@@ -587,13 +579,11 @@ end
                     Intercept(Normal(0, 1)); transformation=to_unit_interval
                 ),
             ));
-            fixed_cognitive_parameters=(; inverse_temperature=3.0),
+            fixed_parameters=(; inverse_temperature=3.0),
         )
         @test returned(
             with_fixed,
-            Dict(
-                @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept=0.0)
-            ),
+            Dict(@varname(parameters_model.learning_rate.coef) => (; intercept=0.0)),
         ).cognitive_parameters ==
             (; learning_rate=fill(0.5, 3), inverse_temperature=fill(3.0, 3))
         #The mean reward of the environment of each session, by its group
@@ -606,15 +596,17 @@ end
         model = full_model(
             TuringBackend(),
             with_environment,
-            FixedParameters((; learning_rate=0.3));
-            environment_parameters_model=HierarchicalRegressionParameters((;
-                mean_reward=RegressionParameter(
-                    Intercept(Normal(0, 1)), CategoricalPredictor(:group, Normal(0, 2))
-                ),
-            )),
+            (
+                FixedParameters((; learning_rate=0.3)),
+                HierarchicalRegressionParameters((;
+                    environment__mean_reward=RegressionParameter(
+                        Intercept(Normal(0, 1)), CategoricalPredictor(:group, Normal(0, 2))
+                    ),
+                )),
+            ),
         )
         given = Dict(
-            @varname(environment_parameters_model.mean_reward.coef) =>
+            @varname(parameters_model.environment__mean_reward.coef) =>
                 (; intercept=0.6, group_b=-0.2),
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
@@ -738,11 +730,9 @@ end
             HierarchicalRegressionParameters((; learning_rate, uses_rewards)),
         )
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept=0.2),
-            @varname(cognitive_parameters_model.uses_rewards.coef) =>
-                (; intercept=0.5, age=-0.01),
-            @varname(cognitive_parameters_model.uses_rewards.sessions) =>
-                [true, false, true],
+            @varname(parameters_model.learning_rate.coef) => (; intercept=0.2),
+            @varname(parameters_model.uses_rewards.coef) => (; intercept=0.5, age=-0.01),
+            @varname(parameters_model.uses_rewards.sessions) => [true, false, true],
         )
         @test returned(model, given).cognitive_parameters.uses_rewards ==
             [true, false, true]
@@ -760,10 +750,10 @@ end
         #The coefficients are sampled with gradients, and the values of the sessions without. Inside Gibbs, NUTS only adapts when sample is given the number of adaptation steps
         sampler = Gibbs(
             (
-                @varname(cognitive_parameters_model.learning_rate.coef),
-                @varname(cognitive_parameters_model.uses_rewards.coef),
+                @varname(parameters_model.learning_rate.coef),
+                @varname(parameters_model.uses_rewards.coef),
             ) => NUTS(),
-            @varname(cognitive_parameters_model.uses_rewards.sessions) => MH(),
+            @varname(parameters_model.uses_rewards.sessions) => MH(),
         )
         chain = sample(
             Xoshiro(1), model, sampler, 20; nadapts=20, discard_initial=20, progress=false
@@ -799,9 +789,8 @@ end
         @test_throws "of type Float64, but its domain takes true and false, or 0 and 1." logjoint(
             without_family,
             Dict(
-                @varname(cognitive_parameters_model.learning_rate.coef) =>
-                    (; intercept=0.2),
-                @varname(cognitive_parameters_model.uses_rewards.coef) => (; intercept=0.5),
+                @varname(parameters_model.learning_rate.coef) => (; intercept=0.2),
+                @varname(parameters_model.uses_rewards.coef) => (; intercept=0.5),
             ),
         )
     end
@@ -823,9 +812,8 @@ end
             )),
         )
         given_intercept(intercept) = Dict(
-            @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept),
-            @varname(cognitive_parameters_model.inverse_temperature.coef) =>
-                (; intercept=0.0),
+            @varname(parameters_model.learning_rate.coef) => (; intercept),
+            @varname(parameters_model.inverse_temperature.coef) => (; intercept=0.0),
         )
         @test isfinite(logjoint(model, given_intercept(0.3)))
         @test_throws ParameterDomainError(
@@ -874,20 +862,16 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
     )
     #The values of the variables that every model below has: the coefficients, the standard deviations and the standard normal values of P1 and P2
     shared_values = Dict(
-        @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept=0.2),
-        @varname(cognitive_parameters_model.inverse_temperature.coef) => (; intercept=0.5),
-        @varname(cognitive_parameters_model.learning_rate.participant.intercept.sd) => 0.8,
-        @varname(cognitive_parameters_model.learning_rate.participant.age.sd) => 0.01,
-        @varname(cognitive_parameters_model.inverse_temperature.participant.intercept.sd) =>
-            0.6,
-        @varname(
-            cognitive_parameters_model.learning_rate.participant.intercept.deviation_z
-        ) => [0.3, -0.5],
-        @varname(cognitive_parameters_model.learning_rate.participant.age.deviation_z) =>
-            [1.0, 0.2],
-        @varname(
-            cognitive_parameters_model.inverse_temperature.participant.intercept.deviation_z
-        ) => [-0.4, 0.7],
+        @varname(parameters_model.learning_rate.coef) => (; intercept=0.2),
+        @varname(parameters_model.inverse_temperature.coef) => (; intercept=0.5),
+        @varname(parameters_model.learning_rate.participant.intercept.sd) => 0.8,
+        @varname(parameters_model.learning_rate.participant.age.sd) => 0.01,
+        @varname(parameters_model.inverse_temperature.participant.intercept.sd) => 0.6,
+        @varname(parameters_model.learning_rate.participant.intercept.deviation_z) =>
+            [0.3, -0.5],
+        @varname(parameters_model.learning_rate.participant.age.deviation_z) => [1.0, 0.2],
+        @varname(parameters_model.inverse_temperature.participant.intercept.deviation_z) =>
+            [-0.4, 0.7],
     )
     standard_normals = [0.3 -0.5; 1.0 0.2; -0.4 0.7]
     #The parameters of S1, S2 and S3, whose participants are P1, P2 and P1, aged 20, 30 and 40, from the correlated standard normal values of P1 and P2
@@ -917,16 +901,14 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
             keys(shared_values)...,
-            @varname(cognitive_parameters_model.varying_effects.participant.correlation),
+            @varname(parameters_model.varying_effects.participant.correlation),
         ])
         #Each session has the parameters of its participant, from the standard normal values correlated by the Cholesky factor of the correlation matrix
         factor = cholesky_factor(CORRELATION_OF_THREE)
         values = merge(
             shared_values,
             Dict(
-                @varname(
-                    cognitive_parameters_model.varying_effects.participant.correlation
-                ) => factor,
+                @varname(parameters_model.varying_effects.participant.correlation) => factor
             ),
         )
         learning_rates, inverse_temperatures = parameters_by_hand(
@@ -956,9 +938,8 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         with_identity = merge(
             shared_values,
             Dict(
-                @varname(
-                    cognitive_parameters_model.varying_effects.participant.correlation
-                ) => identity_factor,
+                @varname(parameters_model.varying_effects.participant.correlation) =>
+                    identity_factor,
             ),
         )
         @test logjoint(model, with_identity) ≈
@@ -979,26 +960,22 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         factor_a = cholesky_factor(CORRELATION_OF_THREE)
         factor_b = cholesky_factor([1.0 -0.4 0.0; -0.4 1.0 0.6; 0.0 0.6 1.0])
         grouped_values = Dict(
-            @varname(cognitive_parameters_model.learning_rate.coef) => (; intercept=0.2),
-            @varname(cognitive_parameters_model.inverse_temperature.coef) =>
-                (; intercept=0.5),
-            @varname(cognitive_parameters_model.learning_rate.participant.intercept.sd) =>
+            @varname(parameters_model.learning_rate.coef) => (; intercept=0.2),
+            @varname(parameters_model.inverse_temperature.coef) => (; intercept=0.5),
+            @varname(parameters_model.learning_rate.participant.intercept.sd) =>
                 (; a=0.8, b=0.8),
-            @varname(cognitive_parameters_model.learning_rate.participant.age.sd) =>
+            @varname(parameters_model.learning_rate.participant.age.sd) =>
                 (; a=0.01, b=0.01),
+            @varname(parameters_model.inverse_temperature.participant.intercept.sd) =>
+                (; a=0.6, b=0.6),
+            @varname(parameters_model.learning_rate.participant.intercept.deviation_z) =>
+                [0.3, -0.5],
+            @varname(parameters_model.learning_rate.participant.age.deviation_z) =>
+                [1.0, 0.2],
             @varname(
-                cognitive_parameters_model.inverse_temperature.participant.intercept.sd
-            ) => (; a=0.6, b=0.6),
-            @varname(
-                cognitive_parameters_model.learning_rate.participant.intercept.deviation_z
-            ) => [0.3, -0.5],
-            @varname(
-                cognitive_parameters_model.learning_rate.participant.age.deviation_z
-            ) => [1.0, 0.2],
-            @varname(
-                cognitive_parameters_model.inverse_temperature.participant.intercept.deviation_z
+                parameters_model.inverse_temperature.participant.intercept.deviation_z
             ) => [-0.4, 0.7],
-            @varname(cognitive_parameters_model.varying_effects.participant.correlation) =>
+            @varname(parameters_model.varying_effects.participant.correlation) =>
                 (; a=factor_a, b=factor_b),
         )
         correlated = hcat(
@@ -1018,9 +995,8 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
             sessions_info,
             regressions_of_participants(; correlation_priors=(; participant=prior)),
         )
-        @test @varname(
-            cognitive_parameters_model.varying_effects.participant.correlation
-        ) in keys(rand(Xoshiro(1), with_correlation_prior(LKJCholesky(3, 2.0))))
+        @test @varname(parameters_model.varying_effects.participant.correlation) in
+            keys(rand(Xoshiro(1), with_correlation_prior(LKJCholesky(3, 2.0))))
         @test_throws "The varying effects participant have the 3 coefficients learning_rate.intercept, learning_rate.age, inverse_temperature.intercept, but the prior of their correlations is an LKJCholesky of size 2. Give it one of size 3, or an LKJCholeskyPrior, which takes the number of coefficients from the model." rand(
             Xoshiro(1), with_correlation_prior(LKJCholesky(2, 2.0))
         )
@@ -1041,6 +1017,86 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         @test size(chain, 1) == 20
         @test @varname(varying_effects.participant.correlation) in
             Turing.FlexiChains.parameters(sampled_parameters_model(model, chain))
+    end
+
+    @testset "A varying effect is correlated across a parameter of the cognitive model and one of the environment, which the parameter model names with the prefix environment__" begin
+        #The environment of every session runs, since its mean reward is estimated
+        with_environment = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            REGRESSION_FULL_TABLE;
+            environment=RewardsAroundMean(),
+            impute_missing_actions=false,
+        )
+        #The learning rate of a participant and the mean reward of their environment vary together, as the parameters of the two agents of a dyad can
+        model = full_model(
+            TuringBackend(),
+            with_environment,
+            HierarchicalRegressionParameters(
+                (;
+                    learning_rate=RegressionParameter(
+                        Intercept(Normal(0, 1)),
+                        VaryingEffects(:participant, Intercept(Exponential(1)));
+                        transformation=to_unit_interval,
+                    ),
+                    environment__mean_reward=RegressionParameter(
+                        Intercept(Normal(0, 1)),
+                        VaryingEffects(:participant, Intercept(Exponential(0.5))),
+                    ),
+                );
+                correlation_priors=(; participant=LKJCholeskyPrior(2.0)),
+            );
+            fixed_parameters=(; inverse_temperature=2.0),
+        )
+        @test all(
+            session -> session.includes_environment, model.args.sessions_info.sessions
+        )
+        factor = cholesky_factor([1.0 0.6; 0.6 1.0])
+        values = Dict(
+            @varname(parameters_model.learning_rate.coef) => (; intercept=0.2),
+            @varname(parameters_model.learning_rate.participant.intercept.sd) => 0.8,
+            @varname(parameters_model.learning_rate.participant.intercept.deviation_z) =>
+                [0.3, -0.5],
+            @varname(parameters_model.environment__mean_reward.coef) => (; intercept=0.5),
+            @varname(parameters_model.environment__mean_reward.participant.intercept.sd) =>
+                0.3,
+            @varname(
+                parameters_model.environment__mean_reward.participant.intercept.deviation_z
+            ) => [-0.4, 0.7],
+            @varname(parameters_model.varying_effects.participant.correlation) => factor,
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+
+        #Each session has the values of its participant, P1, P2 and P1, from the standard normal values of the two intercepts correlated by the Cholesky factor
+        standard_normals = [0.3 -0.5; -0.4 0.7]
+        correlated = factor.L * standard_normals
+        participant_of_session = [1, 2, 1]
+        learning_rates = [
+            to_unit_interval(0.2 + 0.8 * correlated[1, participant_of_session[s]]) for
+            s in 1:3
+        ]
+        mean_rewards = [0.5 + 0.3 * correlated[2, participant_of_session[s]] for s in 1:3]
+        returned_values = returned(model, values)
+        @test returned_values.cognitive_parameters.learning_rate ≈ learning_rates
+        @test returned_values.cognitive_parameters.inverse_temperature == fill(2.0, 3)
+        @test returned_values.environment_parameters.mean_reward ≈ mean_rewards
+
+        #The rewards of each session are scored against the mean reward of its environment
+        rewards_by_hand = sum(
+            sum(
+                logpdf.(
+                    Normal(mean_rewards[s], 1.0), FULL_TABLE.reward[FULL_TABLE.id .== id]
+                ),
+            ) for (s, id) in enumerate(["S1", "S2", "S3"])
+        )
+        @test logjoint(model, values) ≈
+            logpdf(Normal(0, 1), 0.2) +
+              logpdf(Exponential(1), 0.8) +
+              logpdf(Normal(0, 1), 0.5) +
+              logpdf(Exponential(0.5), 0.3) +
+              logpdf(LKJCholesky(2, 2.0), factor) +
+              sum(logpdf.(Normal(), standard_normals)) +
+              sessions_by_hand(FULL_TABLE, learning_rates, fill(2.0, 3)) +
+              rewards_by_hand
     end
 
     @testset "The Turing.jl model of the regressions and the correlated values have types that the compiler knows" begin
@@ -1114,8 +1170,8 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
             regressions(; default_priors=DefaultRegressionPriors(; correlation=nothing)),
         )
         correlation_names = [
-            @varname(cognitive_parameters_model.varying_effects.participant.correlation),
-            @varname(cognitive_parameters_model.varying_effects.session.correlation),
+            @varname(parameters_model.varying_effects.participant.correlation),
+            @varname(parameters_model.varying_effects.session.correlation),
         ]
         draw = rand(Xoshiro(1), independent)
         @test Set(keys(rand(Xoshiro(1), correlated))) ==

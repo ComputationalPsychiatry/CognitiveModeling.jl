@@ -206,14 +206,15 @@ end
     check_submodels(model::AbstractSubmodel)
 
 Throw an informative error if the submodels of `model` aren't declared or named as they must
-be, and else return `nothing`. Each name that
-[`CognitiveModeling.submodel_fields`](@ref) gives must be a field of `model` that holds an
-[`AbstractSubmodel`](@ref), and each of [`CognitiveModeling.submodels`](@ref) must be one.
-The name of a submodel must differ from the model's own names in [`attribute_names`](@ref),
-since it is the name of the submodel's parameters and state. No two parameters may get the
-same flat name, which happens when two submodels, or a submodel and the model, have a
-parameter of the same name, and the model doesn't use prefixes: the error then says to give
-it a method of [`CognitiveModeling.uses_submodel_prefixes`](@ref). Last, every name of
+be, and else return `nothing`. Each name that [`CognitiveModeling.submodel_fields`](@ref)
+gives must be a field of `model` that holds an [`AbstractSubmodel`](@ref), and each of
+[`CognitiveModeling.submodels`](@ref) must be one. The name of a submodel must differ from
+the model's own names in [`attribute_names`](@ref), since it is the name of the submodel's
+parameters and state, and it can't be `environment`, which a full model's parameter model
+starts the names of the environment's parameters with. No two parameters may get the same
+flat name, which happens when two submodels, or a submodel and the model, have a parameter
+of the same name, and the model doesn't use prefixes: the error then says to give it a
+method of [`CognitiveModeling.uses_submodel_prefixes`](@ref). Last, every name of
 [`get_attribute_names`](@ref) must be used once. The submodels of each submodel are checked
 in the same way. Used by `get_attribute_names`.
 """
@@ -251,8 +252,9 @@ end
     check_submodel_names(model, submodels_of_model::NamedTuple)
 
 Throw an informative error if a submodel of `model`, in `submodels_of_model`, isn't an
-[`AbstractSubmodel`](@ref), or if its name is also one of the model's own names in
-[`attribute_names`](@ref). Used by [`check_submodels`](@ref).
+[`AbstractSubmodel`](@ref), if its name is also one of the model's own names in
+[`attribute_names`](@ref), or if its name is `environment`. Used by
+[`check_submodels`](@ref).
 """
 function check_submodel_names(model, submodels_of_model::NamedTuple{names}) where {names}
     attributes = attribute_names(model)
@@ -275,6 +277,15 @@ function check_submodel_names(model, submodels_of_model::NamedTuple{names}) wher
             throw(
                 ArgumentError(
                     "$(uppercasefirst(describe_model(model))) has a submodel named $(repr(name)), which is also one of its own names in attribute_names. A submodel's name is the name of its parameters and its state, so it must differ from the model's own names.",
+                ),
+            )
+        end
+
+        #The parameter model of a full model names the environment's parameters with this prefix
+        if name === :environment
+            throw(
+                ArgumentError(
+                    "$(uppercasefirst(describe_model(model))) has a submodel named :environment, but the parameter model of a full model names the parameters of the environment model with the prefix $ENVIRONMENT_PARAMETER_PREFIX, as in environment__reward_probability, which the names of the submodel's parameters would start with too. Give the submodel another name.",
                 ),
             )
         end

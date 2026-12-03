@@ -1,7 +1,7 @@
 #Uses the submodels of the tests of bundle_submodel_parameters.jl
 
-#A model which names a field it doesn't have, one whose field holds something that isn't a submodel, and one whose
-#submodel has the name of one of its own parameters
+#A model which names a field it doesn't have, one whose field holds something that isn't a submodel, one whose submodel
+#has the name of one of its own parameters, and one whose submodel is named environment
 struct NamesMissingField <: AbstractCognitiveModel
     perception::PerceptionForTest
 end
@@ -24,6 +24,13 @@ function CognitiveModeling.attribute_names(model::SubmodelNamedAsParameter)
     return ModelAttributes(;
         parameters=:perception, states=(), inputs=:reward, outputs=:choice
     )
+end
+struct SubmodelNamedEnvironment <: AbstractCognitiveModel
+    environment::PerceptionForTest
+end
+CognitiveModeling.submodel_fields(model::SubmodelNamedEnvironment) = (:environment,)
+function CognitiveModeling.attribute_names(model::SubmodelNamedEnvironment)
+    return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
 
 @testset "The names of a model with submodels" begin
@@ -85,6 +92,10 @@ end
         )
         @test_throws "A cognitive model of type SubmodelNamedAsParameter has a submodel named :perception, which is also one of its own names in attribute_names." CognitiveModeling.get_attribute_names(
             SubmodelNamedAsParameter(PerceptionForTest())
+        )
+        #The parameter model of a full model names the parameters of the environment with the prefix that a submodel named environment would give its parameters
+        @test_throws "A cognitive model of type SubmodelNamedEnvironment has a submodel named :environment, but the parameter model of a full model names the parameters of the environment model with the prefix environment__, as in environment__reward_probability, which the names of the submodel's parameters would start with too. Give the submodel another name." CognitiveModeling.get_attribute_names(
+            SubmodelNamedEnvironment(PerceptionForTest())
         )
     end
 

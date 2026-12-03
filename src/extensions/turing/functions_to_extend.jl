@@ -114,8 +114,9 @@ function turing_initialize_state end
     turing_parameters_model(parameters_model, sessions_info::MultipleSessionsInfo)
 
 Create the Turing.jl model of `parameters_model`, a parameter model, which gives or samples
-the parameters of every session in `sessions_info`, for the cognitive model or the
-environment model of a [`turing_full_model`](@ref). This needs Turing.jl to be loaded.
+the parameters of every session in `sessions_info`, for the cognitive model and the
+environment model of a [`turing_full_model`](@ref), whose parameters are named with the
+prefix `environment__`. This needs Turing.jl to be loaded.
 
 The model must return a `NamedTuple` with one entry for each parameter, named as the model
 names it, and a vector in each with one value for every session, in the order of the
@@ -129,9 +130,10 @@ and the data identifiers of the sessions from `sessions_info`, the columns of th
 the sessions were split from, when there is one, with
 [`CognitiveModeling.session_column_values`](@ref), such as the covariates of a regression,
 and anything else from its own fields. What it reads from the table is best read once, in a
-method of [`CognitiveModeling.prepare_parameters_model`](@ref). The full model treats it as
-one that samples, so that with it the environment of every session runs, and the
-observations in the data inform the environment's parameters.
+method of [`CognitiveModeling.prepare_parameters_model`](@ref). When it gives parameters of
+the environment, a method of [`CognitiveModeling.parameter_names`](@ref) which names them
+lets the full model run the environment of every session, so that the observations in the
+data inform them.
 """
 function turing_parameters_model end
 

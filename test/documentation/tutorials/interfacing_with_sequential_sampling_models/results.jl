@@ -102,9 +102,7 @@ end
     @test endswith(string(imputed_time_name), "timesteps[5].response.rt.imputed")
     imputed_times = vec(chain_with_missing_time[imputed_time_name])
     non_decision_times = vec(
-        chain_with_missing_time[@varname(
-            cognitive_parameters_model.non_decision_time.sessions
-        )],
+        chain_with_missing_time[@varname(parameters_model.non_decision_time.sessions)]
     )
     @test all(
         index -> imputed_times[index] > non_decision_times[index][1],

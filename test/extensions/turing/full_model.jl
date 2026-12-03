@@ -273,18 +273,16 @@ end
         )
         values = rand(Xoshiro(1), model)
         @test Set(keys(values)) == Set([
-            @varname(cognitive_parameters_model.learning_rate.sessions),
-            @varname(cognitive_parameters_model.inverse_temperature.sessions),
+            @varname(parameters_model.learning_rate.sessions),
+            @varname(parameters_model.inverse_temperature.sessions),
         ])
-        @test length(values[@varname(cognitive_parameters_model.learning_rate.sessions)]) ==
-            3
+        @test length(values[@varname(parameters_model.learning_rate.sessions)]) == 3
         #The log density is the priors and the sessions with those parameters
         learning_rates = [0.2, 0.3, 0.4]
         inverse_temperatures = [1.0, 2.0, 3.0]
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => learning_rates,
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                inverse_temperatures,
+            @varname(parameters_model.learning_rate.sessions) => learning_rates,
+            @varname(parameters_model.inverse_temperature.sessions) => inverse_temperatures,
         )
         expected_prior =
             sum(logpdf.(Beta(2, 2), learning_rates)) +
@@ -312,12 +310,12 @@ end
         )
         #Its variables are those that the parameter model gives one session, and its log density is that of the session
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
-            @varname(cognitive_parameters_model.learning_rate.sessions),
-            @varname(cognitive_parameters_model.inverse_temperature.sessions),
+            @varname(parameters_model.learning_rate.sessions),
+            @varname(parameters_model.inverse_temperature.sessions),
         ])
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.3],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) => [2.0],
+            @varname(parameters_model.learning_rate.sessions) => [0.3],
+            @varname(parameters_model.inverse_temperature.sessions) => [2.0],
         )
         @test loglikelihood(model, given) ≈
             session_by_hand(rewards, choices, 0.3, 2.0, EnvironmentStarts())[1]
@@ -335,8 +333,8 @@ end
             TuringBackend(), session_info, IdenticalParameters(FULL_PRIORS); session_id="P7"
         )
         @test Set(keys(rand(Xoshiro(1), identical))) == Set([
-            @varname(cognitive_parameters_model.learning_rate.shared),
-            @varname(cognitive_parameters_model.inverse_temperature.shared),
+            @varname(parameters_model.learning_rate.shared),
+            @varname(parameters_model.inverse_temperature.shared),
         ])
         chain = sample(Xoshiro(1), identical, Prior(), 5; progress=false)
         @test entry_names(sampled_session_parameters(identical, chain)) ==
@@ -350,13 +348,12 @@ end
             TuringBackend(),
             session_info,
             IndependentParameters((; learning_rate=Beta(2, 2)));
-            fixed_cognitive_parameters=(; inverse_temperature=3.0),
+            fixed_parameters=(; inverse_temperature=3.0),
         )
         @test collect(keys(rand(Xoshiro(1), fixed))) ==
-            [@varname(cognitive_parameters_model.learning_rate.sessions)]
+            [@varname(parameters_model.learning_rate.sessions)]
         @test loglikelihood(
-            fixed,
-            Dict(@varname(cognitive_parameters_model.learning_rate.sessions) => [0.3]),
+            fixed, Dict(@varname(parameters_model.learning_rate.sessions) => [0.3])
         ) ≈ session_by_hand(rewards, choices, 0.3, 3.0, EnvironmentStarts())[1]
     end
 
@@ -367,14 +364,12 @@ end
             TuringBackend(),
             sessions_info,
             learning_rate_priors;
-            fixed_cognitive_parameters=(; inverse_temperature=3.0),
+            fixed_parameters=(; inverse_temperature=3.0),
         )
         learning_rates = [0.2, 0.3, 0.4]
-        given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => learning_rates
-        )
+        given = Dict(@varname(parameters_model.learning_rate.sessions) => learning_rates)
         @test collect(keys(rand(Xoshiro(1), model))) ==
-            [@varname(cognitive_parameters_model.learning_rate.sessions)]
+            [@varname(parameters_model.learning_rate.sessions)]
         @test logjoint(model, given) ≈
             sum(logpdf.(Beta(2, 2), learning_rates)) +
               sessions_by_hand(FULL_TABLE, learning_rates, fill(3.0, 3))
@@ -395,15 +390,14 @@ end
             TuringBackend(),
             sessions_info,
             CompositeParameters(; learning=learning_rate_priors);
-            fixed_cognitive_parameters=(; inverse_temperature=3.0),
+            fixed_parameters=(; inverse_temperature=3.0),
         )
         @test collect(keys(rand(Xoshiro(1), named_model))) ==
-            [@varname(cognitive_parameters_model.learning.learning_rate.sessions)]
+            [@varname(parameters_model.learning.learning_rate.sessions)]
         @test logjoint(
             named_model,
             Dict(
-                @varname(cognitive_parameters_model.learning.learning_rate.sessions) =>
-                    learning_rates,
+                @varname(parameters_model.learning.learning_rate.sessions) => learning_rates
             ),
         ) ≈ logjoint(model, given)
         #A parameter model of one's own takes them too, and a parameter can't be both fixed and given
@@ -411,15 +405,15 @@ end
             TuringBackend(),
             sessions_for_test(StartsFromParameter(); impute_missing_actions=false),
             SharedLearningRate();
-            fixed_cognitive_parameters=(; initial_value=0.3),
+            fixed_parameters=(; initial_value=0.3),
         )
         @test returned(with_own_model, rand(Xoshiro(2), with_own_model)).cognitive_parameters.initial_value ==
             fill(0.3, 3)
-        @test_throws "fixed_cognitive_parameters fixes the parameters (:learning_rate,), which the parameter model, a IndependentParameters, gives too. A parameter is either fixed or given by the parameter model." full_model(
+        @test_throws "fixed_parameters fixes the parameters (:learning_rate,), which the parameter model, a IndependentParameters, gives too. A parameter is either fixed or given by the parameter model." full_model(
             TuringBackend(),
             sessions_info,
             learning_rate_priors;
-            fixed_cognitive_parameters=(; learning_rate=0.3),
+            fixed_parameters=(; learning_rate=0.3),
         )
     end
 
@@ -430,9 +424,8 @@ end
         )
         model = saving_full_model(sessions_info, IndependentParameters(FULL_PRIORS))
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                [1.0, 2.0, 3.0],
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
         )
         returned_value = returned(model, given)
         @test keys(returned_value) == (
@@ -462,15 +455,14 @@ end
             downstream_model=MeasurementRegression([0.4, 0.6, 0.5]),
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
-            @varname(cognitive_parameters_model.learning_rate.sessions),
-            @varname(cognitive_parameters_model.inverse_temperature.sessions),
+            @varname(parameters_model.learning_rate.sessions),
+            @varname(parameters_model.inverse_temperature.sessions),
             @varname(downstream_model.slope),
         ])
         #The log joint is that of the parameter model, the sessions and the downstream model, whose measurements are regressed on the last expected reward of each session
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                [1.0, 2.0, 3.0],
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
             @varname(downstream_model.slope) => 0.8,
         )
         last_expected_rewards = [
@@ -489,12 +481,12 @@ end
         sessions_info = sessions_for_test(; impute_missing_actions=false)
         model = full_model(TuringBackend(), sessions_info, SharedLearningRate())
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
-            @varname(cognitive_parameters_model.learning_rate),
-            @varname(cognitive_parameters_model.inverse_temperature),
+            @varname(parameters_model.learning_rate),
+            @varname(parameters_model.inverse_temperature),
         ])
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate) => 0.3,
-            @varname(cognitive_parameters_model.inverse_temperature) => [1.0, 2.0, 3.0],
+            @varname(parameters_model.learning_rate) => 0.3,
+            @varname(parameters_model.inverse_temperature) => [1.0, 2.0, 3.0],
         )
         @test loglikelihood(model, given) ≈
             sessions_by_hand(FULL_TABLE, fill(0.3, 3), [1.0, 2.0, 3.0])
@@ -515,9 +507,8 @@ end
         )
         @test @varname(downstream_model.slope) in keys(rand(Xoshiro(1), model))
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                [1.0, 2.0, 3.0],
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
             @varname(downstream_model.slope) => 0.8,
         )
         returned_value = returned(model, given)
@@ -542,8 +533,8 @@ end
             TuringBackend(), sessions_info, CompositeParameters(learning, temperature)
         )
         values = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.5, 0.8],
-            @varname(cognitive_parameters_model.inverse_temperature.shared) => 2.0,
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.5, 0.8],
+            @varname(parameters_model.inverse_temperature.shared) => 2.0,
         )
         @test Set(keys(rand(Xoshiro(1), from_tuple))) == Set(keys(values))
         @test logjoint(from_tuple, values) ≈ logjoint(composite, values)
@@ -551,10 +542,8 @@ end
             TuringBackend(), sessions_info, (; learning, temperature)
         )
         named_values = Dict(
-            @varname(cognitive_parameters_model.learning.learning_rate.sessions) =>
-                [0.2, 0.5, 0.8],
-            @varname(cognitive_parameters_model.temperature.inverse_temperature.shared) =>
-                2.0,
+            @varname(parameters_model.learning.learning_rate.sessions) => [0.2, 0.5, 0.8],
+            @varname(parameters_model.temperature.inverse_temperature.shared) => 2.0,
         )
         @test Set(keys(rand(Xoshiro(1), from_named_tuple))) == Set(keys(named_values))
         @test logjoint(from_named_tuple, named_values) ≈ logjoint(composite, values)
@@ -563,11 +552,13 @@ end
     @testset "The environment parameters and the kinds of the parts are checked" begin
         sessions_info = sessions_for_test(; impute_missing_actions=false)
         #The parts are checked when the model is made
-        @test_throws "The sessions have no environment model, but the parameter model of the environment, a FixedParameters, gives the parameters (:scale,)." full_model(
+        @test_throws "The parameter model, a CompositeParameters, gives the parameters (:environment__scale,), whose names start with environment__, which marks the parameters of the environment model, but the sessions have no environment model." full_model(
             TuringBackend(),
             sessions_info,
-            IndependentParameters(FULL_PRIORS);
-            environment_parameters_model=FixedParameters((; scale=2.0)),
+            (
+                IndependentParameters(FULL_PRIORS),
+                FixedParameters((; environment__scale=2.0)),
+            ),
         )
         @test_throws "A parameter model must be a subtype of AbstractParametersModel" full_model(
             TuringBackend(), sessions_info, FULL_PRIORS
@@ -578,37 +569,27 @@ end
             IndependentParameters(FULL_PRIORS);
             downstream_model=:none,
         )
-        @test_throws "A parameter model must be a subtype of AbstractParametersModel" full_model(
-            TuringBackend(),
-            sessions_info,
-            IndependentParameters(FULL_PRIORS);
-            environment_parameters_model=(; scale=2.0),
-        )
     end
 
     @testset "With IdenticalParameters for the environment, each of its parameters is sampled once, and every session then scores its observations" begin
         sessions_info = sessions_for_test(;
             environment=RewardsAroundMean(), impute_missing_actions=false
         )
-        shared = IdenticalParameters((; mean_reward=Normal(0, 1)))
+        shared = IdenticalParameters((; environment__mean_reward=Normal(0, 1)))
         model = full_model(
-            TuringBackend(),
-            sessions_info,
-            IndependentParameters(FULL_PRIORS);
-            environment_parameters_model=shared,
+            TuringBackend(), sessions_info, (IndependentParameters(FULL_PRIORS), shared)
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
-            @varname(cognitive_parameters_model.learning_rate.sessions),
-            @varname(cognitive_parameters_model.inverse_temperature.sessions),
-            @varname(environment_parameters_model.mean_reward.shared),
+            @varname(parameters_model.learning_rate.sessions),
+            @varname(parameters_model.inverse_temperature.sessions),
+            @varname(parameters_model.environment__mean_reward.shared),
         ])
         learning_rates = [0.2, 0.3, 0.4]
         inverse_temperatures = [1.0, 2.0, 3.0]
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => learning_rates,
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                inverse_temperatures,
-            @varname(environment_parameters_model.mean_reward.shared) => 0.6,
+            @varname(parameters_model.learning_rate.sessions) => learning_rates,
+            @varname(parameters_model.inverse_temperature.sessions) => inverse_temperatures,
+            @varname(parameters_model.environment__mean_reward.shared) => 0.6,
         )
         #Every reward in the data counts with the environment's distribution, though no session misses one
         @test loglikelihood(model, given) ≈
@@ -623,20 +604,19 @@ end
             TuringBackend(),
             sessions_info,
             IndependentParameters(FULL_PRIORS);
-            environment_parameters_model=FixedParameters((; mean_reward=0.6)),
+            fixed_parameters=(; environment__mean_reward=0.6),
         )
         @test loglikelihood(
             fixed,
             Dict(
-                @varname(cognitive_parameters_model.learning_rate.sessions) =>
-                    learning_rates,
-                @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
+                @varname(parameters_model.learning_rate.sessions) => learning_rates,
+                @varname(parameters_model.inverse_temperature.sessions) =>
                     inverse_temperatures,
             ),
         ) ≈ sessions_by_hand(FULL_TABLE, learning_rates, inverse_temperatures)
         #It can be sampled with NUTS
         chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
-        @test @varname(environment_parameters_model.mean_reward.shared) in
+        @test @varname(parameters_model.environment__mean_reward.shared) in
             Turing.FlexiChains.parameters(chain)
     end
 
@@ -694,7 +674,7 @@ end
                 save_environment_trajectories=SaveTrajectories(; outputs=:reward),
             ),
             IndependentParameters(FULL_PRIORS);
-            environment_parameters_model=FixedParameters((; mean_reward=0.5)),
+            fixed_parameters=(; environment__mean_reward=0.5),
         )
         @test_logs full_model(
             TuringBackend(),
@@ -716,23 +696,28 @@ end
         shared = full_model(
             TuringBackend(),
             sessions_info,
-            IndependentParameters(FULL_PRIORS);
-            environment_parameters_model=IdenticalParameters((; mean_reward=Normal(0, 1))),
+            (
+                IndependentParameters(FULL_PRIORS),
+                IdenticalParameters((; environment__mean_reward=Normal(0, 1))),
+            ),
         )
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                [1.0, 2.0, 3.0],
-            @varname(environment_parameters_model.mean_reward.shared) => 0.6,
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
+            @varname(parameters_model.environment__mean_reward.shared) => 0.6,
         )
         @test returned(shared, given).environment_parameters == (; mean_reward=fill(0.6, 3))
         by_session = full_model(
             TuringBackend(),
             sessions_info,
-            IndependentParameters(FULL_PRIORS);
-            environment_parameters_model=SessionwiseFixedParameters((;
-                S1=(; mean_reward=0.1), S2=(; mean_reward=0.2), S3=(; mean_reward=0.3)
-            )),
+            (
+                IndependentParameters(FULL_PRIORS),
+                SessionwiseFixedParameters((;
+                    S1=(; environment__mean_reward=0.1),
+                    S2=(; environment__mean_reward=0.2),
+                    S3=(; environment__mean_reward=0.3),
+                )),
+            ),
         )
         @test returned(by_session, given).environment_parameters ==
             (; mean_reward=[0.1, 0.2, 0.3])
@@ -747,12 +732,12 @@ end
         sessions_info = sessions_for_test(; impute_missing_actions=false)
         model = full_model(TuringBackend(), sessions_info, IdenticalParameters(FULL_PRIORS))
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
-            @varname(cognitive_parameters_model.learning_rate.shared),
-            @varname(cognitive_parameters_model.inverse_temperature.shared),
+            @varname(parameters_model.learning_rate.shared),
+            @varname(parameters_model.inverse_temperature.shared),
         ])
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.shared) => 0.3,
-            @varname(cognitive_parameters_model.inverse_temperature.shared) => 2.0,
+            @varname(parameters_model.learning_rate.shared) => 0.3,
+            @varname(parameters_model.inverse_temperature.shared) => 2.0,
         )
         @test loglikelihood(model, given) ≈
             sessions_by_hand(FULL_TABLE, fill(0.3, 3), fill(2.0, 3))
@@ -762,8 +747,8 @@ end
             (; learning_rate=fill(0.3, 3), inverse_temperature=fill(2.0, 3))
         chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
         @test Set(Turing.FlexiChains.parameters(chain)) == Set([
-            @varname(cognitive_parameters_model.learning_rate.shared),
-            @varname(cognitive_parameters_model.inverse_temperature.shared),
+            @varname(parameters_model.learning_rate.shared),
+            @varname(parameters_model.inverse_temperature.shared),
         ])
     end
 
@@ -779,22 +764,25 @@ end
         model = full_model(
             TuringBackend(),
             sessions_info,
-            IndependentParameters(FULL_PRIORS);
-            environment_parameters_model=SessionwiseFixedParameters((;
-                S1=(; mean_reward=0.6), S2=(; mean_reward=0.0), S3=(; mean_reward=1.0)
-            )),
+            (
+                IndependentParameters(FULL_PRIORS),
+                SessionwiseFixedParameters((;
+                    S1=(; environment__mean_reward=0.6),
+                    S2=(; environment__mean_reward=0.0),
+                    S3=(; environment__mean_reward=1.0),
+                )),
+            ),
         )
         values = rand(Xoshiro(1), model)
         @test Set(keys(values)) == Set([
-            @varname(cognitive_parameters_model.learning_rate.sessions),
-            @varname(cognitive_parameters_model.inverse_temperature.sessions),
+            @varname(parameters_model.learning_rate.sessions),
+            @varname(parameters_model.inverse_temperature.sessions),
             @varname(sessions[1].timesteps[2].environment.reward.imputed),
         ])
         #S1's rewards, the imputed one and the two in the data, are scored against its own mean, since its environment runs, and the rewards of the other sessions aren't
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                [1.0, 2.0, 3.0],
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
             @varname(sessions[1].timesteps[2].environment.reward.imputed) => 0.8,
         )
         with_imputed = (; table..., reward=[1.0, 0.8, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0])
@@ -818,12 +806,11 @@ end
         in_sequence = saving_full_model(
             sessions_info,
             IndependentParameters(FULL_PRIORS);
-            fixed_environment_parameters=(; mean_reward=0.6),
+            fixed_parameters=(; environment__mean_reward=0.6),
         )
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                [1.0, 2.0, 3.0],
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
             @varname(sessions[1].timesteps[2].environment.reward.imputed) => 0.8,
             @varname(sessions[3].timesteps[2].environment.reward.imputed) => 0.1,
         )
@@ -853,7 +840,7 @@ end
             saving_full_model(
                 sessions_info,
                 IndependentParameters(FULL_PRIORS);
-                fixed_environment_parameters=(; mean_reward=0.6),
+                fixed_parameters=(; environment__mean_reward=0.6),
                 parallelization=ParallelSessions(),
             ),
             true,
@@ -862,31 +849,31 @@ end
         @test returned(in_parallel, given).saved_trajectories == saved
     end
 
-    @testset "The cognitive model and the environment model can have a parameter of the same name, which both parameter models sample" begin
+    @testset "The cognitive model and the environment model can have a parameter of the same name, which the parameter model gives under two names" begin
         sessions_info = sessions_for_test(;
             environment=RewardsWithLearningRate(), impute_missing_actions=false
         )
-        shared = IdenticalParameters((; learning_rate=Beta(2, 2)))
-        model = @test_logs full_model(
-            TuringBackend(), sessions_info, shared; environment_parameters_model=shared
-        )
-        #Each parameter model has its variable under its own name, with its own prior
+        shared = IdenticalParameters((;
+            learning_rate=Beta(2, 2), environment__learning_rate=Beta(2, 2)
+        ))
+        model = @test_logs full_model(TuringBackend(), sessions_info, shared)
+        #Each has a variable of its own, with its own prior
         @test Set(keys(rand(Xoshiro(1), model))) == Set([
-            @varname(cognitive_parameters_model.learning_rate.shared),
-            @varname(environment_parameters_model.learning_rate.shared),
+            @varname(parameters_model.learning_rate.shared),
+            @varname(parameters_model.environment__learning_rate.shared),
         ])
         @test logprior(
             model,
             Dict(
-                @varname(cognitive_parameters_model.learning_rate.shared) => 0.3,
-                @varname(environment_parameters_model.learning_rate.shared) => 0.6,
+                @varname(parameters_model.learning_rate.shared) => 0.3,
+                @varname(parameters_model.environment__learning_rate.shared) => 0.6,
             ),
         ) ≈ logpdf(Beta(2, 2), 0.3) + logpdf(Beta(2, 2), 0.6)
         #sample checks the model before it samples, and accepts the two variables
         chain = sample(Xoshiro(1), model, Prior(), 5; progress=false)
         @test Set(Turing.FlexiChains.parameters(chain)) == Set([
-            @varname(cognitive_parameters_model.learning_rate.shared),
-            @varname(environment_parameters_model.learning_rate.shared),
+            @varname(parameters_model.learning_rate.shared),
+            @varname(parameters_model.environment__learning_rate.shared),
         ])
     end
 
@@ -899,8 +886,8 @@ end
         chain = sample(Xoshiro(1), model, NUTS(), 50; progress=false)
         @test size(chain, 1) == 50
         @test Set(Turing.FlexiChains.parameters(chain)) == Set([
-            @varname(cognitive_parameters_model.learning_rate.sessions),
-            @varname(cognitive_parameters_model.inverse_temperature.sessions),
+            @varname(parameters_model.learning_rate.sessions),
+            @varname(parameters_model.inverse_temperature.sessions),
         ])
         returned_values = returned(model, chain)
         @test length(returned_values) == 50
@@ -917,8 +904,8 @@ end
             with_imputed,
             Gibbs(
                 (
-                    @varname(cognitive_parameters_model.learning_rate),
-                    @varname(cognitive_parameters_model.inverse_temperature),
+                    @varname(parameters_model.learning_rate),
+                    @varname(parameters_model.inverse_temperature),
                 ) => NUTS(),
                 @varname(sessions) => PG(5),
             ),
@@ -960,7 +947,7 @@ end
             downstream_model=MeasurementRegression([0.4, 0.6, 0.5]),
         )
         rejected = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.3, 1.5, 0.3],
+            @varname(parameters_model.learning_rate.sessions) => [0.3, 1.5, 0.3],
             @varname(downstream_model.slope) => 0.8,
         )
         @test logjoint(model, rejected) == -Inf
@@ -968,7 +955,7 @@ end
         @test rejected_value.downstream_values === nothing &&
             rejected_value.saved_trajectories[2].parameters_valid === false
         accepted = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => fill(0.3, 3),
+            @varname(parameters_model.learning_rate.sessions) => fill(0.3, 3),
             @varname(downstream_model.slope) => 0.8,
         )
         @test isfinite(logjoint(model, accepted)) &&
@@ -1042,7 +1029,7 @@ end
         #model's variable doesn't exist for it, so none of them starts, also from parameters that are valid
         concentrated = with_downstream(truncated(Normal(1.5, 0.01), 0, 2))
         start = InitFromParams((;
-            cognitive_parameters_model=(; learning_rate=(; sessions=fill(0.3, 3))),
+            parameters_model=(; learning_rate=(; sessions=fill(0.3, 3))),
             downstream_model=(; slope=0.0),
         ))
         @test_throws "downstream_model.slope" sample(
@@ -1062,7 +1049,7 @@ end
             IndependentParameters((; learning_rate=Uniform(0, 2))),
         )
         start_without_downstream = InitFromParams((;
-            cognitive_parameters_model=(; learning_rate=(; sessions=fill(0.3, 3)))
+            parameters_model=(; learning_rate=(; sessions=fill(0.3, 3)))
         ))
         @test isfinite(
             maximum_a_posteriori(plain; initial_params=start_without_downstream).lp
@@ -1112,9 +1099,8 @@ end
             true,
         )
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                [1.0, 2.0, 3.0],
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
         )
         @test loglikelihood(full, given) ≈
             sessions_by_hand(FULL_TABLE, [0.2, 0.3, 0.4], [1.0, 2.0, 3.0])
@@ -1159,8 +1145,8 @@ end
             IndependentParameters(FULL_PRIORS),
         )
         given = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.2, 0.3],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) => [1.0, 2.0],
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0],
         )
         short_model = model_with(5_000)
         long_model = model_with(10_000)
@@ -1211,18 +1197,15 @@ end
             logjoint(
                 model,
                 Dict(
-                    @varname(cognitive_parameters_model.learning_rate.sessions) =>
-                        fill(0.3, 3),
-                    @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                        fill(2.0, 3),
+                    @varname(parameters_model.learning_rate.sessions) => fill(0.3, 3),
+                    @varname(parameters_model.inverse_temperature.sessions) => fill(2.0, 3),
                 ),
             ),
         )
         #A value that a sampler proposes is checked when the sessions run
         proposed_outside = Dict(
-            @varname(cognitive_parameters_model.learning_rate.sessions) => [0.3, 0.3, 1.5],
-            @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                fill(2.0, 3),
+            @varname(parameters_model.learning_rate.sessions) => [0.3, 0.3, 1.5],
+            @varname(parameters_model.inverse_temperature.sessions) => fill(2.0, 3),
         )
         @test_throws ParameterDomainError(
             "The parameter learning_rate of a cognitive model of type WithDomains{DistributionsJl} is 1.5, which is outside its domain, from 0 to 1.",
@@ -1252,12 +1235,9 @@ end
                 TuringBackend(),
                 sessions_info,
                 IndependentParameters((; inverse_temperature=LogNormal(0, 0.5)));
-                fixed_cognitive_parameters=(; learning_rate=1.5),
+                fixed_parameters=(; learning_rate=1.5),
             ),
-            Dict(
-                @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                    fill(2.0, 3),
-            ),
+            Dict(@varname(parameters_model.inverse_temperature.sessions) => fill(2.0, 3)),
         )
     end
 
@@ -1293,7 +1273,7 @@ end
                     TuringBackend(),
                     with_environment,
                     cognitive_parameters;
-                    environment_parameters_model=FixedParameters((; mean_reward=0.5)),
+                    fixed_parameters=(; environment__mean_reward=0.5),
                 ),
                 (;),
             ),
@@ -1306,7 +1286,7 @@ end
                 TuringBackend(),
                 with_environment,
                 cognitive_parameters;
-                environment_parameters_model=FixedParameters((; mean_reward=2.0)),
+                fixed_parameters=(; environment__mean_reward=2.0),
             ),
             (;),
         )
@@ -1314,18 +1294,16 @@ end
         sampled = full_model(
             TuringBackend(),
             with_environment,
-            within_domains;
-            environment_parameters_model=IdenticalParameters((; mean_reward=Beta(2, 2))),
+            (within_domains, IdenticalParameters((; environment__mean_reward=Beta(2, 2)))),
         )
         @test_throws ParameterDomainError(
             "The parameter mean_reward of an environment model of type BoundedRewardsAroundMean is 2.0, which is outside its domain, from 0 to 1.",
         ) logjoint(
             sampled,
             Dict(
-                @varname(cognitive_parameters_model.learning_rate.sessions) => fill(0.3, 3),
-                @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                    fill(2.0, 3),
-                @varname(environment_parameters_model.mean_reward.shared) => 2.0,
+                @varname(parameters_model.learning_rate.sessions) => fill(0.3, 3),
+                @varname(parameters_model.inverse_temperature.sessions) => fill(2.0, 3),
+                @varname(parameters_model.environment__mean_reward.shared) => 2.0,
             ),
         )
         @test_throws ParameterDomainError(
@@ -1333,11 +1311,9 @@ end
         ) logjoint(
             sampled,
             Dict(
-                @varname(cognitive_parameters_model.learning_rate.sessions) =>
-                    [0.3, 0.3, 1.5],
-                @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                    fill(2.0, 3),
-                @varname(environment_parameters_model.mean_reward.shared) => 0.5,
+                @varname(parameters_model.learning_rate.sessions) => [0.3, 0.3, 1.5],
+                @varname(parameters_model.inverse_temperature.sessions) => fill(2.0, 3),
+                @varname(parameters_model.environment__mean_reward.shared) => 0.5,
             ),
         )
     end
@@ -1367,10 +1343,8 @@ end
             logjoint(
                 model,
                 Dict(
-                    @varname(cognitive_parameters_model.learning_rate.sessions) =>
-                        fill(0.3, 3),
-                    @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                        fill(2.0, 3),
+                    @varname(parameters_model.learning_rate.sessions) => fill(0.3, 3),
+                    @varname(parameters_model.inverse_temperature.sessions) => fill(2.0, 3),
                 ),
             ),
         )
@@ -1379,10 +1353,8 @@ end
         ) logjoint(
             model,
             Dict(
-                @varname(cognitive_parameters_model.learning_rate.sessions) =>
-                    [0.3, 0.3, -0.5],
-                @varname(cognitive_parameters_model.inverse_temperature.sessions) =>
-                    fill(2.0, 3),
+                @varname(parameters_model.learning_rate.sessions) => [0.3, 0.3, -0.5],
+                @varname(parameters_model.inverse_temperature.sessions) => fill(2.0, 3),
             ),
         )
     end
@@ -1397,8 +1369,10 @@ end
     model = full_model(
         TuringBackend(),
         sessions_info,
-        IndependentParameters(FULL_PRIORS);
-        environment_parameters_model=IdenticalParameters((; mean_reward=Normal())),
+        (
+            IndependentParameters(FULL_PRIORS),
+            IdenticalParameters((; environment__mean_reward=Normal())),
+        ),
     )
     @test all(session -> session.includes_environment, model.args.sessions_info.sessions)
     saving = extension.with_session_info(

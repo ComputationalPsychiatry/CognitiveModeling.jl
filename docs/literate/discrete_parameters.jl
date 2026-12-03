@@ -112,9 +112,9 @@ model = full_model(TuringBackend(), sessions_info, parameters_model)
 
 priors = DynamicPPL.extract_priors(model)
 names = collect(keys(priors))
-#The names of the discrete variables, such as cognitive_parameters_model.uses_rewards.sessions
+#The names of the discrete variables, such as parameters_model.uses_rewards.sessions
 discrete = filter(name -> priors[name] isa DiscreteDistribution, names)
-#The names of the continuous variables, such as cognitive_parameters_model.learning_rate.sessions
+#The names of the continuous variables, such as parameters_model.learning_rate.sessions
 continuous = filter(name -> !(priors[name] isa DiscreteDistribution), names)
 
 # This finds every discrete variable of the model, also a choice that wasn't recorded and
@@ -162,10 +162,10 @@ model = full_model(TuringBackend(), sessions_info, parameters_model)
 
 priors = DynamicPPL.extract_priors(model)
 names = collect(keys(priors))
-#The names of the discrete variables, such as cognitive_parameters_model.uses_rewards.sessions
+#The names of the discrete variables, such as parameters_model.uses_rewards.sessions
 discrete = filter(name -> priors[name] isa DiscreteDistribution, names)
-#The names of the continuous variables, such as cognitive_parameters_model.learning_rate.coef and
-#cognitive_parameters_model.uses_rewards.coef
+#The names of the continuous variables, such as parameters_model.learning_rate.coef and
+#parameters_model.uses_rewards.coef
 continuous = filter(name -> !(priors[name] isa DiscreteDistribution), names)
 sampler = Gibbs(continuous => NUTS(), discrete => MH())
 chain = sample(Xoshiro(1), model, sampler, 20; nadapts=10, discard_initial=10)

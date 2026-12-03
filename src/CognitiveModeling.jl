@@ -61,6 +61,7 @@ include("inference/utility_functions/within_models/components_of_values.jl")
 include("inference/utility_functions/within_models/to_condition_on.jl")
 include("inference/utility_functions/within_models/save_fitted_session_trajectories.jl")
 include("inference/utility_functions/within_models/mask_fitted_timesteps.jl")
+include("inference/utility_functions/within_models/split_parameters_of_models.jl")
 include("inference/utility_functions/workflow_and_postprocessing/with_save_trajectories.jl")
 include(
     "inference/utility_functions/workflow_and_postprocessing/sessions_with_other_data.jl"

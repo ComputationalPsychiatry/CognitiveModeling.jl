@@ -429,31 +429,21 @@ end
 
 ### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, FROM THE CHAIN OF A FULL MODEL ###
 
-#The variables of the two parameter models, which a full model has under the names of their keywords: the cognitive model's without that name, and the environment model's under environment instead
-function CognitiveModeling.variables_of_parameters_models(
-    chain::FlexiChain{<:VarName}, cognitive_parameters_model, environment_parameters_model
+#The variables of the parameter model, which a full model has under parameters_model, without that name
+function CognitiveModeling.variables_of_parameters_model(
+    chain::FlexiChain{<:VarName}, parameters_model
 )
-    cognitive_entries = entries_under(chain, :cognitive_parameters_model)
-    environment_entries = entries_under(chain, :environment_parameters_model)
-    if isempty(cognitive_entries) && isempty(environment_entries)
+    parameters_model_entries = entries_under(chain, :parameters_model)
+    if isempty(parameters_model_entries)
         throw(
             ArgumentError(
-                "The parameter models of the full model sample no variables: the cognitive model's is a $(nameof(typeof(cognitive_parameters_model))), and the environment model's a $(nameof(typeof(environment_parameters_model))). sampled_session_parameters gives the parameters that they gave each session.",
+                "The parameter model of the full model, a $(nameof(typeof(parameters_model))), samples no variables. sampled_session_parameters gives the parameters that it gave each session.",
             ),
         )
     end
     entries = empty_entries()
-    for (name, values) in cognitive_entries
-        #The name environment is the environment's parameter model's when it has variables
-        isempty(environment_entries) || check_not_reserved(
-            first_name(name),
-            "the variables of the environment model's parameter model",
-            "the cognitive model's parameter model samples the variable $name",
-        )
+    for (name, values) in parameters_model_entries
         add_entry!(entries, name, values)
-    end
-    for (name, values) in environment_entries
-        add_entry!(entries, with_prefix(name, :environment), values)
     end
     return chain_of_entries(entries, size(chain)...; numbering_of(chain)...)
 end
@@ -482,7 +472,7 @@ end
 
 Return the entries of `chain`, a `FlexiChain` of a full model's variables, whose names are
 under `prefix_name`, as pairs of the name without it and the values of every sample, in the
-order of the chain. Used by [`variables_of_parameters_models`](@ref) and
+order of the chain. Used by [`variables_of_parameters_model`](@ref) and
 [`variables_of_downstream_model`](@ref).
 """
 function entries_under(chain::FlexiChain{<:VarName}, prefix_name::Symbol)
@@ -494,19 +484,11 @@ function entries_under(chain::FlexiChain{<:VarName}, prefix_name::Symbol)
 end
 
 """
-    first_name(name)
-
-Return the first part of `name`, the name of an entry, as a `Symbol`, such as `learning_rate`
-for `learning_rate.mean.group`. Used by [`variables_of_parameters_models`](@ref).
-"""
-first_name(::VarName{name}) where {name} = name
-
-"""
     numbering_of(chain)
 
 Return the numbers of the iterations and the chains of `chain`, a `FlexiChain`, as keyword
 arguments of [`chain_of_entries`](@ref), so that a chain made from it is numbered the same
-way. Used by [`variables_of_parameters_models`](@ref) and
+way. Used by [`variables_of_parameters_model`](@ref) and
 [`variables_of_downstream_model`](@ref).
 """
 function numbering_of(chain::FlexiChain)
@@ -522,8 +504,8 @@ end
 Throw an informative error if `name`, the first part of the name of an entry of the
 cognitive model, is `environment`, in a chain that has `entries_under_environment`, those of
 the environment, under that name, where `what_has_the_name` says what of the cognitive model
-has it. Used by [`check_saved_names_not_reserved`](@ref),
-[`check_parameter_names_not_reserved`](@ref) and [`variables_of_parameters_models`](@ref).
+has it. Used by [`check_saved_names_not_reserved`](@ref) and
+[`check_parameter_names_not_reserved`](@ref).
 """
 function check_not_reserved(
     name::Symbol,

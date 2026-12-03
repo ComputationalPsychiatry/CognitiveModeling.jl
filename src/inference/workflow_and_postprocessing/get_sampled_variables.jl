@@ -99,7 +99,7 @@ model of several sessions, given with their `MultipleSessionsInfo`, or the model
 session, given without a session info, whose parameters are named without a session, as
 `learning_rate` and `environment.mean_reward`. The parameters are those each session was
 given, without the default values of its models. With a full model, they are those the
-parameter models gave each session, so a parameter model other than
+parameter model gave each session, so a parameter model other than
 [`IndependentParameters`](@ref) gives parameters that aren't in the chain itself, such as
 one value for every session from [`IdenticalParameters`](@ref), and values from
 [`FixedParameters`](@ref) that were never sampled. A model of one's own around the model of
@@ -122,20 +122,17 @@ function sampled_session_parameters end
 """
     sampled_parameters_model(model, chain)
 
-Return the variables that the parameter models of a full model sampled, for every sample, as
+Return the variables that the parameter model of a full model sampled, for every sample, as
 a `FlexiChain` from FlexiChains.jl with the same samples as `chain`, which was sampled from
-the full model `model`. The variables of the cognitive model's parameter model are named as
-the parameter model names them, such as `learning_rate.mean.group` for a
-[`HierarchicalGroupedParameters`](@ref), and those of the environment model's parameter
-model are under `environment`, as in `environment.mean_reward.shared`. A variable of the
-cognitive model's parameter model named `environment` is an error when the environment
-model's parameter model has variables too. A parameter model that samples nothing, such as
-[`FixedParameters`](@ref), has no entries, and a full model whose parameter models both
-sample nothing is an error. The chain has the values of the variables only, without the
-statistics of the sampler and the log densities, which stay in `chain`. This needs
-FlexiChains.jl to be loaded, and each inference backend has a method for its own full
+the full model `model`. They are named as the parameter model names them, such as
+`learning_rate.mean.group` for a [`HierarchicalGroupedParameters`](@ref), and
+`environment__mean_reward.shared` for a parameter of the environment model with an
+[`IdenticalParameters`](@ref). A full model whose parameter model samples nothing, such as
+[`FixedParameters`](@ref), is an error. The chain has the values of the variables only,
+without the statistics of the sampler and the log densities, which stay in `chain`. This
+needs FlexiChains.jl to be loaded, and each inference backend has a method for its own full
 models, which needs its package to be loaded. [`sampled_session_parameters`](@ref) gives the
-parameters that the parameter models gave each session.
+parameters that the parameter model gave each session.
 
 # Examples
 ```julia
