@@ -48,7 +48,7 @@ end
 
 #Reruns a full model, several sessions or a single session on every sample of the chain, and reads the model that each session selected from what it returns
 function CognitiveModeling.model_selection_posterior(
-    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain; selection=nothing
+    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
 )
     #A model of one's own has no session info to read the selection from, so what it returns is given instead
     if !is_session_model(model)
@@ -58,7 +58,7 @@ function CognitiveModeling.model_selection_posterior(
             ),
         )
     end
-    return model_selection_posterior(returned(model, chain), info_of(model); selection)
+    return model_selection_posterior(returned(model, chain), info_of(model))
 end
 
 #A chain of another kind is an error, which says what the functions take
@@ -70,9 +70,7 @@ end
 function CognitiveModeling.sampled_session_parameters(model::DynamicPPL.Model, chain)
     return throw_not_flexichain("sampled_session_parameters(model, chain)", chain)
 end
-function CognitiveModeling.model_selection_posterior(
-    model::DynamicPPL.Model, chain; selection=nothing
-)
+function CognitiveModeling.model_selection_posterior(model::DynamicPPL.Model, chain)
     return throw_not_flexichain("model_selection_posterior(model, chain)", chain)
 end
 

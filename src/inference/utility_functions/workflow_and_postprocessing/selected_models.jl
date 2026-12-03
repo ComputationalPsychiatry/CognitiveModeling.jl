@@ -1,65 +1,24 @@
 ## The selected models of fitted sessions, read from the returned values of a fit ##
 
 """
-    model_with_selection_of(session_info, selection)
+    models_with_selection_of(session_info)
 
-Return which model of the sessions of `session_info`, a [`SessionInfo`](@ref), is the
-[`ModelSelection`](@ref) whose posterior is given: `:cognitive_model` or `:environment`, as
-`selection` says, or, when it is `nothing`, the one of the two that is a `ModelSelection`.
-Throw an informative error when the model that `selection` names isn't a `ModelSelection`,
-when neither is, when both are and `selection` is `nothing`, and for any other value of
-`selection`. Used by [`model_selection_posterior`](@ref).
+Return which models of the sessions of `session_info`, a [`SessionInfo`](@ref), are
+[`ModelSelection`](@ref)s, whose posteriors are given: a tuple with `:cognitive_model`,
+`:environment` or both. Throw an informative error when neither is. Used by
+[`model_selection_posterior`](@ref).
 """
-function model_with_selection_of(session_info::SessionInfo, ::Nothing)
+function models_with_selection_of(session_info::SessionInfo)
     cognitive_is_selection = session_info.cognitive_model isa ModelSelection
     environment_is_selection = session_info.environment isa ModelSelection
     if cognitive_is_selection && environment_is_selection
-        throw(
-            ArgumentError(
-                "Both the cognitive model and the environment of the sessions are ModelSelections. Say which one's posterior to give, with selection = :cognitive_model or selection = :environment.",
-            ),
-        )
+        return (:cognitive_model, :environment)
     end
-    cognitive_is_selection && return :cognitive_model
-    environment_is_selection && return :environment
+    cognitive_is_selection && return (:cognitive_model,)
+    environment_is_selection && return (:environment,)
     return throw(
         ArgumentError(
             "model_selection_posterior takes sessions whose cognitive model or environment is a ModelSelection, but the cognitive model is $(describe_model(session_info.cognitive_model)) and $(describe_environment_of(session_info)).",
-        ),
-    )
-end
-function model_with_selection_of(session_info::SessionInfo, selection::Symbol)
-    if selection === :cognitive_model
-        session_info.cognitive_model isa ModelSelection && return selection
-        throw(
-            ArgumentError(
-                "selection = :cognitive_model, but the cognitive model of the sessions is $(describe_model(session_info.cognitive_model)), which isn't a ModelSelection.",
-            ),
-        )
-    elseif selection === :environment
-        session_info.environment isa ModelSelection && return selection
-        throw(
-            ArgumentError(
-                "selection = :environment, but $(describe_environment_of(session_info)), which isn't a ModelSelection.",
-            ),
-        )
-    end
-    return throw_unknown_selection(selection)
-end
-function model_with_selection_of(session_info::SessionInfo, selection)
-    return throw_unknown_selection(selection)
-end
-
-"""
-    throw_unknown_selection(selection)
-
-Throw the `ArgumentError` of [`model_with_selection_of`](@ref) for a value of `selection`
-which names neither model of the sessions.
-"""
-@noinline function throw_unknown_selection(selection)
-    return throw(
-        ArgumentError(
-            "selection says which model of the sessions is the ModelSelection, :cognitive_model or :environment, or is nothing for the one that is, but it is $(repr(selection)).",
         ),
     )
 end
@@ -67,8 +26,8 @@ end
 """
     describe_environment_of(session_info)
 
-Return a description of the environment of the sessions of `session_info` for the errors of
-[`model_with_selection_of`](@ref): that they have none, or what it is.
+Return a description of the environment of the sessions of `session_info` for the error of
+[`models_with_selection_of`](@ref): that they have none, or what it is.
 """
 function describe_environment_of(::SessionInfo{<:Any,NoEnvironment})
     return "the sessions have no environment"
@@ -82,8 +41,9 @@ end
 
 Return the [`ModelSelection`](@ref) of the sessions of `session_info`: their cognitive model
 when `model_with_selection` is `:cognitive_model`, and their environment when it is
-`:environment`, as [`model_with_selection_of`](@ref) gives it. Used by
-[`model_selection_posterior`](@ref).
+`:environment`, one of those that [`models_with_selection_of`](@ref) gives. Used by
+[`posterior_table_of_selection`](@ref) and
+[`posterior_of_selection_in_session`](@ref).
 """
 function selection_model_of(session_info::SessionInfo, model_with_selection::Symbol)
     if model_with_selection === :cognitive_model
@@ -116,7 +76,8 @@ Return the values of the parameter `selected_model` in `returned_value`, what th
 the fitted sessions returned for one sample, among the parameters of the model that
 `model_with_selection` names, as [`parameters_of_model`](@ref) gives them. With several
 sessions they are a vector with the value of each session. Used by
-[`model_selection_posterior`](@ref).
+[`posterior_table_of_selection`](@ref) and
+[`posterior_of_selection_in_session`](@ref).
 """
 function selected_models_of(returned_value, model_with_selection::Symbol)
     return parameters_of_model(returned_value, model_with_selection).selected_model
@@ -128,7 +89,8 @@ end
 Throw an informative error if `returned_values`, the returned values of the samples of a
 fit, has no samples, or doesn't have the parameter `selected_model` among the parameters of
 the model that `model_with_selection` names in its first sample. Used by
-[`model_selection_posterior`](@ref).
+[`posterior_table_of_selection`](@ref) and
+[`posterior_of_selection_in_session`](@ref).
 """
 function check_returned_selected_models(
     returned_values::AbstractMatrix, model_with_selection::Symbol
@@ -167,7 +129,8 @@ end
 Return the share of `selected_models`, the values of the parameter `selected_model` of one
 session in the samples of a fit, which select each model of `selection`, a
 [`ModelSelection`](@ref), as a `NamedTuple` with the names of its models. Used by
-[`model_selection_posterior`](@ref).
+[`posterior_table_of_selection`](@ref) and
+[`posterior_of_selection_in_session`](@ref).
 """
 function share_of_samples_selecting_each_model(
     selection::ModelSelection, selected_models::AbstractArray
@@ -181,4 +144,81 @@ function share_of_samples_selecting_each_model(
         index -> count(==(index), indices) / length(indices), 1:n_models(selection)
     )
     return NamedTuple{keys(selection.models)}(Tuple(shares))
+end
+
+"""
+    posterior_table_of_selection(returned_values, sessions_info, model_with_selection)
+
+Return the posterior probability of each model of the [`ModelSelection`](@ref) which is
+`model_with_selection` of the sessions of `sessions_info`, a [`MultipleSessionsInfo`](@ref),
+`:cognitive_model` or `:environment`, from the selected models in `returned_values`, as a
+table: a `NamedTuple` with the data identifiers of the sessions under `session_id`, and the
+probability of each model for every session under the model's name. Used by
+[`model_selection_posterior`](@ref).
+"""
+function posterior_table_of_selection(
+    returned_values::AbstractMatrix,
+    sessions_info::MultipleSessionsInfo,
+    model_with_selection::Symbol,
+)
+    #The selection, and its parameters in the returned values
+    selection_model = selection_model_of(
+        first(sessions_info.sessions), model_with_selection
+    )
+    check_returned_selected_models(returned_values, model_with_selection)
+
+    #A column named after a model can't be told from the column of the sessions
+    if :session_id in keys(selection_model.models)
+        throw(
+            ArgumentError(
+                "A model of the ModelSelection is named session_id, which is the name of the column with the sessions' data identifiers in the table of model_selection_posterior. Give the model another name.",
+            ),
+        )
+    end
+
+    #Each sample has one vector with the selected model of every session, so session i has the value i
+    probabilities_of_sessions = map(eachindex(sessions_info.session_ids)) do i
+        return share_of_samples_selecting_each_model(
+            selection_model,
+            map(
+                returned_value ->
+                    selected_models_of(returned_value, model_with_selection)[i],
+                returned_values,
+            ),
+        )
+    end
+
+    #One column for each model, with its probability for every session
+    probabilities_of_models = map(keys(selection_model.models)) do model_name
+        return map(
+            probabilities -> getproperty(probabilities, model_name),
+            probabilities_of_sessions,
+        )
+    end
+    return merge(
+        (; session_id=collect(sessions_info.session_ids)),
+        NamedTuple{keys(selection_model.models)}(probabilities_of_models),
+    )
+end
+
+"""
+    posterior_of_selection_in_session(returned_values, session_info, model_with_selection)
+
+Return the posterior probability of each model of the [`ModelSelection`](@ref) which is
+`model_with_selection` of the session of `session_info`, a [`SessionInfo`](@ref),
+`:cognitive_model` or `:environment`, from the selected models in `returned_values`, as a
+`NamedTuple` with the probability of each model under its name. Used by
+[`model_selection_posterior`](@ref).
+"""
+function posterior_of_selection_in_session(
+    returned_values::AbstractMatrix, session_info::SessionInfo, model_with_selection::Symbol
+)
+    check_returned_selected_models(returned_values, model_with_selection)
+    return share_of_samples_selecting_each_model(
+        selection_model_of(session_info, model_with_selection),
+        map(
+            returned_value -> selected_models_of(returned_value, model_with_selection),
+            returned_values,
+        ),
+    )
 end
