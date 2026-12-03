@@ -83,7 +83,7 @@ the selection.
 ```@autodocs
 Modules = [CognitiveModeling]
 Private = false
-Pages = ["defining_models/model_mixture_and_selection.jl"]
+Pages = ["defining_models/model_selection.jl"]
 ```
 
 ## Environments from other packages

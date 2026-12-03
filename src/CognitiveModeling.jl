@@ -8,7 +8,7 @@ using Random: AbstractRNG, default_rng
 include("defining_models/types.jl")
 include("defining_models/functions_to_extend.jl")
 include("defining_models/functions_to_call.jl")
-include("defining_models/model_mixture_and_selection.jl")
+include("defining_models/model_selection.jl")
 include("defining_models/utility_functions/check_model_methods.jl")
 include("defining_models/utility_functions/read_parameters_valid.jl")
 include("defining_models/utility_functions/bundle_submodel_parameters.jl")

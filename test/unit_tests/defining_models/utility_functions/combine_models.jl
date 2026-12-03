@@ -1,4 +1,4 @@
-#The checks of the models and of their domains are tested through the constructor, in model_mixture_and_selection.jl
+#The checks of the models and of their domains are tested through the constructor, in model_selection.jl
 using Random: Xoshiro
 
 @testset "Selecting between models" begin
