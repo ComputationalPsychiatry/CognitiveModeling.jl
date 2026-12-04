@@ -46,7 +46,9 @@ jobs:
   separate_environments:
     name: Separate environment - ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The longest jobs, the Turing.jl extension's tests with Mooncake.jl and Enzyme.jl in reverse mode, take up to an
+    # hour on a slow runner
+    timeout-minutes: 90
     permissions:
       actions: write # lets julia-actions/cache delete old caches
       contents: read
