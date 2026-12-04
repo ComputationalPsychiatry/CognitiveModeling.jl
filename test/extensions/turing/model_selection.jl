@@ -680,6 +680,121 @@ end
         @test gradient ≈ [-0.5]
     end
 
+    @testset "A selection per timestep which a fit sums out, nested in another selection, has in its state the posterior probability of each of its models given the outputs of each timestep, on the hypothesis that they came from it" begin
+        inner() = per_timestep(learner_and_reactive)
+        parameters = (;
+            selection_probabilities=[0.6, 0.4],
+            inner__selection_probabilities=[0.3, 0.7],
+            inner__learner__learning_rate=0.3,
+            inner__learner__inverse_temperature=2.0,
+            inner__reactive__inverse_temperature=1.5,
+        )
+        saving = SaveTrajectories(; states=(:inner => :log_model_selection_posterior,))
+        for (outer, values_of_variables) in (
+            (
+                ModelSelection((; inner=inner(), without=WithoutParameters(distributions))),
+                (;),
+            ),
+            (
+                sampled_selection((;
+                    inner=inner(), without=WithoutParameters(distributions)
+                )),
+                Dict(selected_variable => 1),
+            ),
+            (
+                per_timestep((; inner=inner(), without=WithoutParameters(distributions))),
+                (;),
+            ),
+        )
+            model = session_model(
+                TuringBackend(),
+                session_of_combined_model(outer; save_cognitive_trajectories=saving),
+                parameters,
+            )
+            states = returned(model, values_of_variables).saved_trajectories.states
+            for t in 1:6
+                of_learner = 0.3 * learner[t]
+                of_reactive = 0.7 * reactive[t]
+                posterior = states[t + 1].inner.log_model_selection_posterior
+                @test exp(posterior.learner) ≈ of_learner / (of_learner + of_reactive)
+                @test exp(posterior.reactive) ≈ of_reactive / (of_learner + of_reactive)
+            end
+        end
+    end
+
+    @testset "A selection per session which a fit sums out, nested in another selection per session as a family of models, gives the log density of the selection of all the models with the products of their probabilities, also with a missing choice and with a model whose parameters turn invalid" begin
+        without = likelihoods_without_parameters()
+        invalid = [choice ? 0.6 : 0.4 for choice in CHOICES_OF_COMBINED_MODELS]
+        of_family(family) =
+            ModelSelection((; family, without=WithoutParameters(distributions)))
+        family_parameters = (;
+            selection_probabilities=[0.6, 0.4],
+            family__selection_probabilities=[0.3, 0.7],
+            family__learner__learning_rate=0.3,
+            family__learner__inverse_temperature=2.0,
+        )
+        nested = turing_session_of_combined_model(
+            of_family(ModelSelection(learner_and_reactive)),
+            merge(family_parameters, (; family__reactive__inverse_temperature=1.5)),
+        )
+        @test logjoint(nested, (;)) ≈ log(
+            0.6 * 0.3 * prod(learner) + 0.6 * 0.7 * prod(reactive) + 0.4 * prod(without)
+        )
+
+        #A missing choice is imputed from the mixture of all three, with the weights of the family's models times the family's
+        imputed = @varname(timesteps[3].choice.imputed)
+        with_missing = turing_session_of_combined_model(
+            of_family(ModelSelection(learner_and_reactive)),
+            merge(family_parameters, (; family__reactive__inverse_temperature=1.5));
+            choices=[true, false, ImputedMissingValue(), true, true, false],
+        )
+        for value in (true, false)
+            filled = [true, false, value, true, true, false]
+            of_learner = prod(likelihoods_of_learner(0.3, 2.0; choices=filled))
+            of_reactive = prod(likelihoods_of_reactive(1.5; choices=filled))
+            of_without = prod(likelihoods_without_parameters(; choices=filled))
+            @test logjoint(with_missing, Dict(imputed => value)) ≈
+                log(0.18 * of_learner + 0.42 * of_reactive + 0.4 * of_without)
+        end
+
+        #A model of the family whose parameters turn invalid on the fourth timestep has a likelihood of zero within the family, and only there
+        with_invalid = turing_session_of_combined_model(
+            of_family(
+                ModelSelection((; learner=Baseline(distributions), invalid=TurnsInvalid()))
+            ),
+            merge(family_parameters, (; family__invalid__n_while_valid=3)),
+        )
+        @test logjoint(with_invalid, (;)) ≈ log(0.18 * prod(learner) + 0.4 * prod(without))
+        @test logjoint(
+            turing_session_of_combined_model(
+                of_family(
+                    ModelSelection((;
+                        learner=Baseline(distributions), invalid=TurnsInvalid()
+                    )),
+                ),
+                merge(family_parameters, (; family__invalid__n_while_valid=6)),
+            ),
+            (;),
+        ) ≈ log(0.18 * prod(learner) + 0.42 * prod(invalid) + 0.4 * prod(without))
+    end
+
+    @testset "What a selection whose selected model a fit sums out gives for parameters_valid is combined with what the other model of a session gives, as the probability that a model which can give the outputs gives them" begin
+        LogProbabilityOfValidModels = extension.LogProbabilityOfValidModels
+        flag = LogProbabilityOfValidModels(log(0.25))
+        @test CognitiveModeling.parameters_are_valid(flag)
+        @test !CognitiveModeling.parameters_are_valid(LogProbabilityOfValidModels(-Inf))
+        @test CognitiveModeling.combine_parameters_valid(flag, ValidByDefault()) === flag
+        @test CognitiveModeling.combine_parameters_valid(ValidByDefault(), flag) === flag
+        @test CognitiveModeling.combine_parameters_valid(flag, true) === flag
+        @test CognitiveModeling.combine_parameters_valid(false, flag) ===
+            LogProbabilityOfValidModels(-Inf)
+        @test CognitiveModeling.combine_parameters_valid(
+            flag, LogProbabilityOfValidModels(log(0.5))
+        ).log_probability ≈ log(0.125)
+        @test extension.log_probability_of_valid_models(flag) === log(0.25)
+        @test extension.log_probability_of_valid_models(true) === nothing
+    end
+
     @testset "A session of a ModelSelection calls nothing whose type the compiler doesn't know, so that its timesteps cost what those of its models do" begin
         #A Turing.jl model which calls itself for the models after the first hides the types of what it returns, and the session then looks up every call of a timestep while it runs. The methods with a statement for each model don't
         for (model, parameters) in (

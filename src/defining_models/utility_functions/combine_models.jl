@@ -236,19 +236,27 @@ function domains_of_combined_model(
 end
 
 """
-    check_no_selection_summed_out_per_session(models)
+    check_no_selection_summed_out_per_session(models, timing)
 
-Throw an informative error if one of `models`, the models of a [`ModelSelection`](@ref), is
-itself a selection per session whose selected model a fit sums out, which only the session
-whose model it is updates the probabilities of its models for. Used by the constructor of
-`ModelSelection`.
+Throw an informative error if one of `models`, the models of a [`ModelSelection`](@ref)
+which selects its model when `timing` says, is itself a selection per session whose
+selected model a fit sums out, and `timing` is [`SelectedPerTimestep`](@ref). Such a
+selection updates the probabilities of its models with the outputs of every timestep, which
+on the timesteps of a selection per timestep come from any of its models. In a selection per
+session, the outputs of every timestep come from the selected model. Used by the
+constructor of `ModelSelection`.
 """
-function check_no_selection_summed_out_per_session(models::NamedTuple)
+function check_no_selection_summed_out_per_session(models::NamedTuple, ::SelectedPerSession)
+    return nothing
+end
+function check_no_selection_summed_out_per_session(
+    models::NamedTuple, ::SelectedPerTimestep
+)
     for (name, model) in pairs(models)
         if model isa SelectionWith{SelectedPerSession,MarginalizedFitting}
             throw(
                 ArgumentError(
-                    "The model $name of a ModelSelection is a ModelSelection per session whose selected model a fit sums out, which is the cognitive model or the environment of a session itself, since the session updates the probabilities of its models with the outputs of each timestep. Give it SampledFitting(), or give its models to the outer ModelSelection.",
+                    "The model $name of a ModelSelection per timestep is a ModelSelection per session whose selected model a fit sums out, which updates the probabilities of its models with the outputs of every timestep, but the outputs of each timestep of a selection per timestep can come from any of its models. Give it SampledFitting(), make the outer ModelSelection one per session, or give its models to the outer ModelSelection.",
                 ),
             )
         end

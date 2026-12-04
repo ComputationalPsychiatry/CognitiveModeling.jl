@@ -203,7 +203,10 @@ output and which outputs to condition on at the timestep, as
 [`find_outputs_to_condition_on`](@ref) gives it, so that their values can be scored against
 the distributions at the end of the session, and whether the model's parameters are valid,
 as it gave it in its [`ModelOutput`](@ref). The new state is what
-[`state_after_outputs`](@ref) gives once the outputs are known. The row is read here and not
+[`state_after_outputs`](@ref) gives once the outputs are known. When the model is a
+selection of models whose selected model the fit sums out, the logarithm of the probability
+in the [`LogProbabilityOfValidModels`](@ref) that it gives for `parameters_valid` is added
+to the log density. The row is read here and not
 given. Used by [`turing_run_timestep_both_models`](@ref).
 """
 Turing.@model function turing_run_timestep_one_model(
@@ -215,6 +218,12 @@ Turing.@model function turing_run_timestep_one_model(
     #Run the model's timestep with the Turing version, so that a model can sample within it, and check that it returned a ModelOutput
     model_output ~ to_submodel(turing_timestep_model(model, context), false)
     model_output = check_model_output(model_output, model)
+
+    #A selection of models whose selected model the fit sums out gives the probability that one of its models which can give the outputs gives them, which is added here for the model of the session. A selection that holds it takes it into its weights instead
+    log_probability = log_probability_of_valid_models(model_output.parameters_valid)
+    if log_probability !== nothing
+        Turing.@addlogprob! log_probability
+    end
 
     #Take the outputs from the data where it has them, and impute those that are missing from the distributions the model gave
     output ~ to_submodel(

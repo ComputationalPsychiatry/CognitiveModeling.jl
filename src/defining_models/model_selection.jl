@@ -113,10 +113,13 @@ and `selected_model` has the sampled number. A state that doesn't apply, such as
 [`model_selection_posterior`](@ref) gives the posterior probability of each model from a
 fit.
 
-A selection per session whose selected model a fit sums out updates the probabilities of its
-models with the outputs of each timestep of a session, so it is the cognitive model or the
-environment of a session itself, and not one of the models of another selection, where
-[`SampledFitting`](@ref) can be given to it instead.
+A selection can be one of the models of another, such as a selection between families of
+models, each a selection between its members. The posterior probabilities in the state of
+such a selection whose selected model a fit sums out are then those given the outputs on the
+hypothesis that they came from it. A selection per session whose selected model a fit sums
+out updates them with the outputs of every timestep, so it can be one of the models of a
+selection per session, but not of a selection per timestep, where [`SampledFitting`](@ref)
+can be given to it instead.
 
 A model whose parameters are invalid on a timestep can't give the outputs. In a simulation,
 and in a fit which samples the selected model, the parameters of the selection are valid on
@@ -204,10 +207,10 @@ struct ModelSelection{
             models, input_maps, output_maps, timing, fitting
         )
 
-        #The names of the models and of their parameters are checked as those of any submodels, and the domains of their inputs and outputs agree. A selection per session which a fit sums out is the model of a session itself
+        #The names of the models and of their parameters are checked as those of any submodels, and the domains of their inputs and outputs agree. A selection per session which a fit sums out can't be a model of a selection per timestep
         check_submodels(selection)
         check_domains_of_models_agree(selection)
-        check_no_selection_summed_out_per_session(models)
+        check_no_selection_summed_out_per_session(models, timing)
         return selection
     end
 end

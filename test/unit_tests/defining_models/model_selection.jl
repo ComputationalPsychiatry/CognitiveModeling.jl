@@ -347,10 +347,14 @@ end
             :both__reactive__inverse_temperature,
             :same__bonus,
         )
-        #except a selection per session which a fit sums out, which is the model of a session itself
-        @test_throws "The model both of a ModelSelection is a ModelSelection per session whose selected model a fit sums out, which is the cognitive model or the environment of a session itself, since the session updates the probabilities of its models with the outputs of each timestep. Give it SampledFitting(), or give its models to the outer ModelSelection." select((;
-            both=ModelSelection(learner_and_reactive), same=GivesTheSame(1)
-        ))
+        #A selection per session which a fit sums out can be a model of a selection per session, whose outputs on every timestep come from it when it is selected, but not of a selection per timestep
+        with_summed_out_per_session() =
+            select((; both=ModelSelection(learner_and_reactive), same=GivesTheSame(1)))
+        if form == "per session"
+            @test with_summed_out_per_session() isa ModelSelection
+        else
+            @test_throws "The model both of a ModelSelection per timestep is a ModelSelection per session whose selected model a fit sums out, which updates the probabilities of its models with the outputs of every timestep, but the outputs of each timestep of a selection per timestep can come from any of its models. Give it SampledFitting(), make the outer ModelSelection one per session, or give its models to the outer ModelSelection." with_summed_out_per_session()
+        end
         @test select((;
             both=ModelSelection(learner_and_reactive, SampledFitting()),
             same=GivesTheSame(1),
