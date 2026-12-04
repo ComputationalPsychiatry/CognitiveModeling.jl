@@ -66,8 +66,10 @@ end
                                        cognitive_parameters, environment_parameters)
 
 Return whether [`stopping_criterion`](@ref) of either model is met on `timestep_values`, the
-values of the timestep before, combined with `|`, so that a criterion that a compiler
-traces is combined too. Used by the loops of simulations and of fitted sessions.
+values of the timestep before, as [`stopping_criterion_of_either`](@ref) combines them, so
+that it is [`NoStoppingCriterion`](@ref) when neither model has a criterion. Used by the
+loops of simulations and of fitted sessions, which read it with
+[`stopping_criterion_is_met`](@ref).
 """
 function stopping_criterion_of_either_model(
     cognitive_model,
@@ -76,9 +78,12 @@ function stopping_criterion_of_either_model(
     cognitive_parameters,
     environment_parameters,
 )
-    return stopping_criterion(
-        environment, timestep_values.environment.state, environment_parameters
-    ) | stopping_criterion(cognitive_model, timestep_values.state, cognitive_parameters)
+    return stopping_criterion_of_either(
+        stopping_criterion(
+            environment, timestep_values.environment.state, environment_parameters
+        ),
+        stopping_criterion(cognitive_model, timestep_values.state, cognitive_parameters),
+    )
 end
 
 """
@@ -269,12 +274,14 @@ function simulate_remaining_timesteps_masked(
     for t in first_timestep:n_steps
 
         #The simulation ends before this timestep when the stopping criterion of either model is met
-        criterion_met = stopping_criterion_of_either_model(
-            cognitive_model,
-            environment,
-            masking.previous,
-            cognitive_parameters,
-            environment_parameters,
+        criterion_met = stopping_criterion_is_met(
+            stopping_criterion_of_either_model(
+                cognitive_model,
+                environment,
+                masking.previous,
+                cognitive_parameters,
+                environment_parameters,
+            ),
         )
         masking = merge(masking, (; running=masking.running & !criterion_met))
 

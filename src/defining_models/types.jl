@@ -474,6 +474,16 @@ gives this checks nothing.
 struct ValidByDefault end
 
 """
+    NoStoppingCriterion()
+
+What [`CognitiveModeling.stopping_criterion`](@ref) returns by default, for a model that
+never signals for a session to stop before its last timestep. A model with a stopping
+criterion returns a `Bool` instead. Since the type says that the criterion is never met, a
+simulation or a fit of models that give this checks nothing.
+"""
+struct NoStoppingCriterion end
+
+"""
     ModelOutput(output_distribution, new_state=(;); parameters_valid=ValidByDefault())
 
 The outputs of a model for a single timestep, which [`timestep_model`](@ref) returns.
@@ -503,7 +513,8 @@ Each argument is kept in a field of the same name, such as `output.new_state`.
   that timestep must still be ones that outputs can be sampled from, with finite parameters.
   Under a compiler like Reactant.jl, the flag can be a traced Bool, and the simulation is
   then masked instead of stopped, as [`simulate_session`](@ref) describes. The default,
-  [`ValidByDefault`](@ref), is for a model whose parameters are always valid.
+  [`ValidByDefault`](@ref), is for a model whose parameters are always valid. A model gives
+  `parameters_valid` of the same type on every timestep.
 
 # Examples
 ```jldoctest

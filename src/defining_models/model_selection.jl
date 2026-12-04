@@ -137,9 +137,12 @@ the same in both fits, and includes the probability, under its prior, that its p
 are valid and that it doesn't stop before the session ends. The stopping criterion of a
 selection per session is met when that of the selected model is, or that of every one of its
 models when no model is selected, as in a fit which sums the selected model out, and that of
-a selection per timestep when that of every one of its models is. The models are kept in the
-field `models`, the maps in `input_maps` and `output_maps`, and the markers in `timing` and
-`fitting`.
+a selection per timestep when that of every one of its models is. It is
+[`NoStoppingCriterion`](@ref) when none of its models has a criterion, and also when one of
+them has none and no model is selected for the session. A model that gives
+[`ValidByDefault`](@ref) and has no stopping criterion is never ruled out, and a selection
+of only such models gives `ValidByDefault()` too. The models are kept in the field `models`,
+the maps in `input_maps` and `output_maps`, and the markers in `timing` and `fitting`.
 
 # Examples
 ```jldoctest
@@ -340,8 +343,14 @@ function timestep_model(model::SelectionWith{SelectedPerSession}, context::Model
     )
 
     #A model is ruled out for the rest of the session from the first timestep on which its parameters are invalid, or after its stopping criterion is met, and keeps the state it had before
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
+    )
     ruled_out = models_ruled_out_before_timestep(
-        model, context.previous_state, context.parameters
+        context.previous_state.invalid_models, criteria
     )
     invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
 
@@ -362,7 +371,9 @@ function timestep_model(model::SelectionWith{SelectedPerSession}, context::Model
                 each_model.new_state,
             ),
         );
-        parameters_valid=select_by_index(each_model.parameters_valid, index),
+        parameters_valid=parameters_valid_of_selected_model(
+            each_model.parameters_valid, index
+        ),
     )
 end
 
@@ -374,8 +385,14 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
     )
 
     #A model is ruled out for the rest of the session from the first timestep on which its parameters are invalid, or after its stopping criterion is met, and keeps the state it had before
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
+    )
     ruled_out = models_ruled_out_before_timestep(
-        model, context.previous_state, context.parameters
+        context.previous_state.invalid_models, criteria
     )
     invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
 
@@ -401,9 +418,14 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
                 each_model.new_state,
             ),
         );
-        parameters_valid=valid_unless_ruled_out(
-            select_by_index(each_model.parameters_valid, index),
-            select_by_index(values(ruled_out), index),
+        parameters_valid=parameters_valid_of_selected_model(
+            map(
+                valid_unless_ruled_out,
+                each_model.parameters_valid,
+                values(ruled_out),
+                criteria,
+            ),
+            index,
         ),
     )
 end

@@ -374,10 +374,16 @@ itself such a selection is times the probability in its
 [`LogProbabilityOfValidModels`](@ref). It returns a `NamedTuple` with `log_weights`, the
 logarithms of the weights, made to sum to 1, and `parameters_valid`, the
 `LogProbabilityOfValidModels` of the selection, with the logarithm of the sum of the weights
-before they are made to sum to 1. When that sum is zero, the weights are as they were. Used
-by the methods of [`turing_timestep_model`](@ref) of a selection whose selected model a fit
-sums out.
+before they are made to sum to 1. When that sum is zero, the weights are as they were. When
+every model gives [`ValidByDefault`](@ref), the weights are as they are and
+`parameters_valid` is `ValidByDefault()`. Used by the methods of
+[`turing_timestep_model`](@ref) of a selection whose selected model a fit sums out.
 """
+function weights_of_valid_models(
+    log_weights::Tuple, parameters_valid::Tuple{Vararg{ValidByDefault}}
+)
+    return (; log_weights, parameters_valid=ValidByDefault())
+end
 function weights_of_valid_models(log_weights::Tuple, parameters_valid::Tuple)
 
     #The weight of a model whose parameters are invalid is zero, and that of a selection is times the probability that one of its models which can give the outputs gives them
@@ -430,13 +436,21 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
+    )
     ruled_out = models_ruled_out_before_timestep(
-        model, context.previous_state, context.parameters
+        context.previous_state.invalid_models, criteria
     )
     invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     weights = weights_of_valid_models(
         Tuple(context.previous_state.log_model_selection_posterior),
-        map(valid_unless_ruled_out, each_model.parameters_valid, values(ruled_out)),
+        map(
+            valid_unless_ruled_out, each_model.parameters_valid, values(ruled_out), criteria
+        ),
     )
     return ModelOutput(
         mix_each_output(weights.log_weights, each_model.outputs),
@@ -469,8 +483,14 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
+    )
     invalid_models = models_invalid_after_timestep(
-        models_ruled_out_before_timestep(model, context.previous_state, context.parameters),
+        models_ruled_out_before_timestep(context.previous_state.invalid_models, criteria),
         each_model.parameters_valid,
     )
     index = model_index(context.previous_state.selected_model, Val(n_models(model)))
@@ -491,7 +511,9 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
                 each_model.new_state,
             ),
         );
-        parameters_valid=select_by_index(each_model.parameters_valid, index),
+        parameters_valid=parameters_valid_of_selected_model(
+            each_model.parameters_valid, index
+        ),
     )
 end
 
@@ -505,15 +527,23 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
+    )
     ruled_out = models_ruled_out_before_timestep(
-        model, context.previous_state, context.parameters
+        context.previous_state.invalid_models, criteria
     )
     invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     weights = weights_of_valid_models(
         Tuple(
             log_probabilities_of_models(model, context.parameters.selection_probabilities)
         ),
-        map(valid_unless_ruled_out, each_model.parameters_valid, values(ruled_out)),
+        map(
+            valid_unless_ruled_out, each_model.parameters_valid, values(ruled_out), criteria
+        ),
     )
     return ModelOutput(
         mix_each_output(weights.log_weights, each_model.outputs),
@@ -550,8 +580,14 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
+    )
     ruled_out = models_ruled_out_before_timestep(
-        model, context.previous_state, context.parameters
+        context.previous_state.invalid_models, criteria
     )
     invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     return ModelOutput(
@@ -568,9 +604,14 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
                 each_model.new_state,
             ),
         );
-        parameters_valid=valid_unless_ruled_out(
-            select_by_index(each_model.parameters_valid, selected_model),
-            select_by_index(values(ruled_out), selected_model),
+        parameters_valid=parameters_valid_of_selected_model(
+            map(
+                valid_unless_ruled_out,
+                each_model.parameters_valid,
+                values(ruled_out),
+                criteria,
+            ),
+            selected_model,
         ),
     )
 end

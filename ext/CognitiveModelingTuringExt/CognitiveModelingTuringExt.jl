@@ -63,7 +63,9 @@ using CognitiveModeling:
     with_empty_environment_trajectories,
     timestep_sizes_until
 using CognitiveModeling:
-    stopping_criterion_of_either_model, check_stopping_criterion_not_met
+    stopping_criterion_of_either_model,
+    check_stopping_criterion_not_met,
+    stopping_criterion_is_met
 using CognitiveModeling: data_continues_after, session_parameters_valid
 using CognitiveModeling: is_stochastic, is_stochastic_at_initialization, describe_model
 using CognitiveModeling:
@@ -80,8 +82,10 @@ using CognitiveModeling:
     map_of_model,
     map_names_back,
     no_model_invalid,
+    stopping_criteria_of_models,
     models_ruled_out_before_timestep,
     models_invalid_after_timestep,
+    parameters_valid_of_selected_model,
     valid_unless_ruled_out,
     states_kept_for_models,
     state_kept_for_model

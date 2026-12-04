@@ -759,7 +759,7 @@ instead, for the masking of the simulation or the session. Used for each model b
 for an environment a session doesn't have.
 """
 function check_stopping_criterion_not_met(model, state, parameters)
-    criterion_met = stopping_criterion(model, state, parameters)
+    criterion_met = stopping_criterion_is_met(stopping_criterion(model, state, parameters))
     masks_bool(criterion_met) && return criterion_met
     if criterion_met
         throw(
@@ -811,13 +811,15 @@ function simulate_remaining_timesteps(
     #Loop through timesteps
     for t in 2:n_steps
 
-        #Stop if the stopping criterion of either model is met, and keep only the timesteps that were simulated
-        criterion_met = stopping_criterion_of_either_model(
-            cognitive_model,
-            environment,
-            timestep_values,
-            cognitive_parameters,
-            environment_parameters,
+        #Stop if the stopping criterion of either model is met, and keep only the timesteps that were simulated. Without a criterion in either model, nothing is checked
+        criterion_met = stopping_criterion_is_met(
+            stopping_criterion_of_either_model(
+                cognitive_model,
+                environment,
+                timestep_values,
+                cognitive_parameters,
+                environment_parameters,
+            ),
         )
 
         #A criterion that must be masked can't be branched on, so this timestep and the remaining ones are masked

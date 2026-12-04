@@ -12,6 +12,7 @@ using CognitiveModeling:
     timestep_model,
     initialize_state,
     stopping_criterion_of_either_model,
+    stopping_criterion_is_met,
     merge_default_parameters,
     bundle_parameters,
     check_match_attribute_names,
@@ -546,12 +547,14 @@ function remaining_timesteps_by_hand(
     for t in 2:n_timesteps
 
         #The stopping criterion of either model, as the Turing.jl session checks it. A traced one masks this timestep and the remaining ones
-        criterion_met = stopping_criterion_of_either_model(
-            session_info.cognitive_model,
-            session_info.environment,
-            timestep_values,
-            cognitive_parameters,
-            environment_parameters,
+        criterion_met = stopping_criterion_is_met(
+            stopping_criterion_of_either_model(
+                session_info.cognitive_model,
+                session_info.environment,
+                timestep_values,
+                cognitive_parameters,
+                environment_parameters,
+            ),
         )
         if masks_bool(criterion_met)
             return masked_timesteps_by_hand(
@@ -670,12 +673,14 @@ function masked_timesteps_by_hand(
 )
     n_timesteps = session_info.n_timesteps
     for t in first_timestep:n_timesteps
-        criterion_met = stopping_criterion_of_either_model(
-            session_info.cognitive_model,
-            session_info.environment,
-            masking.previous,
-            cognitive_parameters,
-            environment_parameters,
+        criterion_met = stopping_criterion_is_met(
+            stopping_criterion_of_either_model(
+                session_info.cognitive_model,
+                session_info.environment,
+                masking.previous,
+                cognitive_parameters,
+                environment_parameters,
+            ),
         )
         masking = stop_masked_fitted_session(
             masking, criterion_met, data_continues_after(session_info, t - 1)

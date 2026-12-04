@@ -828,6 +828,36 @@ end
         end
     end
 
+    @testset "A ModelSelection of models whose parameters are always valid and which have no stopping criterion gives ValidByDefault, and a fit which sums out its selected model leaves the weights of the models as they are" begin
+        parameters = merge((; selection_probabilities=[0.7, 0.3]), parameters_of_models)
+        for selection in (
+            ModelSelection(learner_and_reactive),
+            per_timestep(learner_and_reactive),
+            sampled_selection(learner_and_reactive),
+            ModelSelection(learner_and_reactive, SelectedPerTimestep(), SampledFitting()),
+        )
+            bundled = CognitiveModeling.bundle_parameters(selection, parameters)
+            context = ModelContext(
+                (; reward=1.0),
+                turing_initialize_state(
+                    selection, InitializationContext(bundled, Xoshiro(1))
+                )(),
+                CognitiveModeling.output_before_first_timestep(selection),
+                bundled,
+                1,
+                Xoshiro(1),
+                EnvironmentStarts(),
+            )
+            @test turing_timestep_model(selection, context)().parameters_valid ===
+                ValidByDefault()
+        end
+        weights = extension.weights_of_valid_models(
+            log.((0.7, 0.3)), (ValidByDefault(), ValidByDefault())
+        )
+        @test weights.parameters_valid === ValidByDefault()
+        @test weights.log_weights === log.((0.7, 0.3))
+    end
+
     @testset "A model of a ModelSelection which a fit sums out adds nothing once it has a weight of zero, also when its densities aren't numbers, and the gradient with ForwardDiff is then a number" begin
         DynamicPPL = Turing.DynamicPPL
         selection = ModelSelection((;
@@ -1257,7 +1287,7 @@ end
             ),
         )
 
-        #Without a recorded output on any timestep, the session scores nothing, but for the rounding of the weights of the models, which are made to sum to 1 on every timestep
+        #Without a recorded output on any timestep, the session scores nothing
         @test logjoint(
             turing_session_of_raters(
                 mixture,
@@ -1266,7 +1296,7 @@ end
                 ratings=Union{Float64,UnimputedMissingValue}[left_out for _ in 1:6],
             ),
             (;),
-        ) ≈ 0 atol = 1e-12
+        ) == 0
     end
 
     @testset "An output which no model of a ModelSelection per timestep gives on some timesteps is left out of them, beside an output of every timestep" begin

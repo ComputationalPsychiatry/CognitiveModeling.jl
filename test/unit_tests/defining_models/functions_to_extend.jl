@@ -63,12 +63,14 @@ end
         @test CognitiveModeling.prepare_state_for_saving(
             EnvironmentWithoutMethods(), state
         ) === state
-        #Neither kind of model ends by default, whatever its state and parameters
-        @test CognitiveModeling.stopping_criterion(model, state, (;)) === false
+        #Neither kind of model has a stopping criterion by default, whatever its state and parameters
+        @test CognitiveModeling.stopping_criterion(model, state, (;)) ===
+            NoStoppingCriterion()
         @test CognitiveModeling.stopping_criterion(
             EnvironmentWithoutMethods(), state, (; last_timestep=0)
-        ) === false
-        @test CognitiveModeling.stopping_criterion(model, nothing, (;)) === false
+        ) === NoStoppingCriterion()
+        @test CognitiveModeling.stopping_criterion(model, nothing, (;)) ===
+            NoStoppingCriterion()
         #Neither kind of model samples within its timesteps by default
         @test CognitiveModeling.is_stochastic(model) === false
         @test CognitiveModeling.is_stochastic(EnvironmentWithoutMethods()) === false

@@ -586,28 +586,34 @@ function no_model_invalid(model::ModelSelection)
 end
 
 """
-    models_ruled_out_before_timestep(model, previous_state, parameters)
+    models_ruled_out_before_timestep(invalid_models, criteria)
 
-Return which models of `model`, a [`ModelSelection`](@ref), are ruled out before a timestep,
-under the name of each: those that the state `invalid_models` in `previous_state`, the state
-of the selection before the timestep, has as ruled out, and those whose
-[`stopping_criterion`](@ref) is met on the state that `previous_state` keeps for them, with
-their own parameters in `parameters`, the parameters of the selection, as
-[`stopping_criteria_of_models`](@ref) gives them. They are combined with `|`, so that a
-criterion that a compiler traces is combined too. Used by the methods of
+Return which models of a [`ModelSelection`](@ref) are ruled out before a timestep, under the
+name of each: those that `invalid_models`, the state of the selection before the timestep,
+has as ruled out, and those whose stopping criterion is met, as `criteria`, a tuple with
+what [`stopping_criterion`](@ref) of each model returned on the state that the selection
+keeps for it, from [`stopping_criteria_of_models`](@ref), says. Each model's flag and
+criterion are combined by [`ruled_out_or_stopped`](@ref). Used by the methods of
 [`timestep_model`](@ref) of a selection, and by those of an inference backend.
 """
-function models_ruled_out_before_timestep(model::ModelSelection, previous_state, parameters)
-    return NamedTuple{keys(model.models)}(
-        map(
-            |,
-            values(previous_state.invalid_models),
-            stopping_criteria_of_models(
-                Val(keys(model.models)), values(model.models), previous_state, parameters
-            ),
-        ),
-    )
+function models_ruled_out_before_timestep(
+    invalid_models::NamedTuple{names}, criteria::Tuple
+) where {names}
+    return NamedTuple{names}(map(ruled_out_or_stopped, values(invalid_models), criteria))
 end
+
+"""
+    ruled_out_or_stopped(ruled_out, criterion)
+
+Return whether a model of a [`ModelSelection`](@ref) is ruled out before a timestep, from
+`ruled_out`, whether it was ruled out before, and `criterion`, what its
+[`stopping_criterion`](@ref) returned on the state that the selection keeps for it:
+`ruled_out` as it is for [`NoStoppingCriterion`](@ref), and both combined with `|`
+otherwise, which also works for a criterion that a compiler traces. Used by
+[`models_ruled_out_before_timestep`](@ref).
+"""
+ruled_out_or_stopped(ruled_out, ::NoStoppingCriterion) = ruled_out
+ruled_out_or_stopped(ruled_out, criterion) = ruled_out | criterion
 
 """
     models_invalid_after_timestep(invalid_models, parameters_valid)
@@ -633,19 +639,53 @@ function models_invalid_after_timestep(
 end
 
 """
-    valid_unless_ruled_out(parameters_valid, ruled_out)
+    valid_unless_ruled_out(parameters_valid, ruled_out, criterion)
 
 Return whether a model of a [`ModelSelection`](@ref) can give the outputs of a timestep,
-from `parameters_valid`, what the model gave for it on the timestep, and `ruled_out`,
-whether the model was ruled out before the timestep: both combined with
-[`combine_parameters_valid`](@ref), which gives a `Bool` also when the model gives
-[`ValidByDefault`](@ref). Used by the methods of [`timestep_model`](@ref) of a selection per
-timestep for the model of the timestep, and by those of an inference backend, for that model
-or for each model of a selection whose selected model it sums out.
+from `parameters_valid`, what the model gave for it on the timestep, `ruled_out`, whether
+the model was ruled out before the timestep, and `criterion`, what its
+[`stopping_criterion`](@ref) returned before the timestep: [`ValidByDefault`](@ref) for a
+model that gives it and has [`NoStoppingCriterion`](@ref), which is never ruled out, and the
+first two combined with [`combine_parameters_valid`](@ref) otherwise, which gives a `Bool`
+also when the model gives `ValidByDefault`. Used for each model of a selection by the
+methods of [`timestep_model`](@ref) of a selection per timestep, and by those of an
+inference backend.
 """
-function valid_unless_ruled_out(parameters_valid, ruled_out)
+function valid_unless_ruled_out(::ValidByDefault, ruled_out, ::NoStoppingCriterion)
+    return ValidByDefault()
+end
+function valid_unless_ruled_out(parameters_valid, ruled_out, criterion)
     return combine_parameters_valid(parameters_valid, !ruled_out)
 end
+
+"""
+    parameters_valid_of_selected_model(parameters_valid, index)
+
+Return what a [`ModelSelection`](@ref) gives for `parameters_valid` on a timestep, from
+`parameters_valid`, a tuple with what each of its models gave for it, or with whether each
+can give the outputs, and `index`, the number of the selected model:
+[`ValidByDefault`](@ref) when every model gives it, and otherwise what the selected model
+gave, with `true` in place of `ValidByDefault`, as [`parameters_valid_as_flag`](@ref) gives
+it, so that its type is the same whichever model is selected. Used by the methods of
+[`timestep_model`](@ref) of a selection, and by those of an inference backend which sample
+the selected model.
+"""
+function parameters_valid_of_selected_model(::Tuple{Vararg{ValidByDefault}}, index::Integer)
+    return ValidByDefault()
+end
+function parameters_valid_of_selected_model(parameters_valid::Tuple, index::Integer)
+    return select_by_index(map(parameters_valid_as_flag, parameters_valid), index)
+end
+
+"""
+    parameters_valid_as_flag(parameters_valid)
+
+Return `parameters_valid`, what a model gave for it in its [`ModelOutput`](@ref), with
+`true` for [`ValidByDefault`](@ref), and as it is otherwise. Used by
+[`parameters_valid_of_selected_model`](@ref).
+"""
+parameters_valid_as_flag(::ValidByDefault) = true
+parameters_valid_as_flag(parameters_valid) = parameters_valid
 
 """
     states_kept_for_models(::Val{names}, invalid_models, previous_state, new_states)
@@ -749,11 +789,12 @@ end
 """
     stopping_criteria_of_models(::Val{names}, models, state, parameters)
 
-Return a tuple with whether [`stopping_criterion`](@ref) of each of `models`, a tuple of the
-models of a [`ModelSelection`](@ref), named in `names`, is met, each with its own state in
+Return a tuple with what [`stopping_criterion`](@ref) of each of `models`, a tuple of the
+models of a [`ModelSelection`](@ref), named in `names`, returns, each with its own state in
 `state`, the state of the selection, and its own parameters in `parameters`. The models are
-taken one at a time off the front of the tuple. Used by
-[`models_ruled_out_before_timestep`](@ref).
+taken one at a time off the front of the tuple. Used by the methods of
+[`timestep_model`](@ref) of a selection, by those of an inference backend, and by
+[`stopping_criterion_of_selection`](@ref).
 """
 stopping_criteria_of_models(::Val{()}, ::Tuple{}, state, parameters) = ()
 function stopping_criteria_of_models(
@@ -775,50 +816,50 @@ end
 
 Return whether [`stopping_criterion`](@ref) of every one of `models`, a tuple of the models
 of a [`ModelSelection`](@ref), named in `names`, is met, each with its own state in `state`
-and its own parameters in `parameters`, combined with `&`, so that a criterion that a
-compiler traces is combined too. Used by the methods of `stopping_criterion` of a selection
-when no model is selected for the whole session.
+and its own parameters in `parameters`, as [`stopping_criterion_of_both`](@ref) combines
+them, so that it is [`NoStoppingCriterion`](@ref) when any of them has none. The models are
+taken one at a time off the front of the tuple. Used by the methods of `stopping_criterion`
+of a selection when no model is selected for the whole session.
 """
-stopping_criterion_of_every_model(::Val{()}, ::Tuple{}, state, parameters) = true
+function stopping_criterion_of_every_model(
+    ::Val{names}, models::Tuple{Any}, state, parameters
+) where {names}
+    name = first(names)
+    return stopping_criterion(
+        only(models), state_of_model(state, Val(name)), getfield(parameters, name)
+    )
+end
 function stopping_criterion_of_every_model(
     ::Val{names}, models::Tuple, state, parameters
 ) where {names}
     name = first(names)
-    return stopping_criterion(
-        first(models), state_of_model(state, Val(name)), getfield(parameters, name)
-    ) & stopping_criterion_of_every_model(
-        Val(Base.tail(names)), Base.tail(models), state, parameters
+    return stopping_criterion_of_both(
+        stopping_criterion(
+            first(models), state_of_model(state, Val(name)), getfield(parameters, name)
+        ),
+        stopping_criterion_of_every_model(
+            Val(Base.tail(names)), Base.tail(models), state, parameters
+        ),
     )
 end
 
 """
-    stopping_criterion_of_selected_model(::Val{names}, models, state, parameters, index)
+    stopping_criterion_of_selected_model(criteria, index)
 
-Return whether [`stopping_criterion`](@ref) of the model at `index` in `models`, a tuple of
-the models of a [`ModelSelection`](@ref), named in `names`, is met, with its own state in
-`state` and its own parameters in `parameters`. Used by
+Return the stopping criterion of a [`ModelSelection`](@ref) per session whose selected model
+is the one at `index`, from `criteria`, a tuple with what [`stopping_criterion`](@ref) of
+each of its models returned: [`NoStoppingCriterion`](@ref) when every model has none, and
+otherwise whether that of the selected model is met, as [`stopping_criterion_is_met`](@ref)
+reads it, so that its type is the same whichever model is selected. Used by
 [`stopping_criterion_of_selection`](@ref).
 """
 function stopping_criterion_of_selected_model(
-    ::Val{names}, models::Tuple{Any}, state, parameters, index::Integer
-) where {names}
-    name = first(names)
-    return stopping_criterion(
-        first(models), state_of_model(state, Val(name)), getfield(parameters, name)
-    )
+    ::Tuple{Vararg{NoStoppingCriterion}}, index::Integer
+)
+    return NoStoppingCriterion()
 end
-function stopping_criterion_of_selected_model(
-    ::Val{names}, models::Tuple, state, parameters, index::Integer
-) where {names}
-    name = first(names)
-    if index == 1
-        return stopping_criterion(
-            first(models), state_of_model(state, Val(name)), getfield(parameters, name)
-        )
-    end
-    return stopping_criterion_of_selected_model(
-        Val(Base.tail(names)), Base.tail(models), state, parameters, index - 1
-    )
+function stopping_criterion_of_selected_model(criteria::Tuple, index::Integer)
+    return select_by_index(map(stopping_criterion_is_met, criteria), index)
 end
 
 """
@@ -832,10 +873,9 @@ by the method of `stopping_criterion` of a selection per session.
 """
 function stopping_criterion_of_selection(model, selected_model::Real, state, parameters)
     return stopping_criterion_of_selected_model(
-        Val(keys(model.models)),
-        values(model.models),
-        state,
-        parameters,
+        stopping_criteria_of_models(
+            Val(keys(model.models)), values(model.models), state, parameters
+        ),
         model_index(selected_model, Val(n_models(model))),
     )
 end
@@ -891,8 +931,9 @@ function selected_model_had_stopped_by_index(
     name = first(names)
     previous_state_of_model = state_of_model(previous_state, Val(name))
     parameters_of_model = getfield(parameters, name)
-    return stopping_criterion(only(models), previous_state_of_model, parameters_of_model) |
-           selected_model_had_stopped(
+    return stopping_criterion_is_met(
+        stopping_criterion(only(models), previous_state_of_model, parameters_of_model)
+    ) | selected_model_had_stopped(
         only(models),
         previous_state_of_model,
         state_of_model(new_state, Val(name)),

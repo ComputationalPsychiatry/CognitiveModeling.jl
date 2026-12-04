@@ -345,8 +345,9 @@ criterion on traced values returns a traced Bool, and the simulation is then mas
 of stopped, as `simulate_session` describes.
 
 # Implementation
-A model can add a method of this function. The default returns `false`, so a simulation
-never stops early.
+A model can add a method of this function, which returns a `Bool`, or a traced Bool under a
+compiler like Reactant.jl. The default returns [`NoStoppingCriterion`](@ref), so a
+simulation never stops early, and nothing checks the criterion.
 
 # Examples
 ```jldoctest
@@ -361,7 +362,7 @@ true
 ```
 """
 function stopping_criterion(model::AbstractTimestepModel, state, parameters)
-    return false
+    return NoStoppingCriterion()
 end
 
 """

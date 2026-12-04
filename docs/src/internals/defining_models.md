@@ -30,6 +30,14 @@ Public = false
 Pages = ["defining_models/utility_functions/read_parameters_valid.jl"]
 ```
 
+### Whether a stopping criterion is met
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["defining_models/utility_functions/read_stopping_criterion.jl"]
+```
+
 ### Comparing names
 
 ```@autodocs

@@ -751,25 +751,34 @@ end
                 first_context(selection, with_probabilities(probabilities, parameters)),
             )
         end
-        #The second model's parameters are invalid from the first timestep on, which matters only when it is selected
-        @test output_of(ModelSelection(models), [1.0, 0.0]).parameters_valid ===
-            ValidByDefault()
+        #The second model's parameters are invalid from the first timestep on, which matters only when it is selected. Since only one of the models gives ValidByDefault, the selection gives a Bool whichever is selected
+        @test output_of(ModelSelection(models), [1.0, 0.0]).parameters_valid === true
         @test output_of(ModelSelection(models), [0.0, 1.0]).parameters_valid === false
         @test output_of(ModelSelection(models, SelectedPerTimestep()), [1.0, 0.0]).parameters_valid ===
             true
         @test output_of(ModelSelection(models, SelectedPerTimestep()), [0.0, 1.0]).parameters_valid ===
             false
-        #A selection per session of models whose parameters are always valid leaves it at that, and a selection per timestep gives a Bool, since the model of a timestep can have stopped before it
+        #Models whose parameters are always valid and which have no stopping criterion are never ruled out, and a selection of them leaves it at that, in both timings
         always_valid = (; same=GivesTheSame(1), another=GivesTheSame(2))
         parameters_of_always_valid = (; same__bonus=0.0, another__bonus=0.0)
-        @test output_of(
-            ModelSelection(always_valid), [0.5, 0.5], parameters_of_always_valid
-        ).parameters_valid === ValidByDefault()
-        @test output_of(
-            ModelSelection(always_valid, SelectedPerTimestep()),
-            [0.5, 0.5],
-            parameters_of_always_valid,
-        ).parameters_valid === true
+        for timing in (SelectedPerSession(), SelectedPerTimestep())
+            @test output_of(
+                ModelSelection(always_valid, timing), [0.5, 0.5], parameters_of_always_valid
+            ).parameters_valid === ValidByDefault()
+        end
+        #Each model's flag, from whether its parameters are valid, whether it was ruled out and its criterion
+        valid_unless_ruled_out = CognitiveModeling.valid_unless_ruled_out
+        @test valid_unless_ruled_out(ValidByDefault(), true, NoStoppingCriterion()) ===
+            ValidByDefault()
+        @test valid_unless_ruled_out(ValidByDefault(), true, false) === false
+        @test valid_unless_ruled_out(ValidByDefault(), false, false) === true
+        @test valid_unless_ruled_out(true, true, NoStoppingCriterion()) === false
+        #The flag of the selected model has one type whichever is selected
+        selected_flag = CognitiveModeling.parameters_valid_of_selected_model
+        @test selected_flag((ValidByDefault(), ValidByDefault()), 2) === ValidByDefault()
+        @test selected_flag((ValidByDefault(), false), 1) === true
+        @test selected_flag((ValidByDefault(), false), 2) === false
+        @test @inferred(selected_flag((ValidByDefault(), false), 1)) === true
     end
 
     @testset "A model of a ModelSelection whose parameters turn invalid is ruled out for the rest of the session, and keeps the state it had before they did" begin
@@ -862,21 +871,43 @@ end
             same=(; n_timesteps),
             other=(; n_timesteps),
         )
-        #The model that gives the same choice never stops, so a selection without a selected model doesn't either
-        for (selected_model, stops) in ((1, false), (2, true), (NoValue(), false))
+        #With a selected model, the criterion is whether that of the selected model is met, a Bool also for the model without one. The model that gives the same choice never stops, so a selection without a selected model has no criterion
+        for (selected_model, after_two, after_three) in (
+            (1, false, false),
+            (2, false, true),
+            (NoValue(), NoStoppingCriterion(), NoStoppingCriterion()),
+        )
+            @test CognitiveModeling.stopping_criterion(
+                per_session, state_after(2, selected_model), bundled
+            ) === after_two
             @test CognitiveModeling.stopping_criterion(
                 per_session, state_after(3, selected_model), bundled
-            ) === stops
-            @test !CognitiveModeling.stopping_criterion(
-                per_session, state_after(2, selected_model), bundled
-            )
+            ) === after_three
         end
-        @test !CognitiveModeling.stopping_criterion(
-            per_timestep, state_after(2, 1), bundled
+        for n_timesteps in (2, 3)
+            @test CognitiveModeling.stopping_criterion(
+                per_timestep, state_after(n_timesteps, 1), bundled
+            ) === NoStoppingCriterion()
+        end
+
+        #A selection of models without a criterion has none either, whichever model is selected
+        without_criteria = ModelSelection((; same=GivesTheSame(1), another=GivesTheSame(2)))
+        bundled_without = CognitiveModeling.bundle_parameters(
+            without_criteria,
+            (; selection_probabilities=[0.5, 0.5], same__bonus=0.0, another__bonus=0.0),
         )
-        @test !CognitiveModeling.stopping_criterion(
-            per_timestep, state_after(3, 1), bundled
+        state_without(selected_model) = (;
+            selected_model,
+            log_model_selection_posterior=NoValue(),
+            invalid_models=(; same=false, another=false),
+            same=(; n_timesteps=3),
+            another=(; n_timesteps=3),
         )
+        for selected_model in (1, 2, NoValue())
+            @test CognitiveModeling.stopping_criterion(
+                without_criteria, state_without(selected_model), bundled_without
+            ) === NoStoppingCriterion()
+        end
 
         #Of two models that stop after three and five timesteps, a selection without a selected model stops when both have
         both_stop = (; early=StopsAndTurnsInvalid(), late=StopsAndTurnsInvalid())
@@ -1022,6 +1053,24 @@ end
         )
         @test had_stopped(simulation.states[2]) === false
         @test had_stopped(simulation.states[3]) === true
+    end
+
+    @testset "A simulation of a ModelSelection of models whose parameters are always valid and which have no stopping criterion checks neither, and its type is inferred" begin
+        always_valid = (; same=GivesTheSame(1), another=GivesTheSame(2))
+        parameters = (;
+            selection_probabilities=[0.5, 0.5], same__bonus=0.0, another__bonus=0.0
+        )
+        for timing in (SelectedPerSession(), SelectedPerTimestep())
+            selection = ModelSelection(always_valid, timing)
+            @test CognitiveModeling.stopping_criterion(
+                selection,
+                first_context(selection, parameters).previous_state,
+                CognitiveModeling.bundle_parameters(selection, parameters),
+            ) === NoStoppingCriterion()
+            simulation = @inferred simulate_on_fixed_rewards(selection, parameters)
+            @test simulation.n_timesteps == 6
+            @test simulation.last_timestep === nothing
+        end
     end
 
     @testset "The REPL shows a ModelSelection $form with its models, its markers and the names of them all, and errors name its models" for (
