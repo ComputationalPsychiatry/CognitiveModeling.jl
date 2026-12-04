@@ -145,6 +145,28 @@ function CognitiveModeling.stopping_criterion(
     return state.n_timesteps >= parameters.n_until_stopping
 end
 
+#Gives the choice 2, counts its timesteps, and has valid parameters only on a timestep with a reward
+struct InvalidWithoutReward <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::InvalidWithoutReward)
+    return ModelAttributes(;
+        parameters=(), states=:n_timesteps, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::InvalidWithoutReward, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(
+    model::InvalidWithoutReward, context::ModelContext
+)
+    return ModelOutput(
+        (; choice=Deterministic(2)),
+        (; n_timesteps=context.previous_state.n_timesteps + 1);
+        parameters_valid=context.input.reward > 0,
+    )
+end
+
 #Has the domains it is given for its reward and its choice
 struct HasDomainsOfData{Tinput_domains,Toutput_domains} <: AbstractCognitiveModel
     input_domains::Tinput_domains
@@ -334,6 +356,9 @@ end
         @test_throws "A ModelSelection of the models selected_model and other has a submodel named :selected_model, which is also one of its own names in attribute_names." select((;
             selected_model=Baseline(Means()), other=WithoutStates(Means())
         ),)
+        @test_throws "A ModelSelection of the models invalid_models and other has a submodel named :invalid_models, which is also one of its own names in attribute_names." select((;
+            invalid_models=Baseline(Means()), other=WithoutStates(Means())
+        ),)
         #A selection can be one of the models, with its parameters under both names
         nested = select((;
             both=ModelSelection(learner_and_reactive, SelectedPerTimestep()),
@@ -390,14 +415,14 @@ end
         ),)
     end
 
-    @testset "A ModelSelection $form has the selection probabilities as its own parameter, equal by default, and the selected model and the posterior as its own states" for (
+    @testset "A ModelSelection $form has the selection probabilities as its own parameter, equal by default, and the selected model, the posterior and the invalid models as its own states" for (
             form, select
         ) in forms
 
         selection = select(learner_and_reactive)
         @test @inferred(CognitiveModeling.attribute_names(selection)) === ModelAttributes(;
             parameters=:selection_probabilities,
-            states=(:selected_model, :log_model_selection_posterior),
+            states=(:selected_model, :log_model_selection_posterior, :invalid_models),
             inputs=:reward,
             outputs=:choice,
         )
@@ -410,7 +435,7 @@ end
         )
         #The state has the state of each model that has one, under the model's name
         @test attributes.states ===
-            (:selected_model, :log_model_selection_posterior, :learner)
+            (:selected_model, :log_model_selection_posterior, :invalid_models, :learner)
         @test attributes.inputs === (:reward,) && attributes.outputs === (:choice,)
         @test CognitiveModeling.submodels(selection) === learner_and_reactive
         @test CognitiveModeling.uses_submodel_prefixes(selection)
@@ -525,6 +550,7 @@ end
             (;
                 selected_model=draw(Xoshiro(1)).selected_model,
                 log_model_selection_posterior=NoValue(),
+                invalid_models=(; learner=false, reactive=false),
             ),
             (; learner=(; expected_reward=0.5)),
         )
@@ -596,8 +622,11 @@ end
             action -> action.confidence == action.choice / 10, simulation.actions[2:end]
         )
         @test Set(action.choice for action in simulation.actions[2:end]) == Set((1, 2))
-        @test first(simulation.states) ===
-            (; selected_model=NoValue(), log_model_selection_posterior=NoValue())
+        @test first(simulation.states) === (;
+            selected_model=NoValue(),
+            log_model_selection_posterior=NoValue(),
+            invalid_models=(; first=false, second=false),
+        )
         @test [state.selected_model for state in simulation.states[2:end]] == [action.choice for action in simulation.actions[2:end]]
     end
 
@@ -618,6 +647,7 @@ end
         @test output.new_state === (;
             selected_model=3,
             log_model_selection_posterior=NoValue(),
+            invalid_models=(; first=false, second=false, third=false),
             first=(; n_timesteps=1),
             second=(; n_timesteps=1),
             third=(; n_timesteps=1),
@@ -739,6 +769,79 @@ end
         ).parameters_valid === ValidByDefault()
     end
 
+    @testset "A model of a ModelSelection whose parameters turn invalid is ruled out for the rest of the session, and keeps the state it had before they did" begin
+        models = (; same=GivesTheSame(1), invalid=InvalidWithoutReward())
+        parameters = (; selection_probabilities=[1.0, 0.0], same__bonus=0.0)
+        rewards = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0]
+
+        #Per session, the model that isn't selected turns invalid on the third timestep, which has no reward, and keeps the count of timesteps from before it, while the simulation goes on
+        per_session = simulate_on_fixed_rewards(ModelSelection(models), parameters; rewards)
+        @test per_session.n_timesteps == 6
+        @test [state.invalid.n_timesteps for state in per_session.states] == [0, 1, 2, 2, 2, 2, 2]
+        @test [state.same.n_timesteps for state in per_session.states] == 0:6
+        @test [state.invalid_models for state in per_session.states] == [
+            fill((; same=false, invalid=false), 3)
+            fill((; same=false, invalid=true), 4)
+        ]
+
+        #Per timestep, the simulation stops on the first timestep after the third where the model is drawn, although its parameters are valid on that timestep on their own. The draws by hand: the first model when a uniform number is below its probability
+        per_timestep = ModelSelection(models, SelectedPerTimestep())
+        draws = let rng = Xoshiro(5)
+            [rand(rng) < 0.5 ? 1 : 2 for _ in 1:4]
+        end
+        @test draws == [2, 2, 1, 2]
+        simulation = @test_logs (
+            :warn, r"on timestep 4, so the simulation stopped after timestep 3"
+        ) simulate_on_fixed_rewards(
+            per_timestep,
+            merge(parameters, (; selection_probabilities=[0.5, 0.5]));
+            rewards,
+            rng=Xoshiro(5),
+        )
+        @test simulation.n_timesteps == 3
+        @test [state.selected_model for state in simulation.states[2:end]] == draws[1:3]
+        @test last(simulation.states).invalid_models === (; same=false, invalid=true)
+        @test last(simulation.states).invalid === (; n_timesteps=2)
+
+        #The rule is read from the state: the model's parameters are valid on a timestep with a reward, unless they turned invalid before, and the state keeps its type
+        context = first_context(
+            per_timestep, merge(parameters, (; selection_probabilities=[0.0, 1.0]))
+        )
+        ruled_out = ModelContext(
+            context.input,
+            merge(context.previous_state, (; invalid_models=(; same=false, invalid=true))),
+            context.previous_output,
+            context.parameters,
+            1,
+            Xoshiro(1),
+            EnvironmentStarts(),
+        )
+        valid_output = CognitiveModeling.timestep_model(per_timestep, context)
+        ruled_out_output = CognitiveModeling.timestep_model(per_timestep, ruled_out)
+        @test valid_output.parameters_valid === true
+        @test ruled_out_output.parameters_valid === false
+        @test ruled_out_output.new_state.invalid === (; n_timesteps=0)
+        @test typeof(ruled_out_output.new_state) === typeof(valid_output.new_state)
+    end
+
+    @testset "The state that a ModelSelection keeps for a model that is ruled out has the types of the state the model gave, through NamedTuples, tuples and arrays" begin
+        keep(invalid, previous, new) =
+            CognitiveModeling.state_kept_for_model(invalid, previous, new)
+        previous = (; count=1, values=[0.5, 0.25], pair=(1.0, :a), marker=nothing)
+        new = (; count=2, values=[0.75, 0.5], pair=(2.0, :b), marker=7)
+        @test keep(false, previous, new) === new
+        @test keep(true, previous, new) ==
+            (; count=1, values=[0.5, 0.25], pair=(1.0, :a), marker=7)
+        #A number before the first timestep takes the type of the new one, and a value of another kind keeps the new one
+        @test keep(true, (; value=1), (; value=2.5)) === (; value=1.0)
+        @test keep(true, (; value=[1, 2]), (; value=[2.5, 3.5])).value == [1.0, 2.0]
+        @test keep(true, (; value=[1, 2]), (; value=[2.5, 3.5])).value isa Vector{Float64}
+        @test keep(true, (; value=2.5), (; value=1)) === (; value=1)
+        @test keep(true, (; value=BeforeFirstTimestep()), (; value=3)) === (; value=3)
+        @test keep(true, (; a=1), (; b=2)) === (; b=2)
+        @test @inferred(keep(true, (; value=1), (; value=2.5))) === (; value=1.0)
+    end
+
     @testset "A ModelSelection per session stops when the selected model does, or when any of its models does when none is selected, and one per timestep when any of them does" begin
         models = (; same=GivesTheSame(1), other=StopsAndTurnsInvalid())
         parameters_of_these = (;
@@ -752,6 +855,7 @@ end
         state_after(n_timesteps, selected_model) = (;
             selected_model,
             log_model_selection_posterior=NoValue(),
+            invalid_models=(; same=false, other=false),
             same=(; n_timesteps),
             other=(; n_timesteps),
         )
@@ -803,7 +907,7 @@ end
               learner__learning_rate
               learner__inverse_temperature
               reactive__inverse_temperature
-            States: selected_model, log_model_selection_posterior, learner
+            States: selected_model, log_model_selection_posterior, invalid_models, learner
             Inputs: reward
             Outputs: choice"""
         @test repr(selection) == "ModelSelection (selection of models)"

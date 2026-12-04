@@ -78,7 +78,12 @@ using CognitiveModeling:
     check_probability_for_each_model,
     draw_model_index,
     map_of_model,
-    map_names_back
+    map_names_back,
+    no_model_invalid,
+    models_invalid_after_timestep,
+    valid_unless_ruled_out,
+    states_kept_for_models,
+    state_kept_for_model
 using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling: with_selection_states_saved
 using CognitiveModeling: marginal_distribution, conditional_distribution
