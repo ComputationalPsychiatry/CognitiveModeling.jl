@@ -435,21 +435,31 @@ function InitializationContext(;
 end
 
 #Makes the context of a submodel from that of its model, with the parameters under the submodel's name. The name is
-#a constant where a model writes it out, so with constant propagation the parameters' type is inferred
-Base.@constprop :aggressive function InitializationContext(
-    context::InitializationContext, name::Symbol
-)
+#a constant where a model writes it out, so with constant propagation the parameters' type is inferred. Julia does
+#that for small methods, so the error is thrown by a function of its own
+function InitializationContext(context::InitializationContext, name::Symbol)
     parameters = context.parameters
     #A submodel's parameters are a NamedTuple, empty if it has none, so a name of anything else is a mistake
     if !(hasfield(typeof(parameters), name) && getfield(parameters, name) isa NamedTuple)
-        throw(
-            ArgumentError(
-                "InitializationContext(context, $(repr(name))) makes the context of a submodel named $name, but the parameters of the context have no NamedTuple of a submodel's parameters under that name. Their names are $(keys(parameters)).",
-            ),
-        )
+        throw_no_submodel_parameters(name, parameters)
     end
     return InitializationContext(
         getfield(parameters, name), context.rng, context.who_starts
+    )
+end
+
+"""
+    throw_no_submodel_parameters(name, parameters)
+
+Throw the `ArgumentError` of [`InitializationContext`](@ref) for `name`, under which
+`parameters`, the parameters of a model, have no `NamedTuple` of a submodel's parameters,
+naming the parameters they have.
+"""
+@noinline function throw_no_submodel_parameters(name::Symbol, parameters)
+    throw(
+        ArgumentError(
+            "InitializationContext(context, $(repr(name))) makes the context of a submodel named $name, but the parameters of the context have no NamedTuple of a submodel's parameters under that name. Their names are $(keys(parameters)).",
+        ),
     )
 end
 
