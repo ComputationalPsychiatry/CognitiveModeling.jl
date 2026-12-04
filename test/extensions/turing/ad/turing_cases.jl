@@ -23,7 +23,8 @@ using CommonTestFunctionality
 # values in one vector in the order of the model. The cases are the shared inference cases whose variables are all
 # continuous, since a gradient can't go through a discrete one, such as an imputed choice: every model with its
 # environment, the imputed values of each continuous kind, sessions with continuous imputed values, and every parameter
-# model, on sessions without missing values
+# model, on sessions without missing values. Beside them, a selection of a model whose parameters turn invalid, which the
+# selection then keeps at its last valid state
 
 #A model of the sessions of a case, whose real parameters are variables with flat priors, so that its log density is the
 #sessions' own, and the gradient is that of the parameters and of the latent values. The environment's parameters are
@@ -65,6 +66,56 @@ Turing.@model function sessions_with_flat_priors(case)
     )
     return nothing
 end
+
+#A model whose level falls by its rate with each reward, whose parameters are invalid once the level isn't above zero, and
+#which chooses with a logit of its slope times the square root of the level before the timestep. The derivative of the
+#square root is infinite where the level is zero, and the level of a model which kept running after its parameters
+#turned invalid would fall below zero, which reverse mode then multiplies by zero into a gradient that isn't a number
+struct ShrinksUntilInvalid <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::ShrinksUntilInvalid)
+    return ModelAttributes(;
+        parameters=(:shrink_rate, :slope), states=:level, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::ShrinksUntilInvalid, context::InitializationContext
+)
+    return (; level=1.0)
+end
+function CognitiveModeling.timestep_model(model::ShrinksUntilInvalid, context::ModelContext)
+    level = context.previous_state.level
+    new_level = level - context.parameters.shrink_rate * context.input.reward
+    logit = context.parameters.slope * sqrt(max(level, zero(level))) - 1
+    return ModelOutput(
+        (; choice=BernoulliLogit(logit)),
+        (; level=new_level);
+        parameters_valid=new_level > 0,
+    )
+end
+
+#A session of a selection per session of the baseline and that model, which a fit sums out, on the rewards and choices of
+#the tests of selections. Its parameters turn invalid on the third timestep, at its shrink rate and at the rate a
+#quarter above it, where the cases are also prepared, and the selection keeps its level from before then. The selection
+#probabilities are fixed, as rational numbers, since finite differences would move them off a sum of 1
+const SHRINKING_SELECTION_CASE = (;
+    name="A selection per session of a model whose parameters turn invalid as its level falls",
+    session_info=SessionInfo(
+        ModelSelection((;
+            learner=Baseline(DistributionsJl()), shrinking=ShrinksUntilInvalid()
+        )),
+        (; reward=[1.0, 0.0, 1.0, 1.0, 0.0, 1.0]),
+        (; choice=[true, false, true, true, true, false]);
+        who_starts=EnvironmentStarts(),
+    ),
+    cognitive_parameters=(;
+        selection_probabilities=[1 // 2, 1 // 2],
+        learner__learning_rate=0.3,
+        learner__inverse_temperature=2.0,
+        shrinking__shrink_rate=0.6,
+        shrinking__slope=1.5,
+    ),
+    environment_parameters=(;),
+)
 
 #Whether every variable of a model is continuous, from values drawn from it: a floating-point number, or an array, a
 #tuple or a NamedTuple of them, such as the coefficients of a regression, or the Cholesky factor of a correlation matrix
@@ -174,6 +225,24 @@ function turing_cases()
         )
         push!(cases, log_density_case(case.name, model, InitFromPrior()))
     end
+    #The selection with a model whose parameters turn invalid
+    case = SHRINKING_SELECTION_CASE
+    push!(
+        cases,
+        log_density_case(
+            case.name,
+            session_with_flat_priors(case),
+            InitFromParams(
+                (; real_parameters=real_numbers(case.cognitive_parameters)), InitFromPrior()
+            ),
+            session_model(
+                TuringBackend(),
+                case.session_info,
+                case.cognitive_parameters,
+                case.environment_parameters,
+            ),
+        ),
+    )
     return filter(case -> case !== nothing && !isempty(case.x), cases)
 end
 

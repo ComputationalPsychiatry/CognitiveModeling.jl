@@ -18,6 +18,7 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
             log_model_selection_posterior=log_probabilities_of_models(
                 model, context.parameters.selection_probabilities
             ),
+            invalid_models=no_model_invalid(model),
         ),
         state,
     )
@@ -37,7 +38,14 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
         ),
         false,
     )
-    return merge((; selected_model, log_model_selection_posterior=NoValue()), state)
+    return merge(
+        (;
+            selected_model,
+            log_model_selection_posterior=NoValue(),
+            invalid_models=no_model_invalid(model),
+        ),
+        state,
+    )
 end
 
 #A selection per timestep selects no model before the first timestep
@@ -51,7 +59,12 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
         false,
     )
     return merge(
-        (; selected_model=NoValue(), log_model_selection_posterior=NoValue()), state
+        (;
+            selected_model=NoValue(),
+            log_model_selection_posterior=NoValue(),
+            invalid_models=no_model_invalid(model),
+        ),
+        state,
     )
 end
 
@@ -277,7 +290,159 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
     end
 end
 
-#A timestep of a selection per session which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the posterior probability of each model given the outputs of the session before, which the state keeps. The state is updated by this timestep's outputs once they are known, by state_after_outputs
+"""
+    LogProbabilityOfValidModels(log_probability)
+
+What a [`ModelSelection`](@ref) whose selected model a fit sums out gives for
+`parameters_valid` on a timestep: `log_probability` is the logarithm of the probability that
+the outputs of the timestep come from one of its models which can give them, the sum of the
+weights of the models whose parameters are valid, as [`weights_of_valid_models`](@ref) gives
+it. The parameters of the selection are valid when that probability is above zero. A fitted
+session adds the logarithm to the log density of the parameters, in
+[`turing_run_timestep_one_model`](@ref), and a selection whose model it is takes it into the
+weight of that model instead, so that it counts when that model gives the outputs. It is
+combined with what the other model of a session gives by
+[`CognitiveModeling.combine_parameters_valid`](@ref).
+"""
+struct LogProbabilityOfValidModels{Tlog_probability<:Real}
+    log_probability::Tlog_probability
+end
+
+#The parameters are valid when the probability is above zero
+function CognitiveModeling.parameters_are_valid(
+    parameters_valid::LogProbabilityOfValidModels
+)
+    return !is_minus_infinity(parameters_valid.log_probability)
+end
+
+#Combined with what the other model of a session gives: valid by default leaves it as it is, a flag that is false makes the probability zero, and two probabilities multiply
+function CognitiveModeling.combine_parameters_valid(
+    parameters_valid::LogProbabilityOfValidModels, ::ValidByDefault
+)
+    return parameters_valid
+end
+function CognitiveModeling.combine_parameters_valid(
+    ::ValidByDefault, parameters_valid::LogProbabilityOfValidModels
+)
+    return parameters_valid
+end
+function CognitiveModeling.combine_parameters_valid(
+    parameters_valid::LogProbabilityOfValidModels,
+    other_parameters_valid::LogProbabilityOfValidModels,
+)
+    return LogProbabilityOfValidModels(
+        parameters_valid.log_probability + other_parameters_valid.log_probability
+    )
+end
+function CognitiveModeling.combine_parameters_valid(
+    parameters_valid::LogProbabilityOfValidModels, other_parameters_valid
+)
+    return LogProbabilityOfValidModels(
+        log_weight_if_valid(parameters_valid.log_probability, other_parameters_valid)
+    )
+end
+function CognitiveModeling.combine_parameters_valid(
+    other_parameters_valid, parameters_valid::LogProbabilityOfValidModels
+)
+    return combine_parameters_valid(parameters_valid, other_parameters_valid)
+end
+
+"""
+    log_probability_of_valid_models(parameters_valid)
+
+Return the logarithm of the probability in `parameters_valid`, what a model gave for it on a
+timestep of a fitted session, when it is a [`LogProbabilityOfValidModels`](@ref), and
+`nothing` otherwise. Used by [`turing_run_timestep_one_model`](@ref), which adds it to the
+log density.
+"""
+log_probability_of_valid_models(parameters_valid) = nothing
+function log_probability_of_valid_models(parameters_valid::LogProbabilityOfValidModels)
+    return parameters_valid.log_probability
+end
+
+"""
+    log_weights_without_invalid_models(log_weights, invalid_models)
+
+Return `log_weights`, a tuple with the logarithm of the weight of each model of a
+[`ModelSelection`](@ref) whose selected model a fit sums out on a timestep, with `-Inf` for
+each model whose parameters were invalid on a timestep before, as `invalid_models`, the
+state of the selection before the timestep, says, so that such a model has a weight of zero
+for the rest of the session. Used by the methods of [`turing_timestep_model`](@ref) of a
+selection whose selected model a fit sums out, before [`weights_of_valid_models`](@ref).
+"""
+function log_weights_without_invalid_models(log_weights::Tuple, invalid_models::NamedTuple)
+    return map(
+        (log_weight, invalid) -> ifelse(invalid, oftype(log_weight, -Inf), log_weight),
+        log_weights,
+        values(invalid_models),
+    )
+end
+
+"""
+    weights_of_valid_models(log_weights, parameters_valid)
+
+Return the weights with which a [`ModelSelection`](@ref) whose selected model a fit sums out
+mixes the outputs of a timestep, from `log_weights`, a tuple with the logarithm of the
+weight of each model before the timestep, and `parameters_valid`, a tuple with what each
+model gave for `parameters_valid` in its [`ModelOutput`](@ref). A model whose parameters are
+invalid can't give the outputs, so its weight is zero, and the weight of a model which is
+itself such a selection is times the probability in its
+[`LogProbabilityOfValidModels`](@ref). It returns a `NamedTuple` with `log_weights`, the
+logarithms of the weights, made to sum to 1, and `parameters_valid`, the
+`LogProbabilityOfValidModels` of the selection, with the logarithm of the sum of the weights
+before they are made to sum to 1. When that sum is zero, the weights are as they were. When
+the parameters of every model are [`ValidByDefault`](@ref), the weights are as they are and
+`parameters_valid` is `ValidByDefault()`. Used by the methods of
+[`turing_timestep_model`](@ref) of a selection whose selected model a fit sums out.
+"""
+function weights_of_valid_models(
+    log_weights::Tuple, parameters_valid::Tuple{Vararg{ValidByDefault}}
+)
+    return (; log_weights, parameters_valid=ValidByDefault())
+end
+function weights_of_valid_models(log_weights::Tuple, parameters_valid::Tuple)
+
+    #The weight of a model whose parameters are invalid is zero, and that of a selection is times the probability that one of its models which can give the outputs gives them
+    log_weights_of_valid = map(log_weight_if_valid, log_weights, parameters_valid)
+
+    #The weights are made to sum to 1, unless they are all zero, when they are left as they were
+    log_total = logsumexp(log_weights_of_valid)
+    any_valid = !is_minus_infinity(log_total)
+    made_to_sum_to_one = map(
+        (log_weight, log_weight_of_valid) -> ifelse(
+            any_valid,
+            log_weight_of_valid - log_total,
+            oftype(log_weight_of_valid - log_total, log_weight),
+        ),
+        log_weights,
+        log_weights_of_valid,
+    )
+    return (;
+        log_weights=made_to_sum_to_one,
+        parameters_valid=LogProbabilityOfValidModels(log_total),
+    )
+end
+
+"""
+    log_weight_if_valid(log_weight, parameters_valid)
+
+Return `log_weight`, the logarithm of the weight of a model of a [`ModelSelection`](@ref)
+whose selected model a fit sums out, given `parameters_valid`, what the model gave for it on
+a timestep: as it is when the model's parameters are valid, `-Inf` when they aren't, and
+with the logarithm of the probability in a [`LogProbabilityOfValidModels`](@ref) added, as
+[`add_log_density`](@ref) adds it, for a model which is itself such a selection. Used by
+[`weights_of_valid_models`](@ref).
+"""
+function log_weight_if_valid(log_weight, parameters_valid::LogProbabilityOfValidModels)
+    return add_log_density(log_weight, parameters_valid.log_probability)
+end
+function log_weight_if_valid(log_weight, parameters_valid)
+    return ifelse(
+        parameters_are_valid(parameters_valid), log_weight, oftype(log_weight, -Inf)
+    )
+end
+
+#A timestep of a selection per session which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the posterior probability of each model given the outputs of the session before, which the state keeps. A model whose parameters are invalid can't give the outputs, so its weight is zero from this timestep on, and it keeps the state it had before they turned invalid. The probability that a model which can give the outputs does is what the selection gives for parameters_valid. The state is updated by this timestep's outputs once they are known, by state_after_outputs
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerSession,MarginalizedFitting}, context::ModelContext
 )
@@ -287,18 +452,38 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-    log_weights = context.previous_state.log_model_selection_posterior
+    invalid_models = models_invalid_after_timestep(
+        context.previous_state.invalid_models, each_model.parameters_valid
+    )
+    weights = weights_of_valid_models(
+        log_weights_without_invalid_models(
+            Tuple(context.previous_state.log_model_selection_posterior),
+            context.previous_state.invalid_models,
+        ),
+        each_model.parameters_valid,
+    )
     return ModelOutput(
-        mix_each_output(Tuple(log_weights), each_model.outputs),
+        mix_each_output(weights.log_weights, each_model.outputs),
         merge(
-            (; selected_model=NoValue(), log_model_selection_posterior=log_weights),
-            each_model.new_state,
+            (;
+                selected_model=NoValue(),
+                log_model_selection_posterior=NamedTuple{keys(model.models)}(
+                    weights.log_weights
+                ),
+                invalid_models,
+            ),
+            states_kept_for_models(
+                Val(keys(each_model.new_state)),
+                invalid_models,
+                context.previous_state,
+                each_model.new_state,
+            ),
         );
-        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+        parameters_valid=weights.parameters_valid,
     )
 end
 
-#A timestep of a selection per session which a fit samples: every model runs, so that the variables of each are there whichever is selected, and each output has what the selected model gives for it
+#A timestep of a selection per session which a fit samples: every model runs, so that the variables of each are there whichever is selected, and each output has what the selected model gives for it. A model whose parameters are invalid keeps the state it had before they turned invalid
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerSession,SampledFitting}, context::ModelContext
 )
@@ -308,20 +493,35 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
+    invalid_models = models_invalid_after_timestep(
+        context.previous_state.invalid_models, each_model.parameters_valid
+    )
     index = model_index(context.previous_state.selected_model, Val(n_models(model)))
     return ModelOutput(
         combine_each_output(
             given_by_models -> selected_output(index, given_by_models), each_model.outputs
         ),
         merge(
-            (; selected_model=index, log_model_selection_posterior=NoValue()),
-            each_model.new_state,
+            (;
+                selected_model=index,
+                log_model_selection_posterior=NoValue(),
+                invalid_models,
+            ),
+            states_kept_for_models(
+                Val(keys(each_model.new_state)),
+                invalid_models,
+                context.previous_state,
+                each_model.new_state,
+            ),
         );
-        parameters_valid=select_by_index(each_model.parameters_valid, index),
+        parameters_valid=valid_unless_ruled_out(
+            select_by_index(each_model.parameters_valid, index),
+            select_by_index(values(context.previous_state.invalid_models), index),
+        ),
     )
 end
 
-#A timestep of a selection per timestep which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the selection probabilities. The state has the posterior probability of each model of the timestep once its outputs are known, from state_after_outputs
+#A timestep of a selection per timestep which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the selection probabilities. A model whose parameters are invalid can't give the outputs, so its weight is zero from this timestep to the end of the session, and it keeps the state it had before they turned invalid. The probability that a model which can give the outputs is selected is what the selection gives for parameters_valid. The state has the posterior probability of each model of the timestep once its outputs are known, from state_after_outputs
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerTimestep,MarginalizedFitting}, context::ModelContext
 )
@@ -331,20 +531,42 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-    log_weights = log_probabilities_of_models(
-        model, context.parameters.selection_probabilities
+    invalid_models = models_invalid_after_timestep(
+        context.previous_state.invalid_models, each_model.parameters_valid
+    )
+    weights = weights_of_valid_models(
+        log_weights_without_invalid_models(
+            Tuple(
+                log_probabilities_of_models(
+                    model, context.parameters.selection_probabilities
+                ),
+            ),
+            context.previous_state.invalid_models,
+        ),
+        each_model.parameters_valid,
     )
     return ModelOutput(
-        mix_each_output(Tuple(log_weights), each_model.outputs),
+        mix_each_output(weights.log_weights, each_model.outputs),
         merge(
-            (; selected_model=NoValue(), log_model_selection_posterior=log_weights),
-            each_model.new_state,
+            (;
+                selected_model=NoValue(),
+                log_model_selection_posterior=NamedTuple{keys(model.models)}(
+                    weights.log_weights
+                ),
+                invalid_models,
+            ),
+            states_kept_for_models(
+                Val(keys(each_model.new_state)),
+                invalid_models,
+                context.previous_state,
+                each_model.new_state,
+            ),
         );
-        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+        parameters_valid=weights.parameters_valid,
     )
 end
 
-#A timestep of a selection per timestep which a fit samples: the model of the timestep is a variable of the timestep, as in timesteps[3].selected_model, every model runs, and each output has what the selected model gives for it
+#A timestep of a selection per timestep which a fit samples: the model of the timestep is a variable of the timestep, as in timesteps[3].selected_model, every model runs, and each output has what the selected model gives for it. Only the selected model gives the outputs, so only its parameters must be valid, on this timestep and on every one before. A model whose parameters are invalid keeps the state it had before they turned invalid
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerTimestep,SampledFitting}, context::ModelContext
 )
@@ -358,16 +580,27 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
+    invalid_models = models_invalid_after_timestep(
+        context.previous_state.invalid_models, each_model.parameters_valid
+    )
     return ModelOutput(
         combine_each_output(
             given_by_models -> selected_output(selected_model, given_by_models),
             each_model.outputs,
         ),
         merge(
-            (; selected_model, log_model_selection_posterior=NoValue()),
-            each_model.new_state,
+            (; selected_model, log_model_selection_posterior=NoValue(), invalid_models),
+            states_kept_for_models(
+                Val(keys(each_model.new_state)),
+                invalid_models,
+                context.previous_state,
+                each_model.new_state,
+            ),
         );
-        parameters_valid=parameters_valid_in_every_model(each_model.parameters_valid),
+        parameters_valid=valid_unless_ruled_out(
+            select_by_index(each_model.parameters_valid, selected_model),
+            select_by_index(values(context.previous_state.invalid_models), selected_model),
+        ),
     )
 end
 
@@ -707,16 +940,45 @@ end
 ## Scoring and sampling them ##
 
 """
+    add_log_density(log_weight, log_density)
+
+Return `log_weight`, the logarithm of the weight of a model of a [`ModelSelection`](@ref)
+whose selected model a fit sums out, plus `log_density`, the log density of a value under
+the model's distribution, or `log_weight` itself when it is `-Inf`, for a model without
+weight, such as one whose parameters are invalid, whose density then adds nothing, also
+when it isn't a number. The result has the number type of the sum. Used wherever the
+weights of the models and the densities of values under them are added.
+"""
+function add_log_density(log_weight, log_density)
+    sum_of_logs = log_weight + log_density
+    return ifelse(
+        is_minus_infinity(log_weight), oftype(sum_of_logs, log_weight), sum_of_logs
+    )
+end
+
+"""
+    is_minus_infinity(log_number)
+
+Return whether `log_number`, the logarithm of a weight or of a density, is `-Inf`, from its
+value alone, also for a number that carries derivatives, such as a dual number of
+ForwardDiff.jl, whose `==` compares the derivatives too. Used by [`add_log_density`](@ref)
+and wherever the weights of the models of a [`ModelSelection`](@ref) are checked for zero.
+"""
+is_minus_infinity(log_number) = isinf(log_number) & (log_number < 0)
+
+"""
     log_density_of_mixture(mixture, value)
 
 Return the log density of `value` under `mixture`, a [`MixtureOfOutputs`](@ref): the
 logarithm of the sum of the densities of the models' distributions, each times its weight,
-from the logarithms of the weights. Used by its methods of `logpdf`.
+from the logarithms of the weights, as [`add_log_density`](@ref) adds them. Used by its
+methods of `logpdf`.
 """
 function log_density_of_mixture(mixture::MixtureOfOutputs, value)
     return logsumexp(
         map(
-            (log_weight, distribution) -> log_weight + logpdf(distribution, value),
+            (log_weight, distribution) ->
+                add_log_density(log_weight, logpdf(distribution, value)),
             mixture.log_weights,
             mixture.distributions_of_models,
         ),
@@ -894,8 +1156,9 @@ Return `log_weights`, a tuple with a number for each model of a [`ModelSelection
 with the log density of `value` under the model's distribution in the tuple
 `distributions_of_models` added to each, as [`log_density_of_value_to_condition_on`](@ref)
 gives it, which for a value whose other components are missing is that of the components in
-the data. From the logarithms of the weights, the outputs of
-a timestep are added one after another, which gives the logarithm of the weight of each
+the data, and as [`add_log_density`](@ref) adds it, so that a model without weight adds
+nothing. From the logarithms of the weights, the outputs of a timestep are added one after
+another, which gives the logarithm of the weight of each
 model times the densities of the values under it: the terms of the density of the values
 together, and the weights of the models given the values, before they are made to sum to
 one. The second form adds each of `values`, a tuple with the values of several outputs,
@@ -906,8 +1169,9 @@ those that are missing, by [`add_known_value`](@ref), and by the method of
 """
 function add_log_densities(log_weights::Tuple, distributions_of_models::Tuple, value)
     return map(
-        (log_weight, distribution) ->
-            log_weight + log_density_of_value_to_condition_on(distribution, value),
+        (log_weight, distribution) -> add_log_density(
+            log_weight, log_density_of_value_to_condition_on(distribution, value)
+        ),
         log_weights,
         distributions_of_models,
     )
@@ -945,7 +1209,7 @@ function log_weights_given_values(log_weights_before::Tuple, log_weights::Tuple)
     log_density_of_values = logsumexp(log_weights)
 
     #The weights as they are, with the number type of the others, when no model gives the values
-    if log_density_of_values == -Inf
+    if is_minus_infinity(log_density_of_values)
         return map(
             (log_weight_before, log_weight) -> oftype(log_weight, log_weight_before),
             log_weights_before,
@@ -1076,8 +1340,9 @@ function CognitiveModeling.conditional_distribution(
     mixture::MixtureOfOutputs, component, known_components
 )
     log_weights = map(
-        (log_weight, distribution) ->
-            log_weight + log_density_of_known_components(distribution, known_components),
+        (log_weight, distribution) -> add_log_density(
+            log_weight, log_density_of_known_components(distribution, known_components)
+        ),
         mixture.log_weights,
         mixture.distributions_of_models,
     )
@@ -1122,13 +1387,48 @@ end
 Return `state`, the new state that `model` gave on a timestep of a fitted session, once the
 outputs of the timestep are known: `outputs`, a `NamedTuple` with the values in the data and
 those imputed, for which `model` gave `output_distributions`. It is `state` as it is for
-every model but a [`ModelSelection`](@ref) whose selected model the fit sums out, whose
-state `log_model_selection_posterior` is updated by the outputs, as
-[`log_posterior_given_outputs`](@ref) gives it. Used by
+every model but a [`ModelSelection`](@ref). The state `log_model_selection_posterior` of a
+selection whose selected model the fit sums out is updated by the outputs, as
+[`log_posterior_given_outputs`](@ref) gives it, and the state of each of its models which is
+itself a selection is updated in the same way, with the distributions that the model gave
+and the outputs under its own names, as [`states_of_models_after_outputs`](@ref) does, on
+the hypothesis that the outputs came from that model. Used by
 [`turing_run_timestep_one_model`](@ref).
 """
 state_after_outputs(model, state, output_distributions, outputs) = state
 function state_after_outputs(
+    model::ModelSelection,
+    state::NamedTuple,
+    output_distributions::NamedTuple,
+    outputs::NamedTuple,
+)
+    return states_of_models_after_outputs(
+        Val(keys(model.models)),
+        Val(1),
+        model,
+        own_posterior_after_outputs(model, state, output_distributions, outputs),
+        output_distributions,
+        outputs,
+    )
+end
+
+"""
+    own_posterior_after_outputs(model, state, output_distributions, outputs)
+
+Return `state`, the state of `model`, a [`ModelSelection`](@ref), after a timestep, with its
+state `log_model_selection_posterior` given the outputs of the timestep, as
+[`log_posterior_given_outputs`](@ref) gives it, when a fit sums out the selected model, and
+as it is when the fit samples it. Used by [`state_after_outputs`](@ref).
+"""
+function own_posterior_after_outputs(
+    model::SelectionWith{<:AbstractSelectionTiming,SampledFitting},
+    state,
+    output_distributions,
+    outputs,
+)
+    return state
+end
+function own_posterior_after_outputs(
     model::SelectionWith{<:AbstractSelectionTiming,MarginalizedFitting},
     state::NamedTuple,
     output_distributions::NamedTuple{names},
@@ -1144,6 +1444,100 @@ function state_after_outputs(
         (; log_model_selection_posterior=NamedTuple{keys(model.models)}(log_posterior)),
     )
 end
+
+"""
+    states_of_models_after_outputs(::Val{names}, ::Val{index}, model, state,
+                                   output_distributions, outputs)
+
+Return `state`, the state of `model`, a [`ModelSelection`](@ref), after a timestep, with the
+state of each of its models which is itself a selection after the outputs of the timestep,
+from [`state_after_outputs`](@ref) of that model with the distributions that the model gave
+for the outputs, which `output_distributions`, what the selection gave for them, keeps, as
+[`distribution_of_model`](@ref) reads them, and with `outputs`, both under the model's own
+names, as the model's map of its outputs gives them. A model whose distributions aren't
+kept, such as one that isn't the selected model of a fit which samples it, when the models
+give distributions of different forms, keeps its state as it is. The models are named in
+`names`, from the one at `index` in the selection on, and taken one at a time. Used by
+`state_after_outputs`.
+"""
+function states_of_models_after_outputs(
+    ::Val{()}, ::Val, model, state, output_distributions, outputs
+)
+    return state
+end
+function states_of_models_after_outputs(
+    ::Val{names}, ::Val{index}, model, state, output_distributions, outputs
+) where {names,index}
+    name = first(names)
+    state = state_of_model_after_outputs(
+        getfield(model.models, name),
+        Val(name),
+        Val(index),
+        model,
+        state,
+        output_distributions,
+        outputs,
+    )
+    return states_of_models_after_outputs(
+        Val(Base.tail(names)), Val(index + 1), model, state, output_distributions, outputs
+    )
+end
+
+#A model which isn't a selection keeps its state, and one which is has it updated with the distributions it gave and the outputs, under its own names
+function state_of_model_after_outputs(
+    submodel, ::Val, ::Val, model, state, output_distributions, outputs
+)
+    return state
+end
+function state_of_model_after_outputs(
+    submodel::ModelSelection,
+    ::Val{name},
+    ::Val{index},
+    model,
+    state::NamedTuple,
+    output_distributions::NamedTuple,
+    outputs::NamedTuple,
+) where {name,index}
+    distributions_of_submodel = map(
+        output_distribution -> distribution_of_model(output_distribution, Val(index)),
+        output_distributions,
+    )
+    any(isnothing, values(distributions_of_submodel)) && return state
+    output_map = map_of_model(model.output_maps, Val(name))
+    state_of_submodel = getfield(state, name)
+    new_state_of_submodel = state_after_outputs(
+        submodel,
+        state_of_submodel,
+        map_names_back(distributions_of_submodel, output_map),
+        map_names_back(outputs, output_map),
+    )
+
+    #A selection whose parameters are invalid keeps the state it had before they turned invalid
+    kept = state_kept_for_model(
+        getfield(state.invalid_models, name), state_of_submodel, new_state_of_submodel
+    )
+    return merge(state, NamedTuple{(name,)}((kept,)))
+end
+
+"""
+    distribution_of_model(output_distribution, ::Val{index})
+
+Return the distribution that the model at `index` of a [`ModelSelection`](@ref) gave for an
+output on a timestep, from `output_distribution`, what the selection gave for it: a
+[`MixtureOfOutputs`](@ref), a [`JointlyMixedOutput`](@ref) and a [`SelectedOutput`](@ref)
+keep the distribution of each model, and the marker of an output that no model gave is the
+marker for each. What else a selection gives, such as what the selected model gave when the
+models give distributions of different forms, gives `nothing`. Used by
+[`states_of_models_after_outputs`](@ref).
+"""
+function distribution_of_model(
+    output_distribution::Union{MixtureOfOutputs,JointlyMixedOutput,SelectedOutput},
+    ::Val{index},
+) where {index}
+    return output_distribution.distributions_of_models[index]
+end
+distribution_of_model(output_distribution::AbstractNoValue, ::Val) = output_distribution
+distribution_of_model(output_distribution, ::Val) = nothing
 
 """
     log_posterior_given_outputs(log_weights, output_distributions, values)
@@ -1164,7 +1558,7 @@ function log_posterior_given_outputs(
         log_weights, output_distributions, values
     )
     log_density_of_values = logsumexp(log_weights_with_values)
-    log_density_of_values == -Inf && return log_weights_with_values
+    is_minus_infinity(log_density_of_values) && return log_weights_with_values
     return map(log_weight -> log_weight - log_density_of_values, log_weights_with_values)
 end
 

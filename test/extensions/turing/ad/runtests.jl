@@ -176,6 +176,15 @@ const KNOWN_FAILURES = [
         cases=["A regression with every kind of term, without missing values"],
     ),
     (;
+        bug="Enzyme reverse with runtime activity throws an EnzymeNoTypeError, \"Cannot deduce type of phi\", on full models of the selection of two models with three outputs each, per timestep, and per session with missing values. The state of a selection holds invalid_models, a Bool for each of its models, which LLVM loads together with the padding after them as one 64-bit integer, and Enzyme can't deduce the type of the padding where that integer goes through a phi node at the loop over the timesteps. The same flags as integers, which fill the 64 bits, are right, and so are forward mode with runtime activity and the other selections. Not reported yet",
+        backends=["Enzyme reverse, runtime activity"],
+        cases=[
+            "A selection per timestep of two models with several outputs, without missing values",
+            "A selection per timestep of two models with several outputs",
+            "A selection of one of two models with several outputs",
+        ],
+    ),
+    (;
         bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a session whose stopping criterion is met once a value passes a threshold, which the session checks on every timestep, ends on another timestep, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
         backends=["ReverseDiff, compiled tape"],
         only_when_prepared_elsewhere=true,

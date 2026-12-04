@@ -236,19 +236,27 @@ function domains_of_combined_model(
 end
 
 """
-    check_no_selection_summed_out_per_session(models)
+    check_no_selection_summed_out_per_session(models, timing)
 
-Throw an informative error if one of `models`, the models of a [`ModelSelection`](@ref), is
-itself a selection per session whose selected model a fit sums out, which only the session
-whose model it is updates the probabilities of its models for. Used by the constructor of
-`ModelSelection`.
+Throw an informative error if one of `models`, the models of a [`ModelSelection`](@ref)
+which selects its model when `timing` says, is itself a selection per session whose
+selected model a fit sums out, and `timing` is [`SelectedPerTimestep`](@ref). Such a
+selection updates the probabilities of its models with the outputs of every timestep, which
+on the timesteps of a selection per timestep come from any of its models. In a selection per
+session, the outputs of every timestep come from the selected model. Used by the
+constructor of `ModelSelection`.
 """
-function check_no_selection_summed_out_per_session(models::NamedTuple)
+function check_no_selection_summed_out_per_session(models::NamedTuple, ::SelectedPerSession)
+    return nothing
+end
+function check_no_selection_summed_out_per_session(
+    models::NamedTuple, ::SelectedPerTimestep
+)
     for (name, model) in pairs(models)
         if model isa SelectionWith{SelectedPerSession,MarginalizedFitting}
             throw(
                 ArgumentError(
-                    "The model $name of a ModelSelection is a ModelSelection per session whose selected model a fit sums out, which is the cognitive model or the environment of a session itself, since the session updates the probabilities of its models with the outputs of each timestep. Give it SampledFitting(), or give its models to the outer ModelSelection.",
+                    "The model $name of a ModelSelection per timestep is a ModelSelection per session whose selected model a fit sums out, which updates the probabilities of its models with the outputs of every timestep, but the outputs of each timestep of a selection per timestep can come from any of its models. Give it SampledFitting(), make the outer ModelSelection one per session, or give its models to the outer ModelSelection.",
                 ),
             )
         end
@@ -564,21 +572,152 @@ function select_by_index(values::Tuple, index::Integer)
     return index == 1 ? first(values) : select_by_index(Base.tail(values), index - 1)
 end
 
-"""
-    parameters_valid_in_every_model(parameters_valid)
+## The models whose parameters have turned invalid ##
 
-Return whether the parameters of every model of a [`ModelSelection`](@ref) are valid on a
-timestep, from `parameters_valid`, a tuple with what each model gave, combined with
-[`combine_parameters_valid`](@ref). Used when no model is selected for the whole session: by
-a selection per timestep, and by the models of an inference backend which sum the selected
-model out of a selection per session.
 """
-parameters_valid_in_every_model(::Tuple{}) = ValidByDefault()
-function parameters_valid_in_every_model(parameters_valid::Tuple)
-    return combine_parameters_valid(
-        first(parameters_valid),
-        parameters_valid_in_every_model(Base.tail(parameters_valid)),
+    no_model_invalid(model)
+
+Return the state `invalid_models` of `model`, a [`ModelSelection`](@ref), before its first
+timestep: `false` under the name of each of its models. Used by the methods of
+[`initialize_state`](@ref) of a selection, and by those of an inference backend.
+"""
+function no_model_invalid(model::ModelSelection)
+    return NamedTuple{keys(model.models)}(ntuple(_ -> false, Val(n_models(model))))
+end
+
+"""
+    models_invalid_after_timestep(invalid_models, parameters_valid)
+
+Return the state `invalid_models` of a [`ModelSelection`](@ref) after a timestep: whether
+the parameters of each of its models are invalid on the timestep or were on one before, from
+`invalid_models`, the state before the timestep, and `parameters_valid`, a tuple with what
+each model gave for it on the timestep, as [`parameters_are_valid`](@ref) reads it. They are
+combined with `|`, so that a flag that a compiler traces is combined too. Used by the
+methods of [`timestep_model`](@ref) of a selection, and by those of an inference backend.
+"""
+function models_invalid_after_timestep(
+    invalid_models::NamedTuple{names}, parameters_valid::Tuple
+) where {names}
+    return NamedTuple{names}(
+        map(
+            (invalid, valid) -> invalid | !parameters_are_valid(valid),
+            values(invalid_models),
+            parameters_valid,
+        ),
     )
+end
+
+"""
+    valid_unless_ruled_out(parameters_valid, invalid)
+
+Return whether the parameters of a model that a [`ModelSelection`](@ref) selected are valid
+on a timestep, from `parameters_valid`, what the model gave for it on the timestep, and
+`invalid`, whether they were invalid on a timestep before: [`ValidByDefault`](@ref) when the
+model gives it, and both combined with [`combine_parameters_valid`](@ref) otherwise. Used by
+the methods of [`timestep_model`](@ref) of a selection, and by those of an inference backend
+which sample the selected model.
+"""
+valid_unless_ruled_out(parameters_valid::ValidByDefault, invalid) = parameters_valid
+function valid_unless_ruled_out(parameters_valid, invalid)
+    return combine_parameters_valid(parameters_valid, !invalid)
+end
+
+"""
+    states_kept_for_models(::Val{names}, invalid_models, previous_state, new_states)
+
+Return the states that a [`ModelSelection`](@ref) keeps for its models after a timestep,
+under `names`, the names of the models that have a state: [`state_kept_for_model`](@ref) of
+each model's flag in `invalid_models`, the state `invalid_models` of the selection after the
+timestep, its state in `previous_state`, the state of the selection before the timestep, and
+its state in `new_states`, what the models gave. The models are taken one at a time. Used by
+the methods of [`timestep_model`](@ref) of a selection, and by those of an inference
+backend.
+"""
+states_kept_for_models(::Val{()}, invalid_models, previous_state, new_states) = (;)
+function states_kept_for_models(
+    ::Val{names}, invalid_models, previous_state, new_states
+) where {names}
+    name = first(names)
+    kept = state_kept_for_model(
+        getfield(invalid_models, name),
+        state_of_model(previous_state, Val(name)),
+        getfield(new_states, name),
+    )
+    return merge(
+        NamedTuple{(name,)}((kept,)),
+        states_kept_for_models(
+            Val(Base.tail(names)), invalid_models, previous_state, new_states
+        ),
+    )
+end
+
+"""
+    state_kept_for_model(invalid, previous_state, new_state)
+
+Return the state that a [`ModelSelection`](@ref) keeps for one of its models after a
+timestep: `new_state`, what the model gave, unless `invalid` says that the parameters of the
+model are invalid on the timestep or were on one before, when it is `previous_state`, the
+state the model started the timestep from, so that the model stays at the last state in
+which its parameters were valid. The state kept has the types of `new_state`, so that the
+state of the selection keeps its type from one timestep to the next: it goes through
+`NamedTuple`s, tuples and arrays, and a number of `previous_state` is converted to the type
+of the number of `new_state`, as a number before the first timestep to one that automatic
+differentiation tracks. Where the two hold values of different kinds, such as a marker
+before the first timestep and a number after it, the value of `new_state` is kept. Used by
+[`states_kept_for_models`](@ref), and by an inference backend for a selection that is a
+model of another.
+"""
+function state_kept_for_model(
+    invalid, previous_state::NamedTuple{names}, new_state::NamedTuple{names}
+) where {names}
+    return NamedTuple{names}(
+        state_kept_for_model(invalid, values(previous_state), values(new_state))
+    )
+end
+function state_kept_for_model(
+    invalid, previous_state::NTuple{n,Any}, new_state::NTuple{n,Any}
+) where {n}
+    return map(
+        (previous_value, new_value) ->
+            state_kept_for_model(invalid, previous_value, new_value),
+        previous_state,
+        new_state,
+    )
+end
+function state_kept_for_model(invalid, previous_state::Number, new_state::Number)
+    #A number of another type, such as one that automatic differentiation doesn't track, is converted to the type of the new one when it can be
+    if promote_type(typeof(previous_state), typeof(new_state)) !== typeof(new_state)
+        return new_state
+    end
+    return ifelse(invalid, convert(typeof(new_state), previous_state), new_state)
+end
+function state_kept_for_model(
+    invalid, previous_state::AbstractArray, new_state::AbstractArray
+)
+    #An array of another type is converted to an Array of the type of the new one when it can be
+    if typeof(previous_state) !== typeof(new_state) && !(
+        new_state isa Array &&
+        promote_type(eltype(previous_state), eltype(new_state)) === eltype(new_state) &&
+        ndims(previous_state) == ndims(new_state)
+    )
+        return new_state
+    end
+    previous_in_type_of_new = convert(typeof(new_state), previous_state)
+
+    #A traced condition selects one element at a time
+    if invalid isa Bool
+        return ifelse(invalid, previous_in_type_of_new, new_state)
+    end
+    return select_values(invalid, previous_in_type_of_new, new_state)
+end
+function state_kept_for_model(invalid, previous_state, new_state)
+    #Values of different kinds, and a value with one possible value, keep the new one, and others of the same type are selected as numbers are, unless the condition is traced
+    if typeof(previous_state) !== typeof(new_state) ||
+        Base.issingletontype(typeof(new_state)) ||
+        !(invalid isa Bool)
+        return new_state
+    end
+    return ifelse(invalid, previous_state, new_state)
 end
 
 ## The stopping criteria of the models ##
