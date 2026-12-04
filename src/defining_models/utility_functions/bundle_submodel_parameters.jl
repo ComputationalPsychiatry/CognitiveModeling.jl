@@ -265,29 +265,3 @@ end
     end
     return Expr(:tuple, Expr(:parameters, entries...))
 end
-
-## The context of a submodel ##
-
-"""
-    context_of_submodel(context::InitializationContext, name::Symbol)
-
-Return the [`InitializationContext`](@ref) of the submodel under `name` of a model whose
-context is `context`: with the submodel's parameters, which the model's parameters have
-under `name`, and the model's random number generator and who starts. A model of one's own
-writes the same context out, as [`AbstractSubmodel`](@ref) shows. Used by
-[`initial_state_of_each_model`](@ref), and by the models of an inference backend which start
-the models of a [`ModelSelection`](@ref).
-
-# Examples
-```jldoctest
-julia> context = InitializationContext((; perception = (; initial_value = 0.5)));
-
-julia> CognitiveModeling.context_of_submodel(context, :perception).parameters
-(initial_value = 0.5,)
-```
-"""
-function context_of_submodel(context::InitializationContext, name::Symbol)
-    return InitializationContext(
-        getfield(context.parameters, name), context.rng, context.who_starts
-    )
-end

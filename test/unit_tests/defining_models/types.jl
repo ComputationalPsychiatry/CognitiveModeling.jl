@@ -115,19 +115,33 @@ using Random: Xoshiro, default_rng
         @test_throws UndefKeywordError InitializationContext(; rng)
     end
 
-    @testset "A submodel's context has its own parameters, and the generator and who starts of its model" begin
+    @testset "A submodel's context, made from its model's and its name, has its own parameters, and the generator and who starts of its model" begin
         rng = Xoshiro(1)
         context = InitializationContext(
-            (; perception=(; initial_value=0.5), response=(;)), rng, EnvironmentStarts()
+            (; learning_rate=0.1, perception=(; initial_value=0.5), response=(;)),
+            rng,
+            EnvironmentStarts(),
         )
-        perception = CognitiveModeling.context_of_submodel(context, :perception)
+        perception = InitializationContext(context, :perception)
         @test perception.parameters === (; initial_value=0.5)
         @test perception.rng === rng
         @test perception.who_starts === EnvironmentStarts()
-        @test CognitiveModeling.context_of_submodel(context, :response).parameters === (;)
+        @test perception === InitializationContext(
+            context.parameters.perception, context.rng, context.who_starts
+        )
+        @test InitializationContext(context, :response).parameters === (;)
 
-        #It is internal: a model of one's own writes the context out
-        @test !Base.ispublic(CognitiveModeling, :context_of_submodel)
+        #With the name written out, as a model writes it, the type of the context is inferred
+        context_of_perception(context) = InitializationContext(context, :perception)
+        @test (@inferred context_of_perception(context)) === perception
+
+        #A name that has no submodel's parameters under it, as a misspelled name or one of the model's own parameters, is an informative error
+        @test_throws "no NamedTuple of a submodel's parameters under that name" InitializationContext(
+            context, :perceptoin
+        )
+        @test_throws "Their names are (:learning_rate, :perception, :response)" InitializationContext(
+            context, :learning_rate
+        )
     end
 
     @testset "ModelOutput only takes named output distributions" begin

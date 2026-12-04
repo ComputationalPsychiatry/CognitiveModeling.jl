@@ -450,15 +450,15 @@ named_state(::Val{name}, state) where {name} = NamedTuple{(name,)}((state,))
 Return the states that the models of a [`ModelSelection`](@ref) start from: the initial
 state of each of `models`, a tuple of its models, named in `names`, from
 [`initialize_state`](@ref) with the model's own context, which
-[`context_of_submodel`](@ref) makes from `context`, the [`InitializationContext`](@ref) of
-the selection, under the model's name, as [`named_state`](@ref) keeps it. The models are
+[`InitializationContext`](@ref) makes from `context`, the context of the selection, and the
+model's name, under which [`named_state`](@ref) keeps the state. The models are
 taken one at a time off the front of the tuple. Used by the methods of `initialize_state` of
 a selection.
 """
 initial_state_of_each_model(::Val{()}, ::Tuple{}, context) = (;)
 function initial_state_of_each_model(::Val{names}, models::Tuple, context) where {names}
     name = first(names)
-    state = initialize_state(first(models), context_of_submodel(context, name))
+    state = initialize_state(first(models), InitializationContext(context, name))
     return merge(
         named_state(Val(name), state),
         initial_state_of_each_model(Val(Base.tail(names)), Base.tail(models), context),
