@@ -756,17 +756,20 @@ end
             ValidByDefault()
         @test output_of(ModelSelection(models), [0.0, 1.0]).parameters_valid === false
         @test output_of(ModelSelection(models, SelectedPerTimestep()), [1.0, 0.0]).parameters_valid ===
-            ValidByDefault()
+            true
         @test output_of(ModelSelection(models, SelectedPerTimestep()), [0.0, 1.0]).parameters_valid ===
             false
-        #Models whose parameters are always valid leave it at that
+        #A selection per session of models whose parameters are always valid leaves it at that, and a selection per timestep gives a Bool, since the model of a timestep can have stopped before it
+        always_valid = (; same=GivesTheSame(1), another=GivesTheSame(2))
+        parameters_of_always_valid = (; same__bonus=0.0, another__bonus=0.0)
         @test output_of(
-            ModelSelection(
-                (; same=GivesTheSame(1), another=GivesTheSame(2)), SelectedPerTimestep()
-            ),
-            [0.5, 0.5],
-            (; same__bonus=0.0, another__bonus=0.0),
+            ModelSelection(always_valid), [0.5, 0.5], parameters_of_always_valid
         ).parameters_valid === ValidByDefault()
+        @test output_of(
+            ModelSelection(always_valid, SelectedPerTimestep()),
+            [0.5, 0.5],
+            parameters_of_always_valid,
+        ).parameters_valid === true
     end
 
     @testset "A model of a ModelSelection whose parameters turn invalid is ruled out for the rest of the session, and keeps the state it had before they did" begin
@@ -842,7 +845,7 @@ end
         @test @inferred(keep(true, (; value=1), (; value=2.5))) === (; value=1.0)
     end
 
-    @testset "A ModelSelection per session stops when the selected model does, or when any of its models does when none is selected, and one per timestep when any of them does" begin
+    @testset "A ModelSelection per session stops when the selected model does, or when every one of its models does when none is selected, and one per timestep when every one of them does" begin
         models = (; same=GivesTheSame(1), other=StopsAndTurnsInvalid())
         parameters_of_these = (;
             same__bonus=0.0, other__n_until_stopping=3, other__n_while_valid=10
@@ -859,7 +862,8 @@ end
             same=(; n_timesteps),
             other=(; n_timesteps),
         )
-        for (selected_model, stops) in ((1, false), (2, true), (NoValue(), true))
+        #The model that gives the same choice never stops, so a selection without a selected model doesn't either
+        for (selected_model, stops) in ((1, false), (2, true), (NoValue(), false))
             @test CognitiveModeling.stopping_criterion(
                 per_session, state_after(3, selected_model), bundled
             ) === stops
@@ -870,14 +874,48 @@ end
         @test !CognitiveModeling.stopping_criterion(
             per_timestep, state_after(2, 1), bundled
         )
-        @test CognitiveModeling.stopping_criterion(per_timestep, state_after(3, 1), bundled)
-        #A simulation of the selection per timestep ends after the three timesteps, whichever model gives the choices
+        @test !CognitiveModeling.stopping_criterion(
+            per_timestep, state_after(3, 1), bundled
+        )
+
+        #Of two models that stop after three and five timesteps, a selection without a selected model stops when both have
+        both_stop = (; early=StopsAndTurnsInvalid(), late=StopsAndTurnsInvalid())
+        bundled_both = CognitiveModeling.bundle_parameters(
+            ModelSelection(both_stop),
+            (;
+                selection_probabilities=[0.5, 0.5],
+                early__n_until_stopping=3,
+                early__n_while_valid=10,
+                late__n_until_stopping=5,
+                late__n_while_valid=10,
+            ),
+        )
+        state_of_both(n_early, n_late) = (;
+            selected_model=NoValue(),
+            log_model_selection_posterior=NoValue(),
+            invalid_models=(; early=false, late=false),
+            early=(; n_timesteps=n_early),
+            late=(; n_timesteps=n_late),
+        )
+        for selection in
+            (ModelSelection(both_stop), ModelSelection(both_stop, SelectedPerTimestep()))
+            @test !CognitiveModeling.stopping_criterion(
+                selection, state_of_both(3, 4), bundled_both
+            )
+            @test CognitiveModeling.stopping_criterion(
+                selection, state_of_both(3, 5), bundled_both
+            )
+        end
+
+        #A simulation of the selection per timestep goes on after the second model stops, with the first giving the choices, and keeps the second at the state in which it stopped
         simulation = simulate_on_fixed_rewards(
             per_timestep,
             with_probabilities([1.0, 0.0], parameters_of_these);
             rewards=ones(10),
         )
-        @test simulation.n_timesteps == 3
+        @test simulation.n_timesteps == 10
+        @test [state.other.n_timesteps for state in simulation.states] == [0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3]
+        @test [state.invalid_models.other for state in simulation.states] == [false, false, false, false, true, true, true, true, true, true, true]
 
         #An instantiated selection shows that its criterion is met, with the parameters of its models bundled
         agent = InstantiatedModel(
@@ -889,6 +927,101 @@ end
         @test endswith(
             repr("text/plain", agent), "Stopping criterion met: reset! to simulate it again"
         )
+    end
+
+    @testset "A model of a ModelSelection whose stopping criterion is met is ruled out from the next timestep on, and keeps the state in which it was met" begin
+        models = (; stops=StopsAndTurnsInvalid(), same=GivesTheSame(2))
+        parameters = (;
+            selection_probabilities=[0.0, 1.0],
+            stops__n_until_stopping=3,
+            stops__n_while_valid=10,
+            same__bonus=0.0,
+        )
+
+        #Per session, the model that isn't selected stops after the third timestep and keeps its count of timesteps, while the simulation goes on
+        per_session = simulate_on_fixed_rewards(ModelSelection(models), parameters)
+        @test per_session.n_timesteps == 6
+        @test [state.stops.n_timesteps for state in per_session.states] == [0, 1, 2, 3, 3, 3, 3]
+        @test [state.invalid_models for state in per_session.states] == [
+            fill((; stops=false, same=false), 4)
+            fill((; stops=true, same=false), 3)
+        ]
+
+        #Per timestep, drawing the model after it stopped ends the simulation before that timestep, as when a stopping criterion is met, without a warning. The draws by hand: the first model when a uniform number is below its probability
+        per_timestep = ModelSelection(models, SelectedPerTimestep())
+        draws = let rng = Xoshiro(5)
+            [rand(rng) < 0.5 ? 1 : 2 for _ in 1:3]
+        end
+        @test draws == [2, 2, 1]
+        simulation = @test_nowarn simulate_on_fixed_rewards(
+            per_timestep,
+            merge(
+                parameters,
+                (; selection_probabilities=[0.5, 0.5], stops__n_until_stopping=1),
+            );
+            rng=Xoshiro(5),
+        )
+        @test simulation.n_timesteps == 2
+        @test simulation.parameters_valid
+        @test [state.selected_model for state in simulation.states[2:end]] == draws[1:2]
+        @test last(simulation.states).invalid_models === (; stops=true, same=false)
+        @test last(simulation.states).stops === (; n_timesteps=1)
+
+        #When every model has stopped, the simulation ends before the next timestep, also without a warning
+        both_stop = ModelSelection(
+            (; early=StopsAndTurnsInvalid(), late=StopsAndTurnsInvalid()),
+            SelectedPerTimestep(),
+        )
+        parameters_of_both = (;
+            selection_probabilities=[0.0, 1.0],
+            early__n_until_stopping=2,
+            early__n_while_valid=10,
+            late__n_until_stopping=4,
+            late__n_while_valid=10,
+        )
+        simulation = @test_nowarn simulate_on_fixed_rewards(both_stop, parameters_of_both)
+        @test simulation.n_timesteps == 4
+        @test simulation.parameters_valid
+        @test [state.early.n_timesteps for state in simulation.states] == [0, 1, 2, 2, 2]
+
+        #A model whose criterion is met before the first timestep is ruled out from the first timestep on, and a simulation which draws it then has no timesteps. When the criterion of every model is met, no timestep can run
+        stopped_at_start = merge(parameters_of_both, (; early__n_until_stopping=0))
+        simulation = @test_nowarn simulate_on_fixed_rewards(both_stop, stopped_at_start)
+        @test simulation.n_timesteps == 4
+        @test [state.invalid_models.early for state in simulation.states] == [false, true, true, true, true]
+        @test [state.early.n_timesteps for state in simulation.states] == [0, 0, 0, 0, 0]
+        simulation = @test_nowarn simulate_on_fixed_rewards(
+            both_stop, merge(stopped_at_start, (; selection_probabilities=[1.0, 0.0]))
+        )
+        @test simulation.n_timesteps == 0
+        @test simulation.parameters_valid
+        @test_throws "already met before the first timestep" simulate_on_fixed_rewards(
+            both_stop, merge(stopped_at_start, (; late__n_until_stopping=0))
+        )
+
+        #A selection per timestep that is a model of another, and draws a model that had stopped, ends the simulation the same way
+        nested = ModelSelection(
+            (; inner=both_stop, same=GivesTheSame(2)), SelectedPerTimestep()
+        )
+        parameters_of_nested = (;
+            selection_probabilities=[1.0, 0.0],
+            inner__selection_probabilities=[1.0, 0.0],
+            inner__early__n_until_stopping=2,
+            inner__early__n_while_valid=10,
+            inner__late__n_until_stopping=4,
+            inner__late__n_while_valid=10,
+            same__bonus=0.0,
+        )
+        simulation = @test_nowarn simulate_on_fixed_rewards(nested, parameters_of_nested)
+        @test simulation.n_timesteps == 2
+        @test simulation.parameters_valid
+        #The model that the inner selection draws has stopped after the second timestep, not after the first
+        bundled_nested = CognitiveModeling.bundle_parameters(nested, parameters_of_nested)
+        had_stopped(state) = CognitiveModeling.selected_model_had_stopped(
+            nested, state, state, bundled_nested
+        )
+        @test had_stopped(simulation.states[2]) === false
+        @test had_stopped(simulation.states[3]) === true
     end
 
     @testset "The REPL shows a ModelSelection $form with its models, its markers and the names of them all, and errors name its models" for (

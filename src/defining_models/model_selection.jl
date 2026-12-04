@@ -121,21 +121,25 @@ out updates them with the outputs of every timestep, so it can be one of the mod
 selection per session, but not of a selection per timestep, where [`SampledFitting`](@ref)
 can be given to it instead.
 
-A model whose parameters are invalid on a timestep can't give the outputs of that timestep,
-nor of any after it in the session: it is ruled out. The state `invalid_models` has `true`
-under the name of each model that is ruled out, and `false` under the others. A model that
-is ruled out keeps the state it had before its parameters turned invalid, and runs from it
-on every timestep after. In a simulation, and in a fit which samples the selected model, the
-parameters of the selection are valid on a timestep when the selected model isn't ruled out.
-In a fit which sums the selected model out, an inference backend gives a model that is ruled
-out a weight of zero, and the parameters of the selection are invalid when every model is
-ruled out that has a weight above zero. So the posterior probability of a model is the same
-in both fits, and includes the probability, under its prior, that its parameters are valid.
-The [`CognitiveModeling.stopping_criterion`](@ref) of a selection per session is met when
-that of the selected model is, or that of any of its models when no model is selected, as in
-a fit which sums the selected model out, and that of a selection per timestep when that of
-any of its models is. The models are kept in the field `models`, the maps in `input_maps`
-and `output_maps`, and the markers in `timing` and `fitting`.
+A model can't give the outputs of a timestep on which its parameters are invalid, nor of any
+after it in the session, nor of a timestep after its
+[`CognitiveModeling.stopping_criterion`](@ref) is met: it is ruled out. The state
+`invalid_models` has `true` under the name of each model that is ruled out on a timestep,
+and `false` under the others. A model that is ruled out keeps the state it had before the
+first timestep on which it is ruled out, and runs from it on every timestep after. In a
+simulation, and in a fit which samples the selected model, the parameters of the selection
+are valid on a timestep when the selected model isn't ruled out, and a simulation whose
+selected model had stopped ends there, as when a stopping criterion is met, without a
+warning. In a fit which sums the selected model out, an inference backend gives a model that
+is ruled out a weight of zero, and the parameters of the selection are invalid when every
+model is ruled out that has a weight above zero. So the posterior probability of a model is
+the same in both fits, and includes the probability, under its prior, that its parameters
+are valid and that it doesn't stop before the session ends. The stopping criterion of a
+selection per session is met when that of the selected model is, or that of every one of its
+models when no model is selected, as in a fit which sums the selected model out, and that of
+a selection per timestep when that of every one of its models is. The models are kept in the
+field `models`, the maps in `input_maps` and `output_maps`, and the markers in `timing` and
+`fitting`.
 
 # Examples
 ```jldoctest
@@ -243,7 +247,7 @@ submodels(model::ModelSelection) = model.models
 uses_submodel_prefixes(model::ModelSelection) = true
 
 ## The names, the defaults and the domains ##
-#The selection's own parameter is the probability of each model, and its own states are the selected model, the posterior probability of each model and whether the parameters of each have turned invalid. Its inputs and outputs are those that its models share
+#The selection's own parameter is the probability of each model, and its own states are the selected model, the posterior probability of each model and whether each is ruled out. Its inputs and outputs are those that its models share
 function attribute_names(
     ::ModelSelection{<:Any,<:Any,<:Any,Tinputs,Toutputs}
 ) where {Tinputs,Toutputs}
@@ -285,7 +289,7 @@ function output_domains(model::ModelSelection)
 end
 
 ## Running the models in a simulation ##
-#A selection per session draws its model before the first timestep, and its state has the state of each model that has one, under the model's name. No model's parameters have turned invalid yet
+#A selection per session draws its model before the first timestep, and its state has the state of each model that has one, under the model's name. No model is ruled out yet
 function initialize_state(
     model::SelectionWith{SelectedPerSession}, context::InitializationContext
 )
@@ -335,12 +339,13 @@ function timestep_model(model::SelectionWith{SelectedPerSession}, context::Model
         Val(keys(model.models)), values(model.models), model, context
     )
 
-    #A model whose parameters are invalid on this timestep, or were on one before, is ruled out for the rest of the session, and keeps the state it had before they turned invalid
-    invalid_models = models_invalid_after_timestep(
-        context.previous_state.invalid_models, each_model.parameters_valid
+    #A model is ruled out for the rest of the session from the first timestep on which its parameters are invalid, or after its stopping criterion is met, and keeps the state it had before
+    ruled_out = models_ruled_out_before_timestep(
+        model, context.previous_state, context.parameters
     )
+    invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
 
-    #The outputs are those of the model selected for the session, whose parameters must be valid, and the state has the state of every model
+    #The outputs are those of the model selected for the session, whose parameters must be valid, and the state has the state of every model. The selected model is never ruled out on a timestep that counts, since the session ends when its parameters turn invalid or its stopping criterion is met
     index = model_index(context.previous_state.selected_model, Val(n_models(model)))
     return ModelOutput(
         select_by_index(each_model.outputs, index),
@@ -357,10 +362,7 @@ function timestep_model(model::SelectionWith{SelectedPerSession}, context::Model
                 each_model.new_state,
             ),
         );
-        parameters_valid=valid_unless_ruled_out(
-            select_by_index(each_model.parameters_valid, index),
-            select_by_index(values(context.previous_state.invalid_models), index),
-        ),
+        parameters_valid=select_by_index(each_model.parameters_valid, index),
     )
 end
 
@@ -371,10 +373,11 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
         Val(keys(model.models)), values(model.models), model, context
     )
 
-    #A model whose parameters are invalid on this timestep, or were on one before, is ruled out for the rest of the session, and keeps the state it had before they turned invalid
-    invalid_models = models_invalid_after_timestep(
-        context.previous_state.invalid_models, each_model.parameters_valid
+    #A model is ruled out for the rest of the session from the first timestep on which its parameters are invalid, or after its stopping criterion is met, and keeps the state it had before
+    ruled_out = models_ruled_out_before_timestep(
+        model, context.previous_state, context.parameters
     )
+    invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
 
     #Draw the model of the timestep with the probabilities
     probabilities = check_probability_for_each_model(
@@ -382,7 +385,7 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
     )
     index = draw_model_index(context.rng, probabilities)
 
-    #The outputs are those of the model that was drawn, whose parameters must be valid on this timestep and on every one before, and the state has the state of every model
+    #The outputs are those of the model that was drawn, whose parameters must be valid on this timestep and which mustn't be ruled out before it, and the state has the state of every model
     return ModelOutput(
         select_by_index(each_model.outputs, index),
         merge(
@@ -400,19 +403,19 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
         );
         parameters_valid=valid_unless_ruled_out(
             select_by_index(each_model.parameters_valid, index),
-            select_by_index(values(context.previous_state.invalid_models), index),
+            select_by_index(values(ruled_out), index),
         ),
     )
 end
 
-#A selection per session stops when its selected model does, and when no model is selected, as in a fit which sums it out, when any of them does
+#A selection per session stops when its selected model does, and when no model is selected, as in a fit which sums it out, when every one of them does
 function stopping_criterion(model::SelectionWith{SelectedPerSession}, state, parameters)
     return stopping_criterion_of_selection(model, state.selected_model, state, parameters)
 end
 
-#A selection per timestep stops when any of its models does, since each of them can give the outputs of the next timestep
+#A selection per timestep stops when every one of its models does. A model that stops before the others is ruled out from the next timestep on
 function stopping_criterion(model::SelectionWith{SelectedPerTimestep}, state, parameters)
-    return stopping_criterion_of_any_model(
+    return stopping_criterion_of_every_model(
         Val(keys(model.models)), values(model.models), state, parameters
     )
 end

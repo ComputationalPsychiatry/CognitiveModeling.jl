@@ -80,6 +80,7 @@ using CognitiveModeling:
     map_of_model,
     map_names_back,
     no_model_invalid,
+    models_ruled_out_before_timestep,
     models_invalid_after_timestep,
     valid_unless_ruled_out,
     states_kept_for_models,

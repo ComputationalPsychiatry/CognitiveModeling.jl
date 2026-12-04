@@ -500,9 +500,10 @@ Return the [`SessionTrajectories`](@ref) of a simulation or of a fitted session:
 in `storage`, with the cognitive model's under `states`, `observations`, `actions` and
 `action_distributions` and the environment's under `environment`, and then the other
 arguments as given, with which states hold the state of a submodel, from
-[`submodel_states_of`](@ref), for models with submodels. The `storage` of a fitted session without an environment has no
-`environment`, and its trajectories have [`NoEnvironment`](@ref) there. Used by
-[`simulate_session`](@ref), [`simulate_session!`](@ref) and fitted sessions.
+[`submodel_states_of`](@ref), for models with submodels. The `storage` of a fitted session
+without an environment has no `environment`, and its trajectories have
+[`NoEnvironment`](@ref) there. Used by [`simulate_session`](@ref),
+[`simulate_session!`](@ref) and fitted sessions.
 """
 function saved_trajectories(
     storage::NamedTuple,
@@ -877,7 +878,17 @@ function simulate_remaining_timesteps(
             return simulate_remaining_timesteps_masked(
                 store_timestep_values!(storage, timestep_values.saved, t + offset),
                 count_masked_timestep(
-                    masking_before_timestep(previous_timestep_values, t), timestep_values, t
+                    masking_before_timestep(previous_timestep_values, t),
+                    timestep_values,
+                    t,
+                    selected_model_of_either_had_stopped(
+                        cognitive_model,
+                        environment,
+                        previous_timestep_values,
+                        timestep_values,
+                        cognitive_parameters,
+                        environment_parameters,
+                    ),
                 ),
                 t + 1,
                 who_starts,
@@ -896,14 +907,21 @@ function simulate_remaining_timesteps(
             )
         end
 
-        #Stop if the parameters of either model turned invalid, and leave this timestep out
+        #Stop if the parameters of either model turned invalid, and leave this timestep out. When the model that either model selected had stopped before the timestep, the simulation ends as when a stopping criterion is met, and the parameters count as valid
         if !parameters_are_valid(timestep_values.parameters_valid)
             map_saved(vector -> resize!(vector, t - 1 + offset), storage)
             return (;
                 storage,
                 last_kept_values=values_before,
                 n_timesteps=t - 1,
-                parameters_valid=false,
+                parameters_valid=selected_model_of_either_had_stopped(
+                    cognitive_model,
+                    environment,
+                    previous_timestep_values,
+                    timestep_values,
+                    cognitive_parameters,
+                    environment_parameters,
+                ),
                 last_record=numbered_record(timestep_values.record, t),
                 masked=Val(false),
             )
@@ -939,11 +957,13 @@ under `parameters_valid`, under `last_record` the record of the last timestep th
 simulated, from [`record_of_timestep`](@ref) with the timestep's number, and under `masked`
 whether the simulation was masked, as `Val(true)` or `Val(false)`. The simulation stops
 before `n_steps` timesteps if [`stopping_criterion`](@ref) of either model is met, and none
-can be simulated if it is met already, which [`check_stopping_criterion_not_met`](@ref) makes
-an error. The simulation also stops when the parameters of either model turn invalid, and
-that timestep is left out, so that it is the last one simulated but not the last one kept.
-When `save_initial_timestep_values` is `Val(true)`, each vector starts with what is saved
-from before the first timestep, as timestep 0.
+can be simulated if it is met already, which [`check_stopping_criterion_not_met`](@ref)
+makes an error. The simulation also stops when the parameters of either model turn invalid,
+and that timestep is left out, so that it is the last one simulated but not the last one
+kept. When the model that either model selected on that timestep had stopped before it, as
+[`selected_model_of_either_had_stopped`](@ref) says, the parameters count as valid. When
+`save_initial_timestep_values` is `Val(true)`, each vector starts with what is saved from
+before the first timestep, as timestep 0.
 
 A flag that must be masked, as [`masks_flag`](@ref) says, such as a traced Bool of a
 compiler like Reactant.jl, can't be branched on. From the first timestep with such a
@@ -1041,7 +1061,18 @@ function simulate_all_timesteps(
     if masks_flag(timestep_values.parameters_valid) | masks_bool(stopped_before_first)
         return simulate_remaining_timesteps_masked(
             storage,
-            masking_after_first_timestep(timestep_values, stopped_before_first),
+            masking_after_first_timestep(
+                timestep_values,
+                stopped_before_first,
+                selected_model_of_either_had_stopped(
+                    cognitive_model,
+                    environment,
+                    previous_timestep_values,
+                    timestep_values,
+                    cognitive_parameters,
+                    environment_parameters,
+                ),
+            ),
             2,
             who_starts,
             cognitive_model,
@@ -1059,14 +1090,21 @@ function simulate_all_timesteps(
         )
     end
 
-    #Stop if the parameters of either model turned invalid on the first timestep, which is left out. The storage still gets the types of its values
+    #Stop if the parameters of either model turned invalid on the first timestep, which is left out. The storage still gets the types of its values. When the model that either model selected had stopped before the timestep, the simulation ends as when a stopping criterion is met, and the parameters count as valid
     if !parameters_are_valid(timestep_values.parameters_valid)
         map_saved(vector -> resize!(vector, offset), storage)
         return (;
             storage,
             last_kept_values=kept_values(keeps_last_values, timestep_values),
             n_timesteps=0,
-            parameters_valid=false,
+            parameters_valid=selected_model_of_either_had_stopped(
+                cognitive_model,
+                environment,
+                previous_timestep_values,
+                timestep_values,
+                cognitive_parameters,
+                environment_parameters,
+            ),
             last_record=numbered_record(timestep_values.record, 1),
             masked=Val(false),
         )
