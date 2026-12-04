@@ -25,16 +25,16 @@ function that updates it, and what that returns, is up to the model that holds i
 REPL, a submodel shows as a model does.
 
 A submodel starts from a context with its own parameters, and the model's random number
-generator and who starts:
+generator and who starts, which [`InitializationContext`](@ref) makes from the model's
+context and the submodel's name:
 ```julia
 perception_state = initialize_state(
-    model.perception,
-    InitializationContext(context.parameters.perception, context.rng, context.who_starts),
+    model.perception, InitializationContext(context, :perception)
 )
 ```
-Passing on `context.rng` keeps a simulation reproducible when a submodel draws its initial
-state, which it otherwise draws from the default random number generator, and
-`context.who_starts` tells the submodel who moves first on each timestep.
+Passing on the model's random number generator keeps a simulation reproducible when a
+submodel draws its initial state, which it otherwise draws from the default random number
+generator, and who starts tells the submodel who moves first on each timestep.
 """
 abstract type AbstractSubmodel end
 
@@ -372,12 +372,18 @@ end
 """
     InitializationContext(parameters, rng=default_rng(), who_starts=UnknownWhoStarts())
     InitializationContext(; parameters, rng=default_rng(), who_starts=UnknownWhoStarts())
+    InitializationContext(context::InitializationContext, name::Symbol)
 
 Everything a model needs to create the state it has before its first timestep, which
 [`initialize_state`](@ref) receives. The arguments can be given by name, which says what
 each one is, or in this order.
 
 Each argument is kept in a field of the same name, such as `context.parameters`.
+
+The third form makes the context of the submodel `name` of a model whose context is
+`context`, which the model gives the submodel's `initialize_state`: with the submodel's
+parameters, which `context.parameters` has under `name`, and the model's random number
+generator and who starts, as [`AbstractSubmodel`](@ref) shows.
 
 # Arguments
 - `parameters`: the parameters of the model, in a `NamedTuple`, with those of each of its
@@ -399,6 +405,11 @@ julia> context.parameters
 
 julia> InitializationContext((; initial_value = 0.5)).who_starts
 UnknownWhoStarts()
+
+julia> context = InitializationContext((; perception = (; initial_value = 0.5)));
+
+julia> InitializationContext(context, :perception).parameters
+(initial_value = 0.5,)
 ```
 """
 struct InitializationContext{Tparameters,Trng,Twho_starts}
@@ -421,6 +432,25 @@ function InitializationContext(;
     parameters, rng::AbstractRNG=default_rng(), who_starts=UnknownWhoStarts()
 )
     return InitializationContext(parameters, rng, who_starts)
+end
+
+#Makes the context of a submodel from that of its model, with the parameters under the submodel's name. The name is
+#a constant where a model writes it out, so with constant propagation the parameters' type is inferred
+Base.@constprop :aggressive function InitializationContext(
+    context::InitializationContext, name::Symbol
+)
+    parameters = context.parameters
+    #A submodel's parameters are a NamedTuple, empty if it has none, so a name of anything else is a mistake
+    if !(hasfield(typeof(parameters), name) && getfield(parameters, name) isa NamedTuple)
+        throw(
+            ArgumentError(
+                "InitializationContext(context, $(repr(name))) makes the context of a submodel named $name, but the parameters of the context have no NamedTuple of a submodel's parameters under that name. Their names are $(keys(parameters)).",
+            ),
+        )
+    end
+    return InitializationContext(
+        getfield(parameters, name), context.rng, context.who_starts
+    )
 end
 
 """

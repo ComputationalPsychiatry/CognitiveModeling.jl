@@ -1196,10 +1196,7 @@ function CognitiveModeling.initialize_state(
 )
     return (;
         perception=initialize_state(
-            model.perception,
-            InitializationContext(
-                context.parameters.perception, context.rng, context.who_starts
-            ),
+            model.perception, InitializationContext(context, :perception)
         )
     )
 end
@@ -1256,10 +1253,7 @@ function CognitiveModeling.initialize_state(
 )
     return (;
         learning=initialize_state(
-            perception.learning,
-            InitializationContext(
-                context.parameters.learning, context.rng, context.who_starts
-            ),
+            perception.learning, InitializationContext(context, :learning)
         )
     )
 end

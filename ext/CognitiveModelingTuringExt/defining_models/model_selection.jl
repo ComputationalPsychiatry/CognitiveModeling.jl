@@ -78,8 +78,8 @@ end
 Turing.jl model which gives the states that the models of a [`ModelSelection`](@ref) start
 from, from `models`, a tuple of its models, named in `names`: the state of each from
 [`turing_initialize_state`](@ref) with the model's own context, which
-[`context_of_submodel`](@ref) makes from `context`, the [`InitializationContext`](@ref) of
-the selection, run under the model's name, and kept under that name, as
+[`InitializationContext`](@ref) makes from `context`, the context of the selection, and the
+model's name, run under the model's name, and kept under that name, as
 [`named_state`](@ref) keeps it. Each model has a statement of its own, in a method for each
 number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and with more models the first is
 taken off until that many are left. Used by the methods of `turing_initialize_state` of a
@@ -91,7 +91,7 @@ Turing.@model function turing_initial_state_of_each_model(
     name = first(names)
     state ~ to_submodel(
         prefix(
-            turing_initialize_state(first(models), context_of_submodel(context, name)),
+            turing_initialize_state(first(models), InitializationContext(context, name)),
             VarName{name}(),
         ),
         false,
@@ -193,7 +193,8 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
                     $(states[index]) ~ to_submodel(
                         prefix(
                             turing_initialize_state(
-                                models[$index], context_of_submodel(context, names[$index])
+                                models[$index],
+                                InitializationContext(context, names[$index]),
                             ),
                             VarName{names[$index]}(),
                         ),
