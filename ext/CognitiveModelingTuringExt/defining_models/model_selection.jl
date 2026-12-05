@@ -361,37 +361,21 @@ function log_probability_of_valid_models(parameters_valid::LogProbabilityOfValid
 end
 
 """
-    log_weights_without_invalid_models(log_weights, invalid_models)
-
-Return `log_weights`, a tuple with the logarithm of the weight of each model of a
-[`ModelSelection`](@ref) whose selected model a fit sums out on a timestep, with `-Inf` for
-each model whose parameters were invalid on a timestep before, as `invalid_models`, the
-state of the selection before the timestep, says, so that such a model has a weight of zero
-for the rest of the session. Used by the methods of [`turing_timestep_model`](@ref) of a
-selection whose selected model a fit sums out, before [`weights_of_valid_models`](@ref).
-"""
-function log_weights_without_invalid_models(log_weights::Tuple, invalid_models::NamedTuple)
-    return map(
-        (log_weight, invalid) -> ifelse(invalid, oftype(log_weight, -Inf), log_weight),
-        log_weights,
-        values(invalid_models),
-    )
-end
-
-"""
     weights_of_valid_models(log_weights, parameters_valid)
 
 Return the weights with which a [`ModelSelection`](@ref) whose selected model a fit sums out
 mixes the outputs of a timestep, from `log_weights`, a tuple with the logarithm of the
-weight of each model before the timestep, and `parameters_valid`, a tuple with what each
-model gave for `parameters_valid` in its [`ModelOutput`](@ref). A model whose parameters are
+weight of each model before the timestep, and `parameters_valid`, a tuple with whether each
+model can give the outputs, from what it gave for `parameters_valid` in its
+[`ModelOutput`](@ref) and whether it was ruled out before the timestep, as
+[`valid_unless_ruled_out`](@ref) combines them. A model whose parameters are
 invalid can't give the outputs, so its weight is zero, and the weight of a model which is
 itself such a selection is times the probability in its
 [`LogProbabilityOfValidModels`](@ref). It returns a `NamedTuple` with `log_weights`, the
 logarithms of the weights, made to sum to 1, and `parameters_valid`, the
 `LogProbabilityOfValidModels` of the selection, with the logarithm of the sum of the weights
 before they are made to sum to 1. When that sum is zero, the weights are as they were. When
-the parameters of every model are [`ValidByDefault`](@ref), the weights are as they are and
+every model gives [`ValidByDefault`](@ref), the weights are as they are and
 `parameters_valid` is `ValidByDefault()`. Used by the methods of
 [`turing_timestep_model`](@ref) of a selection whose selected model a fit sums out.
 """
@@ -442,7 +426,7 @@ function log_weight_if_valid(log_weight, parameters_valid)
     )
 end
 
-#A timestep of a selection per session which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the posterior probability of each model given the outputs of the session before, which the state keeps. A model whose parameters are invalid can't give the outputs, so its weight is zero from this timestep on, and it keeps the state it had before they turned invalid. The probability that a model which can give the outputs does is what the selection gives for parameters_valid. The state is updated by this timestep's outputs once they are known, by state_after_outputs
+#A timestep of a selection per session which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the posterior probability of each model given the outputs of the session before, which the state keeps. A model whose parameters are invalid, or which is ruled out because its parameters were invalid before or its stopping criterion was met, can't give the outputs, so its weight is zero from this timestep on, and it keeps the state it had before. The probability that a model which can give the outputs does is what the selection gives for parameters_valid. The state is updated by this timestep's outputs once they are known, by state_after_outputs
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerSession,MarginalizedFitting}, context::ModelContext
 )
@@ -452,15 +436,21 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-    invalid_models = models_invalid_after_timestep(
-        context.previous_state.invalid_models, each_model.parameters_valid
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
     )
+    ruled_out = models_ruled_out_before_timestep(
+        context.previous_state.invalid_models, criteria
+    )
+    invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     weights = weights_of_valid_models(
-        log_weights_without_invalid_models(
-            Tuple(context.previous_state.log_model_selection_posterior),
-            context.previous_state.invalid_models,
+        Tuple(context.previous_state.log_model_selection_posterior),
+        map(
+            valid_unless_ruled_out, each_model.parameters_valid, values(ruled_out), criteria
         ),
-        each_model.parameters_valid,
     )
     return ModelOutput(
         mix_each_output(weights.log_weights, each_model.outputs),
@@ -483,7 +473,7 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
     )
 end
 
-#A timestep of a selection per session which a fit samples: every model runs, so that the variables of each are there whichever is selected, and each output has what the selected model gives for it. A model whose parameters are invalid keeps the state it had before they turned invalid
+#A timestep of a selection per session which a fit samples: every model runs, so that the variables of each are there whichever is selected, and each output has what the selected model gives for it. A model that is ruled out keeps the state it had before. The selected model is never ruled out on a timestep that runs, since the session ends when its parameters turn invalid or its stopping criterion is met
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerSession,SampledFitting}, context::ModelContext
 )
@@ -493,8 +483,15 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
+    )
     invalid_models = models_invalid_after_timestep(
-        context.previous_state.invalid_models, each_model.parameters_valid
+        models_ruled_out_before_timestep(context.previous_state.invalid_models, criteria),
+        each_model.parameters_valid,
     )
     index = model_index(context.previous_state.selected_model, Val(n_models(model)))
     return ModelOutput(
@@ -514,14 +511,13 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
                 each_model.new_state,
             ),
         );
-        parameters_valid=valid_unless_ruled_out(
-            select_by_index(each_model.parameters_valid, index),
-            select_by_index(values(context.previous_state.invalid_models), index),
+        parameters_valid=parameters_valid_of_selected_model(
+            each_model.parameters_valid, index
         ),
     )
 end
 
-#A timestep of a selection per timestep which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the selection probabilities. A model whose parameters are invalid can't give the outputs, so its weight is zero from this timestep to the end of the session, and it keeps the state it had before they turned invalid. The probability that a model which can give the outputs is selected is what the selection gives for parameters_valid. The state has the posterior probability of each model of the timestep once its outputs are known, from state_after_outputs
+#A timestep of a selection per timestep which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the selection probabilities. A model whose parameters are invalid, or which is ruled out because its parameters were invalid before or its stopping criterion was met, can't give the outputs, so its weight is zero from this timestep to the end of the session, and it keeps the state it had before. The probability that a model which can give the outputs is selected is what the selection gives for parameters_valid. The state has the posterior probability of each model of the timestep once its outputs are known, from state_after_outputs
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerTimestep,MarginalizedFitting}, context::ModelContext
 )
@@ -531,19 +527,23 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-    invalid_models = models_invalid_after_timestep(
-        context.previous_state.invalid_models, each_model.parameters_valid
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
     )
+    ruled_out = models_ruled_out_before_timestep(
+        context.previous_state.invalid_models, criteria
+    )
+    invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     weights = weights_of_valid_models(
-        log_weights_without_invalid_models(
-            Tuple(
-                log_probabilities_of_models(
-                    model, context.parameters.selection_probabilities
-                ),
-            ),
-            context.previous_state.invalid_models,
+        Tuple(
+            log_probabilities_of_models(model, context.parameters.selection_probabilities)
         ),
-        each_model.parameters_valid,
+        map(
+            valid_unless_ruled_out, each_model.parameters_valid, values(ruled_out), criteria
+        ),
     )
     return ModelOutput(
         mix_each_output(weights.log_weights, each_model.outputs),
@@ -566,7 +566,7 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
     )
 end
 
-#A timestep of a selection per timestep which a fit samples: the model of the timestep is a variable of the timestep, as in timesteps[3].selected_model, every model runs, and each output has what the selected model gives for it. Only the selected model gives the outputs, so only its parameters must be valid, on this timestep and on every one before. A model whose parameters are invalid keeps the state it had before they turned invalid
+#A timestep of a selection per timestep which a fit samples: the model of the timestep is a variable of the timestep, as in timesteps[3].selected_model, every model runs, and each output has what the selected model gives for it. Only the selected model gives the outputs, so only its parameters must be valid on this timestep, and it mustn't be ruled out before it. A model that is ruled out keeps the state it had before
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerTimestep,SampledFitting}, context::ModelContext
 )
@@ -580,9 +580,16 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         ),
         false,
     )
-    invalid_models = models_invalid_after_timestep(
-        context.previous_state.invalid_models, each_model.parameters_valid
+    criteria = stopping_criteria_of_models(
+        Val(keys(model.models)),
+        values(model.models),
+        context.previous_state,
+        context.parameters,
     )
+    ruled_out = models_ruled_out_before_timestep(
+        context.previous_state.invalid_models, criteria
+    )
+    invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     return ModelOutput(
         combine_each_output(
             given_by_models -> selected_output(selected_model, given_by_models),
@@ -597,9 +604,14 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
                 each_model.new_state,
             ),
         );
-        parameters_valid=valid_unless_ruled_out(
-            select_by_index(each_model.parameters_valid, selected_model),
-            select_by_index(values(context.previous_state.invalid_models), selected_model),
+        parameters_valid=parameters_valid_of_selected_model(
+            map(
+                valid_unless_ruled_out,
+                each_model.parameters_valid,
+                values(ruled_out),
+                criteria,
+            ),
+            selected_model,
         ),
     )
 end
@@ -1512,7 +1524,7 @@ function state_of_model_after_outputs(
         map_names_back(outputs, output_map),
     )
 
-    #A selection whose parameters are invalid keeps the state it had before they turned invalid
+    #A selection that is ruled out keeps the state it had before
     kept = state_kept_for_model(
         getfield(state.invalid_models, name), state_of_submodel, new_state_of_submodel
     )

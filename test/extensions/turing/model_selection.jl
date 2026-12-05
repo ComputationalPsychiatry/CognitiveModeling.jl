@@ -224,6 +224,31 @@ function CognitiveModeling.timestep_model(
     )
 end
 
+#Chooses true with a probability of 0.6, counts its timesteps, and stops after as many timesteps as its parameter says
+struct StopsAfterSomeTimesteps <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::StopsAfterSomeTimesteps)
+    return ModelAttributes(;
+        parameters=:n_until_stopping, states=:n_timesteps, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::StopsAfterSomeTimesteps, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(
+    model::StopsAfterSomeTimesteps, context::ModelContext
+)
+    return ModelOutput(
+        (; choice=Bernoulli(0.6)), (; n_timesteps=context.previous_state.n_timesteps + 1)
+    )
+end
+function CognitiveModeling.stopping_criterion(
+    model::StopsAfterSomeTimesteps, state, parameters
+)
+    return state.n_timesteps >= parameters.n_until_stopping
+end
+
 @testset "Selections of models" begin
     extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     distributions = DistributionsJl()
@@ -713,6 +738,124 @@ end
             ),
             (;),
         ) ≈ log(0.5) + sum(log.(learner))
+    end
+
+    @testset "A model of a fitted ModelSelection whose stopping criterion is met while the data goes on can't give the outputs after it: a fit which sums out the selected model gives it a weight of zero from the next timestep on, and in a fit which samples it, it can't be the selected model from then on" begin
+        #The second model stops after the third of the six timesteps. It chooses true with a probability of 0.6
+        learner_and_stops = (;
+            learner=Baseline(distributions), stops=StopsAfterSomeTimesteps()
+        )
+        stops = [choice ? 0.6 : 0.4 for choice in CHOICES_OF_COMBINED_MODELS]
+        parameters_of_these(n_until_stopping; probabilities=[0.5, 0.5]) = (;
+            selection_probabilities=probabilities,
+            learner__learning_rate=0.3,
+            learner__inverse_temperature=2.0,
+            stops__n_until_stopping=n_until_stopping,
+        )
+        session_of(selection, n_until_stopping; probabilities=[0.5, 0.5], keywords...) =
+            turing_session_of_combined_model(
+                selection, parameters_of_these(n_until_stopping; probabilities); keywords...
+            )
+        selected_in(sequence) =
+            Dict(@varname(timesteps[t].selected_model) => sequence[t] for t in 1:6)
+
+        #A fit which sums out the selected model of a selection per session: the likelihood of the model that stops before the data ends is zero, and the session goes on with the other model. A model that stops when the data ends gives it as any other
+        summed_out = session_of(ModelSelection(learner_and_stops), 3)
+        @test logjoint(summed_out, (;)) ≈ log(0.5) + sum(log.(learner))
+        saved = returned(summed_out, (;)).saved_trajectories
+        @test saved.parameters_valid === true && saved.n_timesteps == 6
+        @test logjoint(session_of(ModelSelection(learner_and_stops), 6), (;)) ≈
+            log(0.5 * prod(learner) + 0.5 * prod(stops))
+
+        #A fit which samples it: a session whose selected model stops before the data ends has a log density of -Inf, and the log density summed over the selected models is that of the fit which sums it out
+        sampled = session_of(sampled_selection(learner_and_stops), 3)
+        @test logjoint(sampled, Dict(selected_variable => 1)) ≈
+            log(0.5) + sum(log.(learner))
+        @test logjoint(sampled, Dict(selected_variable => 2)) == -Inf
+        @test log(
+            sum(exp, [logjoint(sampled, Dict(selected_variable => k)) for k in 1:2])
+        ) ≈ logjoint(summed_out, (;))
+
+        #A selection per timestep which a fit sums out gives the model a weight of zero from the timestep after it stops
+        summed_out_per_timestep = session_of(per_timestep(learner_and_stops), 3)
+        @test logjoint(summed_out_per_timestep, (;)) ≈
+            sum(log.(0.5 .* learner[1:3] .+ 0.5 .* stops[1:3])) +
+              sum(log.(0.5 .* learner[4:6]))
+
+        #A fit which samples the model of each timestep: a sequence which selects the model after it stopped has a log density of -Inf, and the log density summed over every sequence is that of the fit which sums them out
+        sampled_per_timestep = session_of(
+            ModelSelection(learner_and_stops, SelectedPerTimestep(), SampledFitting()), 3
+        )
+        @test logjoint(sampled_per_timestep, selected_in([2, 2, 2, 1, 1, 1])) ≈
+            6 * log(0.5) + sum(log.(stops[1:3])) + sum(log.(learner[4:6]))
+        @test logjoint(sampled_per_timestep, selected_in([1, 1, 1, 2, 1, 1])) == -Inf
+        @test log(
+            sum(
+                sequence -> exp(logjoint(sampled_per_timestep, selected_in(sequence))),
+                Iterators.product(ntuple(_ -> 1:2, 6)...),
+            ),
+        ) ≈ logjoint(summed_out_per_timestep, (;))
+
+        #The state has the model as ruled out from the timestep after it stopped, and keeps its count of timesteps
+        states = session_of(
+            per_timestep(learner_and_stops),
+            3;
+            save_cognitive_trajectories=SaveTrajectories(;
+                states=(:invalid_models, :stops)
+            ),
+        )().saved_trajectories.states
+        @test [state.invalid_models.stops for state in states] == [false, false, false, false, true, true, true]
+        @test [state.stops.n_timesteps for state in states] == [0, 1, 2, 3, 3, 3, 3]
+
+        #When every model with a weight above zero has stopped before the data ends, the session can't give the data, in both timings
+        for selection in
+            (ModelSelection(learner_and_stops), per_timestep(learner_and_stops))
+            @test logjoint(session_of(selection, 3; probabilities=[0.0, 1.0]), (;)) == -Inf
+        end
+
+        #Nor when every model is out before the data ends, one because its parameters turned invalid on the third timestep and the other because it stopped after it
+        invalid_and_stops = (; invalid=TurnsInvalid(), stops=StopsAfterSomeTimesteps())
+        parameters_of_both = (;
+            selection_probabilities=[0.5, 0.5],
+            invalid__n_while_valid=2,
+            stops__n_until_stopping=3,
+        )
+        for selection in
+            (ModelSelection(invalid_and_stops), per_timestep(invalid_and_stops))
+            session = turing_session_of_combined_model(selection, parameters_of_both)
+            @test logjoint(session, (;)) == -Inf
+            @test returned(session, (;)).saved_trajectories.n_timesteps == 3
+        end
+    end
+
+    @testset "A ModelSelection of models whose parameters are always valid and which have no stopping criterion gives ValidByDefault, and a fit which sums out its selected model leaves the weights of the models as they are" begin
+        parameters = merge((; selection_probabilities=[0.7, 0.3]), parameters_of_models)
+        for selection in (
+            ModelSelection(learner_and_reactive),
+            per_timestep(learner_and_reactive),
+            sampled_selection(learner_and_reactive),
+            ModelSelection(learner_and_reactive, SelectedPerTimestep(), SampledFitting()),
+        )
+            bundled = CognitiveModeling.bundle_parameters(selection, parameters)
+            context = ModelContext(
+                (; reward=1.0),
+                turing_initialize_state(
+                    selection, InitializationContext(bundled, Xoshiro(1))
+                )(),
+                CognitiveModeling.output_before_first_timestep(selection),
+                bundled,
+                1,
+                Xoshiro(1),
+                EnvironmentStarts(),
+            )
+            @test turing_timestep_model(selection, context)().parameters_valid ===
+                ValidByDefault()
+        end
+        weights = extension.weights_of_valid_models(
+            log.((0.7, 0.3)), (ValidByDefault(), ValidByDefault())
+        )
+        @test weights.parameters_valid === ValidByDefault()
+        @test weights.log_weights === log.((0.7, 0.3))
     end
 
     @testset "A model of a ModelSelection which a fit sums out adds nothing once it has a weight of zero, also when its densities aren't numbers, and the gradient with ForwardDiff is then a number" begin

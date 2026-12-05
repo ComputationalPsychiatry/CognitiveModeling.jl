@@ -66,8 +66,10 @@ end
                                        cognitive_parameters, environment_parameters)
 
 Return whether [`stopping_criterion`](@ref) of either model is met on `timestep_values`, the
-values of the timestep before, combined with `|`, so that a criterion that a compiler
-traces is combined too. Used by the loops of simulations and of fitted sessions.
+values of the timestep before, as [`stopping_criterion_of_either`](@ref) combines them, so
+that it is [`NoStoppingCriterion`](@ref) when neither model has a criterion. Used by the
+loops of simulations and of fitted sessions, which read it with
+[`stopping_criterion_is_met`](@ref).
 """
 function stopping_criterion_of_either_model(
     cognitive_model,
@@ -76,9 +78,41 @@ function stopping_criterion_of_either_model(
     cognitive_parameters,
     environment_parameters,
 )
-    return stopping_criterion(
-        environment, timestep_values.environment.state, environment_parameters
-    ) | stopping_criterion(cognitive_model, timestep_values.state, cognitive_parameters)
+    return stopping_criterion_of_either(
+        stopping_criterion(
+            environment, timestep_values.environment.state, environment_parameters
+        ),
+        stopping_criterion(cognitive_model, timestep_values.state, cognitive_parameters),
+    )
+end
+
+"""
+    selected_model_of_either_had_stopped(cognitive_model, environment, previous_values,
+                                         timestep_values, cognitive_parameters,
+                                         environment_parameters)
+
+Return whether the model that either model selected on a timestep had stopped before it, as
+[`selected_model_had_stopped`](@ref) says for each, from `previous_values` and
+`timestep_values`, the values of the timestep before and of the timestep, combined with `|`,
+so that a flag that a compiler traces is combined too. Used by the simulation loops when the
+parameters turn invalid on a timestep.
+"""
+function selected_model_of_either_had_stopped(
+    cognitive_model,
+    environment,
+    previous_values,
+    timestep_values,
+    cognitive_parameters,
+    environment_parameters,
+)
+    return selected_model_had_stopped(
+        environment,
+        previous_values.environment.state,
+        timestep_values.environment.state,
+        environment_parameters,
+    ) | selected_model_had_stopped(
+        cognitive_model, previous_values.state, timestep_values.state, cognitive_parameters
+    )
 end
 
 """
@@ -110,7 +144,8 @@ end
 
 #What the masking loop carries from one timestep to the next, in place of the branches of the stopping loop
 """
-    masking_after_first_timestep(timestep_values, stopped_before_first)
+    masking_after_first_timestep(timestep_values, stopped_before_first,
+                                 selected_model_stopped)
 
 Return what a masked simulation carries after its first timestep, whose values are
 `timestep_values`, in a `NamedTuple`: whether it is still `running`, which it isn't when the
@@ -118,15 +153,20 @@ stopping criterion was met before it, as `stopped_before_first` says, or the par
 turned invalid on it, whether the parameters stayed valid, under `parameters_valid`, the
 number of timesteps kept, under `n_timesteps`, the record of the last timestep simulated,
 under `last_record`, and the values that the next timestep starts from, under `previous`.
-The timesteps after a first timestep that didn't count start from its values, since the
-values from before it can have other types. Used by [`simulate_all_timesteps`](@ref).
+The parameters count as valid when the model that either model selected had stopped before
+the timestep, as `selected_model_stopped` from
+[`selected_model_of_either_had_stopped`](@ref) says. The timesteps after a first timestep
+that didn't count start from its values, since the values from before it can have other
+types. Used by [`simulate_all_timesteps`](@ref).
 """
-function masking_after_first_timestep(timestep_values, stopped_before_first)
+function masking_after_first_timestep(
+    timestep_values, stopped_before_first, selected_model_stopped
+)
     running = !stopped_before_first & parameters_are_valid(timestep_values.parameters_valid)
     return (;
         running,
         parameters_valid=valid_on_first_timestep(
-            timestep_values.parameters_valid, stopped_before_first
+            timestep_values.parameters_valid, stopped_before_first | selected_model_stopped
         ),
         n_timesteps=ifelse(running, 1, 0),
         last_record=numbered_record(timestep_values.record, 1),
@@ -153,7 +193,7 @@ function masking_before_timestep(timestep_values, t)
 end
 
 """
-    count_masked_timestep(masking, timestep_values, t)
+    count_masked_timestep(masking, timestep_values, t, selected_model_stopped)
 
 Return what a masked simulation carries after timestep `t`, from `masking`, what it carried
 before it, as [`masking_after_first_timestep`](@ref) arranges it, and the values of the
@@ -161,15 +201,19 @@ timestep, `timestep_values`. The timestep is the last simulated when the simulat
 running before it, and it is kept when the parameters also stayed valid on it. Otherwise the
 simulation isn't running after it, the number of timesteps kept stays as it was, and the
 next timestep starts from the values the timestep started from, which
-[`select_values`](@ref) selects. Used by the masking loop.
+[`select_values`](@ref) selects. The parameters stay valid when the model that either model
+selected had stopped before the timestep, as `selected_model_stopped` from
+[`selected_model_of_either_had_stopped`](@ref) says. Used by the masking loop.
 """
-function count_masked_timestep(masking, timestep_values, t)
+function count_masked_timestep(masking, timestep_values, t, selected_model_stopped)
     timestep_valid = parameters_are_valid(timestep_values.parameters_valid)
     running = masking.running & timestep_valid
     return (;
         running,
         parameters_valid=still_valid(
-            masking.parameters_valid, masking.running, timestep_values.parameters_valid
+            masking.parameters_valid,
+            masking.running & !selected_model_stopped,
+            timestep_values.parameters_valid,
         ),
         n_timesteps=masking.n_timesteps + ifelse(running, 1, 0),
         last_record=select_values(
@@ -198,8 +242,9 @@ nothing can branch on: the `parameters_valid` of a model, or what its
 Instead of stopping, the simulation carries `masking`, as
 [`masking_after_first_timestep`](@ref) arranges it, whose running flag turns false when the
 stopping criterion of either model is met before a timestep, or when the parameters of
-either model turn invalid on a timestep, and stays false. From then on, every timestep starts from the values of the
-last timestep that was kept, and nothing of it counts, as
+either model turn invalid on a timestep, also when the model that either model selected had
+stopped before it, and stays false. From then on, every timestep starts from the values of
+the last timestep that was kept, and nothing of it counts, as
 [`count_masked_timestep`](@ref) works out, so that `n_timesteps`, `parameters_valid` and
 `last_record` are what the stopping loop returns. The vectors in `storage` keep every
 timestep, so those after `n_timesteps` hold what the timesteps after the end gave, which
@@ -229,12 +274,14 @@ function simulate_remaining_timesteps_masked(
     for t in first_timestep:n_steps
 
         #The simulation ends before this timestep when the stopping criterion of either model is met
-        criterion_met = stopping_criterion_of_either_model(
-            cognitive_model,
-            environment,
-            masking.previous,
-            cognitive_parameters,
-            environment_parameters,
+        criterion_met = stopping_criterion_is_met(
+            stopping_criterion_of_either_model(
+                cognitive_model,
+                environment,
+                masking.previous,
+                cognitive_parameters,
+                environment_parameters,
+            ),
         )
         masking = merge(masking, (; running=masking.running & !criterion_met))
 
@@ -256,7 +303,19 @@ function simulate_remaining_timesteps_masked(
 
         #Store what the timestep saved, which belongs to no simulation once it ended, and count it
         storage = store_timestep_values!(storage, timestep_values.saved, t + offset)
-        masking = count_masked_timestep(masking, timestep_values, t)
+        masking = count_masked_timestep(
+            masking,
+            timestep_values,
+            t,
+            selected_model_of_either_had_stopped(
+                cognitive_model,
+                environment,
+                masking.previous,
+                timestep_values,
+                cognitive_parameters,
+                environment_parameters,
+            ),
+        )
     end
 
     #Return what was stored, which has every timestep, with where the simulation ended

@@ -474,8 +474,11 @@ end
 function CognitiveModeling.stopping_criterion(
     model::Union{MaskedFlagsModel,MaskedFlagsEnvironment}, state, parameters
 )
+    #A model without a criterion gives a stand-in of false, so that the simulation is masked from its first timestep
     return TracedBoolStandIn(
-        CognitiveModeling.stopping_criterion(wrapped_model(model), state, parameters)
+        CognitiveModeling.stopping_criterion_is_met(
+            CognitiveModeling.stopping_criterion(wrapped_model(model), state, parameters)
+        ),
     )
 end
 stand_in_for(flag::Bool) = TracedBoolStandIn(flag)
@@ -2094,7 +2097,7 @@ end
     @testset "An environment's stopping criterion ends the simulation, and n_steps is the most timesteps there can be" begin
         @test CognitiveModeling.stopping_criterion(
             BaselineEnvironment(ByHand()), (; n_timesteps=0), REWARDS
-        ) === false
+        ) === NoStoppingCriterion()
         for who_starts in (EnvironmentStarts(), AgentStarts())
             #WithStoppingCriterionEnvironment ends after the timestep that is its last, a parameter
             simulate_until_end(n_steps; timestep_sizes=1, keywords...) = simulate_for_test(
@@ -2168,7 +2171,7 @@ end
     @testset "A cognitive model's stopping criterion ends the simulation too" begin
         @test CognitiveModeling.stopping_criterion(
             Baseline(ByHand()), (; expected_reward=0.5), BASELINE_PARAMETERS
-        ) === false
+        ) === NoStoppingCriterion()
         for who_starts in (EnvironmentStarts(), AgentStarts())
             #WithStoppingCriterion ends once its expected reward is above 0.8. Rewards of 1 take it to 1 - 0.5^(n + 1) after n of
             #them, which it learns from on the same timestep when the environment starts, and on the next when the agent starts

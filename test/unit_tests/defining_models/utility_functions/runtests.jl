@@ -18,9 +18,10 @@ end
 
 @testset "Utility functions" begin
     include("check_model_methods.jl")
+    include("read_stopping_criterion.jl")
     include("compare_names.jl")
     include("map_names.jl")
-    include("combine_models.jl")
+    include("selecting_models.jl")
     include("check_attributes_against_names.jl")
     include("check_parameters_in_domains.jl")
     include("outputs_and_inputs_before_first_timestep.jl")

@@ -17,5 +17,5 @@ Pages = ["defining_models/model_selection.jl"]
 ```@autodocs
 Modules = [CognitiveModeling]
 Public = false
-Pages = ["defining_models/utility_functions/combine_models.jl"]
+Pages = ["defining_models/utility_functions/selecting_models.jl"]
 ```

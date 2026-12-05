@@ -11,12 +11,13 @@ include("defining_models/functions_to_call.jl")
 include("defining_models/model_selection.jl")
 include("defining_models/utility_functions/check_model_methods.jl")
 include("defining_models/utility_functions/read_parameters_valid.jl")
+include("defining_models/utility_functions/read_stopping_criterion.jl")
 include("defining_models/utility_functions/bundle_submodel_parameters.jl")
 include("defining_models/utility_functions/collect_submodel_names.jl")
 include("defining_models/utility_functions/collect_submodel_parameters.jl")
 include("defining_models/utility_functions/compare_names.jl")
 include("defining_models/utility_functions/map_names.jl")
-include("defining_models/utility_functions/combine_models.jl")
+include("defining_models/utility_functions/selecting_models.jl")
 include("defining_models/utility_functions/check_attributes_against_names.jl")
 include("defining_models/utility_functions/check_parameters_in_domains.jl")
 include("defining_models/utility_functions/outputs_and_inputs_before_first_timestep.jl")
@@ -85,7 +86,7 @@ export AbstractCognitiveModel, AbstractEnvironmentModel, AbstractSubmodel
 export AbstractNoValue, NoValue, BeforeFirstTimestep
 export ImputedMissingValue, UnimputedMissingValue, SimulatedMissingValue
 export ModelContext, InitializationContext, ModelOutput, ModelAttributes, Deterministic
-export ValidByDefault
+export ValidByDefault, NoStoppingCriterion
 export Domain, ParameterDomainError
 export ModelSelection, SelectedPerSession, SelectedPerTimestep
 export MarginalizedFitting, SampledFitting

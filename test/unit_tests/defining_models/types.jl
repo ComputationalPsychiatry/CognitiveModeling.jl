@@ -131,9 +131,12 @@ using Random: Xoshiro, default_rng
         )
         @test InitializationContext(context, :response).parameters === (;)
 
-        #With the name written out, as a model writes it, the type of the context is inferred
+        #With the name written out, as a model writes it, and with a name from a Val, as a selection takes the names of its models, the type of the context is inferred
         context_of_perception(context) = InitializationContext(context, :perception)
         @test (@inferred context_of_perception(context)) === perception
+        context_of_name(context, ::Val{name}) where {name} =
+            InitializationContext(context, name)
+        @test (@inferred context_of_name(context, Val(:perception))) === perception
 
         #A name that has no submodel's parameters under it, as a misspelled name or one of the model's own parameters, is an informative error
         @test_throws "no NamedTuple of a submodel's parameters under that name" InitializationContext(

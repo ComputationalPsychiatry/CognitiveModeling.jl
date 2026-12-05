@@ -41,12 +41,12 @@ masks_flag(parameters_valid) = masks_bool(parameters_valid)
 """
     masks_bool(value)
 
-Return whether `value`, what a [`stopping_criterion`](@ref) returned or the flag that
-[`parameters_are_valid`](@ref) read, must be masked with `ifelse` instead of branched on:
-`false` for a `Bool`, and `true` for a flag that `ifelse` takes as a condition, such as a
-traced Bool of Reactant.jl. Anything else is an `ArgumentError`. It has no method for
-[`ValidByDefault`](@ref), which such a value never is, so that the compiler knows that a
-value it doesn't mask is a `Bool`. Used by the simulation loops and by
+Return whether `value`, a stopping criterion as [`stopping_criterion_is_met`](@ref) read it
+or the flag that [`parameters_are_valid`](@ref) read, must be masked with `ifelse` instead
+of branched on: `false` for a `Bool`, and `true` for a flag that `ifelse` takes as a
+condition, such as a traced Bool of Reactant.jl. Anything else is an `ArgumentError`. It has
+no method for [`ValidByDefault`](@ref), which such a value never is, so that the compiler
+knows that a value it doesn't mask is a `Bool`. Used by the simulation loops and by
 [`masks_flag`](@ref).
 """
 masks_bool(::Bool) = false
