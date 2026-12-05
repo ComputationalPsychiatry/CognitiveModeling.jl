@@ -152,7 +152,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a simulation that stops once a value passes a threshold, whose parameters turn invalid on another timestep, or that samples its choices and rewards, takes another path, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
+        bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a simulation that stops once a value passes a threshold, whose parameters turn invalid on another timestep, that samples its choices and rewards, or of a selection whose model is ruled out or stops on another timestep, takes another path, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
         backends=["ReverseDiff, compiled tape"],
         only_when_prepared_elsewhere=true,
         cases=[
@@ -167,6 +167,41 @@ const KNOWN_FAILURES = [
             "SamplingWithinTimestep, agent starts, sampled",
             "Baseline with SamplingWithinTimestepEnvironment, environment starts, sampled",
             "Baseline with SamplingWithinTimestepEnvironment, agent starts, sampled",
+            "ModelSelection per timestep of the baseline and WithInvalidParameters, environment starts",
+            "ModelSelection per timestep of the baseline and WithStoppingCriterion, environment starts",
+            "ModelSelection of the baseline and WithInvalidParameters from a state that selects the baseline, environment starts",
+            "ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, environment starts",
+            "ModelSelection of the baseline and WithStoppingCriterion from a state that selects the baseline, environment starts",
+            "ModelSelection of the baseline and WithStoppingCriterion from a state that selects WithStoppingCriterion, environment starts",
+        ],
+    ),
+    (;
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on simulations of a ModelSelection with a model that it can rule out, which start from a given state and go on after their first timestep, at the store of the selection's state into the vector of saved states, which LLVM makes of the two Bools of invalid_models as one 16-bit integer, whose type Enzyme can't deduce. The error asks for runtime activity, with which they are right. Not reported yet",
+        backends=["Enzyme forward", "Enzyme reverse"],
+        cases=[
+            "ModelSelection of the baseline and WithInvalidParameters from a state that selects the baseline, environment starts",
+            "ModelSelection of the baseline and WithStoppingCriterion from a state that selects the baseline, environment starts",
+            "ModelSelection of the baseline and WithStoppingCriterion from a state that selects WithStoppingCriterion, environment starts",
+        ],
+    ),
+    (;
+        bug="Enzyme reverse, with and without runtime activity, throws an EnzymeNoTypeError on the simulation of a ModelSelection per timestep of models that it can't rule out, in the sum of the reals of its saved states, which have two types, since the selected model of a selection per timestep is NoValue before the first timestep and a number after it, related to Enzyme.jl issue 4031. Enzyme forward is right. Not reported yet",
+        backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
+        cases=[
+            "ModelSelection per timestep of the baseline and WithoutStates, environment starts",
+        ],
+    ),
+    (;
+        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep with a model whose parameters turn invalid or whose stopping criterion is met. Such a simulation keeps a record of each timestep, with the state before it, and saves the states from timestep 0 on, and the selected model of a selection per timestep is NoValue before the first timestep and a number after it, so the values carried through the loop over the timesteps and the saved states have two types, as for the states that change type above, related to Enzyme.jl issue 4031",
+        backends=[
+            "Enzyme forward",
+            "Enzyme reverse",
+            "Enzyme forward, runtime activity",
+            "Enzyme reverse, runtime activity",
+        ],
+        cases=[
+            "ModelSelection per timestep of the baseline and WithInvalidParameters, environment starts",
+            "ModelSelection per timestep of the baseline and WithStoppingCriterion, environment starts",
         ],
     ),
 ]
