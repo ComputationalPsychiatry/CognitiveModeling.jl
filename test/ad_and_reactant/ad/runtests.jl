@@ -198,7 +198,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep that draws its model. The state of a selection per timestep changes type after timestep 0, since its selected model is NoValue before the first timestep and a number after it, so its saved states, from timestep 0 on, have two types, as for the states that change type above, related to Enzyme.jl issue 4031, and so does the record that a simulation of a selection with a model that can be ruled out returns as last_timestep when it ends on its first timestep. The loop over the timesteps carries values of one type",
+        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep that draws its model. The state of a selection per timestep changes type after timestep 0, since its selected model is BeforeFirstTimestep() before the first timestep and a number after it, so its saved states, from timestep 0 on, have two types, as for the states that change type above, related to Enzyme.jl issue 4031, and so does the record that a simulation of a selection with a model that can be ruled out returns as last_timestep when it ends on its first timestep. The loop over the timesteps carries values of one type",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",

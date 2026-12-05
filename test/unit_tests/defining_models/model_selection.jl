@@ -666,7 +666,7 @@ end
         )
         @test Set(action.choice for action in simulation.actions[2:end]) == Set((1, 2))
         @test first(simulation.states) === (;
-            selected_model=NoValue(),
+            selected_model=BeforeFirstTimestep(),
             log_model_selection_posterior=NoValue(),
             invalid_models=(; first=0, second=0),
         )

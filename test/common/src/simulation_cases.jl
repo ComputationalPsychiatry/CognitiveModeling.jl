@@ -904,7 +904,7 @@ function simulation_cases(distributions)
                 cognitive_parameters=with_invalid,
                 environment_parameters=(; reward_probability=0.8),
                 previous_cognitive_state=(;
-                    selected_model=NoValue(),
+                    selected_model=BeforeFirstTimestep(),
                     log_model_selection_posterior=NoValue(),
                     invalid_models=(; learner=0, invalid=0),
                     learner=(; expected_reward=0.5),

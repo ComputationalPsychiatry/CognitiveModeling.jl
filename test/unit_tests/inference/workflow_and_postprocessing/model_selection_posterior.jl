@@ -171,7 +171,11 @@
             learner_and_reactive, SelectedPerTimestep(), SampledFitting()
         )
         with_initial_state = SessionTrajectories(
-            [(; selected_model=NoValue()), (; selected_model=2), (; selected_model=2)],
+            [
+                (; selected_model=BeforeFirstTimestep()),
+                (; selected_model=2),
+                (; selected_model=2),
+            ],
             [],
             [],
             [],
