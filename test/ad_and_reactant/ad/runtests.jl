@@ -192,7 +192,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep with a model whose parameters turn invalid or whose stopping criterion is met. Such a simulation keeps a record of each timestep, with the state before it, and saves the states from timestep 0 on, and the selected model of a selection per timestep is NoValue before the first timestep and a number after it, so the values carried through the loop over the timesteps and the saved states have two types, as for the states that change type above, related to Enzyme.jl issue 4031",
+        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep with a model whose parameters turn invalid or whose stopping criterion is met. The selected model of a selection per timestep is NoValue before the first timestep and a number after it, so the saved states, from timestep 0 on, have two types, and so does the record of the last timestep that the simulation returns as last_timestep, with the state before it, when the simulation ends on its first timestep. simulate_session then returns one of two types, and Enzyme fails where the function that it differentiates splits on them, related to Enzyme.jl issue 4031. The loop over the timesteps carries values of one type",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
