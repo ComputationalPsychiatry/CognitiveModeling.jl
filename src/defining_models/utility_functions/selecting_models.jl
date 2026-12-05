@@ -521,34 +521,86 @@ function outputs_in_combined_names(
 end
 
 """
-    timestep_of_each_model(::Val{names}, models, model, context)
+    is_first_timestep(previous_output)
+
+Return whether a timestep is the first of a session, from `previous_output`, the previous
+output in the context of the timestep, whose outputs are all [`BeforeFirstTimestep`](@ref)
+before the first timestep, unless a simulation is given others. Decided by the type of
+`previous_output`. Used by [`runs_invalid_timestep`](@ref).
+"""
+function is_first_timestep(
+    ::NamedTuple{names,<:Tuple{Vararg{BeforeFirstTimestep}}}
+) where {names}
+    return true
+end
+is_first_timestep(previous_output) = false
+
+"""
+    runs_invalid_timestep(context, ruled_out)
+
+Return whether a model of a [`ModelSelection`](@ref) runs [`invalid_timestep`](@ref) on a
+timestep instead of [`timestep_model`](@ref), from `context`, the model's own context on the
+timestep, and `ruled_out`, whether the selection has ruled the model out before the
+timestep: when it has, from the second timestep on, as [`is_first_timestep`](@ref) reads it
+from the previous output. On the first timestep every model runs `timestep_model`, so that
+the state the selection keeps for it has the types that its update gives. A flag that a
+compiler traces, such as a traced Bool of Reactant.jl, can't be branched on, so a model runs
+`timestep_model` then, whose outputs a simulation doesn't count once the model is ruled out.
+Decided by the types where they can decide it, so that the timestep that is left out isn't
+compiled. Used by [`timestep_of_each_model`](@ref), and by an inference backend.
+"""
+function runs_invalid_timestep(context::ModelContext, ruled_out)
+    return is_first_timestep(context.previous_output) ? false : flag_to_branch_on(ruled_out)
+end
+
+"""
+    flag_to_branch_on(ruled_out)
+
+Return `ruled_out`, whether a [`ModelSelection`](@ref) has ruled out one of its models, when
+it is a `Bool`, and `false` for a flag that a compiler traces, which can't be branched on.
+Used by [`runs_invalid_timestep`](@ref).
+"""
+flag_to_branch_on(ruled_out::Bool) = ruled_out
+flag_to_branch_on(ruled_out) = false
+
+"""
+    timestep_of_each_model(::Val{names}, models, model, context, ruled_out)
 
 Run a timestep of each of `models`, a tuple of the models of `model`, a
-[`ModelSelection`](@ref), named in `names`, with [`timestep_model`](@ref) on the context
-that [`context_of_model`](@ref) makes of `context`. Return a `NamedTuple` with `outputs`, a
-tuple with what each model gave for the outputs, under the names of the selection,
-`new_state`, the state of each model under its name, as [`named_state`](@ref) keeps it, and
-`parameters_valid`, a tuple with whether the parameters of each model are valid, as the
-model gave it. The models are taken one at a time off the front of the tuple. Used by the
-methods of `timestep_model` of a selection.
+[`ModelSelection`](@ref), named in `names`, on the context that [`context_of_model`](@ref)
+makes of `context`: with [`invalid_timestep`](@ref) for a model that `ruled_out`, a tuple
+with whether the selection has ruled out each model before the timestep, says is ruled out,
+from the second timestep on, as [`runs_invalid_timestep`](@ref) says, and with
+[`timestep_model`](@ref) otherwise. Return a `NamedTuple` with `outputs`, a tuple with what
+each model gave for the outputs, under the names of the selection, `new_state`, the state of
+each model under its name, as [`named_state`](@ref) keeps it, and `parameters_valid`, a
+tuple with whether the parameters of each model are valid, as the model gave it. The models
+are taken one at a time off the front of the tuple. Used by the methods of `timestep_model`
+of a selection.
 """
-function timestep_of_each_model(::Val{()}, ::Tuple{}, model, context::ModelContext)
+function timestep_of_each_model(
+    ::Val{()}, ::Tuple{}, model, context::ModelContext, ::Tuple{}
+)
     return (; outputs=(), new_state=(;), parameters_valid=())
 end
 function timestep_of_each_model(
-    ::Val{names}, models::Tuple, model, context::ModelContext
+    ::Val{names}, models::Tuple, model, context::ModelContext, ruled_out::Tuple
 ) where {names}
     name = first(names)
     submodel = first(models)
+    context_of_submodel = context_of_model(model, Val(name), context)
 
-    #Run the model on its own context, and check that it returned a ModelOutput
-    output = check_model_output(
-        timestep_model(submodel, context_of_model(model, Val(name), context)), submodel
-    )
+    #Run the model on its own context, with invalid_timestep when the selection has ruled it out, and check that it returned a ModelOutput
+    output = if runs_invalid_timestep(context_of_submodel, first(ruled_out))
+        invalid_timestep(submodel, context_of_submodel)
+    else
+        timestep_model(submodel, context_of_submodel)
+    end
+    output = check_model_output(output, submodel)
 
     #Run the other models, and put what this one gave before theirs
     others = timestep_of_each_model(
-        Val(Base.tail(names)), Base.tail(models), model, context
+        Val(Base.tail(names)), Base.tail(models), model, context, Base.tail(ruled_out)
     )
     return (;
         outputs=(
@@ -616,26 +668,81 @@ ruled_out_or_stopped(ruled_out, ::NoStoppingCriterion) = ruled_out
 ruled_out_or_stopped(ruled_out, criterion) = ruled_out | criterion
 
 """
-    models_invalid_after_timestep(invalid_models, parameters_valid)
+    models_invalid_after_timestep(model, ruled_out, parameters_valid, new_states)
 
-Return the state `invalid_models` of a [`ModelSelection`](@ref) after a timestep: whether
-each of its models is ruled out on the timestep, because it was ruled out before it, as
-`invalid_models` from [`models_ruled_out_before_timestep`](@ref) says, or because its
-parameters are invalid on it, as `parameters_valid`, a tuple with what each model gave for
-it on the timestep, says when [`parameters_are_valid`](@ref) reads it. They are combined
-with `|`, so that a flag that a compiler traces is combined too. Used by the methods of
-[`timestep_model`](@ref) of a selection, and by those of an inference backend.
+Return the state `invalid_models` of `model`, a [`ModelSelection`](@ref), after a timestep:
+whether each of its models is ruled out on the timestep, because it was ruled out before it,
+as `ruled_out` from [`models_ruled_out_before_timestep`](@ref) says, or because what it gave
+on the timestep rules it out for the rest of the session, as
+[`model_ruled_out_after_timestep`](@ref) says from `parameters_valid`, a tuple with what
+each model gave for it, and `new_states`, the state of each model under its name. They are
+combined with `|`, so that a flag that a compiler traces is combined too. Used by the
+methods of [`timestep_model`](@ref) of a selection, and by those of an inference backend.
 """
 function models_invalid_after_timestep(
-    invalid_models::NamedTuple{names}, parameters_valid::Tuple
+    model::ModelSelection,
+    ruled_out::NamedTuple{names},
+    parameters_valid::Tuple,
+    new_states::NamedTuple,
 ) where {names}
     return NamedTuple{names}(
         map(
-            (invalid, valid) -> invalid | !parameters_are_valid(valid),
-            values(invalid_models),
-            parameters_valid,
+            |,
+            values(ruled_out),
+            models_ruled_out_after_timestep(
+                Val(names), values(model.models), parameters_valid, new_states
+            ),
         ),
     )
+end
+
+"""
+    models_ruled_out_after_timestep(::Val{names}, models, parameters_valid, new_states)
+
+Return a tuple with whether what each of `models`, a tuple of the models of a
+[`ModelSelection`](@ref), named in `names`, gave on a timestep rules it out for the rest of
+the session, as [`model_ruled_out_after_timestep`](@ref) says from its entry in
+`parameters_valid` and its state in `new_states`. The models are taken one at a time off the
+front of the tuple. Used by [`models_invalid_after_timestep`](@ref).
+"""
+models_ruled_out_after_timestep(::Val{()}, ::Tuple{}, ::Tuple{}, new_states) = ()
+function models_ruled_out_after_timestep(
+    ::Val{names}, models::Tuple, parameters_valid::Tuple, new_states
+) where {names}
+    return (
+        model_ruled_out_after_timestep(
+            first(models),
+            first(parameters_valid),
+            state_of_model(new_states, Val(first(names))),
+        ),
+        models_ruled_out_after_timestep(
+            Val(Base.tail(names)),
+            Base.tail(models),
+            Base.tail(parameters_valid),
+            new_states,
+        )...,
+    )
+end
+
+"""
+    model_ruled_out_after_timestep(model, parameters_valid, new_state)
+
+Return whether what `model`, a model of a [`ModelSelection`](@ref), gave on a timestep rules
+it out for the rest of the session: whether its parameters are invalid on the timestep, as
+`parameters_valid`, what it gave for it, says when [`parameters_are_valid`](@ref) reads it.
+For a selection per timestep, which draws its model on every timestep, it is whether every
+one of its own models is ruled out, as the state `invalid_models` in its `new_state` says,
+combined with `&`, so that flags that a compiler traces are combined too, while a timestep
+on which it draws a model that is ruled out is one whose outputs it can't give, as its
+`parameters_valid` says. Used by [`models_ruled_out_after_timestep`](@ref).
+"""
+function model_ruled_out_after_timestep(model, parameters_valid, new_state)
+    return !parameters_are_valid(parameters_valid)
+end
+function model_ruled_out_after_timestep(
+    model::SelectionWith{SelectedPerTimestep}, parameters_valid, new_state
+)
+    return reduce(&, values(new_state.invalid_models))
 end
 
 """
@@ -688,22 +795,27 @@ parameters_valid_as_flag(::ValidByDefault) = true
 parameters_valid_as_flag(parameters_valid) = parameters_valid
 
 """
-    states_kept_for_models(::Val{names}, invalid_models, previous_state, new_states)
+    states_kept_for_models(model, ::Val{names}, invalid_models, previous_state, new_states)
 
-Return the states that a [`ModelSelection`](@ref) keeps for its models after a timestep,
-under `names`, the names of the models that have a state: [`state_kept_for_model`](@ref) of
-each model's flag in `invalid_models`, the state `invalid_models` of the selection after the
-timestep, its state in `previous_state`, the state of the selection before the timestep, and
-its state in `new_states`, what the models gave. The models are taken one at a time. Used by
-the methods of [`timestep_model`](@ref) of a selection, and by those of an inference
-backend.
+Return the states that `model`, a [`ModelSelection`](@ref), keeps for its models after a
+timestep, under `names`, the names of the models that have a state:
+[`state_kept_for_submodel`](@ref) of each model, its flag in `invalid_models`, the state
+`invalid_models` of the selection after the timestep, its state in `previous_state`, the
+state of the selection before the timestep, and its state in `new_states`, what the models
+gave. The models are taken one at a time. Used by the methods of [`timestep_model`](@ref) of
+a selection, and by those of an inference backend.
 """
-states_kept_for_models(::Val{()}, invalid_models, previous_state, new_states) = (;)
 function states_kept_for_models(
-    ::Val{names}, invalid_models, previous_state, new_states
+    model, ::Val{()}, invalid_models, previous_state, new_states
+)
+    return (;)
+end
+function states_kept_for_models(
+    model, ::Val{names}, invalid_models, previous_state, new_states
 ) where {names}
     name = first(names)
-    kept = state_kept_for_model(
+    kept = state_kept_for_submodel(
+        getfield(model.models, name),
         getfield(invalid_models, name),
         state_of_model(previous_state, Val(name)),
         getfield(new_states, name),
@@ -711,9 +823,26 @@ function states_kept_for_models(
     return merge(
         NamedTuple{(name,)}((kept,)),
         states_kept_for_models(
-            Val(Base.tail(names)), invalid_models, previous_state, new_states
+            model, Val(Base.tail(names)), invalid_models, previous_state, new_states
         ),
     )
+end
+
+"""
+    state_kept_for_submodel(model, invalid, previous_state, new_state)
+
+Return the state that a [`ModelSelection`](@ref) keeps for `model`, one of its models, after
+a timestep: what [`state_kept_for_model`](@ref) keeps of `previous_state` and `new_state`
+for `invalid`, whether the model is ruled out on the timestep, and `new_state` for a model
+that is itself a selection, in which that selection keeps the states of its own models that
+are ruled out, and says in its `invalid_models` which they are. Used by
+[`states_kept_for_models`](@ref).
+"""
+function state_kept_for_submodel(model, invalid, previous_state, new_state)
+    return state_kept_for_model(invalid, previous_state, new_state)
+end
+function state_kept_for_submodel(model::ModelSelection, invalid, previous_state, new_state)
+    return new_state
 end
 
 """
@@ -728,7 +857,7 @@ one timestep to the next: it goes through `NamedTuple`s, tuples and arrays, and 
 `previous_state` is converted to the type of the number of `new_state`, as a number before
 the first timestep to one that automatic differentiation tracks. Where the two hold values
 of different kinds, such as a marker before the first timestep and a number after it, the
-value of `new_state` is kept. Used by [`states_kept_for_models`](@ref), and by an inference
+value of `new_state` is kept. Used by [`state_kept_for_submodel`](@ref), and by an inference
 backend for a selection that is a model of another.
 """
 function state_kept_for_model(

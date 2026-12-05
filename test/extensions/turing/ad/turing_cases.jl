@@ -71,18 +71,27 @@ end
 #which chooses with a logit of its slope times the square root of the level before the timestep. The derivative of the
 #square root is infinite where the level is zero, and the level of a model which kept running after its parameters
 #turned invalid would fall below zero, which reverse mode then multiplies by zero into a gradient that isn't a number
+#The second is the same model, which once a selection has ruled it out gives its choice from the level that the selection
+#keeps for it, without its update
 struct ShrinksUntilInvalid <: AbstractCognitiveModel end
-function CognitiveModeling.attribute_names(model::ShrinksUntilInvalid)
+struct ShrinksUntilInvalidWithoutUpdate <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(
+    model::Union{ShrinksUntilInvalid,ShrinksUntilInvalidWithoutUpdate}
+)
     return ModelAttributes(;
         parameters=(:shrink_rate, :slope), states=:level, inputs=:reward, outputs=:choice
     )
 end
 function CognitiveModeling.initialize_state(
-    model::ShrinksUntilInvalid, context::InitializationContext
+    model::Union{ShrinksUntilInvalid,ShrinksUntilInvalidWithoutUpdate},
+    context::InitializationContext,
 )
     return (; level=1.0)
 end
-function CognitiveModeling.timestep_model(model::ShrinksUntilInvalid, context::ModelContext)
+function CognitiveModeling.timestep_model(
+    model::Union{ShrinksUntilInvalid,ShrinksUntilInvalidWithoutUpdate},
+    context::ModelContext,
+)
     level = context.previous_state.level
     new_level = level - context.parameters.shrink_rate * context.input.reward
     logit = context.parameters.slope * sqrt(max(level, zero(level))) - 1
@@ -92,30 +101,49 @@ function CognitiveModeling.timestep_model(model::ShrinksUntilInvalid, context::M
         parameters_valid=new_level > 0,
     )
 end
-
-#A session of a selection per session of the baseline and that model, which a fit sums out, on the rewards and choices of
-#the tests of selections. Its parameters turn invalid on the third timestep, at its shrink rate and at the rate a
-#quarter above it, where the cases are also prepared, and the selection keeps its level from before then. The selection
-#probabilities are fixed, as rational numbers, since finite differences would move them off a sum of 1
-const SHRINKING_SELECTION_CASE = (;
-    name="A selection per session of a model whose parameters turn invalid as its level falls",
-    session_info=SessionInfo(
-        ModelSelection((;
-            learner=Baseline(DistributionsJl()), shrinking=ShrinksUntilInvalid()
-        )),
-        (; reward=[1.0, 0.0, 1.0, 1.0, 0.0, 1.0]),
-        (; choice=[true, false, true, true, true, false]);
-        who_starts=EnvironmentStarts(),
-    ),
-    cognitive_parameters=(;
-        selection_probabilities=[1 // 2, 1 // 2],
-        learner__learning_rate=0.3,
-        learner__inverse_temperature=2.0,
-        shrinking__shrink_rate=0.6,
-        shrinking__slope=1.5,
-    ),
-    environment_parameters=(;),
+function CognitiveModeling.invalid_timestep(
+    model::ShrinksUntilInvalidWithoutUpdate, context::ModelContext
 )
+    level = context.previous_state.level
+    logit = context.parameters.slope * sqrt(max(level, zero(level))) - 1
+    return ModelOutput(
+        (; choice=BernoulliLogit(logit)), (; level); parameters_valid=level > 0
+    )
+end
+
+#Sessions of a selection per session of the baseline and each of those models, which a fit sums out, on the rewards and
+#choices of the tests of selections. Its parameters turn invalid on the third timestep, at its shrink rate and at the
+#rate a quarter above it, where the cases are also prepared, and the selection keeps its level from before then. The
+#selection probabilities are fixed, as rational numbers, since finite differences would move them off a sum of 1
+function shrinking_selection_case(name, shrinking)
+    return (;
+        name,
+        session_info=SessionInfo(
+            ModelSelection((; learner=Baseline(DistributionsJl()), shrinking)),
+            (; reward=[1.0, 0.0, 1.0, 1.0, 0.0, 1.0]),
+            (; choice=[true, false, true, true, true, false]);
+            who_starts=EnvironmentStarts(),
+        ),
+        cognitive_parameters=(;
+            selection_probabilities=[1 // 2, 1 // 2],
+            learner__learning_rate=0.3,
+            learner__inverse_temperature=2.0,
+            shrinking__shrink_rate=0.6,
+            shrinking__slope=1.5,
+        ),
+        environment_parameters=(;),
+    )
+end
+const SHRINKING_SELECTION_CASES = [
+    shrinking_selection_case(
+        "A selection per session of a model whose parameters turn invalid as its level falls",
+        ShrinksUntilInvalid(),
+    ),
+    shrinking_selection_case(
+        "A selection per session of a model whose parameters turn invalid as its level falls, which gives its choice without its update once it is ruled out",
+        ShrinksUntilInvalidWithoutUpdate(),
+    ),
+]
 
 #Whether every variable of a model is continuous, from values drawn from it: a floating-point number, or an array, a
 #tuple or a NamedTuple of them, such as the coefficients of a regression, or the Cholesky factor of a correlation matrix
@@ -225,24 +253,26 @@ function turing_cases()
         )
         push!(cases, log_density_case(case.name, model, InitFromPrior()))
     end
-    #The selection with a model whose parameters turn invalid
-    case = SHRINKING_SELECTION_CASE
-    push!(
-        cases,
-        log_density_case(
-            case.name,
-            session_with_flat_priors(case),
-            InitFromParams(
-                (; real_parameters=real_numbers(case.cognitive_parameters)), InitFromPrior()
+    #The selections with a model whose parameters turn invalid
+    for case in SHRINKING_SELECTION_CASES
+        push!(
+            cases,
+            log_density_case(
+                case.name,
+                session_with_flat_priors(case),
+                InitFromParams(
+                    (; real_parameters=real_numbers(case.cognitive_parameters)),
+                    InitFromPrior(),
+                ),
+                session_model(
+                    TuringBackend(),
+                    case.session_info,
+                    case.cognitive_parameters,
+                    case.environment_parameters,
+                ),
             ),
-            session_model(
-                TuringBackend(),
-                case.session_info,
-                case.cognitive_parameters,
-                case.environment_parameters,
-            ),
-        ),
-    )
+        )
+    end
     return filter(case -> case !== nothing && !isempty(case.x), cases)
 end
 

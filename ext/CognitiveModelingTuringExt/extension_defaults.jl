@@ -26,6 +26,17 @@ own. Used by the default of `turing_timestep_model`.
     )
 end
 
+#Default implementation of turing_invalid_timestep for both kinds of model, for a timestep after a ModelSelection has ruled the model out. A model that samples within its timesteps runs its Turing.jl timestep, which samples the same variables, and any other gives what invalid_timestep gives, which is its own method if it has one. Decided by the type, so the check costs nothing
+Turing.@model function CognitiveModeling.turing_invalid_timestep(
+    model::AbstractTimestepModel, context
+)
+    if is_stochastic(model)
+        output ~ to_submodel(CognitiveModeling.turing_timestep_model(model, context), false)
+        return output
+    end
+    return invalid_timestep(model, context)
+end
+
 #Default implementation of turing_initialize_state for both kinds of model, which just calls the normal initialize_state function
 #Can be extended for specific models that sample when they initialize, and must be for those that say they do, which is
 #decided by their type, so the check costs nothing for the others

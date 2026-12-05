@@ -58,6 +58,26 @@ end
 function turing_timestep_model end
 
 """
+    turing_invalid_timestep(model::AbstractTimestepModel, context::ModelContext)
+
+Create a Turing.jl model for a timestep of `model`, a cognitive model or an environment
+model, after a [`ModelSelection`](@ref) has ruled it out, to be used as a submodel, which
+returns a [`ModelOutput`](@ref), as [`CognitiveModeling.invalid_timestep`](@ref) does in a
+simulation. This needs Turing.jl to be loaded.
+
+# Implementation
+A model can add a method of this function. The default calls `invalid_timestep` for a model
+that doesn't sample within its timesteps, and runs [`turing_timestep_model`](@ref) for one
+that does, as its method of [`CognitiveModeling.is_stochastic`](@ref) says. A method for a
+model which samples within its timesteps must sample the same variables as its
+`turing_timestep_model`, so that every sample of a fit has the same variables, and give a
+`ModelOutput` of the same types. A model with a method of `turing_timestep_model` of its own
+which doesn't sample within its timesteps needs a method of this function too, since the
+default calls `invalid_timestep` for it.
+"""
+function turing_invalid_timestep end
+
+"""
     turing_initialize_state(model::AbstractTimestepModel, context::InitializationContext)
 
 Create a Turing.jl model which gives the state of `model`, a cognitive model or an

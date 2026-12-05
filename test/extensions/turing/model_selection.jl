@@ -224,27 +224,85 @@ function CognitiveModeling.timestep_model(
     )
 end
 
-#Chooses true with a probability of 0.6, counts its timesteps, and stops after as many timesteps as its parameter says
+#Chooses true with a probability of 0.6, counts its timesteps, and stops after as many timesteps as its parameter says.
+#The second, once a selection has ruled it out, gives the same choice from the state that the selection keeps for it,
+#without counting
 struct StopsAfterSomeTimesteps <: AbstractCognitiveModel end
-function CognitiveModeling.attribute_names(model::StopsAfterSomeTimesteps)
+struct StopsAndKeepsItsState <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(
+    model::Union{StopsAfterSomeTimesteps,StopsAndKeepsItsState}
+)
     return ModelAttributes(;
         parameters=:n_until_stopping, states=:n_timesteps, inputs=:reward, outputs=:choice
     )
 end
 function CognitiveModeling.initialize_state(
-    model::StopsAfterSomeTimesteps, context::InitializationContext
+    model::Union{StopsAfterSomeTimesteps,StopsAndKeepsItsState},
+    context::InitializationContext,
 )
     return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
-    model::StopsAfterSomeTimesteps, context::ModelContext
+    model::Union{StopsAfterSomeTimesteps,StopsAndKeepsItsState}, context::ModelContext
 )
     return ModelOutput(
         (; choice=Bernoulli(0.6)), (; n_timesteps=context.previous_state.n_timesteps + 1)
     )
 end
 function CognitiveModeling.stopping_criterion(
-    model::StopsAfterSomeTimesteps, state, parameters
+    model::Union{StopsAfterSomeTimesteps,StopsAndKeepsItsState}, state, parameters
+)
+    return state.n_timesteps >= parameters.n_until_stopping
+end
+
+#How many times a model below has run invalid_timestep or turing_invalid_timestep, set to 0 by a test before it runs
+const INVALID_TIMESTEPS_RUN = Ref(0)
+function CognitiveModeling.invalid_timestep(
+    model::StopsAndKeepsItsState, context::ModelContext
+)
+    INVALID_TIMESTEPS_RUN[] += 1
+    return ModelOutput((; choice=Bernoulli(0.6)), context.previous_state)
+end
+
+#Samples noise within its timesteps, on which its choice depends, counts its timesteps, and stops after as many timesteps
+#as its parameter says. The second, once a selection has ruled it out, samples the same noise without counting
+struct SamplesAndStops <: AbstractCognitiveModel end
+struct SamplesAndKeepsItsState <: AbstractCognitiveModel end
+function CognitiveModeling.is_stochastic(
+    model::Union{SamplesAndStops,SamplesAndKeepsItsState}
+)
+    return true
+end
+function CognitiveModeling.attribute_names(
+    model::Union{SamplesAndStops,SamplesAndKeepsItsState}
+)
+    return ModelAttributes(;
+        parameters=:n_until_stopping, states=:n_timesteps, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::Union{SamplesAndStops,SamplesAndKeepsItsState}, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+Turing.@model function CognitiveModeling.turing_timestep_model(
+    model::Union{SamplesAndStops,SamplesAndKeepsItsState}, context::ModelContext
+)
+    noise ~ Normal(0, 1)
+    return ModelOutput(
+        (; choice=BernoulliLogit(noise)),
+        (; n_timesteps=context.previous_state.n_timesteps + 1),
+    )
+end
+Turing.@model function CognitiveModeling.turing_invalid_timestep(
+    model::SamplesAndKeepsItsState, context::ModelContext
+)
+    INVALID_TIMESTEPS_RUN[] += 1
+    noise ~ Normal(0, 1)
+    return ModelOutput((; choice=BernoulliLogit(noise)), context.previous_state)
+end
+function CognitiveModeling.stopping_criterion(
+    model::Union{SamplesAndStops,SamplesAndKeepsItsState}, state, parameters
 )
     return state.n_timesteps >= parameters.n_until_stopping
 end
@@ -856,6 +914,107 @@ end
         )
         @test weights.parameters_valid === ValidByDefault()
         @test weights.log_weights === log.((0.7, 0.3))
+    end
+
+    @testset "A model that a fitted ModelSelection has ruled out gives what invalid_timestep gives from the timestep after, and a model that samples within its timesteps samples the same variables" begin
+        #The second model stops after the third of the six timesteps, and gives what invalid_timestep gives on the three after, with the same log density as with its update, since the selection gives it a weight of zero
+        parameters = (;
+            selection_probabilities=[0.5, 0.5],
+            learner__learning_rate=0.3,
+            learner__inverse_temperature=2.0,
+            stops__n_until_stopping=3,
+        )
+        learner_and(stops) = (; learner=Baseline(distributions), stops)
+        log_density_and_runs(selection, given) =
+            let session = turing_session_of_combined_model(selection, parameters)
+                INVALID_TIMESTEPS_RUN[] = 0
+                (logjoint(session, given), INVALID_TIMESTEPS_RUN[])
+            end
+        selected_in(sequence) =
+            Dict(@varname(timesteps[t].selected_model) => sequence[t] for t in 1:6)
+        @testset "$form" for (form, selection_of, given) in (
+            ("summed out per session", ModelSelection, (;)),
+            ("summed out per timestep", per_timestep, (;)),
+            (
+                "sampled per session",
+                models -> ModelSelection(models, SampledFitting()),
+                Dict(selected_variable => 1),
+            ),
+            (
+                "sampled per timestep",
+                models -> ModelSelection(models, SelectedPerTimestep(), SampledFitting()),
+                selected_in(ones(Int, 6)),
+            ),
+        )
+            log_density, runs = log_density_and_runs(
+                selection_of(learner_and(StopsAndKeepsItsState())), given
+            )
+            @test runs == 3
+            @test log_density == first(
+                log_density_and_runs(
+                    selection_of(learner_and(StopsAfterSomeTimesteps())), given
+                ),
+            )
+        end
+
+        #A model that samples within its timesteps samples its noise on every timestep, by default with its update and otherwise with its own turing_invalid_timestep
+        noise_on_every_timestep = Set(@varname(timesteps[t].stops.noise) for t in 1:6)
+        for (stops, runs) in ((SamplesAndStops(), 0), (SamplesAndKeepsItsState(), 3))
+            session = turing_session_of_combined_model(
+                ModelSelection(learner_and(stops)), parameters
+            )
+            INVALID_TIMESTEPS_RUN[] = 0
+            @test Set(keys(rand(Xoshiro(1), session))) == noise_on_every_timestep
+            @test INVALID_TIMESTEPS_RUN[] == runs
+        end
+    end
+
+    @testset "A selection per timestep that is a model of another selection per timestep is ruled out only when every one of its models is, so that the fit which samples the selected models of both, summed over every sequence of them, gives the log density of the fit which sums them out" begin
+        #The inner selection's second model has valid parameters only on a timestep with a reward, so it is ruled out from the second of the five timesteps on, and the inner selection then draws it on some timesteps where the outer one selects the other model
+        nested(fitting) = ModelSelection(
+            (;
+                inner=ModelSelection(
+                    (;
+                        learner=Baseline(distributions),
+                        without_reward=InvalidWithoutReward(),
+                    ),
+                    SelectedPerTimestep(),
+                    fitting,
+                ),
+                reactive=WithoutStates(distributions),
+            ),
+            SelectedPerTimestep(),
+            fitting,
+        )
+        parameters = (;
+            selection_probabilities=[0.6, 0.4],
+            inner__selection_probabilities=[0.3, 0.7],
+            inner__learner__learning_rate=0.3,
+            inner__learner__inverse_temperature=2.0,
+            reactive__inverse_temperature=1.5,
+        )
+        session(fitting) = session_model(
+            TuringBackend(),
+            SessionInfo(
+                nested(fitting),
+                (; reward=REWARDS_OF_COMBINED_MODELS[1:5]),
+                (; choice=CHOICES_OF_COMBINED_MODELS[1:5]);
+                who_starts=EnvironmentStarts(),
+            ),
+            parameters,
+        )
+        sampled = session(SampledFitting())
+        selected_in(outer, inner) = Dict(
+            (@varname(timesteps[t].selected_model) => outer[t] for t in 1:5)...,
+            (@varname(timesteps[t].inner.selected_model) => inner[t] for t in 1:5)...,
+        )
+        sequences = vec(collect(Iterators.product(ntuple(_ -> 1:2, 5)...)))
+        @test log(
+            sum(
+                exp(logjoint(sampled, selected_in(outer, inner))) for
+                outer in sequences, inner in sequences
+            ),
+        ) ≈ logjoint(session(MarginalizedFitting()), (;))
     end
 
     @testset "A model of a ModelSelection which a fit sums out adds nothing once it has a weight of zero, also when its densities aren't numbers, and the gradient with ForwardDiff is then a number" begin

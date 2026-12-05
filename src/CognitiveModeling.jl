@@ -127,7 +127,8 @@ export model_selection_posterior
 
 #What users call with the package's name, as in CognitiveModeling.timestep_model
 public timestep_model, initialize_state, attribute_names
-public prepare_state_for_saving, default_parameters, stopping_criterion, is_stochastic
+public prepare_state_for_saving, default_parameters, stopping_criterion, invalid_timestep
+public is_stochastic
 public is_stochastic_at_initialization
 public parameter_domains, input_domains, output_domains
 public submodel_fields, submodels, uses_submodel_prefixes, get_attribute_names
@@ -135,7 +136,10 @@ public get_parameter_names, get_default_parameters, get_parameter_domains
 public discrete_parameter_names, continuous_parameter_names
 public bundle_parameters, flatten_parameters
 public turing_timestep_model,
-    turing_initialize_state, turing_parameters_model, turing_downstream_model
+    turing_invalid_timestep,
+    turing_initialize_state,
+    turing_parameters_model,
+    turing_downstream_model
 public turing_behavioral_session, turing_multiple_behavioral_sessions, turing_full_model
 public TrajectoryHistory,
     n_sessions, session_index, session_id_to_symbol, session_column_values
