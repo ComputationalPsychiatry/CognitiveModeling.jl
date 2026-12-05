@@ -144,4 +144,16 @@ using Random: Xoshiro
         @test @inferred(CognitiveModeling.state_of_model(state, Val(:guesser))) === (;)
         @test @inferred(CognitiveModeling.map_of_model(maps, Val(:learner))) === nothing
     end
+
+    @testset "A timestep is the first when every previous output is BeforeFirstTimestep, which a model without outputs never has" begin
+        @test CognitiveModeling.is_first_timestep((; choice=BeforeFirstTimestep()))
+        @test CognitiveModeling.is_first_timestep((;
+            choice=BeforeFirstTimestep(), rating=BeforeFirstTimestep()
+        ))
+        @test !CognitiveModeling.is_first_timestep((; choice=true))
+        @test !CognitiveModeling.is_first_timestep((;
+            choice=BeforeFirstTimestep(), rating=0.5
+        ))
+        @test !CognitiveModeling.is_first_timestep((;))
+    end
 end

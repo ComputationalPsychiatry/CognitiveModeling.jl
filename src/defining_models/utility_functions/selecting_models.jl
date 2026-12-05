@@ -549,7 +549,8 @@ end
 
 Return whether a timestep is the first of a session, from `previous_output`, the previous
 output in the context of the timestep, whose outputs are all [`BeforeFirstTimestep`](@ref)
-before the first timestep, unless a simulation is given others. Decided by the type of
+before the first timestep, unless a simulation is given others. The empty previous output of
+a model without outputs counts as that of a later timestep. Decided by the type of
 `previous_output`. Used by [`runs_invalid_timestep`](@ref).
 """
 function is_first_timestep(
@@ -557,6 +558,8 @@ function is_first_timestep(
 ) where {names}
     return true
 end
+#A model without outputs has an empty previous output on every timestep, which tells nothing of the first, so it counts as later, and a selection that rules the model out calls its invalid_timestep
+is_first_timestep(::NamedTuple{(),Tuple{}}) = false
 is_first_timestep(previous_output) = false
 
 """

@@ -383,11 +383,12 @@ after. A model whose parameters can turn invalid, or which has a stopping criter
 a method which gives its outputs from that state without running its update. The method must
 give a `ModelOutput` of the same types as `timestep_model` gives, including numbers that
 automatic differentiation tracks, or the timesteps of the selection have no single type. A
-selection calls it from its second timestep on: on the first, a model that is ruled out
-before it runs `timestep_model`. A fit with Turing.jl calls
-[`CognitiveModeling.turing_invalid_timestep`](@ref), which calls this function for a model
-that doesn't sample within its timesteps. A [`ModelSelection`](@ref) warns, when it is made,
-of a model of it that has its own stopping criterion but no method of this function.
+selection calls it from its second timestep on, and also on the first for a model without
+outputs: on the first, any other model that is ruled out before it runs `timestep_model`. A
+fit with Turing.jl calls [`CognitiveModeling.turing_invalid_timestep`](@ref), which calls
+this function for a model that doesn't sample within its timesteps. A
+[`ModelSelection`](@ref) warns, when it is made, of a model of it that has its own stopping
+criterion but no method of this function.
 
 # Examples
 ```jldoctest
