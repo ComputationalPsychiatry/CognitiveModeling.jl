@@ -386,7 +386,8 @@ automatic differentiation tracks, or the timesteps of the selection have no sing
 selection calls it from its second timestep on: on the first, a model that is ruled out
 before it runs `timestep_model`. A fit with Turing.jl calls
 [`CognitiveModeling.turing_invalid_timestep`](@ref), which calls this function for a model
-that doesn't sample within its timesteps.
+that doesn't sample within its timesteps. A [`ModelSelection`](@ref) warns, when it is made,
+of a model of it that has its own stopping criterion but no method of this function.
 
 # Examples
 ```jldoctest

@@ -225,6 +225,9 @@ struct ModelSelection{
         check_submodels(selection)
         check_domains_of_models_agree(selection)
         check_no_selection_summed_out_per_session(models, timing)
+
+        #A model with a stopping criterion and no method of invalid_timestep is warned of
+        warn_of_stopping_criteria_without_invalid_timestep(models)
         return selection
     end
 end

@@ -153,6 +153,30 @@ function names_given_by_model(
     return Treceived
 end
 
+"""
+    warn_of_stopping_criteria_without_invalid_timestep(models)
+
+Warn of each of `models`, the models of a [`ModelSelection`](@ref) under their names, that
+has its own method of [`stopping_criterion`](@ref) but none of [`invalid_timestep`](@ref):
+once the criterion of such a model is met, the selection rules it out and runs its
+[`timestep_model`](@ref) from the state that met the criterion on every timestep after. A
+model that is a selection itself is left out, since its own models are checked when it is
+made. Used by the constructor of `ModelSelection`.
+"""
+function warn_of_stopping_criteria_without_invalid_timestep(models::NamedTuple)
+    for (name, model) in pairs(models)
+
+        #The models of a selection were checked when it was made
+        model isa ModelSelection && continue
+
+        #A model that can stop runs its timestep_model once it has stopped, unless it has a method of invalid_timestep
+        if has_own_stopping_criterion(model) && !has_own_invalid_timestep(model)
+            @warn "The model $name of the ModelSelection has a stopping criterion but no method of CognitiveModeling.invalid_timestep. Once its criterion is met, the selection rules it out and runs its timestep_model from the state that met the criterion on every timestep after. A method of CognitiveModeling.invalid_timestep for $(nameof(typeof(model))) gives what it gives once it is ruled out instead, without running its update."
+        end
+    end
+    return nothing
+end
+
 ## The domains of the inputs and the outputs of the models ##
 
 """

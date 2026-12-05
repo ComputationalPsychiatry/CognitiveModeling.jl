@@ -33,11 +33,18 @@ end
 #The cases that reproduce a bug in a backend which the shared cases don't hit
 include("bug_reproducers.jl")
 
+#The shared simulation cases, of which those of selections with a model that has a stopping criterion and no method of
+#invalid_timestep warn of it when they are made
+function cases_with(distributions)
+    return @test_logs (:warn, r"no method of CognitiveModeling.invalid_timestep") match_mode =
+        :any simulation_cases(distributions)
+end
+
 const TEST_CASES = [
-    map(with_sum, filter(case -> case.differentiated, simulation_cases(Means())));
+    map(with_sum, filter(case -> case.differentiated, cases_with(Means())));
     [
         merge(with_sum(case), (; name="$(case.name), sampled")) for
-        case in simulation_cases(ByHand()) if case.name in SAMPLED_CASES
+        case in cases_with(ByHand()) if case.name in SAMPLED_CASES
     ];
     BUG_REPRODUCERS
 ]

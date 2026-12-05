@@ -35,7 +35,10 @@ end
     #Every simulation case with a gradient that Reactant can compile, with the means of the distributions, as the sum of
     #every number that it saved
     @testset "$(case.name)" for case in filter(
-        case -> case.reactant && case.differentiated, simulation_cases(Means())
+        case -> case.reactant && case.differentiated,
+        #The cases of selections with a model that has a stopping criterion and no method of invalid_timestep warn of it when they are made
+        (@test_logs (:warn, r"no method of CognitiveModeling.invalid_timestep") match_mode =
+            :any simulation_cases(Means())),
     )
         run = case.run
         test_compiled(x -> sum_of_reals(run(x)), case.x)

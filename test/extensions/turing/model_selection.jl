@@ -312,6 +312,10 @@ end
     distributions = DistributionsJl()
     per_timestep(models) = ModelSelection(models, SelectedPerTimestep())
     sampled_selection(models) = ModelSelection(models, SampledFitting())
+    #A selection of a model with a stopping criterion and no method of invalid_timestep, which it warns of when it is made
+    selection_that_warns(models, markers...) =
+        @test_logs (:warn, r"no method of CognitiveModeling.invalid_timestep") match_mode =
+            :any ModelSelection(models, markers...)
     selected_variable = @varname(initial_cognitive_state.selected_model)
     learner_and_reactive = (;
         learner=Baseline(distributions), reactive=WithoutStates(distributions)
@@ -818,15 +822,15 @@ end
             Dict(@varname(timesteps[t].selected_model) => sequence[t] for t in 1:6)
 
         #A fit which sums out the selected model of a selection per session: the likelihood of the model that stops before the data ends is zero, and the session goes on with the other model. A model that stops when the data ends gives it as any other
-        summed_out = session_of(ModelSelection(learner_and_stops), 3)
+        summed_out = session_of(selection_that_warns(learner_and_stops), 3)
         @test logjoint(summed_out, (;)) ≈ log(0.5) + sum(log.(learner))
         saved = returned(summed_out, (;)).saved_trajectories
         @test saved.parameters_valid === true && saved.n_timesteps == 6
-        @test logjoint(session_of(ModelSelection(learner_and_stops), 6), (;)) ≈
+        @test logjoint(session_of(selection_that_warns(learner_and_stops), 6), (;)) ≈
             log(0.5 * prod(learner) + 0.5 * prod(stops))
 
         #A fit which samples it: a session whose selected model stops before the data ends has a log density of -Inf, and the log density summed over the selected models is that of the fit which sums it out
-        sampled = session_of(sampled_selection(learner_and_stops), 3)
+        sampled = session_of(selection_that_warns(learner_and_stops, SampledFitting()), 3)
         @test logjoint(sampled, Dict(selected_variable => 1)) ≈
             log(0.5) + sum(log.(learner))
         @test logjoint(sampled, Dict(selected_variable => 2)) == -Inf
@@ -835,14 +839,19 @@ end
         ) ≈ logjoint(summed_out, (;))
 
         #A selection per timestep which a fit sums out gives the model a weight of zero from the timestep after it stops
-        summed_out_per_timestep = session_of(per_timestep(learner_and_stops), 3)
+        summed_out_per_timestep = session_of(
+            selection_that_warns(learner_and_stops, SelectedPerTimestep()), 3
+        )
         @test logjoint(summed_out_per_timestep, (;)) ≈
             sum(log.(0.5 .* learner[1:3] .+ 0.5 .* stops[1:3])) +
               sum(log.(0.5 .* learner[4:6]))
 
         #A fit which samples the model of each timestep: a sequence which selects the model after it stopped has a log density of -Inf, and the log density summed over every sequence is that of the fit which sums them out
         sampled_per_timestep = session_of(
-            ModelSelection(learner_and_stops, SelectedPerTimestep(), SampledFitting()), 3
+            selection_that_warns(
+                learner_and_stops, SelectedPerTimestep(), SampledFitting()
+            ),
+            3,
         )
         @test logjoint(sampled_per_timestep, selected_in([2, 2, 2, 1, 1, 1])) ≈
             6 * log(0.5) + sum(log.(stops[1:3])) + sum(log.(learner[4:6]))
@@ -856,7 +865,7 @@ end
 
         #The state has the model as ruled out from the timestep after it stopped, and keeps its count of timesteps
         states = session_of(
-            per_timestep(learner_and_stops),
+            selection_that_warns(learner_and_stops, SelectedPerTimestep()),
             3;
             save_cognitive_trajectories=SaveTrajectories(;
                 states=(:invalid_models, :stops)
@@ -866,8 +875,10 @@ end
         @test [state.stops.n_timesteps for state in states] == [0, 1, 2, 3, 3, 3, 3]
 
         #When every model with a weight above zero has stopped before the data ends, the session can't give the data, in both timings
-        for selection in
-            (ModelSelection(learner_and_stops), per_timestep(learner_and_stops))
+        for selection in (
+            selection_that_warns(learner_and_stops),
+            selection_that_warns(learner_and_stops, SelectedPerTimestep()),
+        )
             @test logjoint(session_of(selection, 3; probabilities=[0.0, 1.0]), (;)) == -Inf
         end
 
@@ -878,8 +889,10 @@ end
             invalid__n_while_valid=2,
             stops__n_until_stopping=3,
         )
-        for selection in
-            (ModelSelection(invalid_and_stops), per_timestep(invalid_and_stops))
+        for selection in (
+            selection_that_warns(invalid_and_stops),
+            selection_that_warns(invalid_and_stops, SelectedPerTimestep()),
+        )
             session = turing_session_of_combined_model(selection, parameters_of_both)
             @test logjoint(session, (;)) == -Inf
             @test returned(session, (;)).saved_trajectories.n_timesteps == 3
@@ -952,7 +965,12 @@ end
             @test runs == 3
             @test log_density == first(
                 log_density_and_runs(
-                    selection_of(learner_and(StopsAfterSomeTimesteps())), given
+                    (@test_logs (
+                        :warn, r"no method of CognitiveModeling.invalid_timestep"
+                    ) match_mode = :any selection_of(
+                        learner_and(StopsAfterSomeTimesteps())
+                    )),
+                    given,
                 ),
             )
         end
@@ -961,7 +979,7 @@ end
         noise_on_every_timestep = Set(@varname(timesteps[t].stops.noise) for t in 1:6)
         for (stops, runs) in ((SamplesAndStops(), 0), (SamplesAndKeepsItsState(), 3))
             session = turing_session_of_combined_model(
-                ModelSelection(learner_and(stops)), parameters
+                selection_that_warns(learner_and(stops)), parameters
             )
             INVALID_TIMESTEPS_RUN[] = 0
             @test Set(keys(rand(Xoshiro(1), session))) == noise_on_every_timestep
