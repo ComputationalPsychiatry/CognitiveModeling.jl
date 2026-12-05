@@ -167,6 +167,43 @@ function CognitiveModeling.timestep_model(
     )
 end
 
+#How many times the model below has run its update and invalid_timestep, set to (0, 0) by a test before it runs
+const UPDATES_AND_INVALID_TIMESTEPS = Ref((0, 0))
+
+#Gives the choice 2 and counts its timesteps, has valid parameters only on a timestep with a reward, and stops once it has counted as many timesteps as its parameter says. Once a selection has ruled it out, it gives the same choice from the state that the selection keeps for it, without counting
+struct KeptWithoutUpdate <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::KeptWithoutUpdate)
+    return ModelAttributes(;
+        parameters=:n_until_stopping, states=:n_timesteps, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::KeptWithoutUpdate, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(model::KeptWithoutUpdate, context::ModelContext)
+    updates, invalid_timesteps = UPDATES_AND_INVALID_TIMESTEPS[]
+    UPDATES_AND_INVALID_TIMESTEPS[] = (updates + 1, invalid_timesteps)
+    return ModelOutput(
+        (; choice=Deterministic(2)),
+        (; n_timesteps=context.previous_state.n_timesteps + 1);
+        parameters_valid=context.input.reward > 0,
+    )
+end
+function CognitiveModeling.invalid_timestep(model::KeptWithoutUpdate, context::ModelContext)
+    updates, invalid_timesteps = UPDATES_AND_INVALID_TIMESTEPS[]
+    UPDATES_AND_INVALID_TIMESTEPS[] = (updates, invalid_timesteps + 1)
+    return ModelOutput(
+        (; choice=Deterministic(2)),
+        context.previous_state;
+        parameters_valid=context.input.reward > 0,
+    )
+end
+function CognitiveModeling.stopping_criterion(model::KeptWithoutUpdate, state, parameters)
+    return state.n_timesteps >= parameters.n_until_stopping
+end
+
 #Has the domains it is given for its reward and its choice
 struct HasDomainsOfData{Tinput_domains,Toutput_domains} <: AbstractCognitiveModel
     input_domains::Tinput_domains
@@ -834,6 +871,61 @@ end
         @test ruled_out_output.parameters_valid === false
         @test ruled_out_output.new_state.invalid === (; n_timesteps=0)
         @test typeof(ruled_out_output.new_state) === typeof(valid_output.new_state)
+    end
+
+    @testset "A model of a ModelSelection gives what invalid_timestep gives from the timestep after the selection has ruled it out, and runs its update on the timesteps before and on the first" begin
+        models = (; same=GivesTheSame(1), kept=KeptWithoutUpdate())
+        #The selection only selects the model that gives the same
+        parameters = (;
+            selection_probabilities=[1.0, 0.0], same__bonus=0.0, kept__n_until_stopping=10
+        )
+        #How many updates and timesteps with invalid_timestep a simulation runs, and the counts of timesteps of the kept model in its states
+        function counted(selection, parameters; rewards)
+            UPDATES_AND_INVALID_TIMESTEPS[] = (0, 0)
+            simulation = simulate_on_fixed_rewards(selection, parameters; rewards)
+            return (;
+                counts=UPDATES_AND_INVALID_TIMESTEPS[],
+                n_timesteps=simulation.n_timesteps,
+                kept=[state.kept.n_timesteps for state in simulation.states],
+            )
+        end
+        @testset "$form" for (form, selection) in (
+            ("per session", ModelSelection(models)),
+            ("per timestep", ModelSelection(models, SelectedPerTimestep())),
+        )
+            #Parameters that turn invalid on the third of six timesteps, which has no reward: the update runs on the first three, and invalid_timestep on the three after
+            @test counted(selection, parameters; rewards=[1.0, 1.0, 0.0, 1.0, 1.0, 1.0]) ==
+                (; counts=(3, 3), n_timesteps=6, kept=[0, 1, 2, 2, 2, 2, 2])
+
+            #A stopping criterion met after the second timestep: the update runs on the first two, and invalid_timestep on the four after
+            @test counted(
+                selection, merge(parameters, (; kept__n_until_stopping=2)); rewards=ones(6)
+            ) == (; counts=(2, 4), n_timesteps=6, kept=[0, 1, 2, 2, 2, 2, 2])
+
+            #A stopping criterion met before the first timestep: the update runs on the first, whose state the selection doesn't keep, and invalid_timestep on the five after
+            @test counted(
+                selection, merge(parameters, (; kept__n_until_stopping=0)); rewards=ones(6)
+            ) == (; counts=(1, 5), n_timesteps=6, kept=[0, 0, 0, 0, 0, 0, 0])
+
+            #The timestep of the selection has one inferred type when the model gives what invalid_timestep gives, which has the types of its update, and the selection keeps its state
+            context = first_context(selection, parameters)
+            later = ModelContext(
+                context.input,
+                merge(
+                    context.previous_state,
+                    (; invalid_models=(; same=false, kept=true), kept=(; n_timesteps=2)),
+                ),
+                (; choice=1),
+                context.parameters,
+                1,
+                Xoshiro(1),
+                EnvironmentStarts(),
+            )
+            UPDATES_AND_INVALID_TIMESTEPS[] = (0, 0)
+            output = @inferred CognitiveModeling.timestep_model(selection, later)
+            @test UPDATES_AND_INVALID_TIMESTEPS[] == (0, 1)
+            @test output.new_state.kept === (; n_timesteps=2)
+        end
     end
 
     @testset "The state that a ModelSelection keeps for a model that is ruled out has the types of the state the model gave, through NamedTuples, tuples and arrays" begin

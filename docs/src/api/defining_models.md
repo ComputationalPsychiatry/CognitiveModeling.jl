@@ -35,6 +35,7 @@ CognitiveModeling.parameter_domains
 CognitiveModeling.input_domains
 CognitiveModeling.output_domains
 CognitiveModeling.stopping_criterion
+CognitiveModeling.invalid_timestep
 CognitiveModeling.is_stochastic
 CognitiveModeling.is_stochastic_at_initialization
 ```

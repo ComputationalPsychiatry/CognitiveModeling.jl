@@ -366,6 +366,50 @@ function stopping_criterion(model::AbstractTimestepModel, state, parameters)
 end
 
 """
+    invalid_timestep(model::AbstractTimestepModel, context::ModelContext)
+
+Return what `model`, a cognitive model or an environment model, gives on a timestep after a
+[`ModelSelection`](@ref) has ruled it out, in a [`ModelOutput`](@ref): after its parameters
+turned invalid on a timestep, or its [`CognitiveModeling.stopping_criterion`](@ref) was met,
+as the state `invalid_models` of the selection says for both. `context` is the model's own
+[`ModelContext`](@ref), as for [`timestep_model`](@ref), and its `previous_state` is the
+state that the selection keeps for the model. The selection gives the outputs a weight of
+zero, and keeps that state whatever this gives as the new state.
+
+# Implementation
+A model can add a method of this function. The default calls `timestep_model`, so a model
+that is ruled out runs from the state that the selection keeps for it on every timestep
+after. A model whose parameters can turn invalid, or which has a stopping criterion, can add
+a method which gives its outputs from that state without running its update. The method must
+give a `ModelOutput` of the same types as `timestep_model` gives, including numbers that
+automatic differentiation tracks, or the timesteps of the selection have no single type. A
+selection calls it from its second timestep on: on the first, a model that is ruled out
+before it runs `timestep_model`. A fit with Turing.jl calls
+[`CognitiveModeling.turing_invalid_timestep`](@ref), which calls this function for a model
+that doesn't sample within its timesteps.
+
+# Examples
+```jldoctest
+julia> struct Shrinking <: AbstractCognitiveModel end
+
+julia> function CognitiveModeling.invalid_timestep(model::Shrinking, context::ModelContext)
+           level = context.previous_state.level
+           return ModelOutput((; choice = level), context.previous_state)
+       end;
+
+julia> context = ModelContext(
+           (; reward = 1.0), (; level = 0.2), (; choice = 0.3), (; rate = 0.5)
+       );
+
+julia> CognitiveModeling.invalid_timestep(Shrinking(), context).output_distribution
+(choice = 0.2,)
+```
+"""
+function invalid_timestep(model::AbstractTimestepModel, context::ModelContext)
+    return timestep_model(model, context)
+end
+
+"""
     is_stochastic(model::AbstractTimestepModel)
 
 Return whether `model`, a cognitive model or an environment model, samples randomly within

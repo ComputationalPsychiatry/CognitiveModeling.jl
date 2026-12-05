@@ -127,39 +127,48 @@ end
 ## A timestep ##
 
 """
-    turing_timestep_of_each_model(::Val{names}, models, model, context)
+    turing_timestep_of_each_model(::Val{names}, models, model, context, ruled_out)
 
 Turing.jl model which runs a timestep of each of `models`, a tuple of the models of `model`,
-a [`ModelSelection`](@ref), named in `names`: each with [`turing_timestep_model`](@ref) on
-the context that [`context_of_model`](@ref) makes of `context`, run under the model's name,
-so that a model which samples within its timesteps has its variables, named like
-`timesteps[3].learner.noise`. Each model has a statement of its own, in a method for each
-number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and with more models the first is
-taken off until that many are left. It returns what [`timestep_of_each_model`](@ref) returns
-for a simulation: what each model gave for the outputs, under the names of the selection, in
-a tuple, the state of each model under its name, and whether the parameters of each are
-valid, in a tuple. Used by the methods of `turing_timestep_model` of a selection.
+a [`ModelSelection`](@ref), named in `names`, on the context that [`context_of_model`](@ref)
+makes of `context`, run under the model's name, so that a model which samples within its
+timesteps has its variables, named like `timesteps[3].learner.noise`: with
+[`turing_invalid_timestep`](@ref) for a model that `ruled_out`, a tuple with whether the
+selection has ruled out each model before the timestep, says is ruled out, from the second
+timestep on, as [`runs_invalid_timestep`](@ref) says, and with
+[`turing_timestep_model`](@ref) otherwise. Each model has a statement of its own, in a
+method for each number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and with more
+models the first is taken off until that many are left. It returns what
+[`timestep_of_each_model`](@ref) returns for a simulation: what each model gave for the
+outputs, under the names of the selection, in a tuple, the state of each model under its
+name, and whether the parameters of each are valid, in a tuple. Used by the methods of
+`turing_timestep_model` of a selection.
 """
 Turing.@model function turing_timestep_of_each_model(
-    ::Val{names}, models::Tuple, model, context
+    ::Val{names}, models::Tuple, model, context, ruled_out::Tuple
 ) where {names}
     name = first(names)
     submodel = first(models)
+    context_of_submodel = context_of_model(model, Val(name), context)
 
-    #Run the model on its own context, under its name, and check that it returned a ModelOutput
-    output ~ to_submodel(
-        prefix(
-            turing_timestep_model(submodel, context_of_model(model, Val(name), context)),
-            VarName{name}(),
-        ),
-        false,
-    )
+    #Run the model on its own context, under its name, with turing_invalid_timestep when the selection has ruled it out, and check that it returned a ModelOutput
+    if runs_invalid_timestep(context_of_submodel, first(ruled_out))
+        output ~ to_submodel(
+            prefix(turing_invalid_timestep(submodel, context_of_submodel), VarName{name}()),
+            false,
+        )
+    else
+        output ~ to_submodel(
+            prefix(turing_timestep_model(submodel, context_of_submodel), VarName{name}()),
+            false,
+        )
+    end
     output = check_model_output(output, submodel)
 
     #Run the other models, and put what this one gave before theirs
     others ~ to_submodel(
         turing_timestep_of_each_model(
-            Val(Base.tail(names)), Base.tail(models), model, context
+            Val(Base.tail(names)), Base.tail(models), model, context, Base.tail(ruled_out)
         ),
         false,
     )
@@ -174,7 +183,7 @@ Turing.@model function turing_timestep_of_each_model(
 end
 
 Turing.@model function turing_timestep_of_each_model(
-    ::Val{()}, models::Tuple{}, model, context
+    ::Val{()}, models::Tuple{}, model, context, ruled_out::Tuple{}
 )
     return (; outputs=(), new_state=(;), parameters_valid=())
 end
@@ -194,6 +203,7 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
     states = [Symbol(:state_, index) for index in indices]
     outputs = [Symbol(:output_, index) for index in indices]
     checked_outputs = [Symbol(:checked_output_, index) for index in indices]
+    contexts = [Symbol(:context_, index) for index in indices]
 
     @eval Turing.@model function turing_initial_state_of_each_model(
         ::Val{names}, models::NTuple{$n_models_written_out,Any}, context
@@ -229,23 +239,45 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
     end
 
     @eval Turing.@model function turing_timestep_of_each_model(
-        ::Val{names}, models::NTuple{$n_models_written_out,Any}, model, context
+        ::Val{names},
+        models::NTuple{$n_models_written_out,Any},
+        model,
+        context,
+        ruled_out::NTuple{$n_models_written_out,Any},
     ) where {names}
 
-        #Run each model on its own context, under its name
+        #The context of each model
         $(
             [
                 :(
-                    $(outputs[index]) ~ to_submodel(
-                        prefix(
-                            turing_timestep_model(
-                                models[$index],
-                                context_of_model(model, Val(names[$index]), context),
-                            ),
-                            VarName{names[$index]}(),
-                        ),
-                        false,
+                    $(contexts[index]) = context_of_model(
+                        model, Val(names[$index]), context
                     )
+                ) for index in indices
+            ]...
+        )
+
+        #Run each model on its own context, under its name, with turing_invalid_timestep when the selection has ruled it out
+        $(
+            [
+                :(
+                    if runs_invalid_timestep($(contexts[index]), ruled_out[$index])
+                        $(outputs[index]) ~ to_submodel(
+                            prefix(
+                                turing_invalid_timestep(models[$index], $(contexts[index])),
+                                VarName{names[$index]}(),
+                            ),
+                            false,
+                        )
+                    else
+                        $(outputs[index]) ~ to_submodel(
+                            prefix(
+                                turing_timestep_model(models[$index], $(contexts[index])),
+                                VarName{names[$index]}(),
+                            ),
+                            false,
+                        )
+                    end
                 ) for index in indices
             ]...
         )
@@ -426,16 +458,18 @@ function log_weight_if_valid(log_weight, parameters_valid)
     )
 end
 
+#A selection that another selection has ruled out runs its own Turing.jl timestep, as invalid_timestep runs its timestep in a simulation, since the default would call the timestep of a simulation for a selection whose models don't sample within their timesteps
+Turing.@model function CognitiveModeling.turing_invalid_timestep(
+    model::ModelSelection, context::ModelContext
+)
+    output ~ to_submodel(CognitiveModeling.turing_timestep_model(model, context), false)
+    return output
+end
+
 #A timestep of a selection per session which a fit sums out: every model runs, and the outputs are mixed from the distributions that the models give for them, weighted by the posterior probability of each model given the outputs of the session before, which the state keeps. A model whose parameters are invalid, or which is ruled out because its parameters were invalid before or its stopping criterion was met, can't give the outputs, so its weight is zero from this timestep on, and it keeps the state it had before. The probability that a model which can give the outputs does is what the selection gives for parameters_valid. The state is updated by this timestep's outputs once they are known, by state_after_outputs
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerSession,MarginalizedFitting}, context::ModelContext
 )
-    each_model ~ to_submodel(
-        turing_timestep_of_each_model(
-            Val(keys(model.models)), values(model.models), model, context
-        ),
-        false,
-    )
     criteria = stopping_criteria_of_models(
         Val(keys(model.models)),
         values(model.models),
@@ -444,6 +478,12 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
     )
     ruled_out = models_ruled_out_before_timestep(
         context.previous_state.invalid_models, criteria
+    )
+    each_model ~ to_submodel(
+        turing_timestep_of_each_model(
+            Val(keys(model.models)), values(model.models), model, context, values(ruled_out)
+        ),
+        false,
     )
     invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     weights = weights_of_valid_models(
@@ -477,22 +517,22 @@ end
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerSession,SampledFitting}, context::ModelContext
 )
-    each_model ~ to_submodel(
-        turing_timestep_of_each_model(
-            Val(keys(model.models)), values(model.models), model, context
-        ),
-        false,
-    )
     criteria = stopping_criteria_of_models(
         Val(keys(model.models)),
         values(model.models),
         context.previous_state,
         context.parameters,
     )
-    invalid_models = models_invalid_after_timestep(
-        models_ruled_out_before_timestep(context.previous_state.invalid_models, criteria),
-        each_model.parameters_valid,
+    ruled_out = models_ruled_out_before_timestep(
+        context.previous_state.invalid_models, criteria
     )
+    each_model ~ to_submodel(
+        turing_timestep_of_each_model(
+            Val(keys(model.models)), values(model.models), model, context, values(ruled_out)
+        ),
+        false,
+    )
+    invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     index = model_index(context.previous_state.selected_model, Val(n_models(model)))
     return ModelOutput(
         combine_each_output(
@@ -521,12 +561,6 @@ end
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::SelectionWith{SelectedPerTimestep,MarginalizedFitting}, context::ModelContext
 )
-    each_model ~ to_submodel(
-        turing_timestep_of_each_model(
-            Val(keys(model.models)), values(model.models), model, context
-        ),
-        false,
-    )
     criteria = stopping_criteria_of_models(
         Val(keys(model.models)),
         values(model.models),
@@ -535,6 +569,12 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
     )
     ruled_out = models_ruled_out_before_timestep(
         context.previous_state.invalid_models, criteria
+    )
+    each_model ~ to_submodel(
+        turing_timestep_of_each_model(
+            Val(keys(model.models)), values(model.models), model, context, values(ruled_out)
+        ),
+        false,
     )
     invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     weights = weights_of_valid_models(
@@ -574,12 +614,6 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         context.parameters.selection_probabilities, Val(n_models(model))
     )
     selected_model ~ Categorical(probabilities)
-    each_model ~ to_submodel(
-        turing_timestep_of_each_model(
-            Val(keys(model.models)), values(model.models), model, context
-        ),
-        false,
-    )
     criteria = stopping_criteria_of_models(
         Val(keys(model.models)),
         values(model.models),
@@ -588,6 +622,12 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
     )
     ruled_out = models_ruled_out_before_timestep(
         context.previous_state.invalid_models, criteria
+    )
+    each_model ~ to_submodel(
+        turing_timestep_of_each_model(
+            Val(keys(model.models)), values(model.models), model, context, values(ruled_out)
+        ),
+        false,
     )
     invalid_models = models_invalid_after_timestep(ruled_out, each_model.parameters_valid)
     return ModelOutput(

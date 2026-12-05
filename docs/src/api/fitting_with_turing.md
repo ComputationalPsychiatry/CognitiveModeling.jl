@@ -195,6 +195,7 @@ public, but not exported.
 
 ```@docs
 CognitiveModeling.turing_timestep_model
+CognitiveModeling.turing_invalid_timestep
 CognitiveModeling.turing_initialize_state
 ```
 

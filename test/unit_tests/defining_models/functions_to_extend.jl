@@ -71,6 +71,10 @@ end
         ) === NoStoppingCriterion()
         @test CognitiveModeling.stopping_criterion(model, nothing, (;)) ===
             NoStoppingCriterion()
+        #A model that a selection has ruled out runs its timestep by default
+        @test CognitiveModeling.invalid_timestep(
+            ModelWithUnannotatedContext(), model_context
+        ) === CognitiveModeling.timestep_model(ModelWithUnannotatedContext(), model_context)
         #Neither kind of model samples within its timesteps by default
         @test CognitiveModeling.is_stochastic(model) === false
         @test CognitiveModeling.is_stochastic(EnvironmentWithoutMethods()) === false
@@ -98,9 +102,11 @@ end
             :prepare_state_for_saving,
             :default_parameters,
             :stopping_criterion,
+            :invalid_timestep,
             :is_stochastic,
             :is_stochastic_at_initialization,
             :turing_timestep_model,
+            :turing_invalid_timestep,
         )
             @test Base.ispublic(CognitiveModeling, name)
             @test !Base.isexported(CognitiveModeling, name)

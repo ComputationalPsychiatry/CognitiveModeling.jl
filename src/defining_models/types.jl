@@ -507,14 +507,14 @@ Each argument is kept in a field of the same name, such as `output.new_state`.
   next timestep.
 - `parameters_valid=ValidByDefault()`: whether the parameters are valid on this timestep,
   for a model whose parameters can turn invalid with the inputs it receives, such as a
-  precision that becomes negative. Such a model gives a `Bool` on every timestep, as in
-  `parameters_valid = precision > 0`. When it is `false`, a simulation stops and leaves the
-  timestep out, and a fit gives the parameters a probability of zero. The distributions of
-  that timestep must still be ones that outputs can be sampled from, with finite parameters.
-  Under a compiler like Reactant.jl, the flag can be a traced Bool, and the simulation is
-  then masked instead of stopped, as [`simulate_session`](@ref) describes. The default,
-  [`ValidByDefault`](@ref), is for a model whose parameters are always valid. A model gives
-  `parameters_valid` of the same type on every timestep.
+  precision that becomes negative. Such a model gives a `Bool`, or a traced Bool under a
+  compiler like Reactant.jl, on every timestep, also on the timesteps where its parameters
+  are valid, as in `parameters_valid = precision > 0`. It never gives `ValidByDefault()` on
+  some timesteps. When it is `false`, a simulation stops and leaves the timestep out, and a
+  fit gives the parameters a probability of zero. The distributions of that timestep must
+  still be ones that outputs can be sampled from, with finite parameters. A traced Bool
+  masks the simulation instead of stopping it, as [`simulate_session`](@ref) describes. A
+  model whose parameters are always valid leaves the default, [`ValidByDefault`](@ref).
 
 # Examples
 ```jldoctest

@@ -121,12 +121,16 @@ These aren't failures of the package's own code, but a model can run into them.
   its gradient is zero with every backend, apart from that of any value it imputes or
   samples. A compiled ReverseDiff tape follows the branches taken at the point where it was
   compiled, so at parameters that turn invalid on another timestep it gives a finite log
-  density with no error. A model should keep its values finite on the
-  timestep that turns invalid, as with `ifelse(parameters_valid, new_value, previous_value)`,
-  since a `NaN` there makes the gradients of the reverse modes `NaN`, which an optimizer can't
-  use. In a [`ModelSelection`](@ref), a model whose parameters turn invalid is ruled out for
-  the rest of the session, and runs again from its last valid state on every timestep after,
-  so what it gives on those timesteps must be finite too.
+  density with no error. A model should keep its values finite on the timestep that turns
+  invalid, as with `ifelse(parameters_valid, new_value, previous_value)`, since a `NaN`
+  there makes the gradients of the reverse modes `NaN`, which an optimizer can't use. In a
+  [`ModelSelection`](@ref), a model whose parameters turn invalid, or whose stopping
+  criterion is met, is ruled out for the rest of the session, and by default runs again from
+  the state that the selection keeps for it on every timestep after, so what it gives on
+  those timesteps must be finite too. A method of
+  [`CognitiveModeling.invalid_timestep`](@ref) which gives the model's outputs from that
+  state without its update keeps them as finite as they were before, and saves the time of
+  the update.
 - **Types known when a session is compiled:** a session costs about 10 ns per timestep to
   evaluate, with or without latent variables, as long as every type is known when it is
   compiled. Earlier versions of the package built a `NamedTuple` from names only known at run

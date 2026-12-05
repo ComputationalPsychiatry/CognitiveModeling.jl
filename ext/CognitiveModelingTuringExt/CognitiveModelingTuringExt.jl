@@ -4,6 +4,7 @@ using CognitiveModeling
 using CognitiveModeling:
     AbstractTimestepModel,
     timestep_model,
+    invalid_timestep,
     initialize_state,
     attribute_names,
     NoEnvironment,
@@ -19,6 +20,7 @@ using CognitiveModeling:
     LatentValueMarker
 using CognitiveModeling:
     turing_timestep_model,
+    turing_invalid_timestep,
     turing_initialize_state,
     turing_parameters_model,
     turing_downstream_model,
@@ -88,7 +90,8 @@ using CognitiveModeling:
     parameters_valid_of_selected_model,
     valid_unless_ruled_out,
     states_kept_for_models,
-    state_kept_for_model
+    state_kept_for_model,
+    runs_invalid_timestep
 using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling: with_selection_states_saved
 using CognitiveModeling: marginal_distribution, conditional_distribution
