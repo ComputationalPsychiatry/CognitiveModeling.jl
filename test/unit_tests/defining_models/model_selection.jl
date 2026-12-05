@@ -928,6 +928,65 @@ end
         end
     end
 
+    @testset "A selection per timestep that is a model of another is ruled out only when every one of its models is, so that its draw of a model that is ruled out, on a timestep where the other selection doesn't select it, leaves it to be selected later" begin
+        #The inner selection's second model has valid parameters only on a timestep with a reward, so it is ruled out from the second timestep on
+        inner = ModelSelection(
+            (; valid=GivesTheSame(1), without_reward=InvalidWithoutReward()),
+            SelectedPerTimestep(),
+        )
+        outer = ModelSelection((; inner, other=GivesTheSame(3)), SelectedPerTimestep())
+        parameters = (;
+            selection_probabilities=[0.5, 0.5],
+            inner__selection_probabilities=[0.5, 0.5],
+            inner__valid__bonus=0.0,
+            other__bonus=0.0,
+        )
+
+        #The draws by hand, the inner selection's and then the outer one's on each timestep, each the first model when a uniform number is below its probability: on the third timestep the inner selection draws the model that is ruled out while the outer one selects the other model, and on the fourth the outer one selects the inner one, which draws the valid model
+        draws = let rng = Xoshiro(26)
+            [(rand(rng) < 0.5 ? 1 : 2, rand(rng) < 0.5 ? 1 : 2) for _ in 1:8]
+        end
+        @test draws == [(2, 2), (1, 2), (2, 2), (1, 1), (1, 2), (2, 2), (1, 2), (1, 2)]
+        simulation = @test_nowarn simulate_on_fixed_rewards(
+            outer,
+            parameters;
+            rewards=[1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+            rng=Xoshiro(26),
+        )
+        @test simulation.n_timesteps == 8
+        @test [state.selected_model for state in simulation.states[2:end]] == last.(draws)
+        @test [state.inner.selected_model for state in simulation.states[2:end]] == first.(draws)
+        #The actions start with timestep 0, so the fourth timestep's is the fifth
+        @test simulation.actions[5].choice == 1
+        @test !any(state -> state.invalid_models.inner, simulation.states)
+        @test [state.inner.invalid_models.without_reward for state in simulation.states] == [false, false, true, true, true, true, true, true, true]
+
+        #Once every one of its models is ruled out, so is the inner selection, and the outer one keeps the state that the inner one gives, in which it keeps the states of its own models
+        all_invalid = ModelSelection(
+            (; one=InvalidWithoutReward(), two=InvalidWithoutReward()),
+            SelectedPerTimestep(),
+        )
+        never_selected = ModelSelection(
+            (; inner=all_invalid, other=GivesTheSame(3)), SelectedPerTimestep()
+        )
+        simulation = simulate_on_fixed_rewards(
+            never_selected,
+            (;
+                selection_probabilities=[0.0, 1.0],
+                inner__selection_probabilities=[0.5, 0.5],
+                other__bonus=0.0,
+            );
+            rewards=[1.0, 0.0, 1.0, 1.0],
+        )
+        @test simulation.n_timesteps == 4
+        @test [state.invalid_models.inner for state in simulation.states] == [false, false, true, true, true]
+        @test all(
+            state -> state.inner.invalid_models === (; one=true, two=true),
+            simulation.states[3:end],
+        )
+        @test [state.inner.one.n_timesteps for state in simulation.states] == [0, 1, 1, 1, 1]
+    end
+
     @testset "The state that a ModelSelection keeps for a model that is ruled out has the types of the state the model gave, through NamedTuples, tuples and arrays" begin
         keep(invalid, previous, new) =
             CognitiveModeling.state_kept_for_model(invalid, previous, new)

@@ -969,6 +969,54 @@ end
         end
     end
 
+    @testset "A selection per timestep that is a model of another selection per timestep is ruled out only when every one of its models is, so that the fit which samples the selected models of both, summed over every sequence of them, gives the log density of the fit which sums them out" begin
+        #The inner selection's second model has valid parameters only on a timestep with a reward, so it is ruled out from the second of the five timesteps on, and the inner selection then draws it on some timesteps where the outer one selects the other model
+        nested(fitting) = ModelSelection(
+            (;
+                inner=ModelSelection(
+                    (;
+                        learner=Baseline(distributions),
+                        without_reward=InvalidWithoutReward(),
+                    ),
+                    SelectedPerTimestep(),
+                    fitting,
+                ),
+                reactive=WithoutStates(distributions),
+            ),
+            SelectedPerTimestep(),
+            fitting,
+        )
+        parameters = (;
+            selection_probabilities=[0.6, 0.4],
+            inner__selection_probabilities=[0.3, 0.7],
+            inner__learner__learning_rate=0.3,
+            inner__learner__inverse_temperature=2.0,
+            reactive__inverse_temperature=1.5,
+        )
+        session(fitting) = session_model(
+            TuringBackend(),
+            SessionInfo(
+                nested(fitting),
+                (; reward=REWARDS_OF_COMBINED_MODELS[1:5]),
+                (; choice=CHOICES_OF_COMBINED_MODELS[1:5]);
+                who_starts=EnvironmentStarts(),
+            ),
+            parameters,
+        )
+        sampled = session(SampledFitting())
+        selected_in(outer, inner) = Dict(
+            (@varname(timesteps[t].selected_model) => outer[t] for t in 1:5)...,
+            (@varname(timesteps[t].inner.selected_model) => inner[t] for t in 1:5)...,
+        )
+        sequences = vec(collect(Iterators.product(ntuple(_ -> 1:2, 5)...)))
+        @test log(
+            sum(
+                exp(logjoint(sampled, selected_in(outer, inner))) for
+                outer in sequences, inner in sequences
+            ),
+        ) ≈ logjoint(session(MarginalizedFitting()), (;))
+    end
+
     @testset "A model of a ModelSelection which a fit sums out adds nothing once it has a weight of zero, also when its densities aren't numbers, and the gradient with ForwardDiff is then a number" begin
         DynamicPPL = Turing.DynamicPPL
         selection = ModelSelection((;
