@@ -906,7 +906,7 @@ function simulation_cases(distributions)
                 previous_cognitive_state=(;
                     selected_model=NoValue(),
                     log_model_selection_posterior=NoValue(),
-                    invalid_models=(; learner=false, invalid=false),
+                    invalid_models=(; learner=0, invalid=0),
                     learner=(; expected_reward=0.5),
                     invalid=(; expected_reward=0.995),
                 ),
@@ -936,7 +936,7 @@ function simulation_cases(distributions)
                 previous_cognitive_state=(;
                     selected_model=1,
                     log_model_selection_posterior=NoValue(),
-                    invalid_models=(; learner=false, reactive=false),
+                    invalid_models=(; learner=0, reactive=0),
                     learner=(; expected_reward=0.5),
                 ),
                 selection_parts...,
@@ -950,7 +950,7 @@ function simulation_cases(distributions)
                 previous_cognitive_state=(;
                     selected_model=1,
                     log_model_selection_posterior=NoValue(),
-                    invalid_models=(; learner=false, invalid=false),
+                    invalid_models=(; learner=0, invalid=0),
                     learner=(; expected_reward=0.5),
                     invalid=(; expected_reward=0.995),
                 ),
@@ -965,7 +965,7 @@ function simulation_cases(distributions)
                 previous_cognitive_state=(;
                     selected_model=2,
                     log_model_selection_posterior=NoValue(),
-                    invalid_models=(; learner=false, invalid=false),
+                    invalid_models=(; learner=0, invalid=0),
                     learner=(; expected_reward=0.5),
                     invalid=(; expected_reward=0.995),
                 ),
@@ -981,7 +981,7 @@ function simulation_cases(distributions)
                 previous_cognitive_state=(;
                     selected_model=1,
                     log_model_selection_posterior=NoValue(),
-                    invalid_models=(; learner=false, stopping=false),
+                    invalid_models=(; learner=0, stopping=0),
                     learner=(; expected_reward=0.5),
                     stopping=(; expected_reward=0.5),
                 ),
@@ -996,7 +996,7 @@ function simulation_cases(distributions)
                 previous_cognitive_state=(;
                     selected_model=2,
                     log_model_selection_posterior=NoValue(),
-                    invalid_models=(; learner=false, stopping=false),
+                    invalid_models=(; learner=0, stopping=0),
                     learner=(; expected_reward=0.5),
                     stopping=(; expected_reward=0.5),
                 ),

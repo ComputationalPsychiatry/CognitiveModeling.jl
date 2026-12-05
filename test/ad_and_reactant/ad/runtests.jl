@@ -183,23 +183,22 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on simulations of a ModelSelection with a model that it can rule out, which start from a given state and go on after their first timestep, at the store of the selection's state into the vector of saved states, which LLVM makes of the two Bools of invalid_models as one 16-bit integer, whose type Enzyme can't deduce. The error asks for runtime activity, with which they are right. Not reported yet",
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on simulations of a ModelSelection of the baseline and WithStoppingCriterion that start from a given state, at the store of the selection's state into the vector of saved states, whose flags of invalid_models, combined with | with those of the timestep before, Enzyme can't deduce the type of. The error asks for runtime activity, with which they are right. Not reported yet",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
-            "ModelSelection of the baseline and WithInvalidParameters from a state that selects the baseline, environment starts",
             "ModelSelection of the baseline and WithStoppingCriterion from a state that selects the baseline, environment starts",
             "ModelSelection of the baseline and WithStoppingCriterion from a state that selects WithStoppingCriterion, environment starts",
         ],
     ),
     (;
-        bug="Enzyme reverse, with and without runtime activity, throws an EnzymeNoTypeError on the simulation of a ModelSelection per timestep of models that it can't rule out, in the sum of the reals of its saved states, which have two types, since the selected model of a selection per timestep is NoValue before the first timestep and a number after it, related to Enzyme.jl issue 4031. Enzyme forward is right. Not reported yet",
-        backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
+        bug="Enzyme forward without runtime activity throws an EnzymeRuntimeActivityError on the simulation of a ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, whose parameters are invalid from the first timestep, so that the simulation ends on it, where the flags of invalid_models, combined with | with those of the given state, go into what the simulation returns, as a constant into a differentiable value. Enzyme reverse is right, and so is forward mode with runtime activity. Not reported yet",
+        backends=["Enzyme forward"],
         cases=[
-            "ModelSelection per timestep of the baseline and WithoutStates, environment starts",
+            "ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, environment starts",
         ],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep with a model whose parameters turn invalid or whose stopping criterion is met. The selected model of a selection per timestep is NoValue before the first timestep and a number after it, so the saved states, from timestep 0 on, have two types, and so does the record of the last timestep that the simulation returns as last_timestep, with the state before it, when the simulation ends on its first timestep. simulate_session then returns one of two types, and Enzyme fails where the function that it differentiates splits on them, related to Enzyme.jl issue 4031. The loop over the timesteps carries values of one type",
+        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep that draws its model. The state of a selection per timestep changes type after timestep 0, since its selected model is NoValue before the first timestep and a number after it, so its saved states, from timestep 0 on, have two types, as for the states that change type above, related to Enzyme.jl issue 4031, and so does the record that a simulation of a selection with a model that can be ruled out returns as last_timestep when it ends on its first timestep. The loop over the timesteps carries values of one type",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
@@ -207,6 +206,7 @@ const KNOWN_FAILURES = [
             "Enzyme reverse, runtime activity",
         ],
         cases=[
+            "ModelSelection per timestep of the baseline and WithoutStates, environment starts",
             "ModelSelection per timestep of the baseline and WithInvalidParameters, environment starts",
             "ModelSelection per timestep of the baseline and WithStoppingCriterion, environment starts",
         ],

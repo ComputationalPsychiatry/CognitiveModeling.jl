@@ -583,11 +583,11 @@ end
 """
     flag_to_branch_on(ruled_out)
 
-Return `ruled_out`, whether a [`ModelSelection`](@ref) has ruled out one of its models, when
-it is a `Bool`, and `false` for a flag that a compiler traces, which can't be branched on.
-Used by [`runs_invalid_timestep`](@ref).
+Return whether a [`ModelSelection`](@ref) has ruled out one of its models, from `ruled_out`,
+its flag, 1 when it has and 0 when it hasn't, and `false` for a flag that a compiler traces,
+which can't be branched on. Used by [`runs_invalid_timestep`](@ref).
 """
-flag_to_branch_on(ruled_out::Bool) = ruled_out
+flag_to_branch_on(ruled_out::Integer) = !iszero(ruled_out)
 flag_to_branch_on(ruled_out) = false
 
 """
@@ -657,11 +657,11 @@ end
     no_model_invalid(model)
 
 Return the state `invalid_models` of `model`, a [`ModelSelection`](@ref), before its first
-timestep: `false` under the name of each of its models. Used by the methods of
+timestep: 0 under the name of each of its models. Used by the methods of
 [`initialize_state`](@ref) of a selection, and by those of an inference backend.
 """
 function no_model_invalid(model::ModelSelection)
-    return NamedTuple{keys(model.models)}(ntuple(_ -> false, Val(n_models(model))))
+    return NamedTuple{keys(model.models)}(ntuple(_ -> 0, Val(n_models(model))))
 end
 
 """
@@ -684,12 +684,12 @@ end
 """
     ruled_out_or_stopped(ruled_out, criterion)
 
-Return whether a model of a [`ModelSelection`](@ref) is ruled out before a timestep, from
-`ruled_out`, whether it was ruled out before, and `criterion`, what its
-[`stopping_criterion`](@ref) returned on the state that the selection keeps for it:
-`ruled_out` as it is for [`NoStoppingCriterion`](@ref), and both combined with `|`
-otherwise, which also works for a criterion that a compiler traces. Used by
-[`models_ruled_out_before_timestep`](@ref).
+Return the flag of a model of a [`ModelSelection`](@ref) before a timestep, 1 when the model
+is ruled out and 0 when it isn't, from `ruled_out`, its flag from the timestep before, and
+`criterion`, what its [`stopping_criterion`](@ref) returned on the state that the selection
+keeps for it: `ruled_out` as it is for [`NoStoppingCriterion`](@ref), and both combined with
+`|` otherwise, which gives an integer from the `Bool` of a criterion and also works for a
+criterion that a compiler traces. Used by [`models_ruled_out_before_timestep`](@ref).
 """
 ruled_out_or_stopped(ruled_out, ::NoStoppingCriterion) = ruled_out
 ruled_out_or_stopped(ruled_out, criterion) = ruled_out | criterion
@@ -698,13 +698,14 @@ ruled_out_or_stopped(ruled_out, criterion) = ruled_out | criterion
     models_invalid_after_timestep(model, ruled_out, parameters_valid, new_states)
 
 Return the state `invalid_models` of `model`, a [`ModelSelection`](@ref), after a timestep:
-whether each of its models is ruled out on the timestep, because it was ruled out before it,
+1 for each of its models that is ruled out on the timestep, because it was ruled out before it,
 as `ruled_out` from [`models_ruled_out_before_timestep`](@ref) says, or because what it gave
 on the timestep rules it out for the rest of the session, as
 [`model_ruled_out_after_timestep`](@ref) says from `parameters_valid`, a tuple with what
-each model gave for it, and `new_states`, the state of each model under its name. They are
-combined with `|`, so that a flag that a compiler traces is combined too. Used by the
-methods of [`timestep_model`](@ref) of a selection, and by those of an inference backend.
+each model gave for it, and `new_states`, the state of each model under its name, and 0 for
+the others. They are combined with `|`, which gives an integer, also from a `Bool`, and
+combines a flag that a compiler traces too. Used by the methods of [`timestep_model`](@ref)
+of a selection, and by those of an inference backend.
 """
 function models_invalid_after_timestep(
     model::ModelSelection,
@@ -789,7 +790,7 @@ function valid_unless_ruled_out(::ValidByDefault, ruled_out, ::NoStoppingCriteri
     return ValidByDefault()
 end
 function valid_unless_ruled_out(parameters_valid, ruled_out, criterion)
-    return combine_parameters_valid(parameters_valid, !ruled_out)
+    return combine_parameters_valid(parameters_valid, iszero(ruled_out))
 end
 
 """
@@ -826,8 +827,9 @@ parameters_valid_as_flag(parameters_valid) = parameters_valid
 
 Return the states that `model`, a [`ModelSelection`](@ref), keeps for its models after a
 timestep, under `names`, the names of the models that have a state:
-[`state_kept_for_submodel`](@ref) of each model, its flag in `invalid_models`, the state
-`invalid_models` of the selection after the timestep, its state in `previous_state`, the
+[`state_kept_for_submodel`](@ref) of each model, whether its flag in `invalid_models`, the
+state `invalid_models` of the selection after the timestep, is 1, its state in
+`previous_state`, the
 state of the selection before the timestep, and its state in `new_states`, what the models
 gave. The models are taken one at a time. Used by the methods of [`timestep_model`](@ref) of
 a selection, and by those of an inference backend.
@@ -843,7 +845,7 @@ function states_kept_for_models(
     name = first(names)
     kept = state_kept_for_submodel(
         getfield(model.models, name),
-        getfield(invalid_models, name),
+        !iszero(getfield(invalid_models, name)),
         state_of_model(previous_state, Val(name)),
         getfield(new_states, name),
     )

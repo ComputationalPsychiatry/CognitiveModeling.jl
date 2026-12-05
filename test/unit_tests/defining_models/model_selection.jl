@@ -593,7 +593,7 @@ end
             (;
                 selected_model=draw(Xoshiro(1)).selected_model,
                 log_model_selection_posterior=NoValue(),
-                invalid_models=(; learner=false, reactive=false),
+                invalid_models=(; learner=0, reactive=0),
             ),
             (; learner=(; expected_reward=0.5)),
         )
@@ -668,7 +668,7 @@ end
         @test first(simulation.states) === (;
             selected_model=NoValue(),
             log_model_selection_posterior=NoValue(),
-            invalid_models=(; first=false, second=false),
+            invalid_models=(; first=0, second=0),
         )
         @test [state.selected_model for state in simulation.states[2:end]] == [action.choice for action in simulation.actions[2:end]]
     end
@@ -690,7 +690,7 @@ end
         @test output.new_state === (;
             selected_model=3,
             log_model_selection_posterior=NoValue(),
-            invalid_models=(; first=false, second=false, third=false),
+            invalid_models=(; first=0, second=0, third=0),
             first=(; n_timesteps=1),
             second=(; n_timesteps=1),
             third=(; n_timesteps=1),
@@ -835,8 +835,8 @@ end
         @test [state.invalid.n_timesteps for state in per_session.states] == [0, 1, 2, 2, 2, 2, 2]
         @test [state.same.n_timesteps for state in per_session.states] == 0:6
         @test [state.invalid_models for state in per_session.states] == [
-            fill((; same=false, invalid=false), 3)
-            fill((; same=false, invalid=true), 4)
+            fill((; same=0, invalid=0), 3)
+            fill((; same=0, invalid=1), 4)
         ]
 
         #Per timestep, the simulation stops on the first timestep after the third where the model is drawn, although its parameters are valid on that timestep on their own. The draws by hand: the first model when a uniform number is below its probability
@@ -855,7 +855,7 @@ end
         )
         @test simulation.n_timesteps == 3
         @test [state.selected_model for state in simulation.states[2:end]] == draws[1:3]
-        @test last(simulation.states).invalid_models === (; same=false, invalid=true)
+        @test last(simulation.states).invalid_models === (; same=0, invalid=1)
         @test last(simulation.states).invalid === (; n_timesteps=2)
 
         #The rule is read from the state: the model's parameters are valid on a timestep with a reward, unless they turned invalid before, and the state keeps its type
@@ -864,7 +864,7 @@ end
         )
         ruled_out = ModelContext(
             context.input,
-            merge(context.previous_state, (; invalid_models=(; same=false, invalid=true))),
+            merge(context.previous_state, (; invalid_models=(; same=0, invalid=1))),
             context.previous_output,
             context.parameters,
             1,
@@ -919,7 +919,7 @@ end
                 context.input,
                 merge(
                     context.previous_state,
-                    (; invalid_models=(; same=false, kept=true), kept=(; n_timesteps=2)),
+                    (; invalid_models=(; same=0, kept=1), kept=(; n_timesteps=2)),
                 ),
                 (; choice=1),
                 context.parameters,
@@ -964,8 +964,8 @@ end
         @test [state.inner.selected_model for state in simulation.states[2:end]] == first.(draws)
         #The actions start with timestep 0, so the fourth timestep's is the fifth
         @test simulation.actions[5].choice == 1
-        @test !any(state -> state.invalid_models.inner, simulation.states)
-        @test [state.inner.invalid_models.without_reward for state in simulation.states] == [false, false, true, true, true, true, true, true, true]
+        @test all(state -> state.invalid_models.inner == 0, simulation.states)
+        @test [state.inner.invalid_models.without_reward for state in simulation.states] == [0, 0, 1, 1, 1, 1, 1, 1, 1]
 
         #Once every one of its models is ruled out, so is the inner selection, and the outer one keeps the state that the inner one gives, in which it keeps the states of its own models
         all_invalid = ModelSelection(
@@ -985,9 +985,9 @@ end
             rewards=[1.0, 0.0, 1.0, 1.0],
         )
         @test simulation.n_timesteps == 4
-        @test [state.invalid_models.inner for state in simulation.states] == [false, false, true, true, true]
+        @test [state.invalid_models.inner for state in simulation.states] == [0, 0, 1, 1, 1]
         @test all(
-            state -> state.inner.invalid_models === (; one=true, two=true),
+            state -> state.inner.invalid_models === (; one=1, two=1),
             simulation.states[3:end],
         )
         @test [state.inner.one.n_timesteps for state in simulation.states] == [0, 1, 1, 1, 1]
@@ -1024,7 +1024,7 @@ end
         state_after(n_timesteps, selected_model) = (;
             selected_model,
             log_model_selection_posterior=NoValue(),
-            invalid_models=(; same=false, other=false),
+            invalid_models=(; same=0, other=0),
             same=(; n_timesteps),
             other=(; n_timesteps),
         )
@@ -1056,7 +1056,7 @@ end
         state_without(selected_model) = (;
             selected_model,
             log_model_selection_posterior=NoValue(),
-            invalid_models=(; same=false, another=false),
+            invalid_models=(; same=0, another=0),
             same=(; n_timesteps=3),
             another=(; n_timesteps=3),
         )
@@ -1081,7 +1081,7 @@ end
         state_of_both(n_early, n_late) = (;
             selected_model=NoValue(),
             log_model_selection_posterior=NoValue(),
-            invalid_models=(; early=false, late=false),
+            invalid_models=(; early=0, late=0),
             early=(; n_timesteps=n_early),
             late=(; n_timesteps=n_late),
         )
@@ -1105,7 +1105,7 @@ end
         )
         @test simulation.n_timesteps == 10
         @test [state.other.n_timesteps for state in simulation.states] == [0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3]
-        @test [state.invalid_models.other for state in simulation.states] == [false, false, false, false, true, true, true, true, true, true, true]
+        @test [state.invalid_models.other for state in simulation.states] == [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1]
 
         #An instantiated selection shows that its criterion is met, with the parameters of its models bundled
         agent = InstantiatedModel(
@@ -1158,8 +1158,8 @@ end
         @test per_session.n_timesteps == 6
         @test [state.stops.n_timesteps for state in per_session.states] == [0, 1, 2, 3, 3, 3, 3]
         @test [state.invalid_models for state in per_session.states] == [
-            fill((; stops=false, same=false), 4)
-            fill((; stops=true, same=false), 3)
+            fill((; stops=0, same=0), 4)
+            fill((; stops=1, same=0), 3)
         ]
 
         #Per timestep, drawing the model after it stopped ends the simulation before that timestep, as when a stopping criterion is met, without a warning. The draws by hand: the first model when a uniform number is below its probability
@@ -1179,7 +1179,7 @@ end
         @test simulation.n_timesteps == 2
         @test simulation.parameters_valid
         @test [state.selected_model for state in simulation.states[2:end]] == draws[1:2]
-        @test last(simulation.states).invalid_models === (; stops=true, same=false)
+        @test last(simulation.states).invalid_models === (; stops=1, same=0)
         @test last(simulation.states).stops === (; n_timesteps=1)
 
         #When every model has stopped, the simulation ends before the next timestep, also without a warning
@@ -1203,7 +1203,7 @@ end
         stopped_at_start = merge(parameters_of_both, (; early__n_until_stopping=0))
         simulation = @test_nowarn simulate_on_fixed_rewards(both_stop, stopped_at_start)
         @test simulation.n_timesteps == 4
-        @test [state.invalid_models.early for state in simulation.states] == [false, true, true, true, true]
+        @test [state.invalid_models.early for state in simulation.states] == [0, 1, 1, 1, 1]
         @test [state.early.n_timesteps for state in simulation.states] == [0, 0, 0, 0, 0]
         simulation = @test_nowarn simulate_on_fixed_rewards(
             both_stop, merge(stopped_at_start, (; selection_probabilities=[1.0, 0.0]))

@@ -1578,7 +1578,9 @@ function state_of_model_after_outputs(
 
     #A selection that is ruled out keeps the state it had before
     kept = state_kept_for_model(
-        getfield(state.invalid_models, name), state_of_submodel, new_state_of_submodel
+        !iszero(getfield(state.invalid_models, name)),
+        state_of_submodel,
+        new_state_of_submodel,
     )
     return merge(state, NamedTuple{(name,)}((kept,)))
 end

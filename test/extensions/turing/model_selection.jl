@@ -788,8 +788,8 @@ end
             parameters_without_reward,
         )().saved_trajectories.states
         @test [state.invalid_models for state in states] == [
-            fill((; learner=false, without_reward=false), 2)
-            fill((; learner=false, without_reward=true), 5)
+            fill((; learner=0, without_reward=0), 2)
+            fill((; learner=0, without_reward=1), 5)
         ]
         @test [state.without_reward.n_timesteps for state in states] == [0, 1, 1, 1, 1, 1, 1]
 
@@ -871,7 +871,7 @@ end
                 states=(:invalid_models, :stops)
             ),
         )().saved_trajectories.states
-        @test [state.invalid_models.stops for state in states] == [false, false, false, false, true, true, true]
+        @test [state.invalid_models.stops for state in states] == [0, 0, 0, 0, 1, 1, 1]
         @test [state.stops.n_timesteps for state in states] == [0, 1, 2, 3, 3, 3, 3]
 
         #When every model with a weight above zero has stopped before the data ends, the session can't give the data, in both timings

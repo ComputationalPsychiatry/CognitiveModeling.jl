@@ -124,8 +124,8 @@ can be given to it instead.
 A model can't give the outputs of a timestep on which its parameters are invalid, nor of any
 after it in the session, nor of a timestep after its
 [`CognitiveModeling.stopping_criterion`](@ref) is met: it is ruled out. The state
-`invalid_models` has `true` under the name of each model that is ruled out on a timestep,
-and `false` under the others. A model that is ruled out keeps the state it had before the
+`invalid_models` has 1 under the name of each model that is ruled out on a timestep, and 0
+under the others. A model that is ruled out keeps the state it had before the
 first timestep on which it is ruled out, and gives what
 [`CognitiveModeling.invalid_timestep`](@ref) gives from it on every timestep after, which by
 default runs the model from that state. A selection that is a model of another keeps the

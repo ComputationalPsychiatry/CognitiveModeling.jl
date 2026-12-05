@@ -145,6 +145,14 @@ using Random: Xoshiro
         @test @inferred(CognitiveModeling.map_of_model(maps, Val(:learner))) === nothing
     end
 
+    @testset "A model is run with invalid_timestep when its flag is 1, and never on a flag that a compiler traces" begin
+        @test CognitiveModeling.flag_to_branch_on(1)
+        @test !CognitiveModeling.flag_to_branch_on(0)
+        @test CognitiveModeling.flag_to_branch_on(true)
+        #A flag of a type that isn't an integer, as the traced Bools of a compiler, isn't branched on
+        @test !CognitiveModeling.flag_to_branch_on(Ref(true))
+    end
+
     @testset "A timestep is the first when every previous output is BeforeFirstTimestep, which a model without outputs never has" begin
         @test CognitiveModeling.is_first_timestep((; choice=BeforeFirstTimestep()))
         @test CognitiveModeling.is_first_timestep((;
