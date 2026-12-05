@@ -421,6 +421,11 @@ end
 struct TracedBoolStandIn
     value::Bool
 end
+#A condition that throws when ifelse selects with it, so that a test sees which values are kept as they are
+struct ConditionWithoutIfelse end
+function Base.ifelse(::ConditionWithoutIfelse, value_if_true, value_if_false)
+    return error("ifelse selected with a condition that only values kept as they are meet")
+end
 function Base.ifelse(condition::TracedBoolStandIn, value_if_true, value_if_false)
     return ifelse(condition.value, value_if_true, value_if_false)
 end
@@ -4046,7 +4051,7 @@ end
         @test_throws ArgumentError CognitiveModeling.masks_flag(missing)
     end
 
-    @testset "select_values selects through NamedTuples, tuples and arrays, and keeps markers" begin
+    @testset "select_values selects through NamedTuples, tuples and arrays, and keeps markers and whole numbers that are the same in both" begin
         values_if_true = (;
             state=(; expected_reward=0.9),
             action=(; choice=true),
@@ -4065,6 +4070,16 @@ end
         @test CognitiveModeling.select_values(
             TracedBoolStandIn(false), values_if_true, values_if_false
         ) == values_if_false
+
+        #A marker and a whole number that are the same in both are kept as they are, without ifelse, as the model that a selection per session selected, which stays a number that code can read
+        kept = (; selected_model=2, flag=true, marker=NoValue())
+        @test CognitiveModeling.select_values(ConditionWithoutIfelse(), kept, kept) === kept
+        @test_throws "ifelse selected" CognitiveModeling.select_values(
+            ConditionWithoutIfelse(), (; selected_model=2), (; selected_model=1)
+        )
+        @test_throws "ifelse selected" CognitiveModeling.select_values(
+            ConditionWithoutIfelse(), (; value=0.5), (; value=0.5)
+        )
     end
 
     @testset "It keeps what the stopping simulation keeps, has every timestep in its vectors, and says where it ended" begin

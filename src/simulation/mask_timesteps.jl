@@ -1,14 +1,15 @@
 ## Masking the timesteps of a simulation, for flags that a compiler traces ##
 
-#Types with a single value, such as markers, can't be given to ifelse with a traced condition, and are the same either way
+#Types with a single value, such as markers, can't be given to ifelse with a traced condition, and are the same either way. A whole number that is the same in both, such as the model that a selection per session selected, is kept as it is too, so that it doesn't become traced, which code that reads it as a number can't take
 """
     select_values(condition, values_if_true, values_if_false)
 
 Return `values_if_true` when `condition` is true and `values_if_false` otherwise, selected
 with `ifelse` one number at a time, through `NamedTuple`s, tuples and arrays, which must
 have the same layout in both. A value of a type that has a single value, such as
-[`NoValue`](@ref), is the same in both and is returned as it is. Used by the masking loop,
-where `condition` can be a traced Bool, which nothing can branch on.
+[`NoValue`](@ref), and a whole number that is the same in both, are returned as they are.
+Used by the masking loop, where `condition` can be a traced Bool, which nothing can branch
+on.
 """
 function select_values(
     condition, values_if_true::NamedTuple{names}, values_if_false::NamedTuple{names}
@@ -36,7 +37,8 @@ function select_values(
     )
 end
 function select_values(condition, value_if_true, value_if_false)
-    if Base.issingletontype(typeof(value_if_true)) && value_if_true === value_if_false
+    if (Base.issingletontype(typeof(value_if_true)) || value_if_true isa Integer) &&
+        value_if_true === value_if_false
         return value_if_true
     end
     return ifelse(condition, value_if_true, value_if_false)
