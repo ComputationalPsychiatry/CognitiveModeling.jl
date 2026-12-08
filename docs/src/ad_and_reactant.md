@@ -15,7 +15,9 @@ also with a model that the selection rules out, agents instantiated and simulate
 `simulate_session!`, also twice and after `reset!`, and models simulated on single
 observations with `simulate_timestep` and `simulate_timestep!`. The models give the means of
 their distributions, so that a simulation is deterministic and the gradient goes all the way
-round its loop, and a few cases also sample from a seeded `Xoshiro`. The gradient is that of
+round its loop, and a few cases also sample from a seeded `Xoshiro`. Reactant compiles the
+cases whose selections draw their model with a `Reactant.ReactantRNG` instead, and compares
+them with a simulation in Julia that draws the same models. The gradient is that of
 the sum of every real number that the simulation saved, and for a simulation that ends
 early, of those of the timesteps it kept, since Reactant masks it instead of stopping it.
 Code in the package's extensions is differentiated in suites of its own, each with its own
@@ -153,8 +155,13 @@ These aren't failures of the package's own code, but a model can run into them.
   `n_timesteps` says how many were kept.
   A function can't be compiled when it is given, or holds, an object with a field declared
   as `NamedTuple` without its names and types, such as a model with `settings::NamedTuple`:
-  give the field a type parameter instead. A [`ModelSelection`](@ref) that draws its model,
-  as one per timestep does on every timestep and one per session before the first, can't be
-  compiled: the number drawn is traced, and the selection selects what its models gave by
-  it. One per session that starts from a state with its selected model in it, given as
-  `previous_cognitive_state`, draws nothing and is compiled.
+  give the field a type parameter instead. A [`ModelSelection`](@ref) that draws its model
+  with a `Reactant.ReactantRNG`, as one per timestep does on every timestep and one per
+  session before the first, is compiled: the number of its selected model is traced, so a
+  simulation samples the outputs of every model and keeps those of the drawn model, number
+  by number, which needs the samples of every model to have one layout, as its docstring
+  describes. A simulation of a selection per timestep that is masked from its first
+  timestep, as one with a model whose parameters can turn invalid is, can't be compiled yet:
+  the record of its last timestep can be that of the first, whose state from before the
+  timestep has `BeforeFirstTimestep()` as the selected model, which can't be selected
+  against a traced number.

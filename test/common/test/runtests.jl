@@ -286,4 +286,20 @@ end
         @test CognitiveModeling.attribute_names(MethodsFromSupertype(ByHand())) ==
             CognitiveModeling.attribute_names(Baseline(ByHand()))
     end
+
+    @testset "The stand-ins for traced values select with ifelse, and the generator gives its numbers in turn" begin
+        #A traced Bool is a condition of ifelse, which !, & and | combine
+        @test ifelse(TracedBoolStandIn(true), 1.0, 2.0) === 1.0
+        @test ifelse(!TracedBoolStandIn(true), 1.0, 2.0) === 2.0
+        @test (TracedBoolStandIn(true) & false) === TracedBoolStandIn(false)
+        @test (false | TracedBoolStandIn(true)) === TracedBoolStandIn(true)
+        #A traced index is a number but not a real number, and compared with a number it gives a traced Bool
+        @test TracedIndexStandIn(2) isa Number
+        @test !(TracedIndexStandIn(2) isa Real)
+        @test (TracedIndexStandIn(2) == 2) === TracedBoolStandIn(true)
+        @test (TracedIndexStandIn(2) - 1 == 1) === TracedBoolStandIn(true)
+        #The generator starts again from its first number after its last
+        rng = GivenUniformNumbers([0.25, 0.75])
+        @test [rand(rng) for _ in 1:5] == [0.25, 0.75, 0.25, 0.75, 0.25]
+    end
 end

@@ -64,6 +64,13 @@ function sum_of_reals(values::AbstractArray)
     return total
 end
 sum_of_reals(deterministic::Deterministic) = sum_of_reals(deterministic.value)
+#What a selection whose selected model a compiler traced gave for an output holds what each of its models gave, and adds
+#what the selected model gave, which is selected with ifelse
+function sum_of_reals(output::CognitiveModeling.SelectedModelOutput)
+    return CognitiveModeling.select_by_index(
+        map(sum_of_reals, output.outputs), output.selected_model
+    )
+end
 sum_of_reals(value) = 0.0
 
 #The sum of every number in what a simulation kept, which offset says whether it starts with timestep 0: the elements of
@@ -112,13 +119,27 @@ function with_random_number_generator(keywords, distributions)
     return rng === nothing ? keywords : merge(keywords, (; rng))
 end
 #A selection of models draws its model with the generator, also with the means, so such a case is seeded on every run
-#with every kind of distributions. Reactant traces what a generator gives, so such a case isn't compiled. Whether it is
-#seeded is a type, so that the function of each case knows the type of its keywords
+#with every kind of distributions. A Xoshiro can't run in a function that Reactant compiles, so Reactant compiles such a
+#case with a generator of its own instead, which simulate_with_generator takes. Whether it is seeded is a type, so that
+#the function of each case knows the type of its keywords
 function with_seeded_random_number_generator(keywords, distributions, ::Val{false})
     return with_random_number_generator(keywords, distributions)
 end
 function with_seeded_random_number_generator(keywords, distributions, ::Val{true})
     return merge(keywords, (; rng=Xoshiro(1)))
+end
+
+#A random number generator which gives the uniform numbers that it was given, in turn, starting again from the first
+#after the last, so that a simulation in Julia draws the models that a compiled simulation drew with Reactant's generator
+mutable struct GivenUniformNumbers{T} <: AbstractRNG
+    numbers::T
+    next::Int
+end
+GivenUniformNumbers(numbers) = GivenUniformNumbers(numbers, 1)
+function Random.rand(rng::GivenUniformNumbers)
+    number = rng.numbers[rng.next]
+    rng.next = mod1(rng.next + 1, length(rng.numbers))
+    return number
 end
 
 #A case of simulate_session with a cognitive model and an environment, run with the real numbers of both models'
@@ -152,7 +173,7 @@ function simulate_case(
         )
     end
     x = vcat(real_numbers(cognitive_parameters), real_numbers(environment_parameters))
-    return (;
+    case = (;
         name,
         run,
         x,
@@ -160,6 +181,31 @@ function simulate_case(
         inferred,
         deterministic=true,
         differentiated=differentiated && !isempty(x),
+    )
+    seeded || return case
+
+    #A case whose selection draws its model also runs with a generator that is given, which Reactant compiles with a
+    #generator of its own, with the sum of what it returns, and the probabilities that the selection draws with
+    function simulate_with_generator(x, rng)
+        cognitive_values, environment_values = both_with_real_numbers(
+            cognitive_parameters, environment_parameters, x
+        )
+        return simulate_session(
+            model,
+            environment;
+            cognitive_parameters=cognitive_values,
+            environment_parameters=environment_values,
+            keywords...,
+            rng,
+        )
+    end
+    return merge(
+        case,
+        (;
+            simulate_with_generator,
+            sum_of_trajectories=sum_of_reals,
+            cognitive_parameters.selection_probabilities,
+        ),
     )
 end
 
@@ -175,7 +221,12 @@ function ending_case(name, distributions; keywords...)
         else
             0
         end
-    return merge(case, (; run=x -> sum_of_kept_reals(case.run(x), offset)))
+    sum_of_kept(trajectories) = sum_of_kept_reals(trajectories, offset)
+    ending = merge(case, (; run=x -> sum_of_kept(case.run(x))))
+    if haskey(case, :sum_of_trajectories)
+        return merge(ending, (; sum_of_trajectories=sum_of_kept))
+    end
+    return ending
 end
 
 #A case of an agent and an environment, instantiated with the real numbers of their parameters, and simulated with
@@ -827,16 +878,18 @@ function simulation_cases(distributions)
         )
     end
     #Selections of the baseline and another model, with the baseline's environment. A selection draws its model with
-    #the random number generator, so the cases whose selections draw are seeded, also with the means. Reactant traces
-    #what a generator gives, and a selection can't select what its models gave by a traced number, so they aren't
-    #compiled. A selection per session that starts from a state with its selected model in it draws nothing, and is
-    #compiled: with a model whose parameters turn invalid or whose stopping criterion is met, which the selection rules
-    #out on a flag that Reactant traces, and which ends the session when it is the selected model, which Reactant
-    #masks. The selection probabilities are rational numbers, which aren't among the real numbers of x, so that the
-    #models drawn don't depend on x. WithInvalidParameters starts from an expected reward above the highest valid one,
-    #which its small learning rate keeps it above, so that its parameters are invalid from the first timestep, as in
-    #its case above, and WithStoppingCriterion's learning rate of 0.9 and rewards of 1 take its expected reward above its
-    #criterion after a few timesteps
+    #the random number generator, so the cases whose selections draw are seeded, also with the means. Reactant compiles
+    #them with a generator of its own, which it traces, so that a selection keeps what its drawn model gave without
+    #branching. The selection per timestep with WithInvalidParameters isn't compiled: its simulation is masked from its
+    #first timestep, whose record holds the state from before it, with BeforeFirstTimestep() as the selected model,
+    #which ifelse can't select against the traced number of a later one. A selection per session that starts from a
+    #state with its selected model in it draws nothing, and is compiled: with a model whose parameters turn invalid or
+    #whose stopping criterion is met, which the selection rules out on a flag that Reactant traces, and which ends the
+    #session when it is the selected model, which Reactant masks. The selection probabilities are rational numbers,
+    #which aren't among the real numbers of x, so that the models drawn don't depend on x. WithInvalidParameters starts
+    #from an expected reward above the highest valid one, which its small learning rate keeps it above, so that its
+    #parameters are invalid from the first timestep, as in its case above, and WithStoppingCriterion's learning rate of
+    #0.9 and rewards of 1 take its expected reward above its criterion after a few timesteps
     probabilities = [7 // 10, 3 // 10]
     with_reactive = (;
         selection_probabilities=probabilities,
@@ -883,7 +936,7 @@ function simulation_cases(distributions)
                 model=ModelSelection(learner_and_reactive),
                 cognitive_parameters=with_reactive,
                 environment_parameters=(; reward_probability=0.8),
-                reactant=false,
+                reactant=true,
                 seeded=true,
                 selection_parts...,
             ),
@@ -893,7 +946,7 @@ function simulation_cases(distributions)
                 model=ModelSelection(learner_and_reactive, SelectedPerTimestep()),
                 cognitive_parameters=with_reactive,
                 environment_parameters=(; reward_probability=0.8),
-                reactant=false,
+                reactant=true,
                 seeded=true,
                 selection_parts...,
             ),
@@ -921,7 +974,7 @@ function simulation_cases(distributions)
                 model=ModelSelection(learner_and_stopping, SelectedPerTimestep()),
                 cognitive_parameters=with_stopping,
                 environment_parameters=(; reward_probability=1.0),
-                reactant=false,
+                reactant=true,
                 seeded=true,
                 selection_parts...,
             ),

@@ -416,30 +416,12 @@ function CognitiveModeling.attribute_names(environment::InvalidOnThirdTimestep)
     )
 end
 
-#A stand-in for the traced Bool of a compiler like Reactant.jl: ifelse takes it as a condition, and !, & and | combine it
-#with others and with Bools, but nothing branches on it, so a simulation that gets one is masked
-struct TracedBoolStandIn
-    value::Bool
-end
+#TracedBoolStandIn, the stand-in for the traced Bool of a compiler like Reactant.jl, is in the code that the suites share
 #A condition that throws when ifelse selects with it, so that a test sees which values are kept as they are
 struct ConditionWithoutIfelse end
 function Base.ifelse(::ConditionWithoutIfelse, value_if_true, value_if_false)
     return error("ifelse selected with a condition that only values kept as they are meet")
 end
-function Base.ifelse(condition::TracedBoolStandIn, value_if_true, value_if_false)
-    return ifelse(condition.value, value_if_true, value_if_false)
-end
-Base.:!(flag::TracedBoolStandIn) = TracedBoolStandIn(!flag.value)
-function Base.:&(first::TracedBoolStandIn, second::TracedBoolStandIn)
-    return TracedBoolStandIn(first.value & second.value)
-end
-Base.:&(first::TracedBoolStandIn, second::Bool) = TracedBoolStandIn(first.value & second)
-Base.:&(first::Bool, second::TracedBoolStandIn) = TracedBoolStandIn(first & second.value)
-function Base.:|(first::TracedBoolStandIn, second::TracedBoolStandIn)
-    return TracedBoolStandIn(first.value | second.value)
-end
-Base.:|(first::TracedBoolStandIn, second::Bool) = TracedBoolStandIn(first.value | second)
-Base.:|(first::Bool, second::TracedBoolStandIn) = TracedBoolStandIn(first | second.value)
 
 #A cognitive model and an environment model which give the flags of the model they wrap as stand-ins: what it gives as
 #parameters_valid, unless it is ValidByDefault, and what its stopping criterion returns
@@ -1351,6 +1333,49 @@ end
             environment_parameters=(;),
         )
         @test observations == fill((; reward=2.0), 2)
+    end
+
+    @testset "The output of a selection whose selected model is traced is sampled from every model, keeping the sample of the selected model" begin
+        #Each model's output is sampled, here deterministically, and the sample of the selected model is kept
+        output = CognitiveModeling.SelectedModelOutput(
+            TracedIndexStandIn(2), (Deterministic(true), Deterministic(false))
+        )
+        @test CognitiveModeling.sample_output(Xoshiro(1), output) === false
+        outputs = (;
+            choice=CognitiveModeling.SelectedModelOutput(
+                TracedIndexStandIn(1),
+                (
+                    Deterministic((; left=0.5, right=2)),
+                    Deterministic((; left=1.5, right=3)),
+                ),
+            ),
+            rating=CognitiveModeling.SelectedModelOutput(
+                TracedIndexStandIn(1), (NoValue(), NoValue())
+            ),
+        )
+        @test CognitiveModeling.sample_output(Xoshiro(1), outputs) ===
+            (; choice=(; left=0.5, right=2), rating=NoValue())
+        #Samples of numbers, and of NamedTuples, tuples and arrays of numbers, of one layout, can be selected between
+        have_one_layout = CognitiveModeling.have_one_layout
+        @test have_one_layout(1.0, true)
+        @test have_one_layout((; a=1.0, b=(2, 3)), (; a=0.0, b=(1, 1)))
+        @test have_one_layout([1.0, 2.0], [3.0, 4.0])
+        @test have_one_layout(NoValue(), NoValue())
+        @test !have_one_layout((; a=1.0), (; b=1.0))
+        @test !have_one_layout((1.0, 2.0), (1.0,))
+        @test !have_one_layout([1.0, 2.0], [1.0])
+        @test !have_one_layout(NoValue(), 1.0)
+        @test !have_one_layout(:left, :left)
+        #Samples of another layout give an informative error
+        different = CognitiveModeling.SelectedModelOutput(
+            TracedIndexStandIn(1), (Deterministic(1.0), NoValue())
+        )
+        @test_throws "The models of a ModelSelection gave samples of the types Float64 and" CognitiveModeling.sample_output(
+            Xoshiro(1), different
+        )
+        @test_throws "on a timestep where the number of the selected model is traced by a compiler" CognitiveModeling.sample_output(
+            Xoshiro(1), different
+        )
     end
 
     @testset "The environment receives the observation that was sampled, on the next timestep" begin
