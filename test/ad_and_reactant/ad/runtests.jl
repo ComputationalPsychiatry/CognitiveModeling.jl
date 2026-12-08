@@ -33,11 +33,18 @@ end
 #The cases that reproduce a bug in a backend which the shared cases don't hit
 include("bug_reproducers.jl")
 
+#The shared simulation cases, of which those of selections with a model that has a stopping criterion and no method of
+#invalid_timestep warn of it when they are made
+function cases_with(distributions)
+    return @test_logs (:warn, r"no method of CognitiveModeling.invalid_timestep") match_mode =
+        :any simulation_cases(distributions)
+end
+
 const TEST_CASES = [
-    map(with_sum, filter(case -> case.differentiated, simulation_cases(Means())));
+    map(with_sum, filter(case -> case.differentiated, cases_with(Means())));
     [
         merge(with_sum(case), (; name="$(case.name), sampled")) for
-        case in simulation_cases(ByHand()) if case.name in SAMPLED_CASES
+        case in cases_with(ByHand()) if case.name in SAMPLED_CASES
     ];
     BUG_REPRODUCERS
 ]
@@ -152,7 +159,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a simulation that stops once a value passes a threshold, whose parameters turn invalid on another timestep, or that samples its choices and rewards, takes another path, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
+        bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a simulation that stops once a value passes a threshold, whose parameters turn invalid on another timestep, that samples its choices and rewards, or of a selection whose model is ruled out or stops on another timestep, takes another path, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
         backends=["ReverseDiff, compiled tape"],
         only_when_prepared_elsewhere=true,
         cases=[
@@ -167,6 +174,41 @@ const KNOWN_FAILURES = [
             "SamplingWithinTimestep, agent starts, sampled",
             "Baseline with SamplingWithinTimestepEnvironment, environment starts, sampled",
             "Baseline with SamplingWithinTimestepEnvironment, agent starts, sampled",
+            "ModelSelection per timestep of the baseline and WithInvalidParameters, environment starts",
+            "ModelSelection per timestep of the baseline and WithStoppingCriterion, environment starts",
+            "ModelSelection of the baseline and WithInvalidParameters from a state that selects the baseline, environment starts",
+            "ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, environment starts",
+            "ModelSelection of the baseline and WithStoppingCriterion from a state that selects the baseline, environment starts",
+            "ModelSelection of the baseline and WithStoppingCriterion from a state that selects WithStoppingCriterion, environment starts",
+        ],
+    ),
+    (;
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on simulations of a ModelSelection of the baseline and WithStoppingCriterion that start from a given state, at the store of the selection's state into the vector of saved states, whose flags of invalid_models, combined with | with those of the timestep before, Enzyme can't deduce the type of. The error asks for runtime activity, with which they are right. Not reported yet",
+        backends=["Enzyme forward", "Enzyme reverse"],
+        cases=[
+            "ModelSelection of the baseline and WithStoppingCriterion from a state that selects the baseline, environment starts",
+            "ModelSelection of the baseline and WithStoppingCriterion from a state that selects WithStoppingCriterion, environment starts",
+        ],
+    ),
+    (;
+        bug="Enzyme forward without runtime activity throws an EnzymeRuntimeActivityError on the simulation of a ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, whose parameters are invalid from the first timestep, so that the simulation ends on it, where the flags of invalid_models, combined with | with those of the given state, go into what the simulation returns, as a constant into a differentiable value. Enzyme reverse is right, and so is forward mode with runtime activity. Not reported yet",
+        backends=["Enzyme forward"],
+        cases=[
+            "ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, environment starts",
+        ],
+    ),
+    (;
+        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep that draws its model. The state of a selection per timestep changes type after timestep 0, since its selected model is BeforeFirstTimestep() before the first timestep and a number after it, so its saved states, from timestep 0 on, have two types, as for the states that change type above, related to Enzyme.jl issue 4031, and so does the record that a simulation of a selection with a model that can be ruled out returns as last_timestep when it ends on its first timestep. The loop over the timesteps carries values of one type",
+        backends=[
+            "Enzyme forward",
+            "Enzyme reverse",
+            "Enzyme forward, runtime activity",
+            "Enzyme reverse, runtime activity",
+        ],
+        cases=[
+            "ModelSelection per timestep of the baseline and WithoutStates, environment starts",
+            "ModelSelection per timestep of the baseline and WithInvalidParameters, environment starts",
+            "ModelSelection per timestep of the baseline and WithStoppingCriterion, environment starts",
         ],
     ),
 ]

@@ -111,6 +111,15 @@ function with_random_number_generator(keywords, distributions)
     rng = random_number_generator(distributions)
     return rng === nothing ? keywords : merge(keywords, (; rng))
 end
+#A selection of models draws its model with the generator, also with the means, so such a case is seeded on every run
+#with every kind of distributions. Reactant traces what a generator gives, so such a case isn't compiled. Whether it is
+#seeded is a type, so that the function of each case knows the type of its keywords
+function with_seeded_random_number_generator(keywords, distributions, ::Val{false})
+    return with_random_number_generator(keywords, distributions)
+end
+function with_seeded_random_number_generator(keywords, distributions, ::Val{true})
+    return merge(keywords, (; rng=Xoshiro(1)))
+end
 
 #A case of simulate_session with a cognitive model and an environment, run with the real numbers of both models'
 #parameters
@@ -124,8 +133,10 @@ function simulate_case(
     reactant=true,
     inferred=true,
     differentiated=true,
+    seeded=false,
     keywords...,
 )
+    seeding = Val(seeded)
     function run(x)
         cognitive_values, environment_values = both_with_real_numbers(
             cognitive_parameters, environment_parameters, x
@@ -135,7 +146,9 @@ function simulate_case(
             environment;
             cognitive_parameters=cognitive_values,
             environment_parameters=environment_values,
-            with_random_number_generator(NamedTuple(keywords), distributions)...,
+            with_seeded_random_number_generator(
+                NamedTuple(keywords), distributions, seeding
+            )...,
         )
     end
     x = vcat(real_numbers(cognitive_parameters), real_numbers(environment_parameters))
@@ -813,5 +826,183 @@ function simulation_cases(distributions)
             ],
         )
     end
+    #Selections of the baseline and another model, with the baseline's environment. A selection draws its model with
+    #the random number generator, so the cases whose selections draw are seeded, also with the means. Reactant traces
+    #what a generator gives, and a selection can't select what its models gave by a traced number, so they aren't
+    #compiled. A selection per session that starts from a state with its selected model in it draws nothing, and is
+    #compiled: with a model whose parameters turn invalid or whose stopping criterion is met, which the selection rules
+    #out on a flag that Reactant traces, and which ends the session when it is the selected model, which Reactant
+    #masks. The selection probabilities are rational numbers, which aren't among the real numbers of x, so that the
+    #models drawn don't depend on x. WithInvalidParameters starts from an expected reward above the highest valid one,
+    #which its small learning rate keeps it above, so that its parameters are invalid from the first timestep, as in
+    #its case above, and WithStoppingCriterion's learning rate of 0.9 and rewards of 1 take its expected reward above its
+    #criterion after a few timesteps
+    probabilities = [7 // 10, 3 // 10]
+    with_reactive = (;
+        selection_probabilities=probabilities,
+        learner__learning_rate=0.3,
+        learner__inverse_temperature=2.0,
+        reactive__inverse_temperature=1.5,
+    )
+    with_invalid = (;
+        selection_probabilities=probabilities,
+        learner__learning_rate=0.3,
+        learner__inverse_temperature=2.0,
+        invalid__learning_rate=0.001,
+        invalid__inverse_temperature=2.0,
+    )
+    with_stopping = (;
+        selection_probabilities=probabilities,
+        learner__learning_rate=0.3,
+        learner__inverse_temperature=2.0,
+        stopping__learning_rate=0.9,
+        stopping__inverse_temperature=2.0,
+    )
+    learner_and_reactive = (;
+        learner=Baseline(distributions), reactive=WithoutStates(distributions)
+    )
+    learner_and_invalid = (;
+        learner=Baseline(distributions), invalid=WithInvalidParameters(distributions)
+    )
+    learner_and_stopping = (;
+        learner=Baseline(distributions), stopping=WithStoppingCriterion(distributions)
+    )
+    selection_parts = (;
+        environment=BaselineEnvironment(distributions),
+        who_starts=EnvironmentStarts(),
+        n_steps=10,
+        SAVE_BOTH...,
+    )
+    append!(
+        cases,
+        [
+            #Selections that draw their models
+            simulate_case(
+                "ModelSelection of the baseline and WithoutStates, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_reactive),
+                cognitive_parameters=with_reactive,
+                environment_parameters=(; reward_probability=0.8),
+                reactant=false,
+                seeded=true,
+                selection_parts...,
+            ),
+            simulate_case(
+                "ModelSelection per timestep of the baseline and WithoutStates, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_reactive, SelectedPerTimestep()),
+                cognitive_parameters=with_reactive,
+                environment_parameters=(; reward_probability=0.8),
+                reactant=false,
+                seeded=true,
+                selection_parts...,
+            ),
+            ending_case(
+                "ModelSelection per timestep of the baseline and WithInvalidParameters, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_invalid, SelectedPerTimestep()),
+                cognitive_parameters=with_invalid,
+                environment_parameters=(; reward_probability=0.8),
+                previous_cognitive_state=(;
+                    selected_model=BeforeFirstTimestep(),
+                    log_model_selection_posterior=NoValue(),
+                    invalid_models=(; learner=0, invalid=0),
+                    learner=(; expected_reward=0.5),
+                    invalid=(; expected_reward=0.995),
+                ),
+                reactant=false,
+                seeded=true,
+                warn_on_invalid_parameters=false,
+                selection_parts...,
+            ),
+            ending_case(
+                "ModelSelection per timestep of the baseline and WithStoppingCriterion, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_stopping, SelectedPerTimestep()),
+                cognitive_parameters=with_stopping,
+                environment_parameters=(; reward_probability=1.0),
+                reactant=false,
+                seeded=true,
+                selection_parts...,
+            ),
+
+            #Selections per session that start from a state which selects their model
+            simulate_case(
+                "ModelSelection of the baseline and WithoutStates from a state that selects the baseline, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_reactive),
+                cognitive_parameters=with_reactive,
+                environment_parameters=(; reward_probability=0.8),
+                previous_cognitive_state=(;
+                    selected_model=1,
+                    log_model_selection_posterior=NoValue(),
+                    invalid_models=(; learner=0, reactive=0),
+                    learner=(; expected_reward=0.5),
+                ),
+                selection_parts...,
+            ),
+            simulate_case(
+                "ModelSelection of the baseline and WithInvalidParameters from a state that selects the baseline, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_invalid),
+                cognitive_parameters=with_invalid,
+                environment_parameters=(; reward_probability=0.8),
+                previous_cognitive_state=(;
+                    selected_model=1,
+                    log_model_selection_posterior=NoValue(),
+                    invalid_models=(; learner=0, invalid=0),
+                    learner=(; expected_reward=0.5),
+                    invalid=(; expected_reward=0.995),
+                ),
+                selection_parts...,
+            ),
+            ending_case(
+                "ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_invalid),
+                cognitive_parameters=with_invalid,
+                environment_parameters=(; reward_probability=0.8),
+                previous_cognitive_state=(;
+                    selected_model=2,
+                    log_model_selection_posterior=NoValue(),
+                    invalid_models=(; learner=0, invalid=0),
+                    learner=(; expected_reward=0.5),
+                    invalid=(; expected_reward=0.995),
+                ),
+                warn_on_invalid_parameters=false,
+                selection_parts...,
+            ),
+            simulate_case(
+                "ModelSelection of the baseline and WithStoppingCriterion from a state that selects the baseline, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_stopping),
+                cognitive_parameters=with_stopping,
+                environment_parameters=(; reward_probability=1.0),
+                previous_cognitive_state=(;
+                    selected_model=1,
+                    log_model_selection_posterior=NoValue(),
+                    invalid_models=(; learner=0, stopping=0),
+                    learner=(; expected_reward=0.5),
+                    stopping=(; expected_reward=0.5),
+                ),
+                selection_parts...,
+            ),
+            ending_case(
+                "ModelSelection of the baseline and WithStoppingCriterion from a state that selects WithStoppingCriterion, environment starts",
+                distributions;
+                model=ModelSelection(learner_and_stopping),
+                cognitive_parameters=with_stopping,
+                environment_parameters=(; reward_probability=1.0),
+                previous_cognitive_state=(;
+                    selected_model=2,
+                    log_model_selection_posterior=NoValue(),
+                    invalid_models=(; learner=0, stopping=0),
+                    learner=(; expected_reward=0.5),
+                    stopping=(; expected_reward=0.5),
+                ),
+                selection_parts...,
+            ),
+        ],
+    )
     return [case for case in cases]
 end

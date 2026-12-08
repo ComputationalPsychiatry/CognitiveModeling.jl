@@ -48,6 +48,26 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
     )
 end
 
+"""
+    selected_model_before_first_timestep(model)
+
+Return the state `selected_model` of `model`, a [`ModelSelection`](@ref) per timestep, before
+its first timestep in a fit: [`BeforeFirstTimestep`](@ref) when the fit samples the model of
+each timestep, whose number the state has after it, and [`NoValue`](@ref) when the fit sums
+it out, as the state has it on every timestep after. Used by the method of
+[`turing_initialize_state`](@ref) of a selection per timestep.
+"""
+function selected_model_before_first_timestep(
+    model::SelectionWith{SelectedPerTimestep,SampledFitting}
+)
+    return BeforeFirstTimestep()
+end
+function selected_model_before_first_timestep(
+    model::SelectionWith{SelectedPerTimestep,MarginalizedFitting}
+)
+    return NoValue()
+end
+
 #A selection per timestep selects no model before the first timestep
 Turing.@model function CognitiveModeling.turing_initialize_state(
     model::SelectionWith{SelectedPerTimestep}, context
@@ -60,7 +80,7 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
     )
     return merge(
         (;
-            selected_model=NoValue(),
+            selected_model=selected_model_before_first_timestep(model),
             log_model_selection_posterior=NoValue(),
             invalid_models=no_model_invalid(model),
         ),
@@ -1578,7 +1598,9 @@ function state_of_model_after_outputs(
 
     #A selection that is ruled out keeps the state it had before
     kept = state_kept_for_model(
-        getfield(state.invalid_models, name), state_of_submodel, new_state_of_submodel
+        !iszero(getfield(state.invalid_models, name)),
+        state_of_submodel,
+        new_state_of_submodel,
     )
     return merge(state, NamedTuple{(name,)}((kept,)))
 end

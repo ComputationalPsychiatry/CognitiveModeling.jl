@@ -48,3 +48,30 @@ function has_attribute_names(model::AbstractSubmodel)
     method_signature = which(attribute_names, (typeof(model),)).sig
     return method_signature != Tuple{typeof(attribute_names),AbstractSubmodel}
 end
+
+"""
+    has_own_stopping_criterion(model)
+
+Return whether `model`, a cognitive model or an environment model, has its own method of
+[`stopping_criterion`](@ref), instead of the default, which returns
+[`NoStoppingCriterion`](@ref). Used by
+[`warn_of_stopping_criteria_without_invalid_timestep`](@ref).
+"""
+function has_own_stopping_criterion(model::AbstractTimestepModel)
+    method_signature = which(stopping_criterion, (typeof(model), Any, Any)).sig
+    return method_signature !=
+           Tuple{typeof(stopping_criterion),AbstractTimestepModel,Any,Any}
+end
+
+"""
+    has_own_invalid_timestep(model)
+
+Return whether `model`, a cognitive model or an environment model, has its own method of
+[`invalid_timestep`](@ref), instead of the default, which calls [`timestep_model`](@ref).
+Used by [`warn_of_stopping_criteria_without_invalid_timestep`](@ref).
+"""
+function has_own_invalid_timestep(model::AbstractTimestepModel)
+    method_signature = which(invalid_timestep, (typeof(model), ModelContext)).sig
+    return method_signature !=
+           Tuple{typeof(invalid_timestep),AbstractTimestepModel,ModelContext}
+end

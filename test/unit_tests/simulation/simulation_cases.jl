@@ -40,7 +40,10 @@ end
 @testset "Every simulation case, $(nameof(typeof(distributions)))" for distributions in (
     CommonTestFunctionality.ByHand(), Means()
 )
-    @testset "$(case.name)" for case in simulation_cases(distributions)
+    #The cases of selections with a model that has a stopping criterion and no method of invalid_timestep warn of it when they are made
+    cases = @test_logs (:warn, r"no method of CognitiveModeling.invalid_timestep") match_mode =
+        :any simulation_cases(distributions)
+    @testset "$(case.name)" for case in cases
         result = case.run(case.x)
         @test isequal(
             without_distributions(result), without_distributions(case.run(case.x))
