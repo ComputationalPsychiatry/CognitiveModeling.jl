@@ -13,7 +13,9 @@ include("../session_by_hand.jl")
 Reactant.allowscalar(true)
 
 # Checks that a function of a vector gives the same number when Reactant compiles it, and that its compiled gradient is
-# that of finite differences. Reactant differentiates through Enzyme
+# that of finite differences. Reactant differentiates through Enzyme. The absolute tolerance is for a gradient of zero,
+# as that of a simulation that ends on its first timestep, which keeps nothing that depends on the point: finite
+# differences then give noise around 1e-11, which no relative tolerance takes
 function test_compiled(f, x; gradient=true)
     x_reactant = Reactant.to_rarray(x)
 
@@ -27,13 +29,16 @@ function test_compiled(f, x; gradient=true)
     @testset "Compiled gradient" begin
         gradient_function(y) = Enzyme.gradient(Reverse, f, y)[1]
         reference = grad(central_fdm(5, 1), f, x)[1]
-        @test Array(@jit gradient_function(x_reactant)) ≈ reference rtol = 1.0e-6
+        @test Array(@jit gradient_function(x_reactant)) ≈ reference rtol = 1.0e-6 atol =
+            1.0e-8
     end
 end
 
-# A generator of Reactant, which it traces, with the same seed every time, since a compiled run advances the seed that it
-# is given
-reactant_generator() = Reactant.ReactantRNG(Reactant.to_rarray(UInt64[12345, 67890]))
+# A generator of Reactant, which it traces, with the seed of a case, made anew for every run, since a compiled run
+# advances the seed that it is given
+function reactant_generator(case)
+    return Reactant.ReactantRNG(Reactant.to_rarray(case.traced_generator_seed))
+end
 
 # The uniform number in the middle of the probability of a model of a selection, which draws that model
 function uniform_number_drawing(model, probabilities)
@@ -55,7 +60,7 @@ function test_compiled_with_generator(case)
         Tuple(state.selected_model for state in simulate(x, rng).states)
 
     #The simulation in Julia draws the models that the compiled one drew
-    compiled_models = @jit selected_models(x_reactant, reactant_generator())
+    compiled_models = @jit selected_models(x_reactant, reactant_generator(case))
     drawn = [Int(model) for model in compiled_models if !(model isa BeforeFirstTimestep)]
     numbers = [
         uniform_number_drawing(model, case.selection_probabilities) for model in drawn
@@ -63,14 +68,14 @@ function test_compiled_with_generator(case)
     in_julia(x) = total(x, GivenUniformNumbers(numbers))
 
     @testset "Compiled function" begin
-        @test Float64(@jit total(x_reactant, reactant_generator())) ≈ in_julia(case.x) rtol =
+        @test Float64(@jit total(x_reactant, reactant_generator(case))) ≈ in_julia(case.x) rtol =
             1.0e-8
     end
     @testset "Compiled gradient" begin
         gradient_function(x, rng) = Enzyme.gradient(Reverse, y -> total(y, rng), x)[1]
         reference = grad(central_fdm(5, 1), in_julia, case.x)[1]
-        @test Array(@jit gradient_function(x_reactant, reactant_generator())) ≈ reference rtol =
-            1.0e-6
+        @test Array(@jit gradient_function(x_reactant, reactant_generator(case))) ≈
+            reference rtol = 1.0e-6 atol = 1.0e-8
     end
 end
 

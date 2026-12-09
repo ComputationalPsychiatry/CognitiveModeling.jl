@@ -143,7 +143,8 @@ function Random.rand(rng::GivenUniformNumbers)
 end
 
 #A case of simulate_session with a cognitive model and an environment, run with the real numbers of both models'
-#parameters
+#parameters. A seeded case has the seed of the generator that Reactant compiles it with, which is the same for every case
+#unless another is given
 function simulate_case(
     name,
     distributions;
@@ -155,6 +156,7 @@ function simulate_case(
     inferred=true,
     differentiated=true,
     seeded=false,
+    traced_generator_seed=UInt64[12345, 67890],
     keywords...,
 )
     seeding = Val(seeded)
@@ -185,7 +187,8 @@ function simulate_case(
     seeded || return case
 
     #A case whose selection draws its model also runs with a generator that is given, which Reactant compiles with a
-    #generator of its own, with the sum of what it returns, and the probabilities that the selection draws with
+    #generator of its own, with the sum of what it returns, the probabilities that the selection draws with, and the seed
+    #of Reactant's generator
     function simulate_with_generator(x, rng)
         cognitive_values, environment_values = both_with_real_numbers(
             cognitive_parameters, environment_parameters, x
@@ -205,6 +208,7 @@ function simulate_case(
             simulate_with_generator,
             sum_of_trajectories=sum_of_reals,
             cognitive_parameters.selection_probabilities,
+            traced_generator_seed,
         ),
     )
 end
@@ -880,9 +884,10 @@ function simulation_cases(distributions)
     #Selections of the baseline and another model, with the baseline's environment. A selection draws its model with
     #the random number generator, so the cases whose selections draw are seeded, also with the means. Reactant compiles
     #them with a generator of its own, which it traces, so that a selection keeps what its drawn model gave without
-    #branching. The selection per timestep with WithInvalidParameters isn't compiled: its simulation is masked from its
-    #first timestep, whose record holds the state from before it, with BeforeFirstTimestep() as the selected model,
-    #which ifelse can't select against the traced number of a later one. A selection per session that starts from a
+    #branching. The simulation of the selection per timestep with WithInvalidParameters is masked from its first
+    #timestep, since the flag of WithInvalidParameters is traced from there. With the seed of the other cases, Reactant's
+    #generator draws WithInvalidParameters on the first timestep, so that no timestep is kept, and the case has a seed of
+    #its own, with which it is first drawn on the seventh. A selection per session that starts from a
     #state with its selected model in it draws nothing, and is compiled: with a model whose parameters turn invalid or
     #whose stopping criterion is met, which the selection rules out on a flag that Reactant traces, and which ends the
     #session when it is the selected model, which Reactant masks. The selection probabilities are rational numbers,
@@ -963,8 +968,9 @@ function simulation_cases(distributions)
                     learner=(; expected_reward=0.5),
                     invalid=(; expected_reward=0.995),
                 ),
-                reactant=false,
+                reactant=true,
                 seeded=true,
+                traced_generator_seed=UInt64[3, 67890],
                 warn_on_invalid_parameters=false,
                 selection_parts...,
             ),

@@ -297,9 +297,9 @@ stayed valid. On one line, as inside a vector, they show the number of timesteps
   describes.
 - `last_timestep`: the last timestep that was simulated, from a simulation of models that
   can set `parameters_valid`, which is the timestep that turned invalid when
-  `parameters_valid` is `false`: its number, under `timestep`, and for each model whether
-  its parameters stayed valid on it and its state before and after it, with the cognitive
-  model's at the top and the environment's under `environment`. Otherwise `nothing`.
+  `parameters_valid` is `false`: its number, under `timestep`, and whether the parameters of
+  each model stayed valid on it, the cognitive model's under `parameters_valid` and the
+  environment's under `environment`. Otherwise `nothing`.
 - `submodel_states`: which of the states hold the state of a submodel, under
   `cognitive_model` for the cognitive model and under `environment` for the environment: the
   name of each submodel with a state, with those of its own submodels with a state in a

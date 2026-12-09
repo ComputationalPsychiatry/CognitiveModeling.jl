@@ -89,11 +89,7 @@ Parameters valid: true"""
 
     @testset "Invalid parameters point to the last timestep, when it is there" begin
         last_timestep = (;
-            timestep=3,
-            parameters_valid=false,
-            previous_state=(; expected_reward=0.6),
-            state=(; expected_reward=1.2),
-            environment=(; parameters_valid=true, previous_state=(;), state=(;)),
+            timestep=3, parameters_valid=false, environment=(; parameters_valid=true)
         )
         @test endswith(
             repr(

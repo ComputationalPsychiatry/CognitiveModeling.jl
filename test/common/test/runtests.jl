@@ -167,7 +167,7 @@ end
             warn_on_invalid_parameters=false,
         )
         @test !turning_invalid.parameters_valid &&
-            turning_invalid.last_timestep.state.expected_reward == 1.0
+            turning_invalid.last_timestep.timestep == 1
         with_domains = pair_named("WithDomains")
         @test_throws ParameterDomainError simulate_pair(
             merge(

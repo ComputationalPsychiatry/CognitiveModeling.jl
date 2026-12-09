@@ -369,37 +369,23 @@ function parameters_valid_of_each_model(
     )
 end
 
-#Made only when a simulation ends, from values that the loops have then, so that the values carried from one timestep to the next don't hold the states from before the first timestep, which can have other types, such as the selected model of a selection per timestep. Only the states are kept, unlike outputs that are sometimes NoValue
+#Only the number of the timestep and the flags of the models are kept. What a model gave on a timestep that turned invalid isn't: it can be anything, and the states from before the first timestep can have other types than later ones, such as the selected model of a selection per timestep
 """
-    record_of_timestep(previous_values, timestep_values, t)
+    record_of_timestep(parameters_valid_of_each_model, t)
 
-Return what a simulation returns as `last_timestep` for timestep `t`, whose values are
-`timestep_values` and which started from `previous_values`: its number, under `timestep`,
-and for each model whether its parameters stayed valid on it, and its state before the
-timestep and after it, with the cognitive model's at the top and the environment's under
-`environment`. When no timestep can turn invalid, as
-[`parameters_valid_of_each_model`](@ref) says with `nothing`, `nothing` is returned instead.
-Used by the simulation loops when a simulation ends.
+Return what a simulation returns as `last_timestep` for timestep `t`: its number, under
+`timestep`, and whether the parameters of each model stayed valid on it, from what
+[`parameters_valid_of_each_model`](@ref) gave for the timestep, with the cognitive model's
+under `parameters_valid` and the environment's under `environment`. When no timestep can
+turn invalid, which it says with `nothing`, `nothing` is returned instead. Used by the
+simulation loops when a simulation ends.
 """
-function record_of_timestep(previous_values, timestep_values, t)
-    return record_of_timestep(
-        timestep_values.parameters_valid_of_each_model, previous_values, timestep_values, t
-    )
-end
-record_of_timestep(::Nothing, previous_values, timestep_values, t) = nothing
-function record_of_timestep(
-    parameters_valid::NamedTuple, previous_values, timestep_values, t
-)
+record_of_timestep(::Nothing, t) = nothing
+function record_of_timestep(parameters_valid_of_each_model::NamedTuple, t)
     return (;
         timestep=t,
-        parameters_valid=parameters_valid.cognitive_model,
-        previous_state=previous_values.state,
-        state=timestep_values.state,
-        environment=(;
-            parameters_valid=parameters_valid.environment,
-            previous_state=previous_values.environment.state,
-            state=timestep_values.environment.state,
-        ),
+        parameters_valid=parameters_valid_of_each_model.cognitive_model,
+        environment=(; parameters_valid=parameters_valid_of_each_model.environment),
     )
 end
 
@@ -640,7 +626,7 @@ stopped before it. Used by [`simulate_session`](@ref) and
     last_timestep.parameters_valid || push!(models, describe_model(cognitive_model))
     last_timestep.environment.parameters_valid || push!(models, describe_model(environment))
     t = last_timestep.timestep
-    @warn "$(uppercasefirst(join(models, " and "))) set parameters_valid to false on timestep $t, so the simulation stopped after timestep $(t - 1). The states of timestep $t are under last_timestep in what the simulation returned."
+    @warn "$(uppercasefirst(join(models, " and "))) set parameters_valid to false on timestep $t, so the simulation stopped after timestep $(t - 1). simulate_timestep shows what a model gives on a single timestep."
     return nothing
 end
 
@@ -857,23 +843,21 @@ end
 
 #Ends the simulation when a stopping criterion is met after a timestep, and is inlined, since a call on every timestep makes the loop slower
 """
-    end_before_timestep(previous_timestep_values, timestep_values, t, storage,
-                        keeps_last_values, who_starts, cognitive_model, environment,
-                        cognitive_parameters, environment_parameters,
-                        save_cognitive_trajectories, save_environment_trajectories,
-                        observation_map, action_map, rng, timestep_sizes, n_steps, offset)
+    end_before_timestep(timestep_values, t, storage, keeps_last_values, who_starts,
+                        cognitive_model, environment, cognitive_parameters,
+                        environment_parameters, save_cognitive_trajectories,
+                        save_environment_trajectories, observation_map, action_map, rng,
+                        timestep_sizes, n_steps, offset)
 
 Return what [`simulate_remaining_timesteps`](@ref) returns when the
 [`stopping_criterion`](@ref) of either model is met after timestep `t - 1`, whose values are
-`timestep_values` and which started from `previous_timestep_values`, so that the simulation
-ends before timestep `t`, and `nothing` when it goes on. The simulation keeps the timesteps
-before `t`, and its last record is that of timestep `t - 1`. A criterion that must be
-masked, as [`masks_bool`](@ref) says, continues the simulation with
-[`simulate_remaining_timesteps_masked`](@ref) from timestep `t` instead. Used by
-`simulate_remaining_timesteps`.
+`timestep_values`, so that the simulation ends before timestep `t`, and `nothing` when it
+goes on. The simulation keeps the timesteps before `t`, and its last record is that of
+timestep `t - 1`. A criterion that must be masked, as [`masks_bool`](@ref) says, continues
+the simulation with [`simulate_remaining_timesteps_masked`](@ref) from timestep `t` instead.
+Used by `simulate_remaining_timesteps`.
 """
 @inline function end_before_timestep(
-    previous_timestep_values,
     timestep_values,
     t,
     storage,
@@ -907,7 +891,7 @@ masked, as [`masks_bool`](@ref) says, continues the simulation with
     if masks_bool(criterion_met)
         return simulate_remaining_timesteps_masked(
             storage,
-            masking_before_timestep(previous_timestep_values, timestep_values, t),
+            masking_before_timestep(timestep_values, t),
             t,
             who_starts,
             cognitive_model,
@@ -934,7 +918,7 @@ masked, as [`masks_bool`](@ref) says, continues the simulation with
             n_timesteps=t - 1,
             parameters_valid=true,
             last_record=record_of_timestep(
-                previous_timestep_values, timestep_values, t - 1
+                timestep_values.parameters_valid_of_each_model, t - 1
             ),
             masked=Val(false),
         )
@@ -944,28 +928,25 @@ end
 
 #Its own function, so that it is compiled for the types of the values of the first timestep
 """
-    simulate_remaining_timesteps(storage, initial_values, timestep_values, who_starts,
-                                 cognitive_model, environment, cognitive_parameters,
-                                 environment_parameters, save_cognitive_trajectories,
-                                 save_environment_trajectories, observation_map,
-                                 action_map, rng, timestep_sizes, n_steps, offset,
-                                 keeps_last_values::Val)
+    simulate_remaining_timesteps(storage, timestep_values, who_starts, cognitive_model,
+                                 environment, cognitive_parameters, environment_parameters,
+                                 save_cognitive_trajectories, save_environment_trajectories,
+                                 observation_map, action_map, rng, timestep_sizes, n_steps,
+                                 offset, keeps_last_values::Val)
 
-Simulate the timesteps after the first, whose values are `timestep_values` and which started
-from `initial_values`, and return what [`simulate_all_timesteps`](@ref) returns. The
-simulation stops before `n_steps` timesteps if [`stopping_criterion`](@ref) of either model
-is met after a timestep, as [`end_before_timestep`](@ref) checks. It also stops when the
-parameters of either model turn invalid on a timestep, which is left out. From the first
-timestep whose stopping criterion or `parameters_valid` must be masked, as
-[`masks_flag`](@ref) says, the simulation continues with
-[`simulate_remaining_timesteps_masked`](@ref) instead. The record of the last timestep that
-was simulated comes from [`record_of_timestep`](@ref) when the simulation ends. `offset` is
-1 when the vectors start with timestep 0, and 0 otherwise, so that timestep `t` is element
-`t + offset`. Used by [`simulate_all_timesteps`](@ref).
+Simulate the timesteps after the first, whose values are `timestep_values`, and return what
+[`simulate_all_timesteps`](@ref) returns. The simulation stops before `n_steps` timesteps if
+[`stopping_criterion`](@ref) of either model is met after a timestep, as
+[`end_before_timestep`](@ref) checks. It also stops when the parameters of either model turn
+invalid on a timestep, which is left out. From the first timestep whose stopping criterion
+or `parameters_valid` must be masked, as [`masks_flag`](@ref) says, the simulation continues
+with [`simulate_remaining_timesteps_masked`](@ref) instead. The record of the last timestep
+that was simulated comes from [`record_of_timestep`](@ref) when the simulation ends.
+`offset` is 1 when the vectors start with timestep 0, and 0 otherwise, so that timestep `t`
+is element `t + offset`. Used by [`simulate_all_timesteps`](@ref).
 """
 function simulate_remaining_timesteps(
     storage,
-    initial_values,
     timestep_values,
     who_starts,
     cognitive_model,
@@ -990,14 +971,15 @@ function simulate_remaining_timesteps(
             last_kept_values=kept_values(keeps_last_values, timestep_values),
             n_timesteps=1,
             parameters_valid=true,
-            last_record=record_of_timestep(initial_values, timestep_values, 1),
+            last_record=record_of_timestep(
+                timestep_values.parameters_valid_of_each_model, 1
+            ),
             masked=Val(false),
         )
     end
 
-    #Stop before the second timestep if the stopping criterion of either model is met after the first. The values from before the first timestep are only used here and above, so that the values carried through the loop have the types of those after a timestep
+    #Stop before the second timestep if the stopping criterion of either model is met after the first
     ended = end_before_timestep(
-        initial_values,
         timestep_values,
         2,
         storage,
@@ -1017,9 +999,6 @@ function simulate_remaining_timesteps(
         offset,
     )
     ended === nothing || return ended
-
-    #The values that the last timestep started from, for its record when the simulation ends
-    values_before_last_timestep = timestep_values
 
     #Loop through timesteps
     for t in 2:n_steps
@@ -1094,7 +1073,7 @@ function simulate_remaining_timesteps(
                     environment_parameters,
                 ),
                 last_record=record_of_timestep(
-                    previous_timestep_values, timestep_values, t
+                    timestep_values.parameters_valid_of_each_model, t
                 ),
                 masked=Val(false),
             )
@@ -1102,12 +1081,10 @@ function simulate_remaining_timesteps(
 
         #Store what the timestep saved
         storage = store_timestep_values!(storage, timestep_values.saved, t + offset)
-        values_before_last_timestep = previous_timestep_values
 
         #Stop before the next timestep if the stopping criterion of either model is met after this one
         if t < n_steps
             ended = end_before_timestep(
-                previous_timestep_values,
                 timestep_values,
                 t + 1,
                 storage,
@@ -1137,7 +1114,7 @@ function simulate_remaining_timesteps(
         n_timesteps=n_steps,
         parameters_valid=true,
         last_record=record_of_timestep(
-            values_before_last_timestep, timestep_values, n_steps
+            timestep_values.parameters_valid_of_each_model, n_steps
         ),
         masked=Val(false),
     )
@@ -1263,7 +1240,6 @@ function simulate_all_timesteps(
         return simulate_remaining_timesteps_masked(
             storage,
             masking_after_first_timestep(
-                previous_timestep_values,
                 timestep_values,
                 stopped_before_first,
                 selected_model_of_either_had_stopped(
@@ -1307,7 +1283,9 @@ function simulate_all_timesteps(
                 cognitive_parameters,
                 environment_parameters,
             ),
-            last_record=record_of_timestep(previous_timestep_values, timestep_values, 1),
+            last_record=record_of_timestep(
+                timestep_values.parameters_valid_of_each_model, 1
+            ),
             masked=Val(false),
         )
     end
@@ -1315,7 +1293,6 @@ function simulate_all_timesteps(
     #Simulate the remaining timesteps
     return simulate_remaining_timesteps(
         storage,
-        previous_timestep_values,
         timestep_values,
         who_starts,
         cognitive_model,
@@ -1345,9 +1322,9 @@ were saved, which are what changed over the timesteps, in a [`SessionTrajectorie
 of the environment, and `timestep_sizes`. Each is a vector with one element for timestep 0,
 before the first timestep, and one for each timestep after it. After them come
 `parameters_valid`, whether the parameters of both models stayed valid, `n_timesteps`, the
-number of timesteps in the trajectories, and `last_timestep`, the states of the last
-timestep that was simulated, for models that can set `parameters_valid`, and `nothing` for
-others.
+number of timesteps in the trajectories, and `last_timestep`, the number of the last
+timestep that was simulated and whether the parameters of each model stayed valid on it,
+for models that can set `parameters_valid`, and `nothing` for others.
 
 Each element is what happened on that timestep, and the states are those after it. The
 observations are those the cognitive model received, and the actions those it gave, and
@@ -1388,10 +1365,14 @@ error.
 
 The simulation also stops when either model sets `parameters_valid` to `false` in its
 [`ModelOutput`](@ref), and that timestep is left out of the trajectories. `parameters_valid`
-is then `false`, and `last_timestep` is that timestep: its number, under `timestep`, and for
-each model whether its parameters stayed valid on it and its state before and after it,
-with the cognitive model's at the top and the environment's under `environment`. A warning
-says so, unless `warn_on_invalid_parameters` is `false`.
+is then `false`, and `last_timestep` is that timestep: its number, under `timestep`, and
+whether the parameters of each model stayed valid on it, the cognitive model's under
+`parameters_valid` and the environment's under `environment`. A warning says so, unless
+`warn_on_invalid_parameters` is `false`. What the models gave on that timestep isn't kept.
+To look at it, simulate the timestep alone with [`simulate_timestep`](@ref): give the model
+the input of that timestep, with the last state in its trajectories as `previous_state` and
+its last output as `previous_output`, and it returns the output it sampled, its new state
+and whether its parameters are valid.
 
 Under a compiler like Reactant.jl, `parameters_valid` and what `stopping_criterion` returns
 can be traced Bools, whose values aren't known when the code is compiled, so nothing can
@@ -1684,7 +1665,7 @@ The simulation stops before `n_steps` timesteps if [`stopping_criterion`](@ref) 
 model is met. A model where it is met already can't be simulated further, and throws an
 error until it is [`reset!`](@ref). The simulation also stops when either model sets
 `parameters_valid` to `false`, as for `simulate_session`: that timestep is left out, the
-agent and the environment stay where they were after the timestep before, and its states are
+agent and the environment stay where they were after the timestep before, and its number is
 under `last_timestep` in what is returned. A simulation that must be masked, as under a
 compiler like Reactant.jl, is an error, since the trajectories of an instantiated model
 can't grow by a number of timesteps that isn't known: use `simulate_session`.

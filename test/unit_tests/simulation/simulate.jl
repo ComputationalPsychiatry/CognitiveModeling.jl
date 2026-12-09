@@ -3893,10 +3893,10 @@ end
         keywords...,
     )
 
-    @testset "simulate_session stops before that timestep, returns its states on their own, and warns" begin
+    @testset "simulate_session stops before that timestep, returns its number and the flag of each model, and warns" begin
         simulation = @test_logs (
             :warn,
-            "A cognitive model of type WithInvalidParameters{ByHand} set parameters_valid to false on timestep 2, so the simulation stopped after timestep 1. The states of timestep 2 are under last_timestep in what the simulation returned.",
+            "A cognitive model of type WithInvalidParameters{ByHand} set parameters_valid to false on timestep 2, so the simulation stopped after timestep 1. simulate_timestep shows what a model gives on a single timestep.",
         ) simulate_turning_invalid()
         @test simulation.parameters_valid === false
         @test simulation.n_timesteps == 1
@@ -3904,24 +3904,36 @@ end
         @test simulation.states == [(; expected_reward=0.975)]
         @test length(simulation.actions) == 1 &&
             length(simulation.environment.observations) == 1
-        #The last timestep, which turned invalid, has the states of both models
+        #The last timestep, which turned invalid, has its number and the flag of each model, and nothing of what the
+        #models gave on it
         invalid = simulation.last_timestep
         @test invalid.timestep == 2
         @test invalid.parameters_valid === false &&
             invalid.environment.parameters_valid === true
-        @test invalid.previous_state == (; expected_reward=0.975)
-        @test invalid.state.expected_reward ≈ 0.99875
-        @test keys(invalid.environment) == (:parameters_valid, :previous_state, :state)
+        @test keys(invalid) == (:timestep, :parameters_valid, :environment)
+        @test keys(invalid.environment) == (:parameters_valid,)
+        #What the model gave on it is seen by simulating it alone, from the last state and action that were kept
+        _, invalid_state, still_valid = @test_logs (
+            :warn,
+            "A cognitive model of type WithInvalidParameters{ByHand} set parameters_valid to false on this timestep.",
+        ) simulate_timestep(
+            WithInvalidParameters(ByHand()),
+            (; reward=1.0);
+            parameters=turning_invalid,
+            previous_state=simulation.states[end],
+            previous_output=simulation.actions[end],
+        )
+        @test invalid_state.expected_reward ≈ 0.99875 && still_valid === false
         #The same simulation without the warning
         quiet = @test_logs simulate_turning_invalid(; warn_on_invalid_parameters=false)
         @test quiet.n_timesteps == 1 && quiet.last_timestep.timestep == 2
-        #A simulation that stays valid has the states of its last timestep, which the trajectories end with, and the same type
+        #A simulation that stays valid has the number of its last timestep, with flags that are true, and the same type
         staying_valid = simulate_turning_invalid(;
             cognitive_parameters=(; learning_rate=0.1, inverse_temperature=2.0)
         )
         @test staying_valid.parameters_valid === true && staying_valid.n_timesteps == 5
-        @test staying_valid.last_timestep.timestep == 5 &&
-            staying_valid.last_timestep.state == staying_valid.states[end]
+        @test staying_valid.last_timestep ==
+            (; timestep=5, parameters_valid=true, environment=(; parameters_valid=true))
         @test typeof(staying_valid) === typeof(simulation)
         #The sizes of the timesteps are those of the timesteps that were kept
         with_sizes = simulate_turning_invalid(;
@@ -3953,7 +3965,7 @@ end
         for who_starts in (EnvironmentStarts(), AgentStarts())
             simulation = @test_logs (
                 :warn,
-                "An environment model of type InvalidOnThirdTimestep set parameters_valid to false on timestep 3, so the simulation stopped after timestep 2. The states of timestep 3 are under last_timestep in what the simulation returned.",
+                "An environment model of type InvalidOnThirdTimestep set parameters_valid to false on timestep 3, so the simulation stopped after timestep 2. simulate_timestep shows what a model gives on a single timestep.",
             ) simulate_for_test(
                 Baseline(ByHand()),
                 InvalidOnThirdTimestep();
@@ -3986,7 +3998,8 @@ end
         @test agent.state == (; expected_reward=0.975)
         @test agent.n_timesteps == environment.n_timesteps == 1
         @test length(agent.trajectories.states) == 2
-        @test simulation.last_timestep.state.expected_reward ≈ 0.99875
+        @test simulation.last_timestep ==
+            (; timestep=2, parameters_valid=false, environment=(; parameters_valid=true))
         @test_logs simulate_session!(
             agent,
             environment;
