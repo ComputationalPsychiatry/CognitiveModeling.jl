@@ -113,7 +113,7 @@ function simulate_participants(model, parameters_of_participant)
                 states=:selected_model,
                 inputs=:reward,
                 outputs=:choice,
-                save_initial_timestep_values=false,
+                save_initial_timestep=false,
             ),
             rng=Xoshiro(participant),
         )
@@ -220,7 +220,7 @@ trajectories = sampled_session_trajectories(
     selection_model,
     selection_chain;
     save_cognitive_trajectories=SaveTrajectories(;
-        states=:log_model_selection_posterior, save_initial_timestep_values=false
+        states=:log_model_selection_posterior, save_initial_timestep=false
     ),
 )
 posteriors_of_P1 = trajectories[@varname(P1.log_model_selection_posterior)]

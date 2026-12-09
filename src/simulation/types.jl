@@ -163,7 +163,7 @@ function starting_trajectories(
     previous_output,
     save_trajectories::SaveTrajectories,
 )
-    if saves_nothing(save_trajectories) || !saves_initial_timestep_values(save_trajectories)
+    if saves_nothing(save_trajectories) || !saves_initial_timestep(save_trajectories)
         return TrajectoryHistory(Any[], Any[], Any[], Any[], Any[])
     end
     return TrajectoryHistory(

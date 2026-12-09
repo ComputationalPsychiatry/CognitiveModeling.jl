@@ -9,17 +9,16 @@ States: expected_reward, surprise
 Inputs: none
 Outputs: choice
 Output distributions: none
-Initial timestep values: saved"""
+Initial timestep: saved"""
         @test repr(
-            "text/plain",
-            SaveTrajectories(SaveEverything(); save_initial_timestep_values=false),
+            "text/plain", SaveTrajectories(SaveEverything(); save_initial_timestep=false)
         ) == """
 SaveTrajectories
 States: everything
 Inputs: everything
 Outputs: everything
 Output distributions: everything
-Initial timestep values: not saved"""
+Initial timestep: not saved"""
     end
 
     @testset "The states of a submodel are shown with the name of the submodel and a dot before them" begin
@@ -34,6 +33,6 @@ States: surprise, perception.expected_reward, perception.learning.mean
 Inputs: none
 Outputs: none
 Output distributions: none
-Initial timestep values: saved"""
+Initial timestep: saved"""
     end
 end

@@ -114,7 +114,7 @@ first timestep, and one for each timestep that ran. Timestep 0 has the previous 
 and action, which are [`BeforeFirstTimestep`](@ref) unless others are given,
 `BeforeFirstTimestep()` for every distribution, and the initial states, which can depend on
 the parameters. Element `t + 1` is then timestep `t`, and a [`SaveTrajectories`](@ref) with
-`save_initial_timestep_values = false` leaves timestep 0 out. The returned actions and
+`save_initial_timestep = false` leaves timestep 0 out. The returned actions and
 observations are those the models received, with the imputed values. `timestep_sizes` has
 the size of each timestep, after `BeforeFirstTimestep()` for timestep 0 when it is there,
 when anything is selected, and is empty otherwise. `n_timesteps` is the number of timesteps

@@ -752,7 +752,7 @@ end
                 save_cognitive_trajectories=SaveTrajectories(;
                     states=:expected_reward,
                     outputs=:choice,
-                    save_initial_timestep_values=false,
+                    save_initial_timestep=false,
                 ),
             ),
             (;),
@@ -811,7 +811,7 @@ end
             session_for_test(;
                 timestep_sizes=sizes,
                 save_cognitive_trajectories=SaveTrajectories(
-                    SaveEverything(); save_initial_timestep_values=false
+                    SaveEverything(); save_initial_timestep=false
                 ),
             ),
             (;),
@@ -1470,7 +1470,7 @@ end
             choices;
             environment=RewardsPreviousChoice(),
             save_cognitive_trajectories=SaveTrajectories(;
-                states=:expected_reward, save_initial_timestep_values=false
+                states=:expected_reward, save_initial_timestep=false
             ),
             save_environment_trajectories=SaveTrajectories(; states=:n_timesteps),
         )

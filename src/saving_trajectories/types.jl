@@ -8,8 +8,8 @@ struct SaveEverything end
 
 """
     SaveTrajectories(; states=(), inputs=(), outputs=(), output_distributions=(),
-                     save_initial_timestep_values=true)
-    SaveTrajectories(SaveEverything(); save_initial_timestep_values=true)
+                     save_initial_timestep=true)
+    SaveTrajectories(SaveEverything(); save_initial_timestep=true)
 
 Which states, inputs, outputs and output distributions of a model a simulation or a fitted
 session saves, by name, and whether it saves them from before the first timestep too.
@@ -34,7 +34,7 @@ and the states of a submodel of the submodel are selected in the same way, as in
 submodel, as the state keeps them, such as
 `(; surprise = 0.1, perception = (; expected_reward = 0.5))`.
 
-`save_initial_timestep_values` is whether what is saved starts with timestep 0, before the
+`save_initial_timestep` is whether what is saved starts with timestep 0, before the
 first timestep: the initial states, and the previous input and output, which are
 [`BeforeFirstTimestep`](@ref) unless others are given. It is `true` by default, which
 matters when the initial state depends on parameters that are fitted. Since Julia counts
@@ -60,7 +60,7 @@ States: expected_reward, surprise
 Inputs: none
 Outputs: choice
 Output distributions: none
-Initial timestep values: saved
+Initial timestep: saved
 
 julia> save_trajectories.states
 (:expected_reward, :surprise)
@@ -68,7 +68,7 @@ julia> save_trajectories.states
 julia> SaveTrajectories(SaveEverything()).inputs
 SaveEverything()
 
-julia> SaveTrajectories(SaveEverything(); save_initial_timestep_values = false).save_initial_timestep_values
+julia> SaveTrajectories(SaveEverything(); save_initial_timestep = false).save_initial_timestep
 false
 
 julia> SaveTrajectories(; states = (:surprise, :perception => :expected_reward))
@@ -77,11 +77,11 @@ States: surprise, perception.expected_reward
 Inputs: none
 Outputs: none
 Output distributions: none
-Initial timestep values: saved
+Initial timestep: saved
 ```
 """
 struct SaveTrajectories{
-    Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values
+    Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
 } end
 
 #Takes the names by keyword, and puts each selection in the type, and whether the initial timestep values are saved
@@ -90,25 +90,25 @@ function SaveTrajectories(;
     inputs=(),
     outputs=(),
     output_distributions=(),
-    save_initial_timestep_values::Bool=true,
+    save_initial_timestep::Bool=true,
 )
     return SaveTrajectories{
         as_state_selection(states),
         as_selection(inputs),
         as_selection(outputs),
         as_selection(output_distributions),
-        save_initial_timestep_values,
+        save_initial_timestep,
     }()
 end
 
 #Saves everything of every kind
-function SaveTrajectories(::SaveEverything; save_initial_timestep_values::Bool=true)
+function SaveTrajectories(::SaveEverything; save_initial_timestep::Bool=true)
     return SaveTrajectories(;
         states=SaveEverything(),
         inputs=SaveEverything(),
         outputs=SaveEverything(),
         output_distributions=SaveEverything(),
-        save_initial_timestep_values,
+        save_initial_timestep,
     )
 end
 
@@ -182,10 +182,10 @@ end
 #Reads the selections in the type as properties, and whether the initial timestep values are saved
 function Base.getproperty(
     save_trajectories::SaveTrajectories{
-        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values
+        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
     },
     name::Symbol,
-) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values}
+) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep}
     if name === :states
         return state_selection_as_given(Tstates)
     elseif name === :inputs
@@ -194,17 +194,15 @@ function Base.getproperty(
         return Toutputs
     elseif name === :output_distributions
         return Toutput_distributions
-    elseif name === :save_initial_timestep_values
-        return Tsave_initial_timestep_values
+    elseif name === :save_initial_timestep
+        return Tsave_initial_timestep
     else
         throw(FieldError(typeof(save_trajectories), name))
     end
 end
 
 function Base.propertynames(::SaveTrajectories)
-    return (
-        :states, :inputs, :outputs, :output_distributions, :save_initial_timestep_values
-    )
+    return (:states, :inputs, :outputs, :output_distributions, :save_initial_timestep)
 end
 
 ## What was saved of an instantiated model ##

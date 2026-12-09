@@ -13,9 +13,9 @@
     end
 
     @testset "Whether the initial timestep values are saved is read from the type" begin
-        @test CognitiveModeling.saves_initial_timestep_values(SaveTrajectories())
-        @test !CognitiveModeling.saves_initial_timestep_values(
-            SaveTrajectories(; save_initial_timestep_values=false)
+        @test CognitiveModeling.saves_initial_timestep(SaveTrajectories())
+        @test !CognitiveModeling.saves_initial_timestep(
+            SaveTrajectories(; save_initial_timestep=false)
         )
     end
 

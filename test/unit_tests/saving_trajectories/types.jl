@@ -8,9 +8,8 @@
         @test save_trajectories.inputs === SaveEverything()
         @test save_trajectories.outputs === (:choice,)
         @test save_trajectories.states === (:expected_reward, :surprise)
-        @test propertynames(save_trajectories) == (
-            :states, :inputs, :outputs, :output_distributions, :save_initial_timestep_values
-        )
+        @test propertynames(save_trajectories) ==
+            (:states, :inputs, :outputs, :output_distributions, :save_initial_timestep)
         @test save_trajectories.output_distributions === ()
         @test_throws FieldError save_trajectories.parameters
         #The kinds are named as the model's own, not by their role in a simulation
@@ -19,23 +18,22 @@
     end
 
     @testset "It saves the initial timestep values by default, and can leave them out" begin
-        @test SaveTrajectories().save_initial_timestep_values === true
-        @test SaveTrajectories(SaveEverything()).save_initial_timestep_values === true
-        @test SaveTrajectories(;
-            states=:expected_reward, save_initial_timestep_values=false
-        ).save_initial_timestep_values === false
-        @test SaveTrajectories(SaveEverything(); save_initial_timestep_values=false).states ===
+        @test SaveTrajectories().save_initial_timestep === true
+        @test SaveTrajectories(SaveEverything()).save_initial_timestep === true
+        @test SaveTrajectories(; states=:expected_reward, save_initial_timestep=false).save_initial_timestep ===
+            false
+        @test SaveTrajectories(SaveEverything(); save_initial_timestep=false).states ===
             SaveEverything()
-        @test CognitiveModeling.saves_initial_timestep_values(SaveTrajectories()) &&
-            !CognitiveModeling.saves_initial_timestep_values(
-            SaveTrajectories(; save_initial_timestep_values=false)
+        @test CognitiveModeling.saves_initial_timestep(SaveTrajectories()) &&
+            !CognitiveModeling.saves_initial_timestep(
+            SaveTrajectories(; save_initial_timestep=false)
         )
-        @test_throws TypeError SaveTrajectories(; save_initial_timestep_values=1)
+        @test_throws TypeError SaveTrajectories(; save_initial_timestep=1)
         @test SaveTrajectories(SaveEverything()).output_distributions === SaveEverything()
         @test SaveTrajectories(; output_distributions=:choice).output_distributions ===
             (:choice,)
         @test CognitiveModeling.saves_nothing(
-            SaveTrajectories(; save_initial_timestep_values=false)
+            SaveTrajectories(; save_initial_timestep=false)
         )
     end
 
@@ -123,7 +121,7 @@
         @test Base.return_types(from_literals, Tuple{})[1] ===
             SaveTrajectories{(:expected_reward, :surprise),(),(:choice,),(),true}
         without_initial_values() =
-            SaveTrajectories(; states=:expected_reward, save_initial_timestep_values=false)
+            SaveTrajectories(; states=:expected_reward, save_initial_timestep=false)
         @test Base.return_types(without_initial_values, Tuple{})[1] ===
             SaveTrajectories{(:expected_reward,),(),(),(),false}
         with_states_of_submodels() = SaveTrajectories(;

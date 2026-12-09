@@ -51,7 +51,7 @@ using CognitiveModeling:
     log_density_of_masked_ending
 using CognitiveModeling:
     select_names,
-    saves_initial_timestep_values,
+    saves_initial_timestep,
     map_saved,
     initialize_all_storage,
     store_timestep_values!,
@@ -467,7 +467,7 @@ function timesteps_by_hand(
 
     #Save what is kept from before the first timestep
     initial_saved = select_initial_timestep_values_to_save(
-        Val(saves_initial_timestep_values(session_info.save_cognitive_trajectories)),
+        Val(saves_initial_timestep(session_info.save_cognitive_trajectories)),
         session_info,
         previous,
     )
@@ -1366,7 +1366,7 @@ const SESSION_BY_HAND_CASES = [
             AgentStarts(),
             REWARDS_BY_HAND;
             save_cognitive_trajectories=SaveTrajectories(;
-                states=:expected_reward, save_initial_timestep_values=false
+                states=:expected_reward, save_initial_timestep=false
             ),
         ),
         x=[0.3, 2.0],

@@ -218,9 +218,7 @@ end
 function ending_case(name, distributions; keywords...)
     case = simulate_case(name, distributions; keywords...)
     offset =
-        if CognitiveModeling.saves_initial_timestep_values(
-            keywords[:save_cognitive_trajectories]
-        )
+        if CognitiveModeling.saves_initial_timestep(keywords[:save_cognitive_trajectories])
             1
         else
             0
@@ -558,7 +556,7 @@ function simulation_cases(distributions)
                     who_starts,
                     n_steps=10,
                     save_cognitive_trajectories=SaveTrajectories(
-                        SaveEverything(); save_initial_timestep_values=false
+                        SaveEverything(); save_initial_timestep=false
                     ),
                     save_environment_trajectories=SaveTrajectories(SaveEverything()),
                 ),

@@ -220,7 +220,7 @@ Turing.@model function turing_run_all_timesteps(
 
     #Save what is kept from before the first timestep before it runs, since it can change a state in place
     initial_saved = select_initial_timestep_values_to_save(
-        Val(saves_initial_timestep_values(session_info.save_cognitive_trajectories)),
+        Val(saves_initial_timestep(session_info.save_cognitive_trajectories)),
         session_info,
         previous,
     )

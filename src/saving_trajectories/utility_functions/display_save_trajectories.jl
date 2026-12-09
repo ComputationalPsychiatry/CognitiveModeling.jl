@@ -42,8 +42,8 @@ function Base.show(io::IO, ::MIME"text/plain", save_trajectories::SaveTrajectori
     end
     print(
         io,
-        "\nInitial timestep values: ",
-        save_trajectories.save_initial_timestep_values ? "saved" : "not saved",
+        "\nInitial timestep: ",
+        save_trajectories.save_initial_timestep ? "saved" : "not saved",
     )
     return nothing
 end

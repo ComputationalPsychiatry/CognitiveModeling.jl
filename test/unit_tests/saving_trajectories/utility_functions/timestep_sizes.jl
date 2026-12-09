@@ -1,11 +1,11 @@
 @testset "The sizes of the timesteps that are saved" begin
     @testset "The sizes of the timesteps are kept with the trajectories, one for each timestep, when anything is saved" begin
         saves_states = SaveTrajectories(;
-            states=:expected_reward, save_initial_timestep_values=false
+            states=:expected_reward, save_initial_timestep=false
         )
         @test CognitiveModeling.saved_timestep_sizes(1, 3, saves_states) == [1, 1, 1]
         @test CognitiveModeling.saved_timestep_sizes(
-            0.5, 2, SaveTrajectories(SaveEverything(); save_initial_timestep_values=false)
+            0.5, 2, SaveTrajectories(SaveEverything(); save_initial_timestep=false)
         ) == [0.5, 0.5]
         #A vector of sizes is kept as it is, in a vector of its own
         sizes = [0.5, 2.0, 0.25]

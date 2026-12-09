@@ -581,9 +581,7 @@ function folds(f, argument_types...)
 end
 
 #Saves everything but timestep 0, so that element t of what a simulation returns is timestep t
-const EVERY_TIMESTEP = SaveTrajectories(
-    SaveEverything(); save_initial_timestep_values=false
-)
+const EVERY_TIMESTEP = SaveTrajectories(SaveEverything(); save_initial_timestep=false)
 
 #Shortens the calls below
 function simulate_for_test(
@@ -1409,10 +1407,10 @@ end
         everything = simulate_with()
         @test simulate_with(;
             save_cognitive_trajectories=SaveTrajectories(
-                SaveEverything(); save_initial_timestep_values=false
+                SaveEverything(); save_initial_timestep=false
             ),
             save_environment_trajectories=SaveTrajectories(
-                SaveEverything(); save_initial_timestep_values=false
+                SaveEverything(); save_initial_timestep=false
             ),
         ) == everything
         @test everything.states == [
@@ -1423,7 +1421,7 @@ end
         #Names keep those entries, and a kind that isn't given keeps nothing
         simulation = simulate_with(;
             save_cognitive_trajectories=SaveTrajectories(;
-                states=:n_timesteps, save_initial_timestep_values=false
+                states=:n_timesteps, save_initial_timestep=false
             ),
         )
         @test simulation.observations == fill((;), 3) &&
@@ -1434,7 +1432,7 @@ end
         #Several names keep the entries in the order given
         (; states) = simulate_with(;
             save_cognitive_trajectories=SaveTrajectories(;
-                states=(:n_timesteps, :expected_reward), save_initial_timestep_values=false
+                states=(:n_timesteps, :expected_reward), save_initial_timestep=false
             ),
         )
         @test states[1] === (; n_timesteps=1, expected_reward=0.75)
@@ -1450,7 +1448,7 @@ end
         everything_with_actions = with_actions()
         simulation = with_actions(;
             save_environment_trajectories=SaveTrajectories(;
-                outputs=:reward, inputs=:choice, save_initial_timestep_values=false
+                outputs=:reward, inputs=:choice, save_initial_timestep=false
             ),
         )
         @test cognitive_values(simulation) == cognitive_values(everything_with_actions)
@@ -1461,12 +1459,8 @@ end
         @test simulation.environment.observation_distributions == fill((;), 3)
         #Nothing at all gives empty NamedTuples of everything, followed by the size of the timesteps
         nothing_saved = simulate_with(;
-            save_cognitive_trajectories=SaveTrajectories(;
-                save_initial_timestep_values=false
-            ),
-            save_environment_trajectories=SaveTrajectories(;
-                save_initial_timestep_values=false
-            ),
+            save_cognitive_trajectories=SaveTrajectories(; save_initial_timestep=false),
+            save_environment_trajectories=SaveTrajectories(; save_initial_timestep=false),
         )
         @test all(==(fill((;), 3)), saved_vectors(nothing_saved))
         @test nothing_saved.timestep_sizes === 1
@@ -1722,7 +1716,7 @@ end
             observation_map=PAYOFF_AS_REWARD,
             action_map=CHOICE_AS_LEVER,
             save_environment_trajectories=SaveTrajectories(;
-                outputs=:timestep_number, save_initial_timestep_values=false
+                outputs=:timestep_number, save_initial_timestep=false
             ),
         )
         @test simulation.environment.observations ==
@@ -1737,9 +1731,7 @@ end
             observation_map=PAYOFF_AS_REWARD,
             action_map=CHOICE_AS_LEVER,
             save_environment_trajectories=SaveTrajectories(;
-                inputs=:lever,
-                output_distributions=:payoff,
-                save_initial_timestep_values=false,
+                inputs=:lever, output_distributions=:payoff, save_initial_timestep=false
             ),
         )
         @test simulation.environment.observations == fill((;), 3)
@@ -1756,15 +1748,13 @@ end
             NoOutputBeforeFirstInputEnvironment(Means());
             n_steps=3,
             save_cognitive_trajectories=SaveTrajectories(;
-                inputs=:reward, outputs=:choice, save_initial_timestep_values=false
+                inputs=:reward, outputs=:choice, save_initial_timestep=false
             ),
         )
         @test observations[1] === (; reward=NoValue())
         @test observations[2] == (; reward=reward_for_choice(actions[1].choice))
-        for save_cognitive_trajectories in (
-            SaveTrajectories(; outputs=(), save_initial_timestep_values=false),
-            EVERY_TIMESTEP,
-        )
+        for save_cognitive_trajectories in
+            (SaveTrajectories(; outputs=(), save_initial_timestep=false), EVERY_TIMESTEP)
             (; actions) = simulate_for_test(
                 WithoutOutputs(),
                 WithoutInputsEnvironment(ByHand());
@@ -3296,9 +3286,7 @@ end
     end
 
     @testset "It starts empty when the initial timestep values aren't saved, and then has one element for each timestep" begin
-        save_trajectories = SaveTrajectories(
-            SaveEverything(); save_initial_timestep_values=false
-        )
+        save_trajectories = SaveTrajectories(SaveEverything(); save_initial_timestep=false)
         agent = InstantiatedModel(
             Baseline(ByHand()), BASELINE_PARAMETERS; save_trajectories
         )
@@ -4160,7 +4148,7 @@ end
         ends = Set{Int}()
         for (model, environment, cognitive_parameters, environment_parameters) in sessions,
             who_starts in (EnvironmentStarts(), AgentStarts()),
-            save_initial_timestep_values in (true, false),
+            save_initial_timestep in (true, false),
             seed in 1:3
 
             simulate_with(model, environment) = simulate_for_test(
@@ -4172,7 +4160,7 @@ end
                 environment_parameters,
                 rng=Xoshiro(seed),
                 save_cognitive_trajectories=SaveTrajectories(
-                    SaveEverything(); save_initial_timestep_values
+                    SaveEverything(); save_initial_timestep
                 ),
                 timestep_sizes=collect(1.0:10.0),
                 warn_on_invalid_parameters=false,
@@ -4181,7 +4169,7 @@ end
             masked = simulate_with(
                 MaskedFlagsModel(model), MaskedFlagsEnvironment(environment)
             )
-            offset = save_initial_timestep_values ? 1 : 0
+            offset = save_initial_timestep ? 1 : 0
             @test length(masked.states) ==
                 length(masked.environment.observations) ==
                 10 + offset
@@ -4290,7 +4278,7 @@ end
                 rng,
                 action_map=NameMap(),
                 save_cognitive_trajectories=SaveTrajectories(;
-                    states=:expected_reward, save_initial_timestep_values=true
+                    states=:expected_reward, save_initial_timestep=true
                 ),
             ).states,
         )

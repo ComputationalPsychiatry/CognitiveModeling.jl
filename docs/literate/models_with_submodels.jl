@@ -178,7 +178,7 @@ simulations = map(1:2) do participant
             states=(:n_rewards, :perception => :expected_reward),
             inputs=:reward,
             outputs=:choice,
-            save_initial_timestep_values=false,
+            save_initial_timestep=false,
         ),
         rng=Xoshiro(participant),
     )

@@ -114,11 +114,11 @@ function select_environment_timestep_values_to_save(
 end
 
 """
-    select_initial_timestep_values_to_save(save_initial_timestep_values::Val, session_info,
+    select_initial_timestep_values_to_save(save_initial_timestep::Val, session_info,
                                            previous)
 
 Return what a session saves from before the first timestep, as timestep 0, when
-`save_initial_timestep_values` is `Val(true)`, and `nothing` otherwise. `previous` has the
+`save_initial_timestep` is `Val(true)`, and `nothing` otherwise. `previous` has the
 values that the first timestep starts from, arranged as those of a timestep. The
 distributions of timestep 0 are [`BeforeFirstTimestep`](@ref) for every output of each
 model, since none was given yet. Used by fitted sessions, before their first timestep runs.

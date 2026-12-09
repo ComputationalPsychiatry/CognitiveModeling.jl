@@ -454,7 +454,7 @@ of timestep 0, and nothing for any other model.
 """
 function save_selection_state(model::ModelSelection)
     return SaveTrajectories(;
-        states=state_read_for_posterior(model), save_initial_timestep_values=false
+        states=state_read_for_posterior(model), save_initial_timestep=false
     )
 end
 save_selection_state(model) = SaveTrajectories()

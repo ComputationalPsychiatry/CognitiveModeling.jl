@@ -90,7 +90,7 @@ simulations = map(enumerate(simulated_learning_rates)) do (participant, learning
         cognitive_parameters=(; learning_rate, inverse_temperature=5.0),
         environment_parameters=(; reward_probability=0.7),
         save_cognitive_trajectories=SaveTrajectories(;
-            inputs=:reward, outputs=:choice, save_initial_timestep_values=false
+            inputs=:reward, outputs=:choice, save_initial_timestep=false
         ),
         rng=Xoshiro(participant),
     )

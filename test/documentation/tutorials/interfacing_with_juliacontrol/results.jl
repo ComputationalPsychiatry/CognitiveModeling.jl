@@ -32,7 +32,7 @@ end
         cognitive_parameters=(; assumed_drift=0.3, assumed_cue_noise=0.5, motor_noise=0.1),
         environment_parameters=(; drift=0.3, cue_noise=0.5),
         save_cognitive_trajectories=SaveTrajectories(
-            SaveEverything(); save_initial_timestep_values=false
+            SaveEverything(); save_initial_timestep=false
         ),
         rng=Xoshiro(2),
     )

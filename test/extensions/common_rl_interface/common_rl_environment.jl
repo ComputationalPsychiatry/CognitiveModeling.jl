@@ -82,10 +82,10 @@ function simulate_bandit(
     n_steps=4,
     cognitive_parameters=(; arm_to_pull=1),
     save_cognitive_trajectories=SaveTrajectories(
-        SaveEverything(); save_initial_timestep_values=false
+        SaveEverything(); save_initial_timestep=false
     ),
     save_environment_trajectories=SaveTrajectories(
-        SaveEverything(); save_initial_timestep_values=false
+        SaveEverything(); save_initial_timestep=false
     ),
     keywords...,
 )
@@ -247,7 +247,7 @@ end
         @test [state.rl_env.pulls for state in environment_states] == [0, 1, 2, 3]
         @test rl_env.clones == 4
         #The state can be selected by its name
-        selected = SaveTrajectories(; states=:rl_env, save_initial_timestep_values=false)
+        selected = SaveTrajectories(; states=:rl_env, save_initial_timestep=false)
         environment_states =
             simulate_bandit(CountingBandit(0, 0); save_environment_trajectories=selected).environment.states
         @test [state.rl_env.pulls for state in environment_states] == [0, 1, 2, 3]

@@ -410,7 +410,7 @@ observation, in a `NamedTuple`. Used by [`collect_timestep_values`](@ref).
 environment_values(state, observation) = (; state, observation)
 
 """
-    collect_initial_timestep_values(save_initial_timestep_values::Val,
+    collect_initial_timestep_values(save_initial_timestep::Val,
                                     previous_timestep_values, cognitive_model,
                                     environment, observation_map, action_map,
                                     save_cognitive_trajectories,
@@ -418,7 +418,7 @@ environment_values(state, observation) = (; state, observation)
 
 Return what is saved from before the first timestep, as timestep 0, arranged as the `saved`
 values of [`collect_timestep_values`](@ref), or `nothing` when
-`save_initial_timestep_values` is `Val(false)`.
+`save_initial_timestep` is `Val(false)`.
 
 The observation and the action are the previous ones, as each side receives them, the
 output distributions are [`BeforeFirstTimestep`](@ref) for every output, since none was
@@ -1125,7 +1125,7 @@ end
                            environment, cognitive_parameters, environment_parameters,
                            save_cognitive_trajectories, save_environment_trajectories,
                            observation_map, action_map, rng, timestep_sizes, n_steps,
-                           save_initial_timestep_values::Val)
+                           save_initial_timestep::Val)
 
 Simulate up to `n_steps` timesteps starting from `previous_timestep_values`, and return in a
 `NamedTuple` the vectors with what the simulated timesteps saved, under `storage`, the
@@ -1140,7 +1140,7 @@ makes an error. The simulation also stops when the parameters of either model tu
 and that timestep is left out, so that it is the last one simulated but not the last one
 kept. When the model that either model selected on that timestep had stopped before it, as
 [`selected_model_of_either_had_stopped`](@ref) says, the parameters count as valid. When
-`save_initial_timestep_values` is `Val(true)`, each vector starts with what is saved from
+`save_initial_timestep` is `Val(true)`, each vector starts with what is saved from
 before the first timestep, as timestep 0.
 
 A flag that must be masked, as [`masks_flag`](@ref) says, such as a traced Bool of a
@@ -1177,7 +1177,7 @@ function simulate_all_timesteps(
     rng,
     timestep_sizes,
     n_steps,
-    save_initial_timestep_values,
+    save_initial_timestep,
     keeps_last_values::Val=Val(true),
 )
 
@@ -1203,7 +1203,7 @@ function simulate_all_timesteps(
 
     #Save what is kept from before the first timestep before it is simulated, since it can change a state in place
     initial_timestep_values = collect_initial_timestep_values(
-        save_initial_timestep_values,
+        save_initial_timestep,
         previous_timestep_values,
         cognitive_model,
         environment,
@@ -1340,7 +1340,7 @@ element `t + 1` is timestep `t`.
 `save_cognitive_trajectories` and `save_environment_trajectories` select what is kept of
 each element of each model, which is nothing by default: give
 `SaveTrajectories(SaveEverything())` to keep everything, and
-`SaveTrajectories(SaveEverything(); save_initial_timestep_values = false)` to leave out
+`SaveTrajectories(SaveEverything(); save_initial_timestep = false)` to leave out
 timestep 0, so that element `t` is timestep `t`. The vectors of both models have the same
 length, which `save_cognitive_trajectories` decides. The sizes of the timesteps are returned
 as they were given: a single size as it is, and a vector of sizes with the sizes of the
@@ -1597,9 +1597,7 @@ function simulate_session(
     )
 
     #Simulate the timesteps, starting with timestep 0 when save_cognitive_trajectories saves the initial timestep values
-    save_initial_timestep_values = Val(
-        saves_initial_timestep_values(save_cognitive_trajectories)
-    )
+    save_initial_timestep = Val(saves_initial_timestep(save_cognitive_trajectories))
     simulation = simulate_all_timesteps(
         previous_timestep_values,
         who_starts,
@@ -1614,7 +1612,7 @@ function simulate_session(
         rng,
         timestep_sizes,
         n_steps,
-        save_initial_timestep_values,
+        save_initial_timestep,
         Val(false),
     )
 
@@ -1628,7 +1626,7 @@ function simulate_session(
     #The sizes of the timesteps that were simulated, since a model can stop the simulation early, or of every timestep, which a masked simulation keeps
     n_timesteps_stored = simulation.masked === Val(true) ? n_steps : simulation.n_timesteps
     timestep_sizes_simulated = returned_timestep_sizes(
-        timestep_sizes, n_timesteps_stored, save_initial_timestep_values
+        timestep_sizes, n_timesteps_stored, save_initial_timestep
     )
 
     #Return the trajectories that were saved, with how the simulation ended and which states hold those of submodels
