@@ -1190,3 +1190,103 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
               2 * logpdf(LKJCholesky(2, 2.0), identity_factor)
     end
 end
+
+## The compiler follows the Turing.jl model of each kind of parameter model ##
+
+#What JET.jl reports along one evaluation of the log density of a Turing.jl model, in the package and its extension: the calls whose method the compiler can't tell beforehand, and the variables whose type it doesn't know
+function reports_along_log_density(model)
+    extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+    log_density_function = Turing.DynamicPPL.LogDensityFunction(model)
+    result = JET.report_opt(
+        Turing.DynamicPPL.LogDensityProblems.logdensity,
+        (typeof(log_density_function), Vector{Float64});
+        target_modules=(CognitiveModeling, extension),
+    )
+    return JET.get_reports(result)
+end
+
+@testset "The compiler follows the Turing.jl model of each kind of parameter model" begin
+    sessions_info = sessions_for_test(
+        WithDefaultParameters(DistributionsJl()),
+        REGRESSION_FULL_TABLE;
+        impute_missing_actions=false,
+    )
+    priors_of_three = (;
+        learning_rate=Beta(2, 2), inverse_temperature=LogNormal(0, 0.5), bias=Normal(0, 1)
+    )
+    by_group(; settings...) = HierarchicalParameter(
+        GROUP_PRIORS; transformation=to_unit_interval, group_by=:group, settings...
+    )
+    regression_of_learning_rate = RegressionParameter(
+        Intercept(Normal(0, 1)),
+        ContinuousPredictor(:age, Normal(0, 0.5)),
+        VaryingEffects(
+            :participant,
+            Intercept(Exponential(1)),
+            ContinuousPredictor(:age, Exponential(0.2)),
+        ),
+        VaryingEffects(:id, Intercept(Exponential(0.5)); name=:session);
+        transformation=to_unit_interval,
+    )
+
+    #A model which calls itself for the parameters after the first is followed when its submodels are made beforehand and both of its statements have the same name on their left, so each kind has more than one of what it goes through: parameters, parameters of a group-level distribution, parts, grouping columns and varying coefficients
+    parameter_models = [
+        "IndependentParameters" => IndependentParameters(priors_of_three),
+        "IdenticalParameters" => IdenticalParameters(priors_of_three),
+        "HierarchicalGroupedParameters" => HierarchicalGroupedParameters((;
+            learning_rate=by_group(),
+            inverse_temperature=HierarchicalParameter(GROUP_PRIORS; transformation=exp),
+            bias=by_group(),
+        )),
+        "HierarchicalGroupedParameters, centered" => HierarchicalGroupedParameters((;
+            learning_rate=by_group(; centered=true), bias=by_group(; centered=true)
+        )),
+        "CompositeParameters" => CompositeParameters(
+            HierarchicalGroupedParameters((; learning_rate=by_group())),
+            FixedParameters((; bias=0.5));
+            noise=IndependentParameters((; inverse_temperature=LogNormal(0, 0.5))),
+        ),
+        "HierarchicalRegressionParameters" => HierarchicalRegressionParameters(
+            (;
+                learning_rate=regression_of_learning_rate,
+                inverse_temperature=RegressionParameter(
+                    Intercept(Normal(0, 1)); transformation=exp
+                ),
+            );
+            default_priors=DefaultRegressionPriors(; correlation=nothing),
+        ),
+        "HierarchicalRegressionParameters with families" =>
+            HierarchicalRegressionParameters((;
+                inverse_temperature=RegressionParameter(
+                    Intercept(Normal(0, 1));
+                    family=RegressionFamily(
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        distribution=LogNormal,
+                    ),
+                ),
+                uses_rewards=RegressionParameter(
+                    Intercept(Normal(0, 1)); family=BernoulliLogit
+                ),
+            )),
+        "HierarchicalRegressionParameters with correlated varying effects" =>
+            regressions_of_participants(;
+                correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+            ),
+    ]
+    @testset "$name" for (name, parameters_model) in parameter_models
+        model = prepared_turing_model(parameters_model, sessions_info)
+        @test isempty(reports_along_log_density(model))
+    end
+
+    #A full model then knows the types of the parameters that it gives its sessions, here those of a table without missing values
+    @testset "A full model knows the types of its parameters" begin
+        complete_sessions = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            (; FULL_TABLE..., choice=coalesce.(FULL_TABLE.choice, false)),
+        )
+        model = full_model(
+            TuringBackend(), complete_sessions, IndependentParameters(FULL_PRIORS)
+        )
+        @test isempty(reports_along_log_density(model))
+    end
+end
