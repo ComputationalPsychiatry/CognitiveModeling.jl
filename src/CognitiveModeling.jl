@@ -30,6 +30,8 @@ include("saving_trajectories/utility_functions/timestep_sizes.jl")
 include("saving_trajectories/utility_functions/storage.jl")
 include("saving_trajectories/utility_functions/display_save_trajectories.jl")
 include("saving_trajectories/utility_functions/display_session_trajectories.jl")
+include("saving_trajectories/utility_functions/initial_timestep_in_front.jl")
+include("saving_trajectories/functions_to_call.jl")
 include("simulation/types.jl")
 include("simulation/simulate.jl")
 include("simulation/mask_timesteps.jl")
@@ -93,6 +95,7 @@ export MarginalizedFitting, SampledFitting
 export FixedObservationsEnvironment, CommonRLEnvironment
 export InstantiatedModel, AgentStarts, EnvironmentStarts, UnknownWhoStarts
 export SaveTrajectories, SaveEverything, SessionTrajectories, NameMap
+export with_initial_timestep
 export simulate_session, simulate_session!, simulate_timestep, simulate_timestep!, reset!
 export SessionInfo, MultipleSessionsInfo, NoEnvironment
 export decondition_sessions, condition_sessions

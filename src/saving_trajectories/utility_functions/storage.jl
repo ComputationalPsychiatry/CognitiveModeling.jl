@@ -2,28 +2,15 @@
 
 """
     initialize_storage(first_value, n_steps)
-    initialize_storage(initial_value, first_value, n_steps)
 
 Create the vector for saving one kind of value over `n_steps` timesteps, using the value of
-the first timestep to set its type. With `initial_value`, what is saved from before the
-first timestep, the vector starts with it, as timestep 0, and its type holds both. Used by
-simulations and by fitted sessions.
+the first timestep to set its type. Used by simulations and by fitted sessions.
 """
 function initialize_storage(first_value, n_steps)
 
     #Create the vector and put the value in it
     storage = Vector{typeof(first_value)}(undef, n_steps)
     storage[1] = first_value
-
-    return storage
-end
-
-function initialize_storage(initial_value, first_value, n_steps)
-
-    #Create the vector with room for timestep 0, and put both values in it
-    storage = Vector{Union{typeof(initial_value),typeof(first_value)}}(undef, n_steps + 1)
-    storage[1] = initial_value
-    storage[2] = first_value
 
     return storage
 end

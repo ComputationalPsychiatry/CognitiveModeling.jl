@@ -463,7 +463,7 @@ end
             ),
             parameters,
         )
-        states = model().saved_trajectories.states
+        states = with_initial_timestep(model().saved_trajectories).states
 
         #Before the first timestep, the probabilities before the data, and after each timestep those given the choices up to it
         @test first(states).log_model_selection_posterior ===
@@ -679,13 +679,15 @@ end
         ) ≈ sum(log.(learner))
 
         #The posterior probability of that model is zero from the timestep where its parameters turn invalid on
-        states = session_of(
-            ModelSelection(learner_and_invalid),
-            3;
-            save_cognitive_trajectories=SaveTrajectories(;
-                states=:log_model_selection_posterior
-            ),
-        )().saved_trajectories.states
+        states = with_initial_timestep(
+            session_of(
+                ModelSelection(learner_and_invalid),
+                3;
+                save_cognitive_trajectories=SaveTrajectories(;
+                    states=:log_model_selection_posterior
+                ),
+            )().saved_trajectories,
+        ).states
         for t in 4:6
             @test states[t + 1].log_model_selection_posterior.invalid == -Inf
             @test states[t + 1].log_model_selection_posterior.learner ≈ 0.0 atol = 1e-12
@@ -777,16 +779,18 @@ end
                 Iterators.product(ntuple(_ -> 1:2, 6)...),
             ),
         ) ≈ logjoint(summed_out_without_reward, (;))
-        states = session_model(
-            TuringBackend(),
-            session_of_combined_model(
-                per_timestep(learner_and_without_reward);
-                save_cognitive_trajectories=SaveTrajectories(;
-                    states=(:invalid_models, :without_reward)
+        states = with_initial_timestep(
+            session_model(
+                TuringBackend(),
+                session_of_combined_model(
+                    per_timestep(learner_and_without_reward);
+                    save_cognitive_trajectories=SaveTrajectories(;
+                        states=(:invalid_models, :without_reward)
+                    ),
                 ),
-            ),
-            parameters_without_reward,
-        )().saved_trajectories.states
+                parameters_without_reward,
+            )().saved_trajectories,
+        ).states
         @test [state.invalid_models for state in states] == [
             fill((; learner=0, without_reward=0), 2)
             fill((; learner=0, without_reward=1), 5)
@@ -864,13 +868,15 @@ end
         ) ≈ logjoint(summed_out_per_timestep, (;))
 
         #The state has the model as ruled out from the timestep after it stopped, and keeps its count of timesteps
-        states = session_of(
-            selection_that_warns(learner_and_stops, SelectedPerTimestep()),
-            3;
-            save_cognitive_trajectories=SaveTrajectories(;
-                states=(:invalid_models, :stops)
-            ),
-        )().saved_trajectories.states
+        states = with_initial_timestep(
+            session_of(
+                selection_that_warns(learner_and_stops, SelectedPerTimestep()),
+                3;
+                save_cognitive_trajectories=SaveTrajectories(;
+                    states=(:invalid_models, :stops)
+                ),
+            )().saved_trajectories,
+        ).states
         @test [state.invalid_models.stops for state in states] == [0, 0, 0, 0, 1, 1, 1]
         @test [state.stops.n_timesteps for state in states] == [0, 1, 2, 3, 3, 3, 3]
 
@@ -1106,7 +1112,9 @@ end
                 session_of_combined_model(outer; save_cognitive_trajectories=saving),
                 parameters,
             )
-            states = returned(model, values_of_variables).saved_trajectories.states
+            states = with_initial_timestep(
+                returned(model, values_of_variables).saved_trajectories
+            ).states
             for t in 1:6
                 of_learner = 0.3 * learner[t]
                 of_reactive = 0.7 * reactive[t]

@@ -117,11 +117,11 @@ end
     select_initial_timestep_values_to_save(save_initial_timestep::Val, session_info,
                                            previous)
 
-Return what a session saves from before the first timestep, as timestep 0, when
-`save_initial_timestep` is `Val(true)`, and `nothing` otherwise. `previous` has the
-values that the first timestep starts from, arranged as those of a timestep. The
-distributions of timestep 0 are [`BeforeFirstTimestep`](@ref) for every output of each
-model, since none was given yet. Used by fitted sessions, before their first timestep runs.
+Return what a session saves from before the first timestep, the initial timestep, when
+`save_initial_timestep` is `Val(true)`, and `nothing` otherwise. `previous` has the values
+that the first timestep starts from, arranged as those of a timestep. The distributions of
+the initial timestep are [`BeforeFirstTimestep`](@ref) for every output of each model, since
+none was given yet. Used by fitted sessions, before their first timestep runs.
 """
 function select_initial_timestep_values_to_save(
     ::Val{true}, session_info::SessionInfo{<:Any,NoEnvironment}, previous
@@ -173,9 +173,10 @@ end
 
 Return `saved_trajectories`, the [`SessionTrajectories`](@ref) of a session without an
 environment, with trajectories of an environment whose vectors hold an empty `NamedTuple`
-for each saved timestep, for a session which has an environment but didn't include it, so
-that every session with an environment returns trajectories of an environment, since the
-model's return otherwise has two types. Used by fitted sessions.
+for each saved timestep, and the same in its initial timestep when it has one, for a session
+which has an environment but didn't include it, so that every session with an environment
+returns trajectories of an environment, since the model's return otherwise has two types.
+Used by fitted sessions.
 """
 function with_empty_environment_trajectories(saved_trajectories::SessionTrajectories)
     empty_vector = fill((;), length(saved_trajectories.states))
@@ -191,10 +192,30 @@ function with_empty_environment_trajectories(saved_trajectories::SessionTrajecto
             observation_distributions=empty_vector,
         ),
         saved_trajectories.timestep_sizes,
+        with_empty_environment_values(saved_trajectories.initial_timestep),
         saved_trajectories.parameters_valid,
         saved_trajectories.n_timesteps,
         saved_trajectories.last_timestep,
         saved_trajectories.submodel_states,
+    )
+end
+
+"""
+    with_empty_environment_values(initial_timestep)
+
+Return `initial_timestep`, what a session without an environment saved from before its first
+timestep, with an empty `NamedTuple` for each kind of value of an environment, and `nothing`
+as it is. Used by [`with_empty_environment_trajectories`](@ref).
+"""
+with_empty_environment_values(::Nothing) = nothing
+function with_empty_environment_values(initial_timestep::NamedTuple)
+    return merge(
+        initial_timestep,
+        (;
+            environment=(;
+                states=(;), observations=(;), actions=(;), observation_distributions=(;)
+            ),
+        ),
     )
 end
 

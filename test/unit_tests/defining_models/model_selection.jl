@@ -236,20 +236,22 @@ function first_context(model, parameters; reward=1.0, rng=Xoshiro(1))
     )
 end
 
-#A simulation of a model on rewards that don't depend on its choices, saving everything. With the means of the distributions of the models, nothing in it is random but the models that a selection draws
+#A simulation of a model on rewards that don't depend on its choices, saving everything, with the initial timestep in front of each vector, so that element t + 1 is timestep t. With the means of the distributions of the models, nothing in it is random but the models that a selection draws
 function simulate_on_fixed_rewards(
     model, cognitive_parameters; rewards=[1.0, 0.0, 1.0, 1.0, 0.0, 1.0], rng=Xoshiro(1)
 )
-    return simulate_session(
-        model,
-        FixedObservationsEnvironment((; reward=rewards));
-        who_starts=EnvironmentStarts(),
-        n_steps=length(rewards),
-        cognitive_parameters,
-        environment_parameters=(;),
-        action_map=NameMap(),
-        rng,
-        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+    return with_initial_timestep(
+        simulate_session(
+            model,
+            FixedObservationsEnvironment((; reward=rewards));
+            who_starts=EnvironmentStarts(),
+            n_steps=length(rewards),
+            cognitive_parameters,
+            environment_parameters=(;),
+            action_map=NameMap(),
+            rng,
+            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+        ),
     )
 end
 

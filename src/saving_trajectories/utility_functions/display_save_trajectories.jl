@@ -22,7 +22,7 @@ function selected_names_to_show(selection::Tuple)
     return shown
 end
 
-#Shows the selections on one line each in the REPL and notebooks, and whether the initial timestep values are saved
+#Shows the selections on one line each in the REPL and notebooks, and whether the initial timestep is saved
 function Base.show(io::IO, ::MIME"text/plain", save_trajectories::SaveTrajectories)
     print(io, "SaveTrajectories")
     for (kind, selection) in (

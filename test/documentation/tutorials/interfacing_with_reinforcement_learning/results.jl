@@ -43,15 +43,18 @@ end
             state -> state.rl_learner.approximator.model,
         ),
     )
-        simulation = simulate_session(
-            cognitive_model,
-            random_walk_environment();
-            who_starts=EnvironmentStarts(),
-            n_steps=200,
-            cognitive_parameters,
-            environment_parameters=(;),
-            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-            rng=Xoshiro(1),
+        #With the initial timestep in front of the vectors, so that element t + 1 is timestep t
+        simulation = with_initial_timestep(
+            simulate_session(
+                cognitive_model,
+                random_walk_environment();
+                who_starts=EnvironmentStarts(),
+                n_steps=200,
+                cognitive_parameters,
+                environment_parameters=(;),
+                save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+                rng=Xoshiro(1),
+            ),
         )
         #The episode ends at one end of the walk, which stops the simulation
         @test simulation.observations[end].terminated

@@ -545,12 +545,15 @@ end
             #There are no latents, and what is returned is what happened, after timestep 0 with where the session started
             @test isempty(keys(rand(Xoshiro(1), model)))
             trajectories = returned(model, (;)).saved_trajectories
-            @test [state.expected_reward for state in trajectories.states] ≈ [0.5; states]
-            @test trajectories.actions == [
+            @test [
+                state.expected_reward for
+                state in with_initial_timestep(trajectories).states
+            ] ≈ [0.5; states]
+            @test with_initial_timestep(trajectories).actions == [
                 (; choice=BeforeFirstTimestep()),
                 ((; choice) for choice in SESSION_CHOICES.choice)...,
             ]
-            @test trajectories.observations == [
+            @test with_initial_timestep(trajectories).observations == [
                 (; reward=BeforeFirstTimestep()),
                 ((; reward) for reward in SESSION_REWARDS.reward)...,
             ]
@@ -645,8 +648,9 @@ end
         _, states = session_by_hand(
             SESSION_REWARDS.reward, SESSION_CHOICES.choice, 0.3, 2.0, EnvironmentStarts()
         )
-        @test returned(model, (;)).saved_trajectories.states[1] == (; expected_reward=0.2)
-        @test returned(model, (;)).saved_trajectories.states[2].expected_reward ≈
+        @test with_initial_timestep(returned(model, (;)).saved_trajectories).states[1] ==
+            (; expected_reward=0.2)
+        @test with_initial_timestep(returned(model, (;)).saved_trajectories).states[2].expected_reward ≈
             0.2 + 0.3 * (1.0 - 0.2)
         #A model which samples its start in turing_initialize_state has the variable under initial_cognitive_state
         model = session_for_test(
@@ -659,7 +663,8 @@ end
         @test collect(keys(rand(Xoshiro(1), model))) ==
             [@varname(initial_cognitive_state.start_noise)]
         given = (; initial_cognitive_state=(; start_noise=0.1))
-        @test returned(model, given).saved_trajectories.states[1] == (; expected_reward=0.6)
+        @test with_initial_timestep(returned(model, given).saved_trajectories).states[1] ==
+            (; expected_reward=0.6)
         V₁ = 0.6 + 0.3 * (1.0 - 0.6)
         V₂ = V₁ + 0.3 * (0.0 - V₁)
         @test logjoint(model, given) ≈
@@ -720,16 +725,18 @@ end
         unimputed_model = turing_behavioral_session(unimputed, SESSION_PARAMETERS)
         @test isempty(keys(rand(Xoshiro(1), unimputed_model)))
         saved = returned(unimputed_model, (;)).saved_trajectories
-        @test saved.observations[3] == (; reward=UnimputedMissingValue())
-        @test saved.states[3] == saved.states[2]
+        @test with_initial_timestep(saved).observations[3] ==
+            (; reward=UnimputedMissingValue())
+        @test with_initial_timestep(saved).states[3] ==
+            with_initial_timestep(saved).states[2]
     end
 
     @testset "save_cognitive_trajectories selects what is returned, in the model's own names, and nothing by default" begin
         #Timestep 0 and the five timesteps
         trajectories = returned(session_for_test(), (;)).saved_trajectories
-        @test trajectories.observations == fill((;), 6) &&
-            trajectories.actions == fill((;), 6) &&
-            trajectories.states == fill((;), 6)
+        @test with_initial_timestep(trajectories).observations == fill((;), 6) &&
+            with_initial_timestep(trajectories).actions == fill((;), 6) &&
+            with_initial_timestep(trajectories).states == fill((;), 6)
         #The model's outputs are selected, which the session returns as its actions
         trajectories = returned(
             session_for_test(;
@@ -739,12 +746,12 @@ end
             ),
             (;),
         ).saved_trajectories
-        @test trajectories.observations == fill((;), 6)
-        @test trajectories.actions == [
+        @test with_initial_timestep(trajectories).observations == fill((;), 6)
+        @test with_initial_timestep(trajectories).actions == [
             (; choice=BeforeFirstTimestep()),
             ((; choice) for choice in SESSION_CHOICES.choice)...,
         ]
-        @test trajectories.states[1:2] ==
+        @test with_initial_timestep(trajectories).states[1:2] ==
             [(; expected_reward=0.5), (; expected_reward=0.65)]
         #Without timestep 0, element t is timestep t
         trajectories = returned(
@@ -776,35 +783,43 @@ end
     @testset "The sizes of the timesteps are returned when anything is saved, and are empty otherwise" begin
         #They start with BeforeFirstTimestep for timestep 0
         @test isequal(
-            returned(
-                session_for_test(;
-                    save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward)
-                ),
-                (;),
-            ).saved_trajectories.timestep_sizes,
+            with_initial_timestep(
+                returned(
+                    session_for_test(;
+                        save_cognitive_trajectories=SaveTrajectories(;
+                            states=:expected_reward
+                        ),
+                    ),
+                    (;),
+                ).saved_trajectories,
+            ).timestep_sizes,
             [BeforeFirstTimestep(); fill(1, 5)],
         )
         @test isequal(
-            returned(
-                session_for_test(;
-                    timestep_sizes=0.5,
-                    save_cognitive_trajectories=SaveTrajectories(;
-                        outputs=SaveEverything()
+            with_initial_timestep(
+                returned(
+                    session_for_test(;
+                        timestep_sizes=0.5,
+                        save_cognitive_trajectories=SaveTrajectories(;
+                            outputs=SaveEverything()
+                        ),
                     ),
-                ),
-                (;),
-            ).saved_trajectories.timestep_sizes,
+                    (;),
+                ).saved_trajectories,
+            ).timestep_sizes,
             [BeforeFirstTimestep(); fill(0.5, 5)],
         )
         sizes = [0.5, 1.0, 1.5, 2.0, 2.5]
         @test isequal(
-            returned(
-                session_for_test(;
-                    timestep_sizes=sizes,
-                    save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-                ),
-                (;),
-            ).saved_trajectories.timestep_sizes,
+            with_initial_timestep(
+                returned(
+                    session_for_test(;
+                        timestep_sizes=sizes,
+                        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+                    ),
+                    (;),
+                ).saved_trajectories,
+            ).timestep_sizes,
             [BeforeFirstTimestep(); sizes],
         )
         @test returned(
@@ -826,19 +841,21 @@ end
         @test without_environment.environment === NoEnvironment() &&
             without_environment.n_timesteps == length(SESSION_REWARDS.reward) &&
             without_environment.last_timestep === nothing
-        #The action distributions are saved when the model's output distributions are selected, with BeforeFirstTimestep at timestep 0
-        distributions = returned(
-            session_for_test(;
-                save_cognitive_trajectories=SaveTrajectories(;
-                    output_distributions=:choice
+        #The action distributions are saved when the model's output distributions are selected, with BeforeFirstTimestep in the initial timestep, which is in front here
+        distributions = with_initial_timestep(
+            returned(
+                session_for_test(;
+                    save_cognitive_trajectories=SaveTrajectories(;
+                        output_distributions=:choice
+                    ),
                 ),
-            ),
-            (;),
-        ).saved_trajectories.action_distributions
+                (;),
+            ).saved_trajectories,
+        ).action_distributions
         @test distributions[1] === (; choice=BeforeFirstTimestep()) &&
             length(distributions) == 6
         @test distributions[2].choice ≈ BernoulliLogit(2.0 * (0.65 - 0.5))
-        @test returned(session_for_test(), (;)).saved_trajectories.action_distributions ==
+        @test with_initial_timestep(returned(session_for_test(), (;)).saved_trajectories).action_distributions ==
             fill((;), 6)
     end
 
@@ -898,8 +915,9 @@ end
         @test (@test_logs match_mode = :any loglikelihood(model, given)) ≈
             expected_likelihood
         #The returned actions have the imputed values, after timestep 0
-        @test (@test_logs match_mode = :any returned(model, given)).saved_trajectories.actions ==
-            [(; choice=BeforeFirstTimestep(), bet=BeforeFirstTimestep()); filled]
+        @test with_initial_timestep(
+            (@test_logs match_mode = :any returned(model, given)).saved_trajectories
+        ).actions == [(; choice=BeforeFirstTimestep(), bet=BeforeFirstTimestep()); filled]
         #A single missing action keeps the types of the rest known
         single = session_for_test(
             TwoContinuousActions(),
@@ -1094,7 +1112,8 @@ end
             (;),
         )
         #The returned actions have the marker for them
-        @test returned(model, (;)).saved_trajectories.actions[2:end] == [
+        @test with_initial_timestep(returned(model, (;)).saved_trajectories).actions[2:end] ==
+            [
             (; choice=0.2, bet=1.0),
             (; choice=UnimputedMissingValue(), bet=1.5),
             (; choice=0.4, bet=UnimputedMissingValue()),
@@ -1125,7 +1144,7 @@ end
             environment=RewardsPreviousChoice(),
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
         )
-        @test returned(model, (;)).saved_trajectories.observations[2:end] ==
+        @test with_initial_timestep(returned(model, (;)).saved_trajectories).observations[2:end] ==
             [(; reward=0.5), (; reward=1.0), (; reward=0.5)]
     end
 
@@ -1150,7 +1169,7 @@ end
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
         )
         @test logjoint(model, (;)) ≈ logjoint(reference, (;))
-        @test returned(model, (;)).saved_trajectories.observations[2:end] ==
+        @test with_initial_timestep(returned(model, (;)).saved_trajectories).observations[2:end] ==
             [(; reward) for reward in full.reward]
         #The environment's defaults are filled in and its names checked when the model is evaluated
         @test_throws "the parameters in the attributes of an environment model of type RewardsPreviousChoice" logjoint(
@@ -1174,7 +1193,8 @@ end
             environment_parameters=(; scale=2.0),
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
         )
-        @test returned(scaled, (;)).saved_trajectories.observations[2:end] == [
+        @test with_initial_timestep(returned(scaled, (;)).saved_trajectories).observations[2:end] ==
+            [
             (; reward=0.5), (; reward=2.0), (; reward=0.0), (; reward=2.0), (; reward=1.0)
         ]
         @test_throws "The attributes of a cognitive model of type WithDefaultParameters{DistributionsJl} have the observations (:reward,) as inputs, but an environment model of type GivesNothing gives (). Without a map, the two must have the same observations in their attributes." session_for_test(
@@ -1194,7 +1214,7 @@ end
             environment=RewardsPreviousChoice(),
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
         )
-        @test returned(model, (;)).saved_trajectories.observations[2:end] ==
+        @test with_initial_timestep(returned(model, (;)).saved_trajectories).observations[2:end] ==
             [(; reward=float(choice)) for choice in SESSION_CHOICES.choice]
         #Without an environment, the data can't have missing observations
         @test_throws "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedMissingValue(), with impute_missing_observations = false." session_for_test(
@@ -1212,7 +1232,7 @@ end
             environment=RewardsAfterFirstChoice(),
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
         )
-        @test returned(model, (;)).saved_trajectories.observations[2:end] ==
+        @test with_initial_timestep(returned(model, (;)).saved_trajectories).observations[2:end] ==
             [(; reward=NoValue()), (; reward=1.0), (; reward=0.0)]
     end
 
@@ -1263,12 +1283,12 @@ end
                 logjoint(without_maps, unmapped_values)
             #Each model's trajectories are in its own names
             saved = @test_logs match_mode = :any returned(with_maps, mapped_values).saved_trajectories
-            @test saved.observations[2:end] ==
+            @test with_initial_timestep(saved).observations[2:end] ==
                 [(; reward=0.7), (; reward=1.0), (; reward=-0.4)]
-            @test saved.environment.observations[2:end] == [
+            @test with_initial_timestep(saved).environment.observations[2:end] == [
                 (; payoff=0.7, cue=1.0), (; payoff=1.0, cue=1.0), (; payoff=-0.4, cue=1.0)
             ]
-            @test saved.environment.actions[2:end] ==
+            @test with_initial_timestep(saved).environment.actions[2:end] ==
                 [(; pull=true), (; pull=false), (; pull=true)]
         end
     end
@@ -1294,8 +1314,9 @@ end
             @varname(timesteps[1].environment.reward.imputed) => 0.7,
             @varname(timesteps[3].environment.reward.imputed) => -0.4,
         )
-        @test (@test_logs match_mode = :any returned(model, rewards)).saved_trajectories.observations[2:end] ==
-            [(; reward=0.7), (; reward=1.0), (; reward=-0.4)]
+        @test with_initial_timestep(
+            (@test_logs match_mode = :any returned(model, rewards)).saved_trajectories
+        ).observations[2:end] == [(; reward=0.7), (; reward=1.0), (; reward=-0.4)]
         #They count in the log density with the environment's distribution, beside the choices given those rewards, and so does the reward in the data
         nothing_imputed = session_for_test(
             WithDefaultParameters(DistributionsJl()),
@@ -1420,11 +1441,12 @@ end
         @test saved isa SessionTrajectories
         @test keys(saved.environment) ==
             (:states, :observations, :actions, :observation_distributions)
-        @test saved.environment.states == [(; n_timesteps=t) for t in 0:3]
-        @test saved.environment.observations ==
+        @test with_initial_timestep(saved).environment.states ==
+            [(; n_timesteps=t) for t in 0:3]
+        @test with_initial_timestep(saved).environment.observations ==
             [(; reward=BeforeFirstTimestep()); [(; reward) for reward in rewards.reward]]
-        @test saved.environment.actions == fill((;), 4)
-        @test saved.environment.observation_distributions == [
+        @test with_initial_timestep(saved).environment.actions == fill((;), 4)
+        @test with_initial_timestep(saved).environment.observation_distributions == [
             (; reward=BeforeFirstTimestep())
             [(; reward=Deterministic(reward)) for reward in rewards.reward]
         ]
@@ -1447,7 +1469,8 @@ end
             environment=RewardsPreviousChoice(),
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
         )
-        @test returned(not_running, (;)).saved_trajectories.environment == (;
+        @test with_initial_timestep(returned(not_running, (;)).saved_trajectories).environment ==
+            (;
             states=fill((;), 4),
             observations=fill((;), 4),
             actions=fill((;), 4),
@@ -1497,9 +1520,9 @@ end
         values = @test_logs match_mode = :any rand(Xoshiro(1), predictive)
         @test Set(keys(values)) == Set([@varname(timesteps[t].choice.imputed) for t in 1:3])
         saved = @test_logs match_mode = :any returned(predictive, values).saved_trajectories
-        @test length(saved.states) == 4 && length(saved.actions) == 4
-        @test saved.environment.states == [(; pulls=t) for t in 0:3]
-        @test isequal(saved.timestep_sizes, [BeforeFirstTimestep(), 1, 1, 1])
+        @test length(saved.states) == 3 && length(saved.actions) == 3
+        @test with_initial_timestep(saved).environment.states == [(; pulls=t) for t in 0:3]
+        @test saved.timestep_sizes == [1, 1, 1]
         #A cognitive model's criterion ends it too: with every reward 1, it is sure after two timesteps, so a third never runs
         sure = session_for_test(
             StopsWhenSure(),
@@ -1511,7 +1534,9 @@ end
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
         )
         saved_sure = @test_logs match_mode = :any returned(sure, rand(Xoshiro(1), sure)).saved_trajectories
-        @test [state.expected_reward for state in saved_sure.states] == [0.5, 0.75, 0.875]
+        @test [
+            state.expected_reward for state in with_initial_timestep(saved_sure).states
+        ] == [0.5, 0.75, 0.875]
         #With every value in the data, the environment isn't included, so its criterion isn't checked, and every timestep runs
         fitted = session_for_test(
             WithDefaultParameters(DistributionsJl()),
@@ -1522,7 +1547,9 @@ end
             environment_parameters=(; last_pull=3),
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
         )
-        @test length(returned(fitted, (;)).saved_trajectories.states) == 6
+        @test length(
+            with_initial_timestep(returned(fitted, (;)).saved_trajectories).states
+        ) == 6
         #With the environment included, a criterion met while the data continues counts as parameters that turned invalid:
         #the log density is -Inf, the session ends there, and its flag is false, also for a model that can't set it
         ends_early = session_for_test(
@@ -1538,7 +1565,7 @@ end
         @test logjoint(ends_early, (;)) == -Inf
         ended = returned(ends_early, (;)).saved_trajectories
         @test ended.parameters_valid === false && ended.n_timesteps == 3
-        @test length(ended.states) == 4
+        @test length(ended.states) == 3
         #A criterion that is met already before the first timestep is an error, with data and without
         ends_before_first = session_for_test(
             WithDefaultParameters(DistributionsJl()),
@@ -1590,19 +1617,23 @@ end
         @test returned(fitted, (;)).saved_trajectories.parameters_valid === true
         #Met after the data, the session runs as the data says
         @test length(
-            returned(
-                session_for_test(
-                    WithDefaultParameters(DistributionsJl()),
-                    SESSION_PARAMETERS,
-                    (; reward=fill(1.0, 3)),
-                    (; choice=fill(true, 3));
-                    environment=EndsAfterPulls(),
-                    environment_parameters=(; last_pull=3),
-                    include_environment=true,
-                    save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
-                ),
-                (;),
-            ).saved_trajectories.states,
+            with_initial_timestep(
+                returned(
+                    session_for_test(
+                        WithDefaultParameters(DistributionsJl()),
+                        SESSION_PARAMETERS,
+                        (; reward=fill(1.0, 3)),
+                        (; choice=fill(true, 3));
+                        environment=EndsAfterPulls(),
+                        environment_parameters=(; last_pull=3),
+                        include_environment=true,
+                        save_cognitive_trajectories=SaveTrajectories(;
+                            states=:expected_reward
+                        ),
+                    ),
+                    (;),
+                ).saved_trajectories,
+            ).states,
         ) == 4
     end
 
@@ -1625,8 +1656,9 @@ end
             @varname(timesteps[1].environment.drift) => 0.25,
             @varname(timesteps[2].environment.drift) => -0.5,
         )
-        @test (@test_logs match_mode = :any returned(model, drifts)).saved_trajectories.observations[2:end] ==
-            [(; reward=0.75), (; reward=0.25)]
+        @test with_initial_timestep(
+            (@test_logs match_mode = :any returned(model, drifts)).saved_trajectories
+        ).observations[2:end] == [(; reward=0.75), (; reward=0.25)]
         #With every reward in the data, it doesn't run, so there are no drifts, and the session is the same as one without it
         complete = session_for_test(
             WithDefaultParameters(DistributionsJl()),
@@ -1688,11 +1720,14 @@ end
         @test logjoint(model, (;)) ≈
             logpdf(Bernoulli(0.7), true) + logpdf(Bernoulli(0.7), false)
         trajectories = returned(model, (;)).saved_trajectories
-        @test trajectories.actions[2:end] == [
+        @test with_initial_timestep(trajectories).actions[2:end] == [
             (; choice=NoValue()), (; choice=true), (; choice=NoValue()), (; choice=false)
         ]
-        @test [state.timestep_size for state in trajectories.states[2:end]] == [0.5, 1.0, 1.5, 2.0]
-        @test trajectories.observations == fill((;), 5)
+        @test [
+            state.timestep_size for
+            state in with_initial_timestep(trajectories).states[2:end]
+        ] == [0.5, 1.0, 1.5, 2.0]
+        @test with_initial_timestep(trajectories).observations == fill((;), 5)
         #The data can also have NoValue where the model acts, which isn't scored either
         @test logjoint(
             session_for_test(
@@ -1731,21 +1766,26 @@ end
         )
         #The sizes of the timesteps are returned with what is saved
         @test isequal(
-            trajectories.timestep_sizes, [BeforeFirstTimestep(), 0.5, 1.0, 1.5, 2.0]
+            with_initial_timestep(trajectories).timestep_sizes,
+            [BeforeFirstTimestep(), 0.5, 1.0, 1.5, 2.0],
         )
         #With a single size, every timestep gets it
         @test [
-            state.timestep_size for state in returned(
-                session_for_test(
-                    ActsEverySecondTimestep(),
-                    (; probability=0.7),
+            state.timestep_size for state in with_initial_timestep(
+                returned(
+                    session_for_test(
+                        ActsEverySecondTimestep(),
+                        (; probability=0.7),
+                        (;),
+                        actions;
+                        timestep_sizes=0.25,
+                        save_cognitive_trajectories=SaveTrajectories(;
+                            states=:timestep_size
+                        ),
+                    ),
                     (;),
-                    actions;
-                    timestep_sizes=0.25,
-                    save_cognitive_trajectories=SaveTrajectories(; states=:timestep_size),
-                ),
-                (;),
-            ).saved_trajectories.states[2:end]
+                ).saved_trajectories,
+            ).states[2:end]
         ] == fill(0.25, 4)
     end
 
@@ -1765,11 +1805,11 @@ end
         @test logjoint(turning_invalid, (;)) == -Inf
         saved = returned(turning_invalid, (;)).saved_trajectories
         @test saved.parameters_valid === false && saved.n_timesteps == 3
-        @test [state.expected_reward for state in saved.states] ≈ [0.5, 0.975, 0.04875, 0.9524375]
+        @test [state.expected_reward for state in with_initial_timestep(saved).states] ≈ [0.5, 0.975, 0.04875, 0.9524375]
         #With a learning rate of 1.5, on the first timestep, which leaves only timestep 0
         first_invalid = rejecting(1.5)
         @test logjoint(first_invalid, (;)) == -Inf
-        @test returned(first_invalid, (;)).saved_trajectories.states ==
+        @test with_initial_timestep(returned(first_invalid, (;)).saved_trajectories).states ==
             [(; expected_reward=0.5)]
         @test returned(first_invalid, (;)).saved_trajectories.n_timesteps == 0
         #Valid parameters score every action
@@ -1864,11 +1904,11 @@ end
         trajectories = returned(model, chain)
         @test length(trajectories) == 100
         #Timestep 0 has the initial state of each sample
-        @test length(trajectories[1].saved_trajectories.states) == 6
+        @test length(with_initial_timestep(trajectories[1].saved_trajectories).states) == 6
         initial_value = chain[@varname(initial_value)][1]
-        @test trajectories[1].saved_trajectories.states[1] ==
+        @test with_initial_timestep(trajectories[1].saved_trajectories).states[1] ==
             (; expected_reward=initial_value)
-        @test trajectories[1].saved_trajectories.states[2].expected_reward ≈
+        @test with_initial_timestep(trajectories[1].saved_trajectories).states[2].expected_reward ≈
             initial_value + chain[@varname(learning_rate)][1] * (1.0 - initial_value)
     end
 end

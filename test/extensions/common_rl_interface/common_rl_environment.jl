@@ -74,7 +74,7 @@ function CognitiveModeling.attribute_names(model::PullsTwoArms)
     )
 end
 
-#Shortens the calls below, saving everything but timestep 0, so that element t is timestep t
+#Shortens the calls below, saving everything but the initial timestep
 function simulate_bandit(
     rl_env,
     model=PullsArm();
@@ -257,7 +257,7 @@ end
         @test [state.rl_env.pulls for state in environment_states] == [0, 1, 2, 3]
     end
 
-    @testset "Timestep 0 has the environment where the episode starts, copied like the rest" begin
+    @testset "The initial timestep has the environment where the episode starts, copied like the rest" begin
         rl_env = CountingBandit(0, 0)
         everything = SaveTrajectories(SaveEverything())
         simulation = simulate_bandit(
@@ -265,13 +265,18 @@ end
             save_cognitive_trajectories=everything,
             save_environment_trajectories=everything,
         )
-        @test simulation.observations[1] === (;
+        @test simulation.initial_timestep.observations === (;
             observation=BeforeFirstTimestep(),
             reward=BeforeFirstTimestep(),
             terminated=BeforeFirstTimestep(),
         )
-        @test simulation.actions[1] === (; arm=BeforeFirstTimestep())
-        @test [state.rl_env.pulls for state in simulation.environment.states] == [0, 0, 1, 2, 3]
+        @test simulation.initial_timestep.actions === (; arm=BeforeFirstTimestep())
+        @test simulation.initial_timestep.environment.states.rl_env.pulls == 0
+        @test [state.rl_env.pulls for state in simulation.environment.states] == [0, 1, 2, 3]
+        @test [
+            state.rl_env.pulls for
+            state in with_initial_timestep(simulation).environment.states
+        ] == [0, 0, 1, 2, 3]
         @test rl_env.clones == 5
     end
 

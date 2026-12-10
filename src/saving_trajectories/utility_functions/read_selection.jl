@@ -41,9 +41,9 @@ end
 """
     saves_initial_timestep(save_trajectories)
 
-Return whether `save_trajectories` saves the values from before the first timestep, as
-timestep 0. Used by [`simulate_session`](@ref), [`InstantiatedModel`](@ref),
-[`saved_timestep_sizes`](@ref) and fitted sessions, to decide whether timestep 0 is saved.
+Return whether `save_trajectories` saves the values from before the first timestep, the
+initial timestep. Used by [`simulate_session`](@ref), [`InstantiatedModel`](@ref) and fitted
+sessions, to decide whether it is saved.
 """
 function saves_initial_timestep(
     ::SaveTrajectories{

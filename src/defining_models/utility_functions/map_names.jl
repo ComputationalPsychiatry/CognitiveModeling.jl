@@ -4,7 +4,7 @@
 
 Return what the receiver gets of the outputs `x`: all of `x` without a map, and with a
 [`NameMap`](@ref) the outputs it takes, under the names it gives them. Used on each timestep
-of a simulation, by [`simulate_timestep_both_models`](@ref), for timestep 0 by
+of a simulation, by [`simulate_timestep_both_models`](@ref), for the initial timestep by
 [`collect_initial_timestep_values`](@ref), and for the inputs and the outputs of each model
 of a [`ModelSelection`](@ref), by [`context_of_model`](@ref) and
 [`outputs_in_combined_names`](@ref).

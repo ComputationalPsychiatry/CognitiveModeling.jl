@@ -98,9 +98,9 @@ Return the values of the state that the posterior of `selection`, a
 [`ModelSelection`](@ref), is read from, as [`state_read_for_posterior`](@ref) names it, on
 each timestep that ran in a session, in a vector, from `trajectories`, the
 [`SessionTrajectories`](@ref) of the session in one sample of a fit, for the model that
-`model_with_selection` names. The state of timestep 0, which the session can save too, is
-left out. A session which didn't save the state is an informative error, which says how to
-save it. Used by [`posterior_table_of_selection`](@ref) and
+`model_with_selection` names. The state of the initial timestep, which the session can save
+too, isn't among them. A session which didn't save the state is an informative error, which
+says how to save it. Used by [`posterior_table_of_selection`](@ref) and
 [`posterior_of_selection_in_session`](@ref).
 """
 function saved_selection_states(
@@ -117,10 +117,7 @@ function saved_selection_states(
     )
         throw_selection_state_not_saved(state_name, model_with_selection)
     end
-    return map(
-        state -> getproperty(state, state_name),
-        states[(lastindex(states) - n_timesteps + 1):lastindex(states)],
-    )
+    return map(state -> getproperty(state, state_name), states[1:n_timesteps])
 end
 
 """
@@ -431,9 +428,9 @@ end
 Return `info`, a [`SessionInfo`](@ref) or a [`MultipleSessionsInfo`](@ref), with sessions
 which save the state that the posterior of each of their models that is a
 [`ModelSelection`](@ref) is read from, as [`state_read_for_posterior`](@ref) names it, on
-each timestep after timestep 0, and nothing else. Sessions without a selection are the error
-of [`models_with_selection_of`](@ref). Used by the methods of inference backends of
-[`model_selection_posterior`](@ref) which take a model and a chain.
+each timestep, without the initial one, and nothing else. Sessions without a selection are
+the error of [`models_with_selection_of`](@ref). Used by the methods of inference backends
+of [`model_selection_posterior`](@ref) which take a model and a chain.
 """
 function with_selection_states_saved(info::Union{SessionInfo,MultipleSessionsInfo})
     session_info = info isa SessionInfo ? info : first(info.sessions)
@@ -450,7 +447,7 @@ end
 
 Return the [`SaveTrajectories`](@ref) of [`with_selection_states_saved`](@ref) for `model`:
 the state that the posterior of a [`ModelSelection`](@ref) is read from, without the state
-of timestep 0, and nothing for any other model.
+of the initial timestep, and nothing for any other model.
 """
 function save_selection_state(model::ModelSelection)
     return SaveTrajectories(;

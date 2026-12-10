@@ -73,12 +73,12 @@ function sum_of_reals(output::CognitiveModeling.SelectedModelOutput)
 end
 sum_of_reals(value) = 0.0
 
-#The sum of every number in what a simulation kept, which offset says whether it starts with timestep 0: the elements of
-#its vectors up to its last timestep kept, with its other fields. A simulation that Reactant masks instead of stopping it
-#has every timestep in its vectors, and the elements after the last one kept add nothing, through ifelse, since the
-#number kept is traced too. The vectors, which have different types, are gone through one at a time, as sum_of_reals
-#goes through a tuple, so that the type of the sum is inferred
-function sum_of_kept_reals(trajectories::SessionTrajectories, offset)
+#The sum of every number in what a simulation kept: the elements of its vectors up to its last timestep kept, with its
+#other fields, among them its initial timestep. A simulation that Reactant masks instead of stopping it has every
+#timestep in its vectors, and the elements after the last one kept add nothing, through ifelse, since the number kept is
+#traced too. The vectors, which have different types, are gone through one at a time, as sum_of_reals goes through a
+#tuple, so that the type of the sum is inferred
+function sum_of_kept_reals(trajectories::SessionTrajectories)
     vectors = (
         trajectories.states,
         trajectories.observations,
@@ -86,11 +86,14 @@ function sum_of_kept_reals(trajectories::SessionTrajectories, offset)
         trajectories.action_distributions,
         values(trajectories.environment)...,
     )
-    how_it_ended = (
-        trajectories.parameters_valid, trajectories.n_timesteps, trajectories.last_timestep
+    other_fields = (
+        trajectories.initial_timestep,
+        trajectories.parameters_valid,
+        trajectories.n_timesteps,
+        trajectories.last_timestep,
     )
-    return sum_of_reals(how_it_ended) +
-           sum_of_kept_elements(vectors, trajectories.n_timesteps + offset)
+    return sum_of_reals(other_fields) +
+           sum_of_kept_elements(vectors, trajectories.n_timesteps)
 end
 sum_of_kept_elements(::Tuple{}, n_kept) = 0.0
 function sum_of_kept_elements(vectors::Tuple, n_kept)
@@ -217,16 +220,9 @@ end
 #that turn invalid, at a timestep that depends on the parameters, which returns the sum of what it kept
 function ending_case(name, distributions; keywords...)
     case = simulate_case(name, distributions; keywords...)
-    offset =
-        if CognitiveModeling.saves_initial_timestep(keywords[:save_cognitive_trajectories])
-            1
-        else
-            0
-        end
-    sum_of_kept(trajectories) = sum_of_kept_reals(trajectories, offset)
-    ending = merge(case, (; run=x -> sum_of_kept(case.run(x))))
+    ending = merge(case, (; run=x -> sum_of_kept_reals(case.run(x))))
     if haskey(case, :sum_of_trajectories)
-        return merge(ending, (; sum_of_trajectories=sum_of_kept))
+        return merge(ending, (; sum_of_trajectories=sum_of_kept_reals))
     end
     return ending
 end
@@ -282,6 +278,7 @@ function instantiated_case(
                 agent_trajectories.outputs,
                 agent_trajectories.output_distributions,
                 agent_trajectories.timestep_sizes,
+                agent_trajectories.initial_timestep,
             ),
         )
     end
@@ -358,7 +355,7 @@ function instantiated_single_inputs_case(
         outputs = map(
             input -> simulate_timestep!(agent, input; rng_keywords...), inputs_tuple
         )
-        return (; outputs, states=agent.trajectories.states)
+        return (; outputs, agent.trajectories.states, agent.trajectories.initial_timestep)
     end
     x = real_numbers(parameters)
     return (;
@@ -550,7 +547,7 @@ function simulation_cases(distributions)
                     save_environment_trajectories=SaveTrajectories(),
                 ),
                 simulate_case(
-                    "Baseline saving everything but timestep 0, $starts",
+                    "Baseline saving everything but the initial timestep, $starts",
                     distributions;
                     baseline_parts...,
                     who_starts,

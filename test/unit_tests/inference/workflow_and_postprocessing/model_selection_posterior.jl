@@ -19,7 +19,7 @@
             (; states=environment_states)
         end
         return SessionTrajectories(
-            states, [], [], [], environment, 1, true, length(states), nothing
+            states, [], [], [], environment, 1, nothing, true, length(states), nothing
         )
     end
 
@@ -166,27 +166,38 @@
         )
     end
 
-    @testset "A state saved with timestep 0 is left out, and a session that ran fewer timesteps in some samples is read from those it ran" begin
+    @testset "The state of the initial timestep isn't read, and a session that ran fewer timesteps in some samples is read from those it ran" begin
         per_timestep = ModelSelection(
             learner_and_reactive, SelectedPerTimestep(), SampledFitting()
         )
         with_initial_state = SessionTrajectories(
-            [
-                (; selected_model=BeforeFirstTimestep()),
-                (; selected_model=2),
-                (; selected_model=2),
-            ],
+            [(; selected_model=2), (; selected_model=2)],
             [],
             [],
             [],
             NoEnvironment(),
             1,
+            (;
+                states=(; selected_model=BeforeFirstTimestep()),
+                observations=(;),
+                actions=(;),
+                action_distributions=(;),
+            ),
             true,
             2,
             nothing,
         )
         shorter = SessionTrajectories(
-            [(; selected_model=1)], [], [], [], NoEnvironment(), 1, true, 1, nothing
+            [(; selected_model=1)],
+            [],
+            [],
+            [],
+            NoEnvironment(),
+            1,
+            nothing,
+            true,
+            1,
+            nothing,
         )
         returned_values = reshape(
             [returned_value(with_initial_state), returned_value(shorter)], 2, 1
@@ -260,7 +271,7 @@
         )
         #A session that ran no timestep in any sample has nothing to read
         no_timestep = SessionTrajectories(
-            Any[], [], [], [], NoEnvironment(), 1, false, 0, nothing
+            Any[], [], [], [], NoEnvironment(), 1, nothing, false, 0, nothing
         )
         @test_throws "A fitted session ran no timestep in any sample" model_selection_posterior(
             reshape([returned_value(no_timestep)], 1, 1), session_of(sampled)

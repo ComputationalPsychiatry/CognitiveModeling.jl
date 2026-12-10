@@ -74,8 +74,8 @@ simulation = simulate_session(
     save_cognitive_trajectories = SaveTrajectories(SaveEverything()),
 )
 
-#Timestep 0, before the first timestep, and then what the environment gave on each timestep
-foreach(println, simulation.observations)
+#The initial timestep, before the first one, and then what the environment gave on each timestep
+foreach(println, with_initial_timestep(simulation).observations)
 
 # output
 

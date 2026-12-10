@@ -6,6 +6,7 @@ function CognitiveModeling.sampled_session_trajectories(
     chain::Turing.FlexiChains.FlexiChain;
     save_cognitive_trajectories::SaveTrajectories=SaveTrajectories(),
     save_environment_trajectories::SaveTrajectories=SaveTrajectories(),
+    with_initial_timestep::Bool=true,
 )
     saving_model = with_session_info(
         model,
@@ -18,9 +19,13 @@ function CognitiveModeling.sampled_session_trajectories(
     numbering = sample_numbering(chain)
     session_info = info_of(saving_model)
     if session_info isa SessionInfo
-        return sampled_session_trajectories(returned_values; numbering...)
+        return sampled_session_trajectories(
+            returned_values; with_initial_timestep, numbering...
+        )
     else
-        return sampled_session_trajectories(returned_values, session_info; numbering...)
+        return sampled_session_trajectories(
+            returned_values, session_info; with_initial_timestep, numbering...
+        )
     end
 end
 

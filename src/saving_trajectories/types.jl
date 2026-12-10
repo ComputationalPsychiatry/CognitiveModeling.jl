@@ -34,16 +34,17 @@ and the states of a submodel of the submodel are selected in the same way, as in
 submodel, as the state keeps them, such as
 `(; surprise = 0.1, perception = (; expected_reward = 0.5))`.
 
-`save_initial_timestep` is whether what is saved starts with timestep 0, before the
+`save_initial_timestep` is whether the initial timestep is saved, timestep 0, before the
 first timestep: the initial states, and the previous input and output, which are
 [`BeforeFirstTimestep`](@ref) unless others are given. It is `true` by default, which
-matters when the initial state depends on parameters that are fitted. Since Julia counts
-from 1, element `t + 1` of what is saved is then timestep `t`, and with `false`, element `t`
-is.
+matters when the initial state depends on parameters that are fitted. The trajectories of a
+session and of an instantiated model keep it apart from the timesteps, under
+`initial_timestep`, so that element `t` of each vector is timestep `t` either way.
 
 Saving some names of a kind gives a `NamedTuple` with those names on each timestep, and
 saving none gives an empty one, `(;)`. Before the first timestep there is no output
-distribution, so timestep 0 has `BeforeFirstTimestep()` for each name that is saved.
+distribution, so the initial timestep has `BeforeFirstTimestep()` for each name that is
+saved.
 
 Each model of a simulation has one: [`simulate_session`](@ref) and [`SessionInfo`](@ref)
 take `save_cognitive_trajectories` and `save_environment_trajectories`, and an
@@ -84,7 +85,7 @@ struct SaveTrajectories{
     Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
 } end
 
-#Takes the names by keyword, and puts each selection in the type, and whether the initial timestep values are saved
+#Takes the names by keyword, and puts each selection in the type, and whether the initial timestep is saved
 function SaveTrajectories(;
     states=(),
     inputs=(),
@@ -179,7 +180,7 @@ function state_entry_as_given(entry::Tuple{Symbol,Any})
     return first(entry) => state_selection_as_given(last(entry))
 end
 
-#Reads the selections in the type as properties, and whether the initial timestep values are saved
+#Reads the selections in the type as properties, and whether the initial timestep is saved
 function Base.getproperty(
     save_trajectories::SaveTrajectories{
         Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
@@ -208,7 +209,8 @@ end
 ## What was saved of an instantiated model ##
 
 """
-    TrajectoryHistory(states, inputs, outputs, output_distributions, timestep_sizes)
+    TrajectoryHistory(states, inputs, outputs, output_distributions, timestep_sizes,
+                      initial_timestep)
 
 The trajectories that an [`InstantiatedModel`](@ref) has saved so far, which
 [`simulate_session!`](@ref) and [`simulate_timestep!`](@ref) add to.
@@ -218,41 +220,48 @@ are the model's own: for a cognitive model the inputs are its observations and t
 its actions, and for an environment model the inputs are the actions it received and the
 outputs the observations it gave. The model's [`SaveTrajectories`](@ref) selects what is
 kept of each kind, and when it selects nothing at all, the vectors stay empty. Each vector
-starts with timestep 0, where the model started, when the `SaveTrajectories` saves the
-initial timestep values, which it does by default, so that element `t + 1` is timestep `t`.
+has one element for each timestep, so that element `t` is timestep `t`. Where the model
+started, the initial timestep, is kept apart, under `initial_timestep`, when the
+`SaveTrajectories` saves it, which it does by default, and [`with_initial_timestep`](@ref)
+puts it in front of the vectors.
 
 The vectors hold values of any type, since what is saved can change type from one timestep
-to the next, as an output does from `BeforeFirstTimestep()` at timestep 0 to a value.
+to the next, as an output that is [`NoValue`](@ref) on some timesteps does. The initial
+timestep is kept with its own type, which is the type parameter of the trajectories.
 
 # Arguments
-- `states::Vector{Any}`: the states of the model, starting at timestep 0 with its initial
-  state. Later states are those after each timestep. All of them are as returned by
+- `states::Vector{Any}`: the states of the model after each timestep, as returned by
   [`prepare_state_for_saving`](@ref).
-- `inputs::Vector{Any}`: what the model received on each timestep, starting at timestep 0
-  with every input in the model's attributes as [`BeforeFirstTimestep`](@ref), since it has
-  received nothing before the simulation.
-- `outputs::Vector{Any}`: what the model gave on each timestep, starting at timestep 0 with
-  its previous output, which by default has every output as `BeforeFirstTimestep()`.
-- `output_distributions::Vector{Any}`: what the model gave each output to be sampled from,
-  starting at timestep 0 with `BeforeFirstTimestep()` for every output, since nothing was
-  given yet.
-- `timestep_sizes::Vector{Any}`: how much time each timestep covered, starting with
-  `BeforeFirstTimestep()` for timestep 0, so that it has an entry for each entry of the
-  other vectors.
+- `inputs::Vector{Any}`: what the model received on each timestep.
+- `outputs::Vector{Any}`: what the model gave on each timestep.
+- `output_distributions::Vector{Any}`: what the model gave each output to be sampled from.
+- `timestep_sizes::Vector{Any}`: how much time each timestep covered.
+- `initial_timestep::Union{Nothing,NamedTuple}`: where the model started, in a `NamedTuple`
+  with its initial state under `states`, every input in the model's attributes as
+  [`BeforeFirstTimestep`](@ref) under `inputs`, since it has received nothing yet, its
+  previous output under `outputs`, which by default has every output as
+  `BeforeFirstTimestep()`, and `BeforeFirstTimestep()` for every output under
+  `output_distributions`, since nothing was given yet, each as the `SaveTrajectories`
+  selects it. It is `nothing` when the `SaveTrajectories` selects nothing, or doesn't save
+  the initial timestep.
 """
-struct TrajectoryHistory
+struct TrajectoryHistory{Tinitial_timestep<:Union{Nothing,NamedTuple}}
+    #Not typed, because what is saved can change type from one timestep to the next
     states::Vector{Any}
     inputs::Vector{Any}
     outputs::Vector{Any}
     output_distributions::Vector{Any}
     timestep_sizes::Vector{Any}
+    #Typed, since where the model started is known when its trajectories are made
+    initial_timestep::Tinitial_timestep
 end
 
 ## What was saved of a session ##
 
 """
     SessionTrajectories(states, observations, actions, action_distributions, environment,
-                        timestep_sizes, parameters_valid, n_timesteps, last_timestep,
+                        timestep_sizes, initial_timestep, parameters_valid, n_timesteps,
+                        last_timestep,
                         submodel_states=(; cognitive_model=(;), environment=(;)))
 
 The trajectories of one session, which are what changed over its timesteps, and how the
@@ -260,10 +269,12 @@ session ended. [`simulate_session`](@ref) and [`simulate_session!`](@ref) return
 fitted session returns one for each sample.
 
 Each argument is kept in a field of the same name, such as `trajectories.states`. The
-trajectories of each kind are a vector with one element for each timestep, after one for
-timestep 0, before the first timestep, when it is saved. Each element is a `NamedTuple` with
-what the [`SaveTrajectories`](@ref) of its model selects of that kind, which is empty when
-it selects nothing. `NamedTuple(trajectories)` gives the fields in a `NamedTuple`.
+trajectories of each kind are a vector with one element for each timestep, so that element
+`t` is timestep `t`. Each element is a `NamedTuple` with what the [`SaveTrajectories`](@ref)
+of its model selects of that kind, which is empty when it selects nothing. What is saved
+from before the first timestep, the initial timestep, is kept apart, under
+`initial_timestep`, and [`with_initial_timestep`](@ref) puts it in front of the vectors.
+`NamedTuple(trajectories)` gives the fields in a `NamedTuple`.
 
 In the REPL, the trajectories of a session show the number of timesteps, the names of what
 was saved of each kind, for the cognitive model and for the environment, with the states of
@@ -281,15 +292,21 @@ stayed valid. On one line, as inside a vector, they show the number of timesteps
   received, and the `observation_distributions` it gave its observations to be sampled
   from. A fitted session without an environment has [`NoEnvironment`](@ref) instead.
 - `timestep_sizes`: how much time each timestep covered: a single size for all of them, or a
-  vector with the size of each, after [`BeforeFirstTimestep`](@ref) for timestep 0 when it
-  is saved.
+  vector with the size of each.
+- `initial_timestep`: what is saved from before the first timestep, timestep 0, when the
+  `SaveTrajectories` of the cognitive model saves the initial timestep, in a `NamedTuple`
+  with one value for each kind of trajectory, under the names of the vectors: the `states`
+  before the first timestep, the previous `observations` and `actions`, which are
+  [`BeforeFirstTimestep`](@ref) unless others are given, `BeforeFirstTimestep()` for each of
+  the `action_distributions`, and the same of the environment under `environment`. Otherwise
+  `nothing`.
 - `parameters_valid`: whether the parameters of both models stayed valid on every timestep.
   With `false`, the trajectories end before the timestep on which a model set
   `parameters_valid` to `false` in its [`ModelOutput`](@ref), or, in a fitted session, before
   a [`stopping_criterion`](@ref) that was met while the data continues. It is a `Bool`, also
   for models that can't set it, except in a simulation that a compiler like Reactant.jl
   masked, where it can be a traced `Bool`.
-- `n_timesteps`: the number of timesteps in the trajectories, without timestep 0. A
+- `n_timesteps`: the number of timesteps in the trajectories. A
   simulation that was masked, under a compiler like Reactant.jl, has every timestep in the
   vectors, of which the first `n_timesteps` were kept, as [`simulate_session`](@ref)
   describes.
@@ -330,7 +347,7 @@ julia> trajectories = simulate_session(
            save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward, outputs = :choice),
        )
 SessionTrajectories
-Timesteps: 3, after timestep 0
+Timesteps: 3, after the initial timestep
 States: expected_reward
 Observations: none
 Actions: choice
@@ -342,11 +359,13 @@ Environment observation distributions: none
 Parameters valid: true
 
 julia> trajectories.states
-4-element Vector{@NamedTuple{expected_reward::Float64}}:
- (expected_reward = 0.5,)
+3-element Vector{@NamedTuple{expected_reward::Float64}}:
  (expected_reward = 0.75,)
  (expected_reward = 0.875,)
  (expected_reward = 0.4375,)
+
+julia> trajectories.initial_timestep.states
+(expected_reward = 0.5,)
 
 julia> print(trajectories)
 SessionTrajectories (3 timesteps)
@@ -359,6 +378,7 @@ struct SessionTrajectories{
     Taction_distributions,
     Tenvironment,
     Ttimestep_sizes,
+    Tinitial_timestep,
     Tparameters_valid,
     Tn_timesteps,
     Tlast_timestep,
@@ -370,6 +390,7 @@ struct SessionTrajectories{
     action_distributions::Taction_distributions
     environment::Tenvironment
     timestep_sizes::Ttimestep_sizes
+    initial_timestep::Tinitial_timestep
     parameters_valid::Tparameters_valid
     n_timesteps::Tn_timesteps
     last_timestep::Tlast_timestep
@@ -384,6 +405,7 @@ function SessionTrajectories(
     action_distributions,
     environment,
     timestep_sizes,
+    initial_timestep,
     parameters_valid,
     n_timesteps,
     last_timestep,
@@ -395,6 +417,7 @@ function SessionTrajectories(
         action_distributions,
         environment,
         timestep_sizes,
+        initial_timestep,
         parameters_valid,
         n_timesteps,
         last_timestep,
@@ -411,6 +434,7 @@ function Base.NamedTuple(trajectories::SessionTrajectories)
         trajectories.action_distributions,
         trajectories.environment,
         trajectories.timestep_sizes,
+        trajectories.initial_timestep,
         trajectories.parameters_valid,
         trajectories.n_timesteps,
         trajectories.last_timestep,

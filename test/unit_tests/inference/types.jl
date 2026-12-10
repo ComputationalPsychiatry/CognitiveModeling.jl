@@ -232,9 +232,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             CognitiveModeling.has_environment(session_info)
         @test session_info.who_starts === AgentStarts()
         @test session_info.timestep_sizes == [0.5, 1.0, 1.5]
-        @test isequal(
-            session_info.saved_timestep_sizes, [BeforeFirstTimestep(), 0.5, 1.0, 1.5]
-        )
+        @test session_info.saved_timestep_sizes == [0.5, 1.0, 1.5]
         @test session_info.save_cognitive_trajectories ===
             SaveTrajectories(; states=:n_timesteps)
         @test session_info.save_environment_trajectories ===
@@ -274,7 +272,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         @test copy.save_cognitive_trajectories === SaveTrajectories(; states=:n_timesteps)
         @test copy.save_environment_trajectories === SaveTrajectories()
-        @test isequal(copy.saved_timestep_sizes, [BeforeFirstTimestep(), 0.5, 0.5, 0.5]) &&
+        @test copy.saved_timestep_sizes == [0.5, 0.5, 0.5] &&
             session_info.saved_timestep_sizes == Float64[]
         @test copy.observations === session_info.observations &&
             copy.actions === session_info.actions &&

@@ -28,14 +28,10 @@ end
 #Shows a summary of the trajectories in the REPL and notebooks, since the vectors would fill the screen: the number of timesteps, the names of what was saved of each kind, and whether the parameters stayed valid
 function Base.show(io::IO, ::MIME"text/plain", trajectories::SessionTrajectories)
 
-    #Print the number of timesteps, and that timestep 0 comes before them when the vectors have an element for it
+    #Print the number of timesteps, and that the initial timestep comes before them when it was saved
     n_timesteps = trajectories.n_timesteps
     print(io, "SessionTrajectories\nTimesteps: ", n_timesteps)
-    if n_timesteps isa Integer &&
-        trajectories.states isa AbstractVector &&
-        length(trajectories.states) == n_timesteps + 1
-        print(io, ", after timestep 0")
-    end
+    trajectories.initial_timestep === nothing || print(io, ", after the initial timestep")
 
     #Print the names of what was saved of each kind, for the cognitive model and for an environment when there is one,
     #with the states of a submodel under its name

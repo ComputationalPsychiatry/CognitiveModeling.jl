@@ -236,21 +236,19 @@ Turing.@model function turing_run_all_timesteps(
         false,
     )
 
-    #Initialize storage for what is saved, arranged as it is returned, which starts with timestep 0 when it is kept
+    #Initialize storage for what is saved, arranged as it is returned, which starts with the first timestep
     storage = initialize_all_storage(
-        initial_saved,
-        select_timestep_values_to_save(session_info, timestep_values),
-        n_timesteps,
+        select_timestep_values_to_save(session_info, timestep_values), n_timesteps
     )
-    offset = initial_saved === nothing ? 0 : 1
 
     #A session whose parameters turned invalid on the first timestep gives them a log density of -Inf, keeps nothing of the timestep, scores nothing and ends
     if !parameters_are_valid(timestep_values.parameters_valid)
         Turing.@addlogprob! -Inf
-        map_saved(vector -> resize!(vector, offset), storage)
+        map_saved(vector -> resize!(vector, 0), storage)
         return saved_trajectories(
             storage,
-            timestep_sizes_until(session_info.saved_timestep_sizes, offset),
+            timestep_sizes_until(session_info.saved_timestep_sizes, 0),
+            initial_saved,
             false,
             0,
             nothing,
@@ -266,7 +264,7 @@ Turing.@model function turing_run_all_timesteps(
         session_info, distributions_for_conditioning, timestep_values
     )
 
-    #Run the remaining timesteps, each starting from the values of the one before, storing timestep t as element t + offset
+    #Run the remaining timesteps, each starting from the values of the one before, storing timestep t as element t
     n_timesteps_that_ran = n_timesteps
     for t in 2:n_timesteps
 
@@ -282,10 +280,11 @@ Turing.@model function turing_run_all_timesteps(
         )
             if data_continues_after(session_info, t - 1)
                 Turing.@addlogprob! -Inf
-                map_saved(vector -> resize!(vector, t - 1 + offset), storage)
+                map_saved(vector -> resize!(vector, t - 1), storage)
                 return saved_trajectories(
                     storage,
-                    timestep_sizes_until(session_info.saved_timestep_sizes, t - 1 + offset),
+                    timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
+                    initial_saved,
                     session_parameters_valid(timestep_values.parameters_valid, false),
                     t - 1,
                     nothing,
@@ -295,7 +294,7 @@ Turing.@model function turing_run_all_timesteps(
             n_timesteps_that_ran = t - 1
 
             #Keep only the timesteps that ran, shortening the vectors in place. The function uses t and not n_timesteps_that_ran, since a variable that is assigned in two places is boxed when a function uses it: its type is then unknown, and the session slower
-            map_saved(vector -> resize!(vector, t - 1 + offset), storage)
+            map_saved(vector -> resize!(vector, t - 1), storage)
             break
         end
 
@@ -316,10 +315,11 @@ Turing.@model function turing_run_all_timesteps(
         #A session whose parameters turned invalid on this timestep gives them a log density of -Inf, keeps nothing of the timestep, scores nothing and ends before it
         if !parameters_are_valid(next_timestep_values.parameters_valid)
             Turing.@addlogprob! -Inf
-            map_saved(vector -> resize!(vector, t - 1 + offset), storage)
+            map_saved(vector -> resize!(vector, t - 1), storage)
             return saved_trajectories(
                 storage,
-                timestep_sizes_until(session_info.saved_timestep_sizes, t - 1 + offset),
+                timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
+                initial_saved,
                 session_parameters_valid(next_timestep_values.parameters_valid, true),
                 t - 1,
                 nothing,
@@ -329,9 +329,7 @@ Turing.@model function turing_run_all_timesteps(
 
         timestep_values = next_timestep_values
         storage = store_timestep_values!(
-            storage,
-            select_timestep_values_to_save(session_info, timestep_values),
-            t + offset,
+            storage, select_timestep_values_to_save(session_info, timestep_values), t
         )
         distributions_for_conditioning = store_distributions_for_conditioning(
             session_info, distributions_for_conditioning, timestep_values
@@ -353,9 +351,8 @@ Turing.@model function turing_run_all_timesteps(
 
     return saved_trajectories(
         storage,
-        timestep_sizes_until(
-            session_info.saved_timestep_sizes, n_timesteps_that_ran + offset
-        ),
+        timestep_sizes_until(session_info.saved_timestep_sizes, n_timesteps_that_ran),
+        initial_saved,
         session_parameters_valid(timestep_values.parameters_valid, true),
         n_timesteps_that_ran,
         nothing,

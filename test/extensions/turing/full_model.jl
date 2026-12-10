@@ -152,8 +152,8 @@ end
             returned_value.environment_parameters == (;)
         saved = returned_value.saved_trajectories
         @test saved isa Vector && length(saved) == 3
-        @test [length(session.states) for session in saved] == [4, 3, 5]
-        @test saved[2].states[2].expected_reward ≈ 0.5 + 0.3 * (0.0 - 0.5)
+        @test [length(session.states) for session in saved] == [3, 2, 4]
+        @test saved[2].states[1].expected_reward ≈ 0.5 + 0.3 * (0.0 - 0.5)
     end
 
     @testset "A missing action in one session is a latent under that session, and leaves the others as they are" begin
@@ -198,7 +198,8 @@ end
             sessions_info,
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0]),
         )
-        saved = returned(model, (;)).saved_trajectories
+        #With the initial timestep in front of the vectors of each session
+        saved = map(with_initial_timestep, returned(model, (;)).saved_trajectories)
         @test saved[1].actions == [
             (; choice=BeforeFirstTimestep()),
             (; choice=true),
@@ -244,8 +245,8 @@ end
         )
         #RewardsPreviousChoice gives the previous choice scaled, so the second reward of S1 is 2.0 after a choice of true, and S3's is 3.0
         saved = returned_value.saved_trajectories
-        @test saved[1].observations[3] == (; reward=2.0) &&
-            saved[3].observations[3] == (; reward=3.0)
+        @test saved[1].observations[2] == (; reward=2.0) &&
+            saved[3].observations[2] == (; reward=3.0)
         #The environment parameters are returned as they were given
         @test returned_value.environment_parameters == (; scale=[2.0, 1.0, 3.0])
         #Without environment parameters, its defaults are used, and none are returned
@@ -438,7 +439,7 @@ end
         @test returned_value.cognitive_parameters ==
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0])
         @test length(returned_value.saved_trajectories) == 3
-        @test returned_value.saved_trajectories[2].states[2].expected_reward ≈
+        @test returned_value.saved_trajectories[2].states[1].expected_reward ≈
             0.5 + 0.3 * (0.0 - 0.5)
         @test returned_value.downstream_values === nothing
     end
@@ -829,11 +830,11 @@ end
         #One vector of one type holds what each session saved: the states from the imputed rewards, and a record of the environment, which saves nothing, for every saved timestep, empty for S2 too
         saved = returned(in_sequence, given).saved_trajectories
         @test isconcretetype(eltype(saved))
-        @test saved[1].states[3].expected_reward ≈ 0.6 + 0.2 * (0.8 - 0.6)
-        @test saved[3].states[3].expected_reward ≈ 0.7 + 0.4 * (0.1 - 0.7)
-        @test saved[1].environment.states == fill((;), 4)
-        @test saved[2].environment.states == fill((;), 3)
-        @test saved[2].environment.observations == fill((;), 3)
+        @test saved[1].states[2].expected_reward ≈ 0.6 + 0.2 * (0.8 - 0.6)
+        @test saved[3].states[2].expected_reward ≈ 0.7 + 0.4 * (0.1 - 0.7)
+        @test saved[1].environment.states == fill((;), 3)
+        @test saved[2].environment.states == fill((;), 2)
+        @test saved[2].environment.observations == fill((;), 2)
 
         #In parallel, the log density and what the sessions saved are the same
         in_parallel = Turing.DynamicPPL.setthreadsafe(
@@ -894,7 +895,7 @@ end
         @test length(returned_values[1].cognitive_parameters.learning_rate) == 3
         @test [
             length(session.states) for session in returned_values[1].saved_trajectories
-        ] == [4, 3, 5]
+        ] == [3, 2, 4]
         #With the missing choice imputed, its latent is sampled too, by a sampler for discrete variables
         with_imputed = full_model(
             TuringBackend(), sessions_for_test(), IndependentParameters(FULL_PRIORS)
@@ -930,7 +931,7 @@ end
         #The other sessions run to their end, and S2 ends before that timestep
         saved = returned(sessions, (;)).saved_trajectories
         @test [session.parameters_valid for session in saved] == [true, false, true]
-        @test map(session -> length(session.states), saved) == [4, 2, 5]
+        @test map(session -> length(session.states), saved) == [3, 1, 4]
         @test isfinite(
             logjoint(
                 turing_multiple_behavioral_sessions(
@@ -1121,11 +1122,13 @@ end
         @test length(returned_values) == 20
         @test [
             length(session.states) for session in returned_values[1].saved_trajectories
-        ] == [4, 3, 5]
-        @test returned(unsaved, chain)[1].saved_trajectories[1].states == fill((;), 4)
-        #The first state of each session is the initial one, and the parameters are the chain's
+        ] == [3, 2, 4]
+        @test returned(unsaved, chain)[1].saved_trajectories[1].states == fill((;), 3)
+        #The first state of each session follows from the initial one, and the parameters are the chain's
         learning_rates = returned_values[1].cognitive_parameters.learning_rate
-        @test returned_values[1].saved_trajectories[1].states[2].expected_reward ≈
+        @test returned_values[1].saved_trajectories[1].initial_timestep.states ==
+            (; expected_reward=0.5)
+        @test returned_values[1].saved_trajectories[1].states[1].expected_reward ≈
             0.5 + learning_rates[1] * (1.0 - 0.5)
     end
 

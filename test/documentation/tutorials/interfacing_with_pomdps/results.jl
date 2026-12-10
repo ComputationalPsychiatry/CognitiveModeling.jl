@@ -7,16 +7,19 @@ using POMDPTools: POMDPCommonRLEnv
 using Random: Xoshiro
 
 @testset "The model simulates the tiger problem, and its beliefs are those the updater of POMDPTools.jl gives" begin
-    simulation = simulate_session(
-        BayesianObserver(TigerPOMDP()),
-        CommonRLEnvironment(POMDPCommonRLEnv{Any}(TigerPOMDP()); action_name=:choice);
-        who_starts=EnvironmentStarts(),
-        n_steps=30,
-        cognitive_parameters=(; inverse_temperature=2.0),
-        environment_parameters=(;),
-        observation_map=NameMap(:observation),
-        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-        rng=Xoshiro(1),
+    #With the initial timestep in front of the vectors, so that element t + 1 is timestep t
+    simulation = with_initial_timestep(
+        simulate_session(
+            BayesianObserver(TigerPOMDP()),
+            CommonRLEnvironment(POMDPCommonRLEnv{Any}(TigerPOMDP()); action_name=:choice);
+            who_starts=EnvironmentStarts(),
+            n_steps=30,
+            cognitive_parameters=(; inverse_temperature=2.0),
+            environment_parameters=(;),
+            observation_map=NameMap(:observation),
+            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+            rng=Xoshiro(1),
+        ),
     )
     @test length(simulation.states) == 31
     @test all(action -> action.choice in (0, 1, 2), simulation.actions[2:end])

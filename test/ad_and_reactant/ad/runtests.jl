@@ -112,8 +112,16 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError when the observations of a FixedObservationsEnvironment have two types, such as a reward that is NoValue on some timesteps. It is right with runtime activity, and with observations of one type",
+        bug="Enzyme forward without runtime activity throws an EnzymeRuntimeActivityError when the observations of a FixedObservationsEnvironment have two types, such as a reward that is NoValue on some timesteps. Observations of one type are right",
         backends=["Enzyme forward"],
+        cases=[
+            "Baseline with fixed observations that aren't always given, environment starts",
+            "Baseline with fixed observations that aren't always given, agent starts",
+        ],
+    ),
+    (;
+        bug="Enzyme forward with runtime activity throws an IllegalTypeAnalysisException on the same simulations, of a FixedObservationsEnvironment whose observations have two types, where a simulation whose stopping criterion is met shortens its vectors of saved values, in end_before_timestep, related to Enzyme.jl issue 4031. Observations of one type are right. Not reported yet",
+        backends=["Enzyme forward, runtime activity"],
         cases=[
             "Baseline with fixed observations that aren't always given, environment starts",
             "Baseline with fixed observations that aren't always given, agent starts",
@@ -135,12 +143,22 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, when the cognitive model's action is NoValue on some timesteps and the environment starts. It is right when the agent starts",
+        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, when the cognitive model's action is NoValue on some timesteps and the environment starts. When the agent starts, only the failure below applies",
         backends=["Enzyme forward", "Enzyme forward, runtime activity"],
         cases=["OutputNotEveryTimestep, environment starts"],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException in every form when a state changes type within a simulation, an integer at the start and a number after the first timestep, and on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds",
+        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, on simulations whose type the compiler can't infer, since an output of a model is NoValue on some timesteps, when the differentiated function reads the initial timestep: a value in it that doesn't depend on the parameters, as a state that starts at 0.5, gets its own value as its derivative, where simulate_session gives saved_trajectories what it saved. It is right when saved_trajectories isn't inlined into simulate_session, as when it is marked @noinline, a workaround that the package leaves out. Not reported yet",
+        backends=["Enzyme forward", "Enzyme forward, runtime activity"],
+        cases=[
+            "OutputNotEveryTimestep, environment starts",
+            "OutputNotEveryTimestep, agent starts",
+            "Baseline with OutputNotEveryTimestepEnvironment, environment starts",
+            "Baseline with OutputNotEveryTimestepEnvironment, agent starts",
+        ],
+    ),
+    (;
+        bug="Enzyme throws an IllegalTypeAnalysisException in every form when a state changes type after the first timestep of a simulation, as an integer that is a number from the first reward on, which comes after the first timestep when the agent starts, and on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds. A state that has another type only before the first timestep, as that integer when the environment starts, is right, since the initial timestep is kept apart from the states after it",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
@@ -148,7 +166,6 @@ const KNOWN_FAILURES = [
             "Enzyme reverse, runtime activity",
         ],
         cases=[
-            "StateChangesType, environment starts",
             "StateChangesType, agent starts",
             "EveryFeatureWithoutSampling, environment starts",
             "EveryFeatureWithoutSampling, agent starts",
@@ -183,23 +200,11 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on simulations of a ModelSelection of the baseline and WithStoppingCriterion that start from a given state, at the store of the selection's state into the vector of saved states, whose flags of invalid_models, combined with | with those of the timestep before, Enzyme can't deduce the type of. The error asks for runtime activity, with which they are right. Not reported yet",
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on simulations of a ModelSelection of the baseline and WithStoppingCriterion that start from a given state, and of a ModelSelection per timestep that draws its model, of the baseline and WithStoppingCriterion or WithInvalidParameters, at the store of the selection's state into the vector of saved states, whose flags of invalid_models, combined with | with those of the timestep before, Enzyme can't deduce the type of. The error asks for runtime activity, with which they are right. Not reported yet",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "ModelSelection of the baseline and WithStoppingCriterion from a state that selects the baseline, environment starts",
             "ModelSelection of the baseline and WithStoppingCriterion from a state that selects WithStoppingCriterion, environment starts",
-        ],
-    ),
-    (;
-        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep that draws its model. The state of a selection per timestep changes type after timestep 0, since its selected model is BeforeFirstTimestep() before the first timestep and a number after it, so its saved states, from timestep 0 on, have two types, as for the states that change type above, related to Enzyme.jl issue 4031. The loop over the timesteps carries values of one type",
-        backends=[
-            "Enzyme forward",
-            "Enzyme reverse",
-            "Enzyme forward, runtime activity",
-            "Enzyme reverse, runtime activity",
-        ],
-        cases=[
-            "ModelSelection per timestep of the baseline and WithoutStates, environment starts",
             "ModelSelection per timestep of the baseline and WithInvalidParameters, environment starts",
             "ModelSelection per timestep of the baseline and WithStoppingCriterion, environment starts",
         ],
