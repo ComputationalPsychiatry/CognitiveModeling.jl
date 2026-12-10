@@ -9,13 +9,14 @@ module CommonTestFunctionality
 
 using CognitiveModeling
 using CognitiveModeling: timestep_model, initialize_state, attribute_names
-using Random: AbstractRNG, Xoshiro
+using Random: Random, AbstractRNG, Xoshiro
 
 include("distributions.jl")
 include("cognitive_models.jl")
 include("environments.jl")
 include("model_pairs.jl")
 include("helpers.jl")
+include("traced_stand_ins.jl")
 include("simulation_cases.jl")
 include("inference_cases.jl")
 
@@ -63,8 +64,11 @@ export inputs_received, timesteps_of, sizes_of_timesteps, columns, WHO_STARTS
 #What the models sampled in a session of an inference backend, read by the names of its variables
 export latents_from_variables, variables_of
 
-#The simulation cases, and what the suites read of them
-export simulation_cases, sum_of_reals, real_numbers, with_real_numbers
+#Stand-ins for the values that a compiler traces
+export TracedBoolStandIn, TracedIndexStandIn
+
+#The simulation cases, and what the suites read of them, and a generator of given uniform numbers
+export simulation_cases, sum_of_reals, real_numbers, with_real_numbers, GivenUniformNumbers
 
 #The inference cases, their log densities by hand, and what the suites take from them
 export session_cases, sessions_cases, full_model_cases

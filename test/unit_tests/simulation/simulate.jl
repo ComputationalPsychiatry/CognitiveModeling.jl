@@ -416,30 +416,12 @@ function CognitiveModeling.attribute_names(environment::InvalidOnThirdTimestep)
     )
 end
 
-#A stand-in for the traced Bool of a compiler like Reactant.jl: ifelse takes it as a condition, and !, & and | combine it
-#with others and with Bools, but nothing branches on it, so a simulation that gets one is masked
-struct TracedBoolStandIn
-    value::Bool
-end
+#TracedBoolStandIn, the stand-in for the traced Bool of a compiler like Reactant.jl, is in the code that the suites share
 #A condition that throws when ifelse selects with it, so that a test sees which values are kept as they are
 struct ConditionWithoutIfelse end
 function Base.ifelse(::ConditionWithoutIfelse, value_if_true, value_if_false)
     return error("ifelse selected with a condition that only values kept as they are meet")
 end
-function Base.ifelse(condition::TracedBoolStandIn, value_if_true, value_if_false)
-    return ifelse(condition.value, value_if_true, value_if_false)
-end
-Base.:!(flag::TracedBoolStandIn) = TracedBoolStandIn(!flag.value)
-function Base.:&(first::TracedBoolStandIn, second::TracedBoolStandIn)
-    return TracedBoolStandIn(first.value & second.value)
-end
-Base.:&(first::TracedBoolStandIn, second::Bool) = TracedBoolStandIn(first.value & second)
-Base.:&(first::Bool, second::TracedBoolStandIn) = TracedBoolStandIn(first & second.value)
-function Base.:|(first::TracedBoolStandIn, second::TracedBoolStandIn)
-    return TracedBoolStandIn(first.value | second.value)
-end
-Base.:|(first::TracedBoolStandIn, second::Bool) = TracedBoolStandIn(first.value | second)
-Base.:|(first::Bool, second::TracedBoolStandIn) = TracedBoolStandIn(first | second.value)
 
 #A cognitive model and an environment model which give the flags of the model they wrap as stand-ins: what it gives as
 #parameters_valid, unless it is ValidByDefault, and what its stopping criterion returns
@@ -1351,6 +1333,49 @@ end
             environment_parameters=(;),
         )
         @test observations == fill((; reward=2.0), 2)
+    end
+
+    @testset "The output of a selection whose selected model is traced is sampled from every model, keeping the sample of the selected model" begin
+        #Each model's output is sampled, here deterministically, and the sample of the selected model is kept
+        output = CognitiveModeling.SelectedModelOutput(
+            TracedIndexStandIn(2), (Deterministic(true), Deterministic(false))
+        )
+        @test CognitiveModeling.sample_output(Xoshiro(1), output) === false
+        outputs = (;
+            choice=CognitiveModeling.SelectedModelOutput(
+                TracedIndexStandIn(1),
+                (
+                    Deterministic((; left=0.5, right=2)),
+                    Deterministic((; left=1.5, right=3)),
+                ),
+            ),
+            rating=CognitiveModeling.SelectedModelOutput(
+                TracedIndexStandIn(1), (NoValue(), NoValue())
+            ),
+        )
+        @test CognitiveModeling.sample_output(Xoshiro(1), outputs) ===
+            (; choice=(; left=0.5, right=2), rating=NoValue())
+        #Samples of numbers, and of NamedTuples, tuples and arrays of numbers, of one layout, can be selected between
+        have_one_layout = CognitiveModeling.have_one_layout
+        @test have_one_layout(1.0, true)
+        @test have_one_layout((; a=1.0, b=(2, 3)), (; a=0.0, b=(1, 1)))
+        @test have_one_layout([1.0, 2.0], [3.0, 4.0])
+        @test have_one_layout(NoValue(), NoValue())
+        @test !have_one_layout((; a=1.0), (; b=1.0))
+        @test !have_one_layout((1.0, 2.0), (1.0,))
+        @test !have_one_layout([1.0, 2.0], [1.0])
+        @test !have_one_layout(NoValue(), 1.0)
+        @test !have_one_layout(:left, :left)
+        #Samples of another layout give an informative error
+        different = CognitiveModeling.SelectedModelOutput(
+            TracedIndexStandIn(1), (Deterministic(1.0), NoValue())
+        )
+        @test_throws "The models of a ModelSelection gave samples of the types Float64 and" CognitiveModeling.sample_output(
+            Xoshiro(1), different
+        )
+        @test_throws "on a timestep where the number of the selected model is traced by a compiler" CognitiveModeling.sample_output(
+            Xoshiro(1), different
+        )
     end
 
     @testset "The environment receives the observation that was sampled, on the next timestep" begin
@@ -3868,10 +3893,10 @@ end
         keywords...,
     )
 
-    @testset "simulate_session stops before that timestep, returns its states on their own, and warns" begin
+    @testset "simulate_session stops before that timestep, returns its number and the flag of each model, and warns" begin
         simulation = @test_logs (
             :warn,
-            "A cognitive model of type WithInvalidParameters{ByHand} set parameters_valid to false on timestep 2, so the simulation stopped after timestep 1. The states of timestep 2 are under last_timestep in what the simulation returned.",
+            "A cognitive model of type WithInvalidParameters{ByHand} set parameters_valid to false on timestep 2, so the simulation stopped after timestep 1. simulate_timestep shows what a model gives on a single timestep.",
         ) simulate_turning_invalid()
         @test simulation.parameters_valid === false
         @test simulation.n_timesteps == 1
@@ -3879,24 +3904,36 @@ end
         @test simulation.states == [(; expected_reward=0.975)]
         @test length(simulation.actions) == 1 &&
             length(simulation.environment.observations) == 1
-        #The last timestep, which turned invalid, has the states of both models
+        #The last timestep, which turned invalid, has its number and the flag of each model, and nothing of what the
+        #models gave on it
         invalid = simulation.last_timestep
         @test invalid.timestep == 2
         @test invalid.parameters_valid === false &&
             invalid.environment.parameters_valid === true
-        @test invalid.previous_state == (; expected_reward=0.975)
-        @test invalid.state.expected_reward ≈ 0.99875
-        @test keys(invalid.environment) == (:parameters_valid, :previous_state, :state)
+        @test keys(invalid) == (:timestep, :parameters_valid, :environment)
+        @test keys(invalid.environment) == (:parameters_valid,)
+        #What the model gave on it is seen by simulating it alone, from the last state and action that were kept
+        _, invalid_state, still_valid = @test_logs (
+            :warn,
+            "A cognitive model of type WithInvalidParameters{ByHand} set parameters_valid to false on this timestep.",
+        ) simulate_timestep(
+            WithInvalidParameters(ByHand()),
+            (; reward=1.0);
+            parameters=turning_invalid,
+            previous_state=simulation.states[end],
+            previous_output=simulation.actions[end],
+        )
+        @test invalid_state.expected_reward ≈ 0.99875 && still_valid === false
         #The same simulation without the warning
         quiet = @test_logs simulate_turning_invalid(; warn_on_invalid_parameters=false)
         @test quiet.n_timesteps == 1 && quiet.last_timestep.timestep == 2
-        #A simulation that stays valid has the states of its last timestep, which the trajectories end with, and the same type
+        #A simulation that stays valid has the number of its last timestep, with flags that are true, and the same type
         staying_valid = simulate_turning_invalid(;
             cognitive_parameters=(; learning_rate=0.1, inverse_temperature=2.0)
         )
         @test staying_valid.parameters_valid === true && staying_valid.n_timesteps == 5
-        @test staying_valid.last_timestep.timestep == 5 &&
-            staying_valid.last_timestep.state == staying_valid.states[end]
+        @test staying_valid.last_timestep ==
+            (; timestep=5, parameters_valid=true, environment=(; parameters_valid=true))
         @test typeof(staying_valid) === typeof(simulation)
         #The sizes of the timesteps are those of the timesteps that were kept
         with_sizes = simulate_turning_invalid(;
@@ -3928,7 +3965,7 @@ end
         for who_starts in (EnvironmentStarts(), AgentStarts())
             simulation = @test_logs (
                 :warn,
-                "An environment model of type InvalidOnThirdTimestep set parameters_valid to false on timestep 3, so the simulation stopped after timestep 2. The states of timestep 3 are under last_timestep in what the simulation returned.",
+                "An environment model of type InvalidOnThirdTimestep set parameters_valid to false on timestep 3, so the simulation stopped after timestep 2. simulate_timestep shows what a model gives on a single timestep.",
             ) simulate_for_test(
                 Baseline(ByHand()),
                 InvalidOnThirdTimestep();
@@ -3961,7 +3998,8 @@ end
         @test agent.state == (; expected_reward=0.975)
         @test agent.n_timesteps == environment.n_timesteps == 1
         @test length(agent.trajectories.states) == 2
-        @test simulation.last_timestep.state.expected_reward ≈ 0.99875
+        @test simulation.last_timestep ==
+            (; timestep=2, parameters_valid=false, environment=(; parameters_valid=true))
         @test_logs simulate_session!(
             agent,
             environment;

@@ -91,6 +91,9 @@ using Random: Xoshiro
         @test_throws "The state selected_model of a ModelSelection is 0, but it must be the number of one of its 3 models, in their order, from 1 to 3." CognitiveModeling.model_index(
             0, Val(3)
         )
+        #A number that a compiler traces isn't a real number, and is returned unchecked
+        @test CognitiveModeling.model_index(TracedIndexStandIn(2), Val(3)) ===
+            TracedIndexStandIn(2)
     end
 
     @testset "A selection has a probability for each model, and draws a model with them" begin
@@ -115,6 +118,15 @@ using Random: Xoshiro
         @test all(_ -> CognitiveModeling.draw_model_index(rng, [0, 1]) == 2, 1:50)
         @test all(_ -> CognitiveModeling.draw_model_index(rng, (1.0, 0.0)) == 1, 1:50)
         @test @inferred(CognitiveModeling.draw_model_index(rng, probabilities)) isa Int
+        #A uniform number at a cumulative probability draws the model after it, and rational probabilities are compared
+        #with it exactly, so that the Float64 0.7, just below seven tenths, draws the first of [7 // 10, 3 // 10]
+        given = GivenUniformNumbers([0.0, 0.19, 0.2, 0.69, 0.7, 0.99])
+        @test [CognitiveModeling.draw_model_index(given, probabilities) for _ in 1:6] == [1, 1, 2, 2, 3, 3]
+        given = GivenUniformNumbers([0.74, 0.75])
+        @test [CognitiveModeling.draw_model_index(given, [3 // 4, 1 // 4]) for _ in 1:2] == [1, 2]
+        @test CognitiveModeling.draw_model_index(
+            GivenUniformNumbers([0.7]), [7 // 10, 3 // 10]
+        ) == 1
     end
 
     @testset "select_by_index gives the element at an index, with the types it can have known" begin
@@ -127,6 +139,39 @@ using Random: Xoshiro
         @test Base.return_types(
             CognitiveModeling.select_by_index, (Tuple{Int,Float64}, Int)
         ) == [Union{Float64,Int}]
+        #An index that a compiler traces selects each element with ifelse, through NamedTuples, and keeps a marker that
+        #is the same in every element
+        numbers = (1.0, 2.0, 3.0)
+        @test [
+            CognitiveModeling.select_by_index(numbers, TracedIndexStandIn(k)) for k in 1:3
+        ] == [1.0, 2.0, 3.0]
+        samples = ((; choice=true, rating=NoValue()), (; choice=false, rating=NoValue()))
+        @test CognitiveModeling.select_by_index(samples, TracedIndexStandIn(2)) ===
+            (; choice=false, rating=NoValue())
+        @test CognitiveModeling.select_by_index((:only,), TracedIndexStandIn(1)) === :only
+    end
+
+    @testset "The outputs of a selection are those of its selected model, or with a traced selected model, those of every model with its number" begin
+        outputs = ((; choice=Deterministic(true)), (; choice=Deterministic(false)))
+        @test CognitiveModeling.outputs_of_selected_model(outputs, 2) ===
+            (; choice=Deterministic(false))
+        #With a traced number, each output holds what each model gave for it, in their order
+        outputs = (
+            (; choice=Deterministic(true), rating=Deterministic(0.5)),
+            (; choice=Deterministic(false), rating=Deterministic(0.25)),
+        )
+        traced = CognitiveModeling.outputs_of_selected_model(outputs, TracedIndexStandIn(2))
+        @test traced === (;
+            choice=CognitiveModeling.SelectedModelOutput(
+                TracedIndexStandIn(2), (Deterministic(true), Deterministic(false))
+            ),
+            rating=CognitiveModeling.SelectedModelOutput(
+                TracedIndexStandIn(2), (Deterministic(0.5), Deterministic(0.25))
+            ),
+        )
+        @test @inferred(
+            CognitiveModeling.outputs_of_selected_model(outputs, TracedIndexStandIn(1))
+        ) isa NamedTuple{(:choice, :rating)}
     end
 
     @testset "The map and the state of a model are read by its name, and a model without one has none" begin

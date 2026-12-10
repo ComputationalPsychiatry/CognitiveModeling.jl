@@ -13,7 +13,9 @@ include("../session_by_hand.jl")
 Reactant.allowscalar(true)
 
 # Checks that a function of a vector gives the same number when Reactant compiles it, and that its compiled gradient is
-# that of finite differences. Reactant differentiates through Enzyme
+# that of finite differences. Reactant differentiates through Enzyme. The absolute tolerance is for a gradient of zero,
+# as that of a simulation that ends on its first timestep, which keeps nothing that depends on the point: finite
+# differences then give noise around 1e-11, which no relative tolerance takes
 function test_compiled(f, x; gradient=true)
     x_reactant = Reactant.to_rarray(x)
 
@@ -27,21 +29,78 @@ function test_compiled(f, x; gradient=true)
     @testset "Compiled gradient" begin
         gradient_function(y) = Enzyme.gradient(Reverse, f, y)[1]
         reference = grad(central_fdm(5, 1), f, x)[1]
-        @test Array(@jit gradient_function(x_reactant)) ≈ reference rtol = 1.0e-6
+        @test Array(@jit gradient_function(x_reactant)) ≈ reference rtol = 1.0e-6 atol =
+            1.0e-8
+    end
+end
+
+# A generator of Reactant, which it traces, with the seed of a case, made anew for every run, since a compiled run
+# advances the seed that it is given
+function reactant_generator(case)
+    return Reactant.ReactantRNG(Reactant.to_rarray(case.traced_generator_seed))
+end
+
+# The uniform number in the middle of the probability of a model of a selection, which draws that model
+function uniform_number_drawing(model, probabilities)
+    probability_before = sum(probabilities[1:(model - 1)]; init=0)
+    return Float64(probability_before + probabilities[model] / 2)
+end
+
+# Checks that a case whose selection draws its model, compiled with a generator of Reactant, gives the number that the
+# simulation in Julia gives when it draws the same models, and that its compiled gradient is that of finite differences
+# of the simulation in Julia. The models drawn are read from the selected models in the states that the compiled
+# simulation saved: a selection per timestep has none before its first timestep, and one per session has the model it
+# drew once in every state
+function test_compiled_with_generator(case)
+    x_reactant = Reactant.to_rarray(case.x)
+    simulate = case.simulate_with_generator
+    sum_of_trajectories = case.sum_of_trajectories
+    total(x, rng) = sum_of_trajectories(simulate(x, rng))
+    selected_models(x, rng) =
+        Tuple(state.selected_model for state in simulate(x, rng).states)
+
+    #The simulation in Julia draws the models that the compiled one drew
+    compiled_models = @jit selected_models(x_reactant, reactant_generator(case))
+    drawn = [Int(model) for model in compiled_models if !(model isa BeforeFirstTimestep)]
+    numbers = [
+        uniform_number_drawing(model, case.selection_probabilities) for model in drawn
+    ]
+    in_julia(x) = total(x, GivenUniformNumbers(numbers))
+
+    @testset "Compiled function" begin
+        @test Float64(@jit total(x_reactant, reactant_generator(case))) ≈ in_julia(case.x) rtol =
+            1.0e-8
+    end
+    @testset "Compiled gradient" begin
+        gradient_function(x, rng) = Enzyme.gradient(Reverse, y -> total(y, rng), x)[1]
+        reference = grad(central_fdm(5, 1), in_julia, case.x)[1]
+        @test Array(@jit gradient_function(x_reactant, reactant_generator(case))) ≈
+            reference rtol = 1.0e-6 atol = 1.0e-8
     end
 end
 
 @testset "Reactant" begin
     #Every simulation case with a gradient that Reactant can compile, with the means of the distributions, as the sum of
-    #every number that it saved
-    @testset "$(case.name)" for case in filter(
+    #every number that it saved. The cases of selections with a model that has a stopping criterion and no method of
+    #invalid_timestep warn of it when they are made
+    cases = filter(
         case -> case.reactant && case.differentiated,
-        #The cases of selections with a model that has a stopping criterion and no method of invalid_timestep warn of it when they are made
         (@test_logs (:warn, r"no method of CognitiveModeling.invalid_timestep") match_mode =
             :any simulation_cases(Means())),
     )
+    @testset "$(case.name)" for case in filter(
+        case -> !haskey(case, :simulate_with_generator), cases
+    )
         run = case.run
         test_compiled(x -> sum_of_reals(run(x)), case.x)
+    end
+
+    #The cases whose selections draw their model, with a generator of Reactant, so that the number of the selected model
+    #is traced, and the selection keeps what the drawn model gave without branching
+    @testset "$(case.name), with a generator of Reactant" for case in filter(
+        case -> haskey(case, :simulate_with_generator), cases
+    )
+        test_compiled_with_generator(case)
     end
 
     # The functions for use within the model of an inference backend, in sessions that are run by hand

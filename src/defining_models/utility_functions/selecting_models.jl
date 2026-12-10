@@ -393,9 +393,10 @@ end
 Return the number of the model that `selected_model`, the state of a
 [`ModelSelection`](@ref) of `n_models` models, selects, in the order of its models, as an
 `Int`. Anything but the number of one of the models is an informative error, such as
-[`NoValue`](@ref) in the state of a fit which sums the selected model out. Used by the
-methods of [`timestep_model`](@ref) and [`stopping_criterion`](@ref) of a selection per
-session.
+[`NoValue`](@ref) in the state of a fit which sums the selected model out. A number that a
+compiler like Reactant.jl traces isn't a real number, and is returned as it is, unchecked.
+Used by the methods of [`timestep_model`](@ref) and [`stopping_criterion`](@ref) of a
+selection per session.
 """
 function model_index(selected_model::Real, ::Val{n_models}) where {n_models}
     if !(isinteger(selected_model) && 1 <= selected_model <= n_models)
@@ -403,6 +404,8 @@ function model_index(selected_model::Real, ::Val{n_models}) where {n_models}
     end
     return Int(selected_model)
 end
+#The value of a traced number isn't known until the compiled code runs, so it can't be checked
+model_index(selected_model::Number, ::Val{n_models}) where {n_models} = selected_model
 function model_index(selected_model, ::Val{n_models}) where {n_models}
     return throw_not_a_model_index(selected_model, n_models)
 end
@@ -425,19 +428,23 @@ end
     draw_model_index(rng, probabilities)
 
 Return the number of a model of a [`ModelSelection`](@ref), drawn with `rng`: each number
-with the probability at its place in `probabilities`. Used when a simulated selection draws
-its model, for a session or for a timestep.
+with the probability at its place in `probabilities`. It is counted without branching on
+the number drawn, so a number that a compiler like Reactant.jl traces gives a traced number.
+Used when a simulated selection draws its model, for a session or for a timestep.
 """
 function draw_model_index(rng::AbstractRNG, probabilities)
 
-    #The first model whose cumulative probability passes a uniform number
+    #The first model whose cumulative probability passes a uniform number, which is one more than the number of the models before the last whose cumulative probability the number reaches
     threshold = rand(rng)
+    index = 1
     cumulative = zero(eltype(probabilities))
-    for index in eachindex(probabilities)
-        cumulative += probabilities[index]
-        threshold < cumulative && return index
+    for position in firstindex(probabilities):(lastindex(probabilities) - 1)
+        cumulative += probabilities[position]
+
+        #Each comparison is added to the number instead of being branched on, which a traced comparison can't be
+        index += cumulative <= threshold
     end
-    return lastindex(probabilities)
+    return index
 end
 
 ## Running the models of a selection ##
@@ -643,12 +650,46 @@ end
     select_by_index(values, index)
 
 Return the element of the tuple `values` at `index`, going through the tuple one element at
-a time, so that the compiler knows the types it can have. Used for what the selected model
-of a [`ModelSelection`](@ref) gave.
+a time, so that the compiler knows the types it can have. An `index` that isn't an integer,
+such as a number that a compiler like Reactant.jl traces, selects without branching, with
+[`select_values`](@ref), so the elements must then be numbers, or `NamedTuple`s, tuples and
+arrays of numbers, of one layout. Used for what the selected model of a
+[`ModelSelection`](@ref) gave.
 """
 select_by_index(values::Tuple{Any}, index::Integer) = first(values)
 function select_by_index(values::Tuple, index::Integer)
     return index == 1 ? first(values) : select_by_index(Base.tail(values), index - 1)
+end
+
+#A traced index can't be branched on, so the first element is selected with ifelse against the one selected from the others
+select_by_index(values::Tuple{Any}, index) = first(values)
+function select_by_index(values::Tuple, index)
+    return select_values(
+        index == 1, first(values), select_by_index(Base.tail(values), index - 1)
+    )
+end
+
+"""
+    outputs_of_selected_model(outputs, index)
+
+Return what a [`ModelSelection`](@ref) gives for its outputs on a timestep, from `outputs`,
+a tuple with what each of its models gave, under the names of the selection, and `index`,
+the number of its selected model: those of that model when `index` is an integer, and
+otherwise, as when a compiler like Reactant.jl traces it, an
+[`SelectedModelOutput`](@ref) for each output, with what each model gave for it. Used by
+the methods of [`timestep_model`](@ref) of a selection.
+"""
+outputs_of_selected_model(outputs::Tuple, index::Integer) = select_by_index(outputs, index)
+function outputs_of_selected_model(outputs::Tuple, index)
+
+    #Every model gives the outputs under the names of the selection and in their order, so each output gets what each model gave at its place
+    output_names = keys(first(outputs))
+    return NamedTuple{output_names}(
+        map(
+            (output_of_each_model...) -> SelectedModelOutput(index, output_of_each_model),
+            map(values, outputs)...,
+        ),
+    )
 end
 
 ## The models that are ruled out ##
@@ -798,17 +839,17 @@ end
 
 Return what a [`ModelSelection`](@ref) gives for `parameters_valid` on a timestep, from
 `parameters_valid`, a tuple with what each of its models gave for it, or with whether each
-can give the outputs, and `index`, the number of the selected model:
+can give the outputs, and `index`, the number of the selected model, which can be traced:
 [`ValidByDefault`](@ref) when every model gives it, and otherwise what the selected model
 gave, with `true` in place of `ValidByDefault`, as [`parameters_valid_as_flag`](@ref) gives
 it, so that its type is the same whichever model is selected. Used by the methods of
 [`timestep_model`](@ref) of a selection, and by those of an inference backend which sample
 the selected model.
 """
-function parameters_valid_of_selected_model(::Tuple{Vararg{ValidByDefault}}, index::Integer)
+function parameters_valid_of_selected_model(::Tuple{Vararg{ValidByDefault}}, index)
     return ValidByDefault()
 end
-function parameters_valid_of_selected_model(parameters_valid::Tuple, index::Integer)
+function parameters_valid_of_selected_model(parameters_valid::Tuple, index)
     return select_by_index(map(parameters_valid_as_flag, parameters_valid), index)
 end
 
@@ -1005,18 +1046,16 @@ end
     stopping_criterion_of_selected_model(criteria, index)
 
 Return the stopping criterion of a [`ModelSelection`](@ref) per session whose selected model
-is the one at `index`, from `criteria`, a tuple with what [`stopping_criterion`](@ref) of
-each of its models returned: [`NoStoppingCriterion`](@ref) when every model has none, and
-otherwise whether that of the selected model is met, as [`stopping_criterion_is_met`](@ref)
-reads it, so that its type is the same whichever model is selected. Used by
-[`stopping_criterion_of_selection`](@ref).
+is the one at `index`, which can be traced, from `criteria`, a tuple with what
+[`stopping_criterion`](@ref) of each of its models returned: [`NoStoppingCriterion`](@ref)
+when every model has none, and otherwise whether that of the selected model is met, as
+[`stopping_criterion_is_met`](@ref) reads it, so that its type is the same whichever model
+is selected. Used by [`stopping_criterion_of_selection`](@ref).
 """
-function stopping_criterion_of_selected_model(
-    ::Tuple{Vararg{NoStoppingCriterion}}, index::Integer
-)
+function stopping_criterion_of_selected_model(::Tuple{Vararg{NoStoppingCriterion}}, index)
     return NoStoppingCriterion()
 end
-function stopping_criterion_of_selected_model(criteria::Tuple, index::Integer)
+function stopping_criterion_of_selected_model(criteria::Tuple, index)
     return select_by_index(map(stopping_criterion_is_met, criteria), index)
 end
 
@@ -1029,7 +1068,7 @@ that `selected_model`, the state of the selection, selects, and when it is no nu
 a fit which sums the selected model out, whether that of every one of its models is. Used
 by the method of `stopping_criterion` of a selection per session.
 """
-function stopping_criterion_of_selection(model, selected_model::Real, state, parameters)
+function stopping_criterion_of_selection(model, selected_model::Number, state, parameters)
     return stopping_criterion_of_selected_model(
         stopping_criteria_of_models(
             Val(keys(model.models)), values(model.models), state, parameters
@@ -1081,10 +1120,12 @@ Return what [`selected_model_had_stopped`](@ref) returns for the model at `index
 selection before a timestep, with its own parameters in `parameters`, or whether it is a
 selection whose own selected model had stopped, with its own state in `new_state`, the
 state of the selection after the timestep. The models are taken one at a time off the front
-of the tuple. Used by `selected_model_had_stopped`.
+of the tuple. An `index` that isn't an integer, such as a number that a compiler like
+Reactant.jl traces, selects the flag of each model with [`select_values`](@ref) instead.
+Used by `selected_model_had_stopped`.
 """
 function selected_model_had_stopped_by_index(
-    ::Val{names}, models::Tuple{Any}, previous_state, new_state, parameters, index::Integer
+    ::Val{names}, models::Tuple{Any}, previous_state, new_state, parameters, index
 ) where {names}
     name = first(names)
     previous_state_of_model = state_of_model(previous_state, Val(name))
@@ -1099,7 +1140,12 @@ function selected_model_had_stopped_by_index(
     )
 end
 function selected_model_had_stopped_by_index(
-    ::Val{names}, models::Tuple, previous_state, new_state, parameters, index::Integer
+    ::Val{names},
+    models::Tuple{Any,Any,Vararg},
+    previous_state,
+    new_state,
+    parameters,
+    index::Integer,
 ) where {names}
     if index == 1
         return selected_model_had_stopped_by_index(
@@ -1113,5 +1159,30 @@ function selected_model_had_stopped_by_index(
         new_state,
         parameters,
         index - 1,
+    )
+end
+
+#A traced index can't be branched on, so the flag of the first model is selected with ifelse against the one selected from the others
+function selected_model_had_stopped_by_index(
+    ::Val{names},
+    models::Tuple{Any,Any,Vararg},
+    previous_state,
+    new_state,
+    parameters,
+    index,
+) where {names}
+    return select_values(
+        index == 1,
+        selected_model_had_stopped_by_index(
+            Val((first(names),)), (first(models),), previous_state, new_state, parameters, 1
+        ),
+        selected_model_had_stopped_by_index(
+            Val(Base.tail(names)),
+            Base.tail(models),
+            previous_state,
+            new_state,
+            parameters,
+            index - 1,
+        ),
     )
 end

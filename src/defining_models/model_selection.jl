@@ -102,6 +102,16 @@ the selected models over the timesteps must leave timestep 0 out. So a selection
 [`CognitiveModeling.is_stochastic_at_initialization`](@ref), and a selection per timestep
 [`CognitiveModeling.is_stochastic`](@ref).
 
+Under a compiler like Reactant.jl, the number that a selection draws its model with is
+traced when it comes from a generator that the compiler traces, such as a
+`Reactant.ReactantRNG`, and so is `selected_model`. Nothing can branch on it, so a
+simulation samples the outputs of every model, and keeps those of the drawn model, number by
+number. The samples that the models give for an output must then have one layout: numbers,
+or `NamedTuple`s, tuples and arrays of numbers of one size, and the same value where they
+give a marker such as `NoValue()`. A saved output distribution is then a
+[`CognitiveModeling.SelectedModelOutput`](@ref), which holds what each model gave, with
+the number of the drawn model.
+
 A fit doesn't know which model was selected. With `MarginalizedFitting()`, an inference
 backend sums the selected model out: the outputs of each timestep are scored under the
 mixture of the distributions that the models give for them, weighted by the probability of
@@ -249,6 +259,22 @@ const SelectionWith{Ttiming<:AbstractSelectionTiming,Tfitting<:AbstractSelection
 }
 
 """
+    SelectedModelOutput(selected_model, outputs)
+
+What a [`ModelSelection`](@ref) gives for one of its outputs on a timestep when
+`selected_model`, the number of its selected model, is traced by a compiler like
+Reactant.jl, so that nothing can branch on it: `outputs`, a tuple with what each of its
+models gave for the output, in the order of the models. A simulation samples the output of
+every model, and keeps the sample of the selected model, with
+[`CognitiveModeling.sample_output`](@ref). Made by
+[`CognitiveModeling.outputs_of_selected_model`](@ref).
+"""
+struct SelectedModelOutput{Tselected_model,Toutputs<:Tuple}
+    selected_model::Tselected_model
+    outputs::Toutputs
+end
+
+"""
     n_models(model)
 
 Return how many models `model`, a [`ModelSelection`](@ref), selects between, which is in its
@@ -371,7 +397,7 @@ function timestep_model(model::SelectionWith{SelectedPerSession}, context::Model
     #The outputs are those of the model selected for the session, whose parameters must be valid, and the state has the state of every model. The selected model is never ruled out on a timestep that counts, since the session ends when its parameters turn invalid or its stopping criterion is met
     index = model_index(context.previous_state.selected_model, Val(n_models(model)))
     return ModelOutput(
-        select_by_index(each_model.outputs, index),
+        outputs_of_selected_model(each_model.outputs, index),
         merge(
             (;
                 selected_model=index,
@@ -421,7 +447,7 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
 
     #The outputs are those of the model that was drawn, whose parameters must be valid on this timestep and which mustn't be ruled out before it, and the state has the state of every model
     return ModelOutput(
-        select_by_index(each_model.outputs, index),
+        outputs_of_selected_model(each_model.outputs, index),
         merge(
             (;
                 selected_model=index,

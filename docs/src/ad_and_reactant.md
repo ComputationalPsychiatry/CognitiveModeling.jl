@@ -15,7 +15,9 @@ also with a model that the selection rules out, agents instantiated and simulate
 `simulate_session!`, also twice and after `reset!`, and models simulated on single
 observations with `simulate_timestep` and `simulate_timestep!`. The models give the means of
 their distributions, so that a simulation is deterministic and the gradient goes all the way
-round its loop, and a few cases also sample from a seeded `Xoshiro`. The gradient is that of
+round its loop, and a few cases also sample from a seeded `Xoshiro`. Reactant compiles the
+cases whose selections draw their model with a `Reactant.ReactantRNG` instead, and compares
+them with a simulation in Julia that draws the same models. The gradient is that of
 the sum of every real number that the simulation saved, and for a simulation that ends
 early, of those of the timesteps it kept, since Reactant masks it instead of stopping it.
 Code in the package's extensions is differentiated in suites of its own, each with its own
@@ -74,8 +76,7 @@ Mooncake 0.5.72, Turing 0.49.0 and DynamicPPL 0.42.14.
 | Enzyme forward, with and without runtime activity | `simulate_session` where the cognitive model's action is `NoValue` on some timesteps and the environment starts | wrong gradient, no error | to be reported; right when the agent starts |
 | Enzyme, every form | `simulate_session` where a state changes type, such as an integer before the first timestep and a number after it, and a model with every feature, whose choice is `NoValue` on some timesteps among outputs of other kinds | throws an `IllegalTypeAnalysisException` | related to Enzyme.jl issue 4031; a state that keeps its type is right |
 | Enzyme forward and reverse without runtime activity | `simulate_session` of a [`ModelSelection`](@ref) with a model whose stopping criterion is met, from a given state, at the store of its state into the saved states, whose flags of `invalid_models`, combined with those of the timestep before, Enzyme can't deduce the type of | throws an `EnzymeRuntimeActivityError` | to be reported; use runtime activity, which is right |
-| Enzyme forward without runtime activity | `simulate_session` of a [`ModelSelection`](@ref) from a given state that ends on its first timestep, as the parameters of its selected model are invalid, with the flags of `invalid_models` in what it returns | throws an `EnzymeRuntimeActivityError` | to be reported; reverse mode and runtime activity are right |
-| Enzyme, every form | `simulate_session` of a [`ModelSelection`](@ref) per timestep that draws its model, whose state changes type after timestep 0, since its selected model is `BeforeFirstTimestep()` before the first timestep and a number after it, so that its saved states from timestep 0 on have two types, and so does its `last_timestep` when it ends on its first timestep with a model that can be ruled out | throws an `IllegalTypeAnalysisException` | related to Enzyme.jl issue 4031, as the row on states that change type above |
+| Enzyme, every form | `simulate_session` of a [`ModelSelection`](@ref) per timestep that draws its model, whose state changes type after timestep 0, since its selected model is `BeforeFirstTimestep()` before the first timestep and a number after it, so that its saved states from timestep 0 on have two types | throws an `IllegalTypeAnalysisException` | related to Enzyme.jl issue 4031, as the row on states that change type above |
 | ReverseDiff with a compiled tape | `simulate_session` where the model stops once a value passes a threshold, or its parameters turn invalid on a timestep that depends on them, or it samples its choices and rewards from a seeded `Xoshiro`, or a selection rules out a model or stops on such a timestep, and a Turing.jl session whose stopping criterion is met once a value passes a threshold | wrong gradient, no error, at points where the other branch is taken | a limitation of compiled tapes, see the pitfalls below |
 | Enzyme forward and reverse without runtime activity | the log density of a Turing.jl full model, and of many sessions: with imputed values, of models whose outputs are numbers from a normal distribution, vectors or `NamedTuple`s, of a model which uses the sizes of the timesteps, and with an environment which samples within a timestep | throws an `EnzymeRuntimeActivityError` | a limitation of Enzyme: use runtime activity, which Turing.jl's own tests run Enzyme with. The sessions of the baseline and of most models whose outputs are choices pass |
 | Enzyme forward without runtime activity | a Turing.jl session with its environment whose outputs are `NoValue` on some timesteps | throws an `EnzymeRuntimeActivityError` where the session scores its actions, which Julia calls at runtime | a limitation of Enzyme without runtime activity: use runtime activity, which is right. It passed before the session scored its outputs in a product of its own |
@@ -153,8 +154,9 @@ These aren't failures of the package's own code, but a model can run into them.
   `n_timesteps` says how many were kept.
   A function can't be compiled when it is given, or holds, an object with a field declared
   as `NamedTuple` without its names and types, such as a model with `settings::NamedTuple`:
-  give the field a type parameter instead. A [`ModelSelection`](@ref) that draws its model,
-  as one per timestep does on every timestep and one per session before the first, can't be
-  compiled: the number drawn is traced, and the selection selects what its models gave by
-  it. One per session that starts from a state with its selected model in it, given as
-  `previous_cognitive_state`, draws nothing and is compiled.
+  give the field a type parameter instead. A [`ModelSelection`](@ref) that draws its model
+  with a `Reactant.ReactantRNG`, as one per timestep does on every timestep and one per
+  session before the first, is compiled: the number of its selected model is traced, so a
+  simulation samples the outputs of every model and keeps those of the drawn model, number
+  by number, which needs the samples of every model to have one layout, as its docstring
+  describes.

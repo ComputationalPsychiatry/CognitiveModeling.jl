@@ -822,6 +822,20 @@ end
         @test selected_flag((ValidByDefault(), false), 1) === true
         @test selected_flag((ValidByDefault(), false), 2) === false
         @test @inferred(selected_flag((ValidByDefault(), false), 1)) === true
+        #With a selected model that a compiler traces, the flag of each model is selected with ifelse
+        @test selected_flag((ValidByDefault(), ValidByDefault()), TracedIndexStandIn(2)) ===
+            ValidByDefault()
+        @test selected_flag((ValidByDefault(), false), TracedIndexStandIn(1)) === true
+        @test selected_flag((ValidByDefault(), false), TracedIndexStandIn(2)) === false
+        #And so is the stopping criterion of the selected model
+        selected_criterion = CognitiveModeling.stopping_criterion_of_selected_model
+        @test selected_criterion(
+            (NoStoppingCriterion(), NoStoppingCriterion()), TracedIndexStandIn(2)
+        ) === NoStoppingCriterion()
+        @test selected_criterion((NoStoppingCriterion(), true), TracedIndexStandIn(1)) ===
+            false
+        @test selected_criterion((NoStoppingCriterion(), true), TracedIndexStandIn(2)) ===
+            true
     end
 
     @testset "A model of a ModelSelection whose parameters turn invalid is ruled out for the rest of the session, and keeps the state it had before they did" begin
@@ -1028,10 +1042,12 @@ end
             same=(; n_timesteps),
             other=(; n_timesteps),
         )
-        #With a selected model, the criterion is whether that of the selected model is met, a Bool also for the model without one. The model that gives the same choice never stops, so a selection without a selected model has no criterion
+        #With a selected model, the criterion is whether that of the selected model is met, a Bool also for the model without one, and also when a compiler traces the number of the selected model. The model that gives the same choice never stops, so a selection without a selected model has no criterion
         for (selected_model, after_two, after_three) in (
             (1, false, false),
             (2, false, true),
+            (TracedIndexStandIn(1), false, false),
+            (TracedIndexStandIn(2), false, true),
             (NoValue(), NoStoppingCriterion(), NoStoppingCriterion()),
         )
             @test CognitiveModeling.stopping_criterion(
@@ -1237,6 +1253,19 @@ end
         )
         @test had_stopped(simulation.states[2]) === false
         @test had_stopped(simulation.states[3]) === true
+        #The same, with selected models that a compiler traces, whose flags are selected with ifelse
+        traced(state) = merge(
+            state,
+            (;
+                selected_model=TracedIndexStandIn(state.selected_model),
+                inner=merge(
+                    state.inner,
+                    (; selected_model=TracedIndexStandIn(state.inner.selected_model)),
+                ),
+            ),
+        )
+        @test had_stopped(traced(simulation.states[2])) === false
+        @test had_stopped(traced(simulation.states[3])) === true
     end
 
     @testset "A simulation of a ModelSelection of models whose parameters are always valid and which have no stopping criterion checks neither, and its type is inferred" begin

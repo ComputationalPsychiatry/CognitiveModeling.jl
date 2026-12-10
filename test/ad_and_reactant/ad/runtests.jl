@@ -191,14 +191,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward without runtime activity throws an EnzymeRuntimeActivityError on the simulation of a ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, whose parameters are invalid from the first timestep, so that the simulation ends on it, where the flags of invalid_models, combined with | with those of the given state, go into what the simulation returns, as a constant into a differentiable value. Enzyme reverse is right, and so is forward mode with runtime activity. Not reported yet",
-        backends=["Enzyme forward"],
-        cases=[
-            "ModelSelection of the baseline and WithInvalidParameters from a state that selects WithInvalidParameters, environment starts",
-        ],
-    ),
-    (;
-        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep that draws its model. The state of a selection per timestep changes type after timestep 0, since its selected model is BeforeFirstTimestep() before the first timestep and a number after it, so its saved states, from timestep 0 on, have two types, as for the states that change type above, related to Enzyme.jl issue 4031, and so does the record that a simulation of a selection with a model that can be ruled out returns as last_timestep when it ends on its first timestep. The loop over the timesteps carries values of one type",
+        bug="Enzyme throws an IllegalTypeAnalysisException in every form on simulations of a ModelSelection per timestep that draws its model. The state of a selection per timestep changes type after timestep 0, since its selected model is BeforeFirstTimestep() before the first timestep and a number after it, so its saved states, from timestep 0 on, have two types, as for the states that change type above, related to Enzyme.jl issue 4031. The loop over the timesteps carries values of one type",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
@@ -232,6 +225,8 @@ end
         end
     end
 
+    #The absolute tolerance is for a gradient of zero, as that of a simulation that ends on its first timestep, which keeps
+    #nothing that depends on the point: finite differences then give noise around 1e-11, which no relative tolerance takes
     @testset "$(case.name)" for case in TEST_CASES
         (; f, x) = case
         reference = grad(central_fdm(5, 1), f, x)[1]
@@ -239,23 +234,25 @@ end
         @testset "$name" for (name, backend) in SELECTED_BACKENDS
             failure = known_failure(case.name, name)
             if failure === nothing
-                @test DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6
+                @test DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6 atol = 1.0e-8
 
                 # Prepare at a different point, so that stale compiled tapes get caught
                 preparation = DI.prepare_gradient(f, backend, x .+ 0.25)
-                @test DI.gradient(f, preparation, backend, x) ≈ reference rtol = 1.0e-6
+                @test DI.gradient(f, preparation, backend, x) ≈ reference rtol = 1.0e-6 atol =
+                    1.0e-8
             elseif get(failure, :only_when_prepared_elsewhere, false)
                 # Right when prepared at the point itself, and broken when prepared at another
-                @test DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6
+                @test DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6 atol = 1.0e-8
                 @test_broken DI.gradient(
                     f, DI.prepare_gradient(f, backend, x .+ 0.25), backend, x
-                ) ≈ reference rtol = 1.0e-6
+                ) ≈ reference rtol = 1.0e-6 atol = 1.0e-8
             else
                 # Broken until the bug is fixed, which then shows up as an unexpected pass
-                @test_broken DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6
+                @test_broken DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6 atol =
+                    1.0e-8
                 @test_broken DI.gradient(
                     f, DI.prepare_gradient(f, backend, x .+ 0.25), backend, x
-                ) ≈ reference rtol = 1.0e-6
+                ) ≈ reference rtol = 1.0e-6 atol = 1.0e-8
             end
         end
     end
