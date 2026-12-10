@@ -120,14 +120,6 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward with runtime activity throws an IllegalTypeAnalysisException on the same simulations, of a FixedObservationsEnvironment whose observations have two types, where a simulation whose stopping criterion is met shortens its vectors of saved values, in end_before_timestep, related to Enzyme.jl issue 4031. Observations of one type are right. Not reported yet",
-        backends=["Enzyme forward, runtime activity"],
-        cases=[
-            "Baseline with fixed observations that aren't always given, environment starts",
-            "Baseline with fixed observations that aren't always given, agent starts",
-        ],
-    ),
-    (;
         bug="Enzyme reverse, with and without runtime activity, throws a TypeError, that a RefValue was given where a value was expected, or an EnzymeNoTypeError, when an output of a model is NoValue on some timesteps, so that it has two types in the loop over the timesteps",
         backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=[
@@ -143,19 +135,9 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, when the cognitive model's action is NoValue on some timesteps and the environment starts. When the agent starts, only the failure below applies",
+        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, when the cognitive model's action is NoValue on some timesteps and the environment starts. It is right when the agent starts",
         backends=["Enzyme forward", "Enzyme forward, runtime activity"],
         cases=["OutputNotEveryTimestep, environment starts"],
-    ),
-    (;
-        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, on simulations whose type the compiler can't infer, since an output of a model is NoValue on some timesteps, when the differentiated function reads the initial timestep: a value in it that doesn't depend on the parameters, as a state that starts at 0.5, gets its own value as its derivative, where simulate_session gives saved_trajectories what it saved. It is right when saved_trajectories isn't inlined into simulate_session, as when it is marked @noinline, a workaround that the package leaves out. Not reported yet",
-        backends=["Enzyme forward", "Enzyme forward, runtime activity"],
-        cases=[
-            "OutputNotEveryTimestep, environment starts",
-            "OutputNotEveryTimestep, agent starts",
-            "Baseline with OutputNotEveryTimestepEnvironment, environment starts",
-            "Baseline with OutputNotEveryTimestepEnvironment, agent starts",
-        ],
     ),
     (;
         bug="Enzyme throws an IllegalTypeAnalysisException in every form when a state changes type after the first timestep of a simulation, as an integer that is a number from the first reward on, which comes after the first timestep when the agent starts, and on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds. A state that has another type only before the first timestep, as that integer when the environment starts, is right, since the initial timestep is kept apart from the states after it",

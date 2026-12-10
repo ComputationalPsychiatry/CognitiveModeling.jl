@@ -553,6 +553,7 @@ function store_timestep_values!(storage, saved, t)
     return map_saved((vector, value) -> store_value!(vector, value, t), storage, saved)
 end
 
+#Its own function, which isn't inlined, so that it is compiled for the types of what was saved, also when the compiler can't tell them where it is called. Inlined into such a simulation, it gave Enzyme.jl's forward mode a wrong gradient, with no error
 """
     saved_trajectories(storage, timestep_sizes, initial_timestep, parameters_valid,
                        n_timesteps, last_timestep,
@@ -568,7 +569,7 @@ without an environment has no `environment`, and its trajectories have
 [`NoEnvironment`](@ref) there. Used by [`simulate_session`](@ref),
 [`simulate_session!`](@ref) and fitted sessions.
 """
-function saved_trajectories(
+@noinline function saved_trajectories(
     storage::NamedTuple,
     timestep_sizes,
     initial_timestep,
@@ -834,6 +835,18 @@ function check_stopping_criterion_not_met(model, state, parameters)
     return false
 end
 
+#Its own function, which isn't inlined, so that it is compiled for the types that the vectors have when the simulation ends. Inside the loop over the timesteps a vector of saved values can be one of two types, where Enzyme.jl's forward mode with runtime activity threw an IllegalTypeAnalysisException on the resize!
+"""
+    shorten_saved_vectors!(storage, n_timesteps)
+
+Shorten each vector in `storage`, the vectors with what a simulation saved, to its first
+`n_timesteps` elements. Used by [`end_before_timestep`](@ref).
+"""
+@noinline function shorten_saved_vectors!(storage, n_timesteps)
+    map_saved(vector -> resize!(vector, n_timesteps), storage)
+    return nothing
+end
+
 #Ends the simulation when a stopping criterion is met after a timestep, and is inlined, since a call on every timestep makes the loop slower
 """
     end_before_timestep(timestep_values, t, storage, keeps_last_values, who_starts,
@@ -902,7 +915,7 @@ Used by `simulate_remaining_timesteps`.
 
     #A criterion that is met ends the simulation, which keeps only the timesteps that were simulated
     if criterion_met
-        map_saved(vector -> resize!(vector, t - 1), storage)
+        shorten_saved_vectors!(storage, t - 1)
         return (;
             storage,
             last_kept_values=kept_values(keeps_last_values, timestep_values),
