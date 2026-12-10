@@ -95,10 +95,10 @@ In a simulation, a selection per session draws its model when the session starts
 random number generator of its [`InitializationContext`](@ref), and a selection per timestep
 draws one on each timestep, with that of its [`ModelContext`](@ref). The state
 `selected_model` is the number of the drawn model, in the order of `models`, and every
-output of a timestep is that model's. Before its first timestep, a selection per timestep has
-drawn no model, so its `selected_model` is [`BeforeFirstTimestep`](@ref), and the saved
-`selected_model` of timestep 0 is `BeforeFirstTimestep()`, not a number, from which a plot of
-the selected models over the timesteps must leave timestep 0 out. So a selection per session is
+output of a timestep is that model's. Before its first timestep, a selection per timestep
+has drawn no model, so its `selected_model` is [`BeforeFirstTimestep`](@ref), not a number,
+which the initial timestep of its trajectories has when it is saved, apart from the selected
+models of the timesteps. So a selection per session is
 [`CognitiveModeling.is_stochastic_at_initialization`](@ref), and a selection per timestep
 [`CognitiveModeling.is_stochastic`](@ref).
 

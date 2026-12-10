@@ -11,46 +11,46 @@ something is saved, by simulations, instantiated models and fitted sessions.
 """
 function state_selection(
     ::SaveTrajectories{
-        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values
+        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
     },
-) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values}
+) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep}
     return Val(Tstates)
 end
 function input_selection(
     ::SaveTrajectories{
-        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values
+        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
     },
-) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values}
+) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep}
     return Val(Tinputs)
 end
 function output_selection(
     ::SaveTrajectories{
-        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values
+        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
     },
-) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values}
+) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep}
     return Val(Toutputs)
 end
 function output_distribution_selection(
     ::SaveTrajectories{
-        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values
+        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
     },
-) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values}
+) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep}
     return Val(Toutput_distributions)
 end
 
 """
-    saves_initial_timestep_values(save_trajectories)
+    saves_initial_timestep(save_trajectories)
 
-Return whether `save_trajectories` saves the values from before the first timestep, as
-timestep 0. Used by [`simulate_session`](@ref), [`InstantiatedModel`](@ref),
-[`saved_timestep_sizes`](@ref) and fitted sessions, to decide whether timestep 0 is saved.
+Return whether `save_trajectories` saves the values from before the first timestep, the
+initial timestep. Used by [`simulate_session`](@ref), [`InstantiatedModel`](@ref) and fitted
+sessions, to decide whether it is saved.
 """
-function saves_initial_timestep_values(
+function saves_initial_timestep(
     ::SaveTrajectories{
-        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values
+        Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep
     },
-) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep_values}
-    return Tsave_initial_timestep_values
+) where {Tstates,Tinputs,Toutputs,Toutput_distributions,Tsave_initial_timestep}
+    return Tsave_initial_timestep
 end
 
 """
@@ -62,8 +62,8 @@ timestep values doesn't matter, since there is nothing to save of them. Used by
 nothing at all then.
 """
 function saves_nothing(
-    ::SaveTrajectories{(),(),(),(),Tsave_initial_timestep_values}
-) where {Tsave_initial_timestep_values}
+    ::SaveTrajectories{(),(),(),(),Tsave_initial_timestep}
+) where {Tsave_initial_timestep}
     return true
 end
 saves_nothing(::SaveTrajectories) = false

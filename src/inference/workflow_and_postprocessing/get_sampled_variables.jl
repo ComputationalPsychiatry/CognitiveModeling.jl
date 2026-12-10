@@ -2,14 +2,17 @@
 
 """
     sampled_session_trajectories(returned_values, sessions_info::MultipleSessionsInfo;
+                                 with_initial_timestep=true,
                                  iter_indices=1:size(returned_values, 1),
                                  chain_indices=1:size(returned_values, 2))
     sampled_session_trajectories(returned_values;
+                                 with_initial_timestep=true,
                                  iter_indices=1:size(returned_values, 1),
                                  chain_indices=1:size(returned_values, 2))
     sampled_session_trajectories(model, chain;
                                  save_cognitive_trajectories=SaveTrajectories(),
-                                 save_environment_trajectories=SaveTrajectories())
+                                 save_environment_trajectories=SaveTrajectories(),
+                                 with_initial_timestep=true)
 
 Return the trajectories that fitted sessions saved, for every sample, as a `FlexiChain` from
 FlexiChains.jl with the same samples as the fit, so that they can be summarized and plotted
@@ -46,11 +49,13 @@ the cognitive model named `environment` is an error in a session whose environme
 entries too. The state of a submodel, which the trajectories name under `submodel_states`,
 has an entry for each of its own states, named after the submodel too, as
 `P1.perception.expected_value`. Each entry holds a vector over the timesteps for every
-sample, which starts with timestep 0 when the initial timestep values are saved, so that
-element `t + 1` is timestep `t`, as everywhere in the package. The observations, the actions
-and the distributions of timestep 0 are [`BeforeFirstTimestep`](@ref), so a summary of those
-entries needs timestep 0 left out. The symbol name of a session with several session columns
-joins the name and the value of each column, as in `id_S1__block_2`, as
+sample. With `with_initial_timestep = true`, the default, the vector starts with the initial
+timestep when the session saved it, so that element `t + 1` is timestep `t`, and with
+`false` it starts with the first timestep, so that element `t` is timestep `t`. The
+observations, the actions and the distributions of the initial timestep are
+[`BeforeFirstTimestep`](@ref) unless others were given, so a summary of those entries needs
+it left out. The symbol name of a session with several session columns joins the name and
+the value of each column, as in `id_S1__block_2`, as
 [`CognitiveModeling.session_id_to_symbol`](@ref) gives it. Each session also has an entry
 `parameters_valid`, as in `P1.parameters_valid`, which says whether its parameters stayed
 valid in each sample, since a model can set `parameters_valid` in its [`ModelOutput`](@ref),

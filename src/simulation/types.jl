@@ -21,9 +21,9 @@ be `NamedTuple`s, and the names of the parameters, of the previous output and of
 must be those in the model's attributes, from [`attribute_names`](@ref), or an error is
 thrown.
 
-`agent.trajectories` holds a [`TrajectoryHistory`](@ref) with where the model started, which
-is timestep 0, and everything that happens to it, as selected by `save_trajectories`, a
-[`SaveTrajectories`](@ref). By default nothing is selected and the vectors in
+`agent.trajectories` holds a [`TrajectoryHistory`](@ref) with where the model started, as
+its initial timestep, and everything that happens to it, as selected by `save_trajectories`,
+a [`SaveTrajectories`](@ref). By default nothing is selected and the vectors in
 `agent.trajectories` stay empty, and `SaveTrajectories(SaveEverything())` saves everything.
 States, inputs and outputs can only be selected by name among those in the model's
 attributes, since the trajectories start from those names. `agent.n_timesteps` counts the
@@ -87,6 +87,7 @@ mutable struct InstantiatedModel{
     #Not typed, because they can change type, for example from BeforeFirstTimestep() to a Bool inside the output
     state::Any
     previous_output::Any
+    #Without the type of their initial timestep, which a reset can change
     trajectories::TrajectoryHistory
     save_trajectories::Tsave_trajectories
     n_timesteps::Int
@@ -148,14 +149,13 @@ end
     starting_trajectories(model, state, previous_output, save_trajectories)
 
 Return the trajectories that an [`InstantiatedModel`](@ref) starts with: a
-[`TrajectoryHistory`](@ref) with what `save_trajectories` selects of where it starts, as
-timestep 0, and [`BeforeFirstTimestep`](@ref) as the size of the timestep, since none has
-been simulated yet. When nothing is selected, or `save_trajectories` doesn't save the
-initial timestep values, the vectors are empty.
+[`TrajectoryHistory`](@ref) with empty vectors, and what `save_trajectories` selects of
+where it starts as its initial timestep. When nothing is selected, or `save_trajectories`
+doesn't save the initial timestep, it has `nothing` there.
 
-A model hasn't received anything when it starts, so that entry has every input in the
-model's attributes as `BeforeFirstTimestep()`, and so has every output distribution.
-[`reset!`](@ref) starts from the same trajectories as the constructors.
+A model hasn't received anything when it starts, so the initial timestep has every input in
+the model's attributes as [`BeforeFirstTimestep`](@ref), and so has every output
+distribution. [`reset!`](@ref) starts from the same trajectories as the constructors.
 """
 function starting_trajectories(
     model::AbstractTimestepModel,
@@ -163,21 +163,21 @@ function starting_trajectories(
     previous_output,
     save_trajectories::SaveTrajectories,
 )
-    if saves_nothing(save_trajectories) || !saves_initial_timestep_values(save_trajectories)
-        return TrajectoryHistory(Any[], Any[], Any[], Any[], Any[])
+    if saves_nothing(save_trajectories) || !saves_initial_timestep(save_trajectories)
+        return TrajectoryHistory(Any[], Any[], Any[], Any[], Any[], nothing)
     end
-    return TrajectoryHistory(
-        Any[select_state_to_save(model, state, state_selection(save_trajectories))],
-        Any[select_names(
+    initial_timestep = (;
+        states=select_state_to_save(model, state, state_selection(save_trajectories)),
+        inputs=select_names(
             input_before_first_timestep(model), input_selection(save_trajectories)
-        )],
-        Any[select_names(previous_output, output_selection(save_trajectories))],
-        Any[select_names(
+        ),
+        outputs=select_names(previous_output, output_selection(save_trajectories)),
+        output_distributions=select_names(
             output_before_first_timestep(model),
             output_distribution_selection(save_trajectories),
-        )],
-        Any[BeforeFirstTimestep()],
+        ),
     )
+    return TrajectoryHistory(Any[], Any[], Any[], Any[], Any[], initial_timestep)
 end
 
 """
@@ -187,11 +187,10 @@ Put `instantiated_model` back to where a new one starts, and return it.
 
 The state becomes the output of [`initialize_state`](@ref) with the parameters it has and
 `rng`, the random number generator that a model which samples its initial state samples
-from, the
-previous output has every output as [`BeforeFirstTimestep`](@ref) again, and `n_timesteps`
-is 0. The trajectories are new ones which start from there, as timestep 0 when the
-[`SaveTrajectories`](@ref) saves the initial timestep values, so trajectories that were read
-before the reset, as in `trajectories = agent.trajectories`, are kept as they were. The
+from, the previous output has every output as [`BeforeFirstTimestep`](@ref) again, and
+`n_timesteps` is 0. The trajectories are new ones which start from there, with it as their
+initial timestep when the [`SaveTrajectories`](@ref) saves it, so trajectories that were
+read before the reset, as in `trajectories = agent.trajectories`, are kept as they were. The
 model, the parameters and the `SaveTrajectories` stay the same.
 
 An instantiated model that was created with a state or a previous output of its own doesn't
@@ -224,11 +223,11 @@ simulate_timestep!(agent, (; reward = 1.0))
 simulate_timestep!(agent, (; reward = 1.0))
 reset!(agent)
 
-agent.state, agent.previous_output, agent.trajectories.states
+agent.state, agent.previous_output, agent.trajectories.states, agent.trajectories.initial_timestep.states
 
 # output
 
-((expected_reward = 0.5,), (choice = BeforeFirstTimestep(),), Any[(expected_reward = 0.5,)])
+((expected_reward = 0.5,), (choice = BeforeFirstTimestep(),), Any[], (expected_reward = 0.5,))
 ```
 """
 function reset!(instantiated_model::InstantiatedModel; rng::AbstractRNG=default_rng())

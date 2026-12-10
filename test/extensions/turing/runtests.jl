@@ -8,8 +8,8 @@ using CognitiveModeling:
 using Test
 using JET: JET
 using Random: Random, Xoshiro
-#For the values of correlation matrices, which are Cholesky factors
-using LinearAlgebra: Cholesky, cholesky
+#For the values of correlation matrices, which are Cholesky factors, and for covariances with one variance
+using LinearAlgebra: Cholesky, cholesky, I
 using Turing
 #For PSIS-LOO of the pointwise log-likelihoods, which PosteriorStats.jl smooths with PSIS.jl
 using PosteriorStats: PosteriorStats

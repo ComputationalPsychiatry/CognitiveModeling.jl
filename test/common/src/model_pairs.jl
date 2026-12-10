@@ -205,6 +205,13 @@ const MODEL_PAIRS = [
         environment_parameters=(; reward_probability=0.8),
     ),
     (;
+        name="StateWithoutInitialValue",
+        model=StateWithoutInitialValue,
+        environment=BaselineEnvironment,
+        cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0),
+        environment_parameters=(; reward_probability=0.8),
+    ),
+    (;
         name="WithSubmodels",
         model=WithSubmodels,
         environment=BaselineEnvironment,
@@ -455,7 +462,9 @@ function sizes_of_timesteps(keywords, n_timesteps)
 end
 
 #Simulates a pair with a kind of distributions, saving everything of both models, with as many of the pair's sizes of
-#timesteps as there are timesteps, and with any other keywords of simulate_session
+#timesteps as there are timesteps, and with any other keywords of simulate_session. Returns the fields of the
+#trajectories with the initial timestep in front of each vector, as with_initial_timestep gives them, so that timestep 0
+#is first, which is how the helpers above take what was saved
 function simulate_pair(
     pair, distributions, who_starts; n_steps=10, rng=Xoshiro(1), simulation_keywords...
 )
@@ -463,18 +472,20 @@ function simulate_pair(
     if haskey(keywords, :timestep_sizes)
         keywords = merge(keywords, (; timestep_sizes=sizes_of_timesteps(keywords, n_steps)))
     end
-    return simulate_session(
-        pair.model(distributions),
-        pair.environment(distributions);
-        who_starts,
-        n_steps,
-        cognitive_parameters=pair.cognitive_parameters,
-        environment_parameters=pair.environment_parameters,
-        rng,
-        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-        save_environment_trajectories=SaveTrajectories(SaveEverything()),
-        keywords...,
-        simulation_keywords...,
+    return with_initial_timestep(
+        simulate_session(
+            pair.model(distributions),
+            pair.environment(distributions);
+            who_starts,
+            n_steps,
+            cognitive_parameters=pair.cognitive_parameters,
+            environment_parameters=pair.environment_parameters,
+            rng,
+            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+            save_environment_trajectories=SaveTrajectories(SaveEverything()),
+            keywords...,
+            simulation_keywords...,
+        ),
     )
 end
 

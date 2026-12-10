@@ -51,7 +51,7 @@ using CognitiveModeling:
     log_density_of_masked_ending
 using CognitiveModeling:
     select_names,
-    saves_initial_timestep_values,
+    saves_initial_timestep,
     map_saved,
     initialize_all_storage,
     store_timestep_values!,
@@ -467,7 +467,7 @@ function timesteps_by_hand(
 
     #Save what is kept from before the first timestep
     initial_saved = select_initial_timestep_values_to_save(
-        Val(saves_initial_timestep_values(session_info.save_cognitive_trajectories)),
+        Val(saves_initial_timestep(session_info.save_cognitive_trajectories)),
         session_info,
         previous,
     )
@@ -477,13 +477,10 @@ function timesteps_by_hand(
         session_info, 1, cognitive_parameters, environment_parameters, previous, evaluation
     )
 
-    #Initialize the storage for what is saved, which starts with timestep 0 when it is kept, and the distributions of the values to condition on
+    #Initialize the storage for what is saved, which starts with the first timestep, and the distributions of the values to condition on
     storage = initialize_all_storage(
-        initial_saved,
-        select_timestep_values_to_save(session_info, timestep_values),
-        n_timesteps,
+        select_timestep_values_to_save(session_info, timestep_values), n_timesteps
     )
-    offset = initial_saved === nothing ? 0 : 1
     distributions = store_distributions_by_hand(
         session_info,
         initialize_distributions_by_hand(session_info, timestep_values),
@@ -502,7 +499,7 @@ function timesteps_by_hand(
                 timestep_values, stopped_before_first, data_continues_after(session_info, 0)
             ),
             2,
-            offset,
+            initial_saved,
             evaluation,
         )
     end
@@ -510,10 +507,11 @@ function timesteps_by_hand(
     #A session whose parameters turned invalid on the first timestep gets a log density of -Inf and ends, keeping nothing of the timestep
     if !parameters_are_valid(timestep_values.parameters_valid)
         evaluation.log_density += -Inf
-        map_saved(vector -> resize!(vector, offset), storage)
+        map_saved(vector -> resize!(vector, 0), storage)
         return saved_trajectories(
             storage,
-            timestep_sizes_until(session_info.saved_timestep_sizes, offset),
+            timestep_sizes_until(session_info.saved_timestep_sizes, 0),
+            initial_saved,
             false,
             0,
             nothing,
@@ -528,7 +526,7 @@ function timesteps_by_hand(
         timestep_values,
         storage,
         distributions,
-        offset,
+        initial_saved,
         evaluation,
     )
 end
@@ -540,7 +538,7 @@ function remaining_timesteps_by_hand(
     timestep_values,
     storage,
     distributions,
-    offset,
+    initial_saved,
     evaluation,
 )
     n_timesteps = session_info.n_timesteps
@@ -565,19 +563,20 @@ function remaining_timesteps_by_hand(
                 distributions,
                 masking_fitted_session_before_timestep(timestep_values, t),
                 t,
-                offset,
+                initial_saved,
                 evaluation,
             )
         end
 
         #Met while the data continues, the parameters can't give it, as when they turn invalid. Otherwise, the session ends here and keeps the timesteps that ran
         if criterion_met
-            map_saved(vector -> resize!(vector, t - 1 + offset), storage)
+            map_saved(vector -> resize!(vector, t - 1), storage)
             if data_continues_after(session_info, t - 1)
                 evaluation.log_density += -Inf
                 return saved_trajectories(
                     storage,
-                    timestep_sizes_until(session_info.saved_timestep_sizes, t - 1 + offset),
+                    timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
+                    initial_saved,
                     session_parameters_valid(timestep_values.parameters_valid, false),
                     t - 1,
                     nothing,
@@ -587,7 +586,7 @@ function remaining_timesteps_by_hand(
                 session_info,
                 storage,
                 distributions,
-                offset,
+                initial_saved,
                 t - 1,
                 session_parameters_valid(timestep_values.parameters_valid, true),
                 t - 1,
@@ -595,7 +594,7 @@ function remaining_timesteps_by_hand(
             )
         end
 
-        #Run the timestep from the values of the one before, and store what it saves as element t + offset
+        #Run the timestep from the values of the one before, and store what it saves as element t
         previous_timestep_values = timestep_values
         timestep_values = run_timestep_both_models_by_hand(
             session_info,
@@ -606,9 +605,7 @@ function remaining_timesteps_by_hand(
             evaluation,
         )
         storage = store_timestep_values!(
-            storage,
-            select_timestep_values_to_save(session_info, timestep_values),
-            t + offset,
+            storage, select_timestep_values_to_save(session_info, timestep_values), t
         )
         distributions = store_distributions_by_hand(
             session_info, distributions, timestep_values
@@ -627,7 +624,7 @@ function remaining_timesteps_by_hand(
                     timestep_values,
                 ),
                 t + 1,
-                offset,
+                initial_saved,
                 evaluation,
             )
         end
@@ -635,10 +632,11 @@ function remaining_timesteps_by_hand(
         #A session whose parameters turned invalid on this timestep gets a log density of -Inf and ends before it
         if !parameters_are_valid(timestep_values.parameters_valid)
             evaluation.log_density += -Inf
-            map_saved(vector -> resize!(vector, t - 1 + offset), storage)
+            map_saved(vector -> resize!(vector, t - 1), storage)
             return saved_trajectories(
                 storage,
-                timestep_sizes_until(session_info.saved_timestep_sizes, t - 1 + offset),
+                timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
+                initial_saved,
                 session_parameters_valid(timestep_values.parameters_valid, true),
                 t - 1,
                 nothing,
@@ -649,7 +647,7 @@ function remaining_timesteps_by_hand(
         session_info,
         storage,
         distributions,
-        offset,
+        initial_saved,
         n_timesteps,
         session_parameters_valid(timestep_values.parameters_valid, true),
         n_timesteps,
@@ -668,7 +666,7 @@ function masked_timesteps_by_hand(
     distributions,
     masking,
     first_timestep,
-    offset,
+    initial_saved,
     evaluation,
 )
     n_timesteps = session_info.n_timesteps
@@ -694,9 +692,7 @@ function masked_timesteps_by_hand(
             evaluation,
         )
         storage = store_timestep_values!(
-            storage,
-            select_timestep_values_to_save(session_info, timestep_values),
-            t + offset,
+            storage, select_timestep_values_to_save(session_info, timestep_values), t
         )
         distributions = store_distributions_by_hand(
             session_info, distributions, timestep_values
@@ -708,7 +704,7 @@ function masked_timesteps_by_hand(
         session_info,
         storage,
         distributions,
-        offset,
+        initial_saved,
         n_timesteps,
         masking.parameters_valid,
         masking.n_timesteps,
@@ -722,7 +718,7 @@ function finish_session_by_hand(
     session_info,
     storage,
     distributions,
-    offset,
+    initial_saved,
     n_stored,
     parameters_valid,
     n_timesteps,
@@ -738,7 +734,8 @@ function finish_session_by_hand(
     end
     return saved_trajectories(
         storage,
-        timestep_sizes_until(session_info.saved_timestep_sizes, n_stored + offset),
+        timestep_sizes_until(session_info.saved_timestep_sizes, n_stored),
+        initial_saved,
         parameters_valid,
         n_timesteps,
         nothing,
@@ -1366,7 +1363,7 @@ const SESSION_BY_HAND_CASES = [
             AgentStarts(),
             REWARDS_BY_HAND;
             save_cognitive_trajectories=SaveTrajectories(;
-                states=:expected_reward, save_initial_timestep_values=false
+                states=:expected_reward, save_initial_timestep=false
             ),
         ),
         x=[0.3, 2.0],

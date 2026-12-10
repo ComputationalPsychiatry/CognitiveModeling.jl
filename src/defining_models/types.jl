@@ -178,10 +178,11 @@ too when the other side hasn't moved yet: a cognitive model when the agent start
 environment model when the environment starts. [`NoValue`](@ref) is different: it says that
 nothing was observed or done on a timestep that did run.
 
-Before the first timestep is timestep 0, which the trajectories of a simulation, of an
-instantiated model and of a fitted session start with when their [`SaveTrajectories`](@ref)
-saves the initial timestep values, as it does by default. Its observation and action are
-this marker unless others are given, and so is its size.
+Before the first timestep is the initial timestep, timestep 0, which the trajectories of a
+simulation, of an instantiated model and of a fitted session keep apart, under
+`initial_timestep`, when their [`SaveTrajectories`](@ref) saves it, as it does by default.
+Its observation and action are this marker unless others are given, and so is its size when
+[`with_initial_timestep`](@ref) puts it in front of the others.
 """
 struct BeforeFirstTimestep <: AbstractNoValue end
 

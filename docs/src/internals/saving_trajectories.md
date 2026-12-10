@@ -54,6 +54,14 @@ Public = false
 Pages = ["saving_trajectories/utility_functions/storage.jl"]
 ```
 
+### Putting the initial timestep in front
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["saving_trajectories/utility_functions/initial_timestep_in_front.jl"]
+```
+
 ### Displaying what is selected and what was saved
 
 ```@autodocs

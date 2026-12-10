@@ -242,7 +242,7 @@ end
             SessionInfo(
                 session;
                 save_cognitive_trajectories=SaveTrajectories(;
-                    outputs=:response, save_initial_timestep_values=false
+                    outputs=:response, save_initial_timestep=false
                 ),
             ),
             DEPENDENT_PARAMETERS,

@@ -109,25 +109,25 @@ chain)` gives for each sample. The trajectories are a [`SessionTrajectories`](@r
 `action_distributions` of the cognitive model, `environment` with the `states`,
 `observations`, `actions` and `observation_distributions` of the environment when the
 session has one, which are empty when it didn't run, and [`NoEnvironment`](@ref) when it has
-none, and `timestep_sizes`. Each is a vector with one element for timestep 0, before the
-first timestep, and one for each timestep that ran. Timestep 0 has the previous observation
-and action, which are [`BeforeFirstTimestep`](@ref) unless others are given,
-`BeforeFirstTimestep()` for every distribution, and the initial states, which can depend on
-the parameters. Element `t + 1` is then timestep `t`, and a [`SaveTrajectories`](@ref) with
-`save_initial_timestep_values = false` leaves timestep 0 out. The returned actions and
-observations are those the models received, with the imputed values. `timestep_sizes` has
-the size of each timestep, after `BeforeFirstTimestep()` for timestep 0 when it is there,
-when anything is selected, and is empty otherwise. `n_timesteps` is the number of timesteps
-that ran, and `last_timestep` is `nothing`. `parameters_valid` is a `Bool`, whether the
-parameters stayed valid, also for models that can't set it in their [`ModelOutput`](@ref),
-since a [`stopping_criterion`](@ref) met while the data continues counts as parameters that
-turned invalid. When a model sets it to `false`, or such a criterion is met, the session
-gives the parameters a log density of `-Inf`, ends before that timestep and scores nothing,
-so the trajectories end before it, and the variables of the later timesteps don't exist for
-that sample, which can keep a sampler from starting, as [`turing_full_model`](@ref)
-describes. Any latent variable in a session, imputed or from a model which samples within a
-timestep, greatly increases the amount of estimated variables, which will generally make
-fitting the model much slower.
+none, and `timestep_sizes`. Each is a vector with one element for each timestep that ran, so
+that element `t` is timestep `t`. What is saved from before the first timestep is under
+`initial_timestep`: the previous observation and action, which are
+[`BeforeFirstTimestep`](@ref) unless others are given, `BeforeFirstTimestep()` for every
+distribution, and the initial states, which can depend on the parameters. A
+[`SaveTrajectories`](@ref) with `save_initial_timestep = false` leaves it out, as `nothing`,
+and [`with_initial_timestep`](@ref) puts it in front of the vectors. The returned actions
+and observations are those the models received, with the imputed values. `timestep_sizes`
+has the size of each timestep when anything is selected, and is empty otherwise.
+`n_timesteps` is the number of timesteps that ran, and `last_timestep` is `nothing`.
+`parameters_valid` is a `Bool`, whether the parameters stayed valid, also for models that
+can't set it in their [`ModelOutput`](@ref), since a [`stopping_criterion`](@ref) met while
+the data continues counts as parameters that turned invalid. When a model sets it to
+`false`, or such a criterion is met, the session gives the parameters a log density of
+`-Inf`, ends before that timestep and scores nothing, so the trajectories end before it, and
+the variables of the later timesteps don't exist for that sample, which can keep a sampler
+from starting, as [`turing_full_model`](@ref) describes. Any latent variable in a session,
+imputed or from a model which samples within a timestep, greatly increases the amount of
+estimated variables, which will generally make fitting the model much slower.
 
 # Examples
 ```julia

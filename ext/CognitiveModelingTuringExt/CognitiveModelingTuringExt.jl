@@ -107,7 +107,7 @@ using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
 using CognitiveModeling:
     select_names,
-    saves_initial_timestep_values,
+    saves_initial_timestep,
     get_timestep_size,
     initialize_storage,
     store_value!

@@ -186,7 +186,8 @@ table.
 - `timestep_sizes=1`: how much time each timestep covers, as in `simulate_session`.
 - `save_cognitive_trajectories::SaveTrajectories=SaveTrajectories()`: which states, inputs,
   outputs and output distributions of `cognitive_model` a fitted session returns, by name,
-  and whether timestep 0 is, as a [`SaveTrajectories`](@ref) in the model's own names.
+  and whether the initial timestep is, as a [`SaveTrajectories`](@ref) in the model's own
+  names.
   Nothing is selected by default. What is returned names them by their role, as `states`,
   `observations`, `actions` and `action_distributions`, as [`simulate_session`](@ref) does.
 - `save_environment_trajectories::SaveTrajectories=SaveTrajectories()`: the same for
@@ -194,8 +195,8 @@ table.
   returned under `environment`. Selecting anything makes the environment run in the session,
   also when nothing is missing, which adds its scores of the observations to the log
   density; with fixed environment parameters they are the same for every value of the
-  cognitive parameters, so the posterior is unchanged. Whether timestep 0 is saved follows
-  `save_cognitive_trajectories`.
+  cognitive parameters, so the posterior is unchanged. Whether the initial timestep is saved
+  follows `save_cognitive_trajectories`.
 - `check_parameter_domains::Bool=true`: whether the parameters of the two models are checked
   against their domains in [`parameter_domains`](@ref) each time the session runs, where a
   value outside its domain throws a [`ParameterDomainError`](@ref), which stops a fit.

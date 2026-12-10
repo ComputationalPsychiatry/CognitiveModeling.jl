@@ -17,33 +17,19 @@ function each_timestep_size(timestep_size, n_steps)
 end
 
 """
-    returned_timestep_sizes(timestep_sizes, n_timesteps, save_initial_timestep_values::Val)
+    returned_timestep_sizes(timestep_sizes, n_timesteps)
 
 Return the sizes of the `n_timesteps` timesteps that were simulated, as a simulation returns
 them. A vector of sizes is cut to those timesteps, since a model can stop a simulation
-early, and starts with [`BeforeFirstTimestep`](@ref) for timestep 0 when
-`save_initial_timestep_values` is `Val(true)`, so that it has an element for each element of
-what is saved. Anything else is returned as it is, since it is the size of every timestep.
-Used by [`simulate_session`](@ref), [`simulate_session!`](@ref) and
-[`saved_timestep_sizes`](@ref).
+early, so that it has an element for each element of what is saved. Anything else is
+returned as it is, since it is the size of every timestep. Used by
+[`simulate_session`](@ref), [`simulate_session!`](@ref) and [`saved_timestep_sizes`](@ref).
 """
-function returned_timestep_sizes(timestep_sizes::AbstractVector, n_timesteps, ::Val{false})
+function returned_timestep_sizes(timestep_sizes::AbstractVector, n_timesteps)
     return timestep_sizes[1:n_timesteps]
 end
 
-function returned_timestep_sizes(timestep_sizes::AbstractVector, n_timesteps, ::Val{true})
-
-    #Create the vector with room for timestep 0, and put the marker and the sizes in it
-    sizes = Vector{Union{BeforeFirstTimestep,eltype(timestep_sizes)}}(
-        undef, n_timesteps + 1
-    )
-    sizes[1] = BeforeFirstTimestep()
-    copyto!(sizes, 2, timestep_sizes, 1, n_timesteps)
-
-    return sizes
-end
-
-function returned_timestep_sizes(timestep_size, n_timesteps, save_initial_timestep_values)
+function returned_timestep_sizes(timestep_size, n_timesteps)
     return timestep_size
 end
 
@@ -51,20 +37,14 @@ end
     saved_timestep_sizes(timestep_sizes, n_steps, save_trajectories)
 
 Return the sizes of `n_steps` timesteps as they are returned with what a session saves: one
-size for each timestep when `save_trajectories` saves anything, after
-[`BeforeFirstTimestep`](@ref) for timestep 0 when it saves the initial timestep values, and
-an empty vector when it saves nothing. Used by [`SessionInfo`](@ref), for the sizes a fitted
-session returns.
+size for each timestep when `save_trajectories` saves anything, and an empty vector when it
+saves nothing. Used by [`SessionInfo`](@ref), for the sizes a fitted session returns.
 """
 function saved_timestep_sizes(timestep_sizes, n_steps, save_trajectories::SaveTrajectories)
-    return returned_timestep_sizes(
-        each_timestep_size(timestep_sizes, n_steps),
-        n_steps,
-        Val(saves_initial_timestep_values(save_trajectories)),
-    )
+    return returned_timestep_sizes(each_timestep_size(timestep_sizes, n_steps), n_steps)
 end
 function saved_timestep_sizes(
-    timestep_sizes, n_steps, ::SaveTrajectories{(),(),(),(),Tsave_initial_timestep_values}
-) where {Tsave_initial_timestep_values}
+    timestep_sizes, n_steps, ::SaveTrajectories{(),(),(),(),Tsave_initial_timestep}
+) where {Tsave_initial_timestep}
     return empty(each_timestep_size(timestep_sizes, 0))
 end

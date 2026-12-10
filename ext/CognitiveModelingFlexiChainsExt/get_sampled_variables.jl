@@ -4,6 +4,7 @@
 function CognitiveModeling.sampled_session_trajectories(
     returned_values::AbstractMatrix,
     sessions_info::MultipleSessionsInfo;
+    with_initial_timestep::Bool=true,
     iter_indices::AbstractVector{<:Integer}=1:size(returned_values, 1),
     chain_indices::AbstractVector{<:Integer}=1:size(returned_values, 2),
 )
@@ -17,7 +18,10 @@ function CognitiveModeling.sampled_session_trajectories(
             entries,
             returned_values,
             (session_id_to_symbol(session_id),),
-            returned_value -> returned_value.saved_trajectories[i],
+            trajectories_to_read(
+                returned_value -> returned_value.saved_trajectories[i],
+                with_initial_timestep,
+            ),
         )
     end
     return chain_of_entries(entries, size(returned_values)...; iter_indices, chain_indices)
@@ -26,6 +30,7 @@ end
 #The returned values of a single session, with every entry named without the symbol name of a session
 function CognitiveModeling.sampled_session_trajectories(
     returned_values::AbstractMatrix;
+    with_initial_timestep::Bool=true,
     iter_indices::AbstractVector{<:Integer}=1:size(returned_values, 1),
     chain_indices::AbstractVector{<:Integer}=1:size(returned_values, 2),
 )
@@ -33,7 +38,12 @@ function CognitiveModeling.sampled_session_trajectories(
     check_returned_values_of_single_session(first(returned_values))
     entries = empty_entries()
     add_session_entries!(
-        entries, returned_values, (), returned_value -> returned_value.saved_trajectories
+        entries,
+        returned_values,
+        (),
+        trajectories_to_read(
+            returned_value -> returned_value.saved_trajectories, with_initial_timestep
+        ),
     )
     return chain_of_entries(entries, size(returned_values)...; iter_indices, chain_indices)
 end
@@ -102,6 +112,34 @@ end
 ### ADDING THE ENTRIES OF EACH SESSION ###
 
 """
+    trajectories_to_read(saved_trajectories_of, with_initial_timestep::Bool)
+
+Return a function that gives the trajectories of one session from the returned value of one
+sample as the chain holds them: what `saved_trajectories_of` gives, with the initial
+timestep in front of each vector when `with_initial_timestep` is `true`, as
+[`initial_timestep_in_front_when_saved`](@ref) puts it, and as they are otherwise. Used by
+[`sampled_session_trajectories`](@ref).
+"""
+function trajectories_to_read(saved_trajectories_of, with_initial_timestep::Bool)
+    with_initial_timestep || return saved_trajectories_of
+    return returned_value ->
+        initial_timestep_in_front_when_saved(saved_trajectories_of(returned_value))
+end
+
+"""
+    initial_timestep_in_front_when_saved(saved_trajectories)
+
+Return the fields of `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample,
+with the initial timestep in front of each vector, as [`with_initial_timestep`](@ref) gives
+them, when the session saved it, and the trajectories as they are when it didn't. Used by
+[`trajectories_to_read`](@ref).
+"""
+function initial_timestep_in_front_when_saved(saved_trajectories::SessionTrajectories)
+    saved_trajectories.initial_timestep === nothing && return saved_trajectories
+    return CognitiveModeling.with_initial_timestep(saved_trajectories)
+end
+
+"""
     add_parameter_entries!(entries, returned_values, prefix, parameters_of)
 
 Add an entry under `prefix` to `entries` for each parameter of one session, where
@@ -128,8 +166,9 @@ end
     add_session_entries!(entries, returned_values, session_prefix, saved_trajectories_of)
 
 Add an entry to `entries` for everything one session saved, where `saved_trajectories_of`
-gives the session's [`SessionTrajectories`](@ref) from the returned value of one sample, and
-`session_prefix` holds the session's symbol name, or nothing for a single session. The
+gives the session's [`SessionTrajectories`](@ref) from the returned value of one sample, or
+their fields with the initial timestep in front of the vectors, and `session_prefix` holds
+the session's symbol name, or nothing for a single session. The
 cognitive model's values are named under the session alone, and the environment's under
 `environment` after it, as [`add_model_entries!`](@ref) names them. When the session gives
 `parameters_valid` as a `Bool`, as every fitted session does, an entry `parameters_valid`
@@ -526,11 +565,12 @@ end
     check_saved_names_not_reserved(saved_trajectories)
 
 Throw an informative error if a state, an observation or an action that the cognitive model
-saved in `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample, is named
-`environment`, when the environment saved something too, which has its entries under that
-name. Used by [`add_session_entries!`](@ref).
+saved in `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample, or their
+fields with the initial timestep in front of the vectors, is named `environment`, when the
+environment saved something too, which has its entries under that name. Used by
+[`add_session_entries!`](@ref).
 """
-function check_saved_names_not_reserved(saved_trajectories::SessionTrajectories)
+function check_saved_names_not_reserved(saved_trajectories)
     saves_anything(saved_trajectories.environment) || return nothing
     for (kind, attribute) in
         ((:observations, "an observation"), (:actions, "an action"), (:states, "a state"))

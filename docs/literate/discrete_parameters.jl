@@ -75,7 +75,7 @@ simulations = map(1:4) do participant
         environment_parameters=(;),
         action_map=NameMap(),
         save_cognitive_trajectories=SaveTrajectories(;
-            inputs=:reward, outputs=:choice, save_initial_timestep_values=false
+            inputs=:reward, outputs=:choice, save_initial_timestep=false
         ),
         rng=Xoshiro(participant),
     )

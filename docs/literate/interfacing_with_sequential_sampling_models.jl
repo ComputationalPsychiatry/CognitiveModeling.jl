@@ -117,7 +117,7 @@ trajectories = simulate_session(
     environment_parameters=(;),
     rng=Xoshiro(1),
     save_cognitive_trajectories=SaveTrajectories(
-        SaveEverything(); save_initial_timestep_values=false
+        SaveEverything(); save_initial_timestep=false
     ),
 )
 trajectories.actions
@@ -142,7 +142,7 @@ function simulate_participant(drift_rate, n_trials, seed)
         environment_parameters=(;),
         rng=Xoshiro(seed),
         save_cognitive_trajectories=SaveTrajectories(
-            SaveEverything(); save_initial_timestep_values=false
+            SaveEverything(); save_initial_timestep=false
         ),
     )
     stimuli = [observation.stimulus for observation in trajectories.observations]

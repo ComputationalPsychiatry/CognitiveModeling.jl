@@ -267,7 +267,7 @@ end
             model,
             flat_parameters;
             save_cognitive_trajectories=SaveTrajectories(;
-                states=:perception, save_initial_timestep_values=false
+                states=:perception, save_initial_timestep=false
             ),
         )
         @test map(state -> state.perception.expected_reward[1], simulation.states) == map(
@@ -290,7 +290,7 @@ end
             model,
             flat_parameters;
             save_cognitive_trajectories=SaveTrajectories(;
-                states, save_initial_timestep_values=false
+                states, save_initial_timestep=false
             ),
         )
         only_change = saving(:perception => :change)
@@ -303,19 +303,21 @@ end
         @test saving(:perception => SaveEverything()).states == everything.states
         #The simulation says that the state is of a submodel, as when all of it is saved
         @test only_change.submodel_states == everything.submodel_states
-        #Timestep 0 has the states that are selected too
-        with_timestep_0 = simulate_with(
+        #The initial timestep has the states that are selected too
+        with_initial = simulate_with(
             model,
             flat_parameters;
             save_cognitive_trajectories=SaveTrajectories(;
                 states=:perception => :expected_reward
             ),
         )
-        @test first(with_timestep_0.states) == (; perception=(; expected_reward=0.5))
-        @test length(with_timestep_0.states) == 6
+        @test with_initial.initial_timestep.states == (; perception=(; expected_reward=0.5))
+        @test length(with_initial.states) == 5
+        @test first(with_initial_timestep(with_initial).states) ==
+            (; perception=(; expected_reward=0.5))
         #The selection is in the type of the SaveTrajectories, so the return type is known
         saving_change = SaveTrajectories(;
-            states=:perception => :change, save_initial_timestep_values=false
+            states=:perception => :change, save_initial_timestep=false
         )
         @inferred simulate_with(
             model, flat_parameters; save_cognitive_trajectories=saving_change
@@ -331,7 +333,7 @@ end
             in_place,
             flat_parameters;
             save_cognitive_trajectories=SaveTrajectories(;
-                states=:perception => :expected_reward, save_initial_timestep_values=false
+                states=:perception => :expected_reward, save_initial_timestep=false
             ),
         )
         @test map(state -> state.perception.expected_reward[1], saved_in_place.states) ==
@@ -341,7 +343,7 @@ end
             flat_parameters;
             save_cognitive_trajectories=SaveTrajectories(;
                 states=:perception => :learning => :expected_reward,
-                save_initial_timestep_values=false,
+                save_initial_timestep=false,
             ),
         )
         @test map(state -> state.perception.learning, nested.states) == in_one.states
@@ -357,9 +359,12 @@ end
             save_trajectories=SaveTrajectories(; states=:perception => :expected_reward),
         )
         simulate_timestep!(agent, (; reward=1.0))
-        @test agent.trajectories.states[1] == (; perception=(; expected_reward=0.5))
-        @test keys(agent.trajectories.states[2].perception) == (:expected_reward,)
-        @test agent.trajectories.states[2].perception.expected_reward ≈ 0.65
+        @test with_initial_timestep(agent.trajectories).states[1] ==
+            (; perception=(; expected_reward=0.5))
+        @test keys(with_initial_timestep(agent.trajectories).states[2].perception) ==
+            (:expected_reward,)
+        @test with_initial_timestep(agent.trajectories).states[2].perception.expected_reward ≈
+            0.65
         #The state itself has all of the submodel's state
         @test keys(agent.state.perception) == (:expected_reward, :change)
     end
@@ -488,7 +493,7 @@ end
             LearnerWithNestedSubmodels(),
             flat_parameters;
             save_cognitive_trajectories=SaveTrajectories(;
-                states=:perception, save_initial_timestep_values=false
+                states=:perception, save_initial_timestep=false
             ),
         )
         @test map(state -> state.perception.learning, saving_perception.states) ==

@@ -28,7 +28,7 @@
             actions=(;),
             action_distributions=(; choice=BernoulliByHand(0.7)),
         )
-        #Timestep 0 has BeforeFirstTimestep for every action distribution
+        #The initial timestep has BeforeFirstTimestep for every action distribution
         previous = (;
             state=(; expected_reward=0.5),
             observation=(; reward=BeforeFirstTimestep()),
@@ -46,24 +46,33 @@
         @test CognitiveModeling.select_initial_timestep_values_to_save(
             Val(false), saving_everything, previous
         ) === nothing
-        #The storage of a simulation takes the arrangement without an environment too: it starts with timestep 0 when it is kept, and later timesteps go in by index
-        storage = CognitiveModeling.initialize_all_storage(initial, saved, 2)
+        #What the session itself selects from before the first timestep
+        initial_selected = CognitiveModeling.select_initial_timestep_values_to_save(
+            Val(true), session_info, previous
+        )
+        @test initial_selected === (;
+            states=(; expected_reward=0.5),
+            observations=(;),
+            actions=(;),
+            action_distributions=(; choice=BeforeFirstTimestep()),
+        )
+        #The storage of a simulation takes the arrangement without an environment too: it has an element for each timestep, which go in by index
+        storage = CognitiveModeling.initialize_all_storage(saved, 2)
         @test keys(storage) == (:states, :observations, :actions, :action_distributions)
-        @test length(storage.action_distributions) == 3 &&
-            storage.action_distributions[1] === (; choice=BeforeFirstTimestep())
-        storage = CognitiveModeling.store_timestep_values!(storage, saved, 3)
-        @test storage.action_distributions[3] === (; choice=BernoulliByHand(0.7)) &&
-            storage.states[3] === (; expected_reward=0.5)
-        @test length(CognitiveModeling.initialize_all_storage(nothing, saved, 2).states) ==
-            2
-        #What is returned has the vectors as they are stored, with the timestep sizes and how the session ended, and no environment
+        @test length(storage.action_distributions) == 2 &&
+            storage.action_distributions[1] === (; choice=BernoulliByHand(0.7))
+        storage = CognitiveModeling.store_timestep_values!(storage, saved, 2)
+        @test storage.action_distributions[2] === (; choice=BernoulliByHand(0.7)) &&
+            storage.states[2] === (; expected_reward=0.5)
+        #What is returned has the vectors as they are stored, with the timestep sizes, what was saved from before the first timestep and how the session ended, and no environment
         returned_trajectories = CognitiveModeling.saved_trajectories(
-            storage, [1, 1, 1], ValidByDefault(), 2, nothing
+            storage, [1, 1], initial_selected, ValidByDefault(), 2, nothing
         )
         @test returned_trajectories isa SessionTrajectories
         @test returned_trajectories.action_distributions === storage.action_distributions
         @test returned_trajectories.environment === NoEnvironment()
-        @test returned_trajectories.timestep_sizes == [1, 1, 1] &&
+        @test returned_trajectories.initial_timestep === initial_selected
+        @test returned_trajectories.timestep_sizes == [1, 1] &&
             returned_trajectories.parameters_valid === ValidByDefault() &&
             returned_trajectories.n_timesteps == 2 &&
             returned_trajectories.last_timestep === nothing
@@ -123,25 +132,28 @@
         @test initial_both.environment.observation_distributions ===
               (; reward=BeforeFirstTimestep()) &&
             initial_both.environment.states === (; level=0.0)
-        storage_both = CognitiveModeling.initialize_all_storage(initial_both, saved_both, 2)
-        storage_both = CognitiveModeling.store_timestep_values!(storage_both, saved_both, 3)
+        storage_both = CognitiveModeling.initialize_all_storage(saved_both, 2)
+        storage_both = CognitiveModeling.store_timestep_values!(storage_both, saved_both, 2)
         returned_both = CognitiveModeling.saved_trajectories(
-            storage_both, [1, 1, 1], false, 2, nothing
+            storage_both, [1, 1], initial_both, false, 2, nothing
         )
         @test returned_both isa SessionTrajectories
         @test keys(returned_both.environment) ==
             (:states, :observations, :actions, :observation_distributions)
-        @test returned_both.environment.states ==
-            [(; level=0.0), (; level=0.3), (; level=0.3)]
+        @test returned_both.environment.states == [(; level=0.3), (; level=0.3)]
+        @test returned_both.initial_timestep.environment.states === (; level=0.0)
         @test returned_both.parameters_valid === false
-        #A session whose environment isn't included gets empty trajectories of it, with an empty NamedTuple for each saved timestep
+        #A session whose environment isn't included gets empty trajectories of it, with an empty NamedTuple for each saved timestep, and for each kind in its initial timestep
         with_empty = CognitiveModeling.with_empty_environment_trajectories(
             returned_trajectories
         )
         @test with_empty isa SessionTrajectories
         @test keys(with_empty.environment) == keys(returned_both.environment)
-        @test with_empty.environment.states == fill((;), 3) &&
-            with_empty.environment.observation_distributions == fill((;), 3)
+        @test with_empty.environment.states == fill((;), 2) &&
+            with_empty.environment.observation_distributions == fill((;), 2)
+        @test with_empty.initial_timestep.environment === (;
+            states=(;), observations=(;), actions=(;), observation_distributions=(;)
+        ) && with_empty.initial_timestep.states === initial_selected.states
         #Everything else stays as it was, as whether the parameters stayed valid
         @test with_empty.states === returned_trajectories.states &&
             with_empty.action_distributions ===
@@ -150,19 +162,20 @@
             with_empty.parameters_valid === ValidByDefault() &&
             with_empty.n_timesteps == 2 &&
             with_empty.last_timestep === nothing
+        #Trajectories without an initial timestep keep none
         with_flag = CognitiveModeling.saved_trajectories(
-            storage, [1, 1, 1], false, 2, nothing
+            storage, [1, 1], nothing, false, 2, nothing
         )
-        @test CognitiveModeling.with_empty_environment_trajectories(with_flag).parameters_valid ===
-            false
+        without_initial = CognitiveModeling.with_empty_environment_trajectories(with_flag)
+        @test without_initial.parameters_valid === false &&
+            without_initial.initial_timestep === nothing
         #A session that ends early has its vectors shortened in place, with or without an environment, and its timestep sizes cut
-        CognitiveModeling.map_saved(vector -> resize!(vector, 2), storage)
-        @test length(storage.states) == 2 && length(storage.action_distributions) == 2
-        CognitiveModeling.map_saved(vector -> resize!(vector, 2), storage_both)
-        @test length(storage_both.states) == 2 &&
-            length(storage_both.environment.states) == 2
-        @test CognitiveModeling.timestep_sizes_until([BeforeFirstTimestep(), 1, 1], 2) ==
-            [BeforeFirstTimestep(), 1]
+        CognitiveModeling.map_saved(vector -> resize!(vector, 1), storage)
+        @test length(storage.states) == 1 && length(storage.action_distributions) == 1
+        CognitiveModeling.map_saved(vector -> resize!(vector, 1), storage_both)
+        @test length(storage_both.states) == 1 &&
+            length(storage_both.environment.states) == 1
+        @test CognitiveModeling.timestep_sizes_until([1, 1], 1) == [1]
         @test CognitiveModeling.timestep_sizes_until(Int[], 2) == Int[]
     end
 end

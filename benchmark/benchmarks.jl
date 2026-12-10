@@ -50,9 +50,7 @@ end
 # Simulated sessions as a table, with a row for each timestep. The first half of the sessions are of group a, and the
 # second half of group b, which learns faster
 function simulate_table(n_sessions, n_timesteps)
-    save_trajectories = SaveTrajectories(
-        SaveEverything(); save_initial_timestep_values=false
-    )
+    save_trajectories = SaveTrajectories(SaveEverything(); save_initial_timestep=false)
     group_of_each_session = [
         session <= n_sessions ÷ 2 ? "a" : "b" for session in 1:n_sessions
     ]

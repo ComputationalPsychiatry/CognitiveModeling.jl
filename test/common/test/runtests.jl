@@ -217,6 +217,15 @@ end
         @test simulation.states[1].expected_reward isa Int
         @test simulation.states[2].expected_reward isa Float64
 
+        #StateWithoutInitialValue has no prediction error before its first timestep, where the state is
+        #BeforeFirstTimestep(), and a number after every timestep
+        simulation = simulate_pair(
+            pair_named("StateWithoutInitialValue"), ByHand(), EnvironmentStarts()
+        )
+        @test simulation.states[1] ===
+            (; expected_reward=0.5, prediction_error=BeforeFirstTimestep())
+        @test all(state -> state.prediction_error isa Float64, simulation.states[2:end])
+
         #StateChangedInPlace saves a copy of its state on every timestep, so the saved states differ
         simulation = simulate_pair(
             pair_named("StateChangedInPlace"), ByHand(), EnvironmentStarts()

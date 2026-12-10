@@ -45,10 +45,11 @@ function chain_sessions(session_columns=:participant)
 end
 
 ## Results made by hand, so that no PPL is needed ##
-#What a session saved, as turing_behavioral_session returns it under saved_trajectories, in a SessionTrajectories: for
-#each kind, a vector over the timesteps from timestep 0, with an empty NamedTuple on every timestep when nothing of that
-#kind is saved, the environment's record under environment when the session has one, and whether the parameters stayed
-#valid, which is the default for models that can't set it
+#What a session saved, as turing_behavioral_session returns it under saved_trajectories, in a SessionTrajectories. Each
+#kind is given as a vector over the timesteps from timestep 0, with an empty NamedTuple on every timestep when nothing
+#of that kind is saved, and the environment's record in the same way when the session has one. The first element of
+#each is kept apart, as the initial timestep, as a session keeps it, so that a chain which puts it in front of the
+#vectors has them as they are given. Whether the parameters stayed valid is the default for models that can't set it
 function saved_by_session(
     n_timesteps;
     observations=fill((;), n_timesteps + 1),
@@ -59,22 +60,30 @@ function saved_by_session(
     parameters_valid=ValidByDefault(),
     submodel_states=(; cognitive_model=(;), environment=(;)),
 )
-    timestep_sizes = Union{BeforeFirstTimestep,Int}[
-        BeforeFirstTimestep();
-        fill(1, n_timesteps)
-    ]
     return SessionTrajectories(
-        states,
-        observations,
-        actions,
-        action_distributions,
-        environment,
-        timestep_sizes,
+        states[2:end],
+        observations[2:end],
+        actions[2:end],
+        action_distributions[2:end],
+        after_initial_timestep(environment),
+        fill(1, n_timesteps),
+        initial_timestep_of(
+            (; states, observations, actions, action_distributions), environment
+        ),
         parameters_valid,
         n_timesteps,
         nothing,
         submodel_states,
     )
+end
+
+#The record of an environment without its first element, and the first element of each vector of what a session saved,
+#with those of its environment under environment when it has one
+after_initial_timestep(environment::NoEnvironment) = environment
+after_initial_timestep(environment::NamedTuple) = map(vector -> vector[2:end], environment)
+initial_timestep_of(saved::NamedTuple, ::NoEnvironment) = map(first, saved)
+function initial_timestep_of(saved::NamedTuple, environment::NamedTuple)
+    return merge(map(first, saved), (; environment=map(first, environment)))
 end
 
 #What an environment's record looks like when it saves its level and the rewards it gave, from timestep 0
@@ -209,6 +218,66 @@ end
         @test entry(chain, "P2.prediction")[1] == [BeforeFirstTimestep(), 0.0]
         @test entry(chain, "P1.action_distributions.prediction")[1] ==
             [BeforeFirstTimestep(), Deterministic(0.0), Deterministic(0.3)]
+    end
+
+    @testset "The vectors start with the initial timestep when it is asked for and was saved, and with the first timestep otherwise" begin
+        #The default puts the initial timestep in front
+        @test isequal(
+            sampled_session_trajectories(
+                FULL_MODEL_RESULTS, chain_sessions(); with_initial_timestep=true
+            ),
+            sampled_session_trajectories(FULL_MODEL_RESULTS, chain_sessions()),
+        )
+        #Without it, element t is timestep t, with the same entries
+        chain = sampled_session_trajectories(
+            FULL_MODEL_RESULTS, chain_sessions(); with_initial_timestep=false
+        )
+        @test entry_names(chain) == entry_names(
+            sampled_session_trajectories(FULL_MODEL_RESULTS, chain_sessions())
+        )
+        @test entry(chain, "P1.expected_value")[2] == [0.0, 0.4]
+        @test entry(chain, "P1.outcome")[1] == [1.0, 0.0]
+        @test entry(chain, "P2.prediction")[1] == [0.0]
+        @test entry(chain, "P1.action_distributions.prediction")[1] ==
+            [Deterministic(0.0), Deterministic(0.3)]
+        #A single session takes the keyword too
+        single = two_samples(
+            single_session_result(
+                (; learning_rate=0.5), saves_expected_values([0.0, 0.0, 0.5])
+            ),
+            single_session_result(
+                (; learning_rate=0.4), saves_expected_values([0.0, 0.0, 0.4])
+            ),
+        )
+        @test entry(sampled_session_trajectories(single), "expected_value")[2] ==
+            [0.0, 0.0, 0.4]
+        @test entry(
+            sampled_session_trajectories(single; with_initial_timestep=false),
+            "expected_value",
+        )[2] == [0.0, 0.4]
+        #Sessions that didn't save the initial timestep have nothing to put in front, with either
+        without_initial(expected_values) = SessionTrajectories(
+            [(; expected_value) for expected_value in expected_values],
+            fill((;), length(expected_values)),
+            fill((;), length(expected_values)),
+            fill((;), length(expected_values)),
+            NoEnvironment(),
+            fill(1, length(expected_values)),
+            nothing,
+            ValidByDefault(),
+            length(expected_values),
+            nothing,
+        )
+        not_saved = two_samples(
+            single_session_result((; learning_rate=0.5), without_initial([0.0, 0.5])),
+            single_session_result((; learning_rate=0.4), without_initial([0.0, 0.4])),
+        )
+        for with_initial_timestep in (true, false)
+            @test entry(
+                sampled_session_trajectories(not_saved; with_initial_timestep),
+                "expected_value",
+            )[2] == [0.0, 0.4]
+        end
     end
 
     @testset "The parameters of the sessions are a chain of their own, with the environment's under environment" begin

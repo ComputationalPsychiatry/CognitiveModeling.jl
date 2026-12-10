@@ -260,7 +260,7 @@ end
                                         cognitive_model, environment, cognitive_parameters,
                                         environment_parameters, save_cognitive_trajectories,
                                         save_environment_trajectories, observation_map,
-                                        action_map, rng, timestep_sizes, n_steps, offset)
+                                        action_map, rng, timestep_sizes, n_steps)
 
 Simulate every timestep from `first_timestep` on, also those after the simulation ended,
 and return what [`simulate_all_timesteps`](@ref) returns, with `masked=Val(true)`. It
@@ -297,7 +297,6 @@ function simulate_remaining_timesteps_masked(
     rng,
     timestep_sizes,
     n_steps,
-    offset,
 )
 
     #Loop through timesteps
@@ -332,7 +331,7 @@ function simulate_remaining_timesteps_masked(
         )
 
         #Store what the timestep saved, which belongs to no simulation once it ended, and count it
-        storage = store_timestep_values!(storage, timestep_values.saved, t + offset)
+        storage = store_timestep_values!(storage, timestep_values.saved, t)
         masking = count_masked_timestep(
             masking,
             timestep_values,

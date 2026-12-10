@@ -35,6 +35,7 @@ export WithStoppingCriterion, DependsOnPreviousOutput, UsesTimestepSize
 export InitialStateFromParameter, SampledInitialState, SamplingWithinTimestep
 export OutputNotEveryTimestep, WithInvalidParameters
 export StateChangedInPlace, StateChangedInPlaceSavedWithDeepcopy, StateChangesType
+export StateWithoutInitialValue
 export WithSubmodels, WithNestedSubmodels, WithSubmodelChangedInPlace
 export LearnsRewards, ChoosesByRewards, PerceivesThroughLearning, LearnsRewardsInPlace
 export BaselineFamily, MethodsFromSupertype
