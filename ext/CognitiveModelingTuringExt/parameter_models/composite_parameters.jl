@@ -1,13 +1,16 @@
 ### SEVERAL PARAMETER MODELS, EACH GIVING SOME OF THE PARAMETERS ###
 
-#Each part gives some of the parameters, under its name if it has one, and they are merged
+#Each part gives some of the parameters, with its variables under its name if it has one, and what the parts give is merged
 Turing.@model function CognitiveModeling.turing_parameters_model(
     parameters_model::CompositeParameters, sessions_info::MultipleSessionsInfo
 )
-    parameters ~ to_submodel(
-        turing_composite_parameters(part_submodels(parameters_model, sessions_info)), false
+    output ~ to_submodel(
+        turing_composite_parameters(
+            part_submodels(parameters_model, sessions_info), parameters_model.parts
+        ),
+        false,
     )
-    return parameters
+    return output
 end
 
 """
@@ -32,28 +35,33 @@ end
 
 #The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
 """
-    turing_composite_parameters(part_submodels)
+    turing_composite_parameters(part_submodels, parts)
 
 Turing.jl model which runs the parameter models of the parts of a
 [`CompositeParameters`](@ref) one at a time: it runs the first of `part_submodels`, a tuple
 with the submodel of each part, as [`part_submodels`](@ref) makes them, and calls itself for
-those after it. It returns the parameters they give merged into one `NamedTuple`, which is
-an error when two give the same parameter. Used by `CompositeParameters`.
+those after it. It returns what they give merged into one [`ParametersModelOutput`](@ref),
+with [`CognitiveModeling.merge_outputs_of_parts`](@ref), which is an error when two give the
+same parameter or the same entry of the additional output. `parts` has the parts
+themselves, in the same order, for the error when the model of one doesn't return a
+`ParametersModelOutput`. Used by `CompositeParameters`.
 """
-Turing.@model function turing_composite_parameters(part_submodels::Tuple)
+Turing.@model function turing_composite_parameters(part_submodels::Tuple, parts::Tuple)
 
-    #The parameters that the first part gives
-    returned_parameters ~ first(part_submodels)
-    parameters_of_first = returned_parameters
+    #What the first part gives, which is a ParametersModelOutput, as the full model checks of a parameter model that isn't a part
+    returned_output ~ first(part_submodels)
+    check_is_parameters_model_output(returned_output, first(parts))
+    output_of_first = returned_output
 
-    #Those of the parts after the first, from this model again
-    returned_parameters ~
-    to_submodel(turing_composite_parameters(Base.tail(part_submodels)), false)
-    return merge_parameters_of_parts(parameters_of_first, returned_parameters)
+    #What the parts after the first give, from this model again
+    returned_output ~ to_submodel(
+        turing_composite_parameters(Base.tail(part_submodels), Base.tail(parts)), false
+    )
+    return merge_outputs_of_parts(output_of_first, returned_output)
 end
 
-Turing.@model function turing_composite_parameters(part_submodels::Tuple{})
-    return (;)
+Turing.@model function turing_composite_parameters(part_submodels::Tuple{}, parts::Tuple{})
+    return ParametersModelOutput((;))
 end
 
 """

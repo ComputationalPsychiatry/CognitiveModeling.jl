@@ -149,7 +149,8 @@ const OPTIONS_VALUES = Dict(
             options_prior(OPTIONS_LEARNING_RATES, OPTIONS_RATING_NOISES) +
               options_by_hand(OPTIONS_LEARNING_RATES, OPTIONS_RATING_NOISES)
         #Each session has its own vector, beside its number
-        parameters = returned(model, OPTIONS_VALUES).cognitive_parameters
+        parameters =
+            returned(model, OPTIONS_VALUES).parameters_model_output.cognitive_parameters
         @test parameters.learning_rates ==
             [OPTIONS_LEARNING_RATES[:, session] for session in 1:3]
         @test parameters.rating_noise == OPTIONS_RATING_NOISES

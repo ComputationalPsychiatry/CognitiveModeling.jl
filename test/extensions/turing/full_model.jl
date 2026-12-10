@@ -7,10 +7,78 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
     learning_rate ~ Beta(2, 2)
     inverse_temperature ~
     filldist(LogNormal(0, 0.5), CognitiveModeling.n_sessions(sessions_info))
-    return (;
+    return ParametersModelOutput((;
         learning_rate=fill(learning_rate, CognitiveModeling.n_sessions(sessions_info)),
         inverse_temperature,
+    ))
+end
+
+#A parameter model of its own which also computes something beside the parameters: the mean of the inverse temperatures
+#of the sessions, and each of them doubled
+struct SharedLearningRateWithMean <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::SharedLearningRateWithMean, sessions_info::MultipleSessionsInfo
+)
+    learning_rate ~ Beta(2, 2)
+    inverse_temperature ~
+    filldist(LogNormal(0, 0.5), CognitiveModeling.n_sessions(sessions_info))
+    return ParametersModelOutput(
+        (;
+            learning_rate=fill(learning_rate, CognitiveModeling.n_sessions(sessions_info)),
+            inverse_temperature,
+        );
+        additional_output=(;
+            mean_inverse_temperature=sum(inverse_temperature) / length(inverse_temperature),
+            doubled_inverse_temperature=2 .* inverse_temperature,
+        ),
     )
+end
+
+#A downstream model of its own: a measurement around the mean that the parameter model computed beside the parameters
+struct MeasuredMean{T} <: AbstractDownstreamModel
+    measurement::T
+end
+Turing.@model function CognitiveModeling.turing_downstream_model(
+    downstream_model::MeasuredMean,
+    sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
+)
+    mean_inverse_temperature =
+        parameters_model_output.additional_output.mean_inverse_temperature
+    downstream_model.measurement ~ Normal(mean_inverse_temperature, 1.0)
+    return mean_inverse_temperature
+end
+
+#A downstream model of its own which samples nothing and returns what it was given, so that the tests see what a full model passes on
+struct ReturnsWhatItReceives <: AbstractDownstreamModel end
+Turing.@model function CognitiveModeling.turing_downstream_model(
+    ::ReturnsWhatItReceives,
+    sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
+)
+    return (; sessions_info, parameters_model_output, saved_trajectories)
+end
+
+#Parameter models of their own which don't return what a parameter model must: the parameters in a NamedTuple alone, and
+#a value of each parameter for two sessions, whatever the number of sessions
+struct ReturnsParametersAlone <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::ReturnsParametersAlone, sessions_info::MultipleSessionsInfo
+)
+    n_sessions = CognitiveModeling.n_sessions(sessions_info)
+    return (;
+        learning_rate=fill(0.3, n_sessions), inverse_temperature=fill(2.0, n_sessions)
+    )
+end
+struct GivesValuesForTwoSessions <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::GivesValuesForTwoSessions, sessions_info::MultipleSessionsInfo
+)
+    return ParametersModelOutput((;
+        learning_rate=[0.3, 0.3], inverse_temperature=[2.0, 2.0]
+    ))
 end
 
 #A downstream model of its own: a measurement for each session regressed on its last expected reward
@@ -19,9 +87,9 @@ struct MeasurementRegression{T} <: AbstractDownstreamModel
 end
 Turing.@model function CognitiveModeling.turing_downstream_model(
     downstream_model::MeasurementRegression,
-    saved_trajectories,
-    cognitive_parameters,
     sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
 )
     slope ~ Normal(0, 1)
     last_expected_rewards = [
@@ -38,9 +106,9 @@ struct NoisyExpectedRewards{T} <: AbstractDownstreamModel
 end
 Turing.@model function CognitiveModeling.turing_downstream_model(
     downstream_model::NoisyExpectedRewards,
-    saved_trajectories,
-    cognitive_parameters,
     sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
 )
     noise ~ truncated(Normal(0, 0.5); lower=0)
     for (session, saved) in enumerate(saved_trajectories)
@@ -391,7 +459,7 @@ end
             sum(logpdf.(Beta(2, 2), learning_rates)) +
               sessions_by_hand(FULL_TABLE, learning_rates, fill(3.0, 3))
         #The fixed values are returned with the parameters of every session
-        @test returned(model, given).cognitive_parameters.inverse_temperature ==
+        @test returned(model, given).parameters_model_output.cognitive_parameters.inverse_temperature ==
             fill(3.0, 3)
         #It is the composite of the parameter model and the fixed values
         by_hand = full_model(
@@ -424,7 +492,7 @@ end
             SharedLearningRate();
             fixed_parameters=(; initial_value=0.3),
         )
-        @test returned(with_own_model, rand(Xoshiro(2), with_own_model)).cognitive_parameters.initial_value ==
+        @test returned(with_own_model, rand(Xoshiro(2), with_own_model)).parameters_model_output.cognitive_parameters.initial_value ==
             fill(0.3, 3)
         @test_throws "fixed_parameters fixes the parameters (:learning_rate,), which the parameter model, a IndependentParameters, gives too. A parameter is either fixed or given by the parameter model." full_model(
             TuringBackend(),
@@ -445,14 +513,13 @@ end
             @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
         )
         returned_value = returned(model, given)
-        @test keys(returned_value) == (
-            :cognitive_parameters,
-            :environment_parameters,
-            :saved_trajectories,
-            :downstream_values,
-        )
-        @test returned_value.environment_parameters === (;)
-        @test returned_value.cognitive_parameters ==
+        @test keys(returned_value) ==
+            (:parameters_model_output, :saved_trajectories, :downstream_values)
+        @test returned_value.parameters_model_output isa ParametersModelOutput
+        #The parameter models that come with the package compute nothing beside the parameters
+        @test returned_value.parameters_model_output.additional_output === (;)
+        @test returned_value.parameters_model_output.environment_parameters === (;)
+        @test returned_value.parameters_model_output.cognitive_parameters ==
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0])
         @test length(returned_value.saved_trajectories) == 3
         @test returned_value.saved_trajectories[2].states[1].expected_reward ≈
@@ -507,7 +574,8 @@ end
         )
         @test loglikelihood(model, given) ≈
             sessions_by_hand(FULL_TABLE, fill(0.3, 3), [1.0, 2.0, 3.0])
-        @test returned(model, given).cognitive_parameters.learning_rate == fill(0.3, 3)
+        @test returned(model, given).parameters_model_output.cognitive_parameters.learning_rate ==
+            fill(0.3, 3)
     end
 
     @testset "A downstream model of its own gets what the sessions saved" begin
@@ -537,6 +605,80 @@ end
         @test loglikelihood(model, given) ≈
             sessions_by_hand(FULL_TABLE, [0.2, 0.3, 0.4], [1.0, 2.0, 3.0]) +
               logpdf(MvNormal(0.8 .* last_expected_rewards, 1.0), measurements)
+    end
+
+    @testset "What a parameter model computes beside the parameters is returned, and given to the downstream model" begin
+        sessions_info = sessions_for_test(; impute_missing_actions=false)
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            SharedLearningRateWithMean();
+            downstream_model=MeasuredMean(2.5),
+        )
+        given = Dict(
+            @varname(parameters_model.learning_rate) => 0.3,
+            @varname(parameters_model.inverse_temperature) => [1.0, 2.0, 3.0],
+        )
+        returned_value = returned(model, given)
+        @test returned_value.parameters_model_output.additional_output ==
+            (; mean_inverse_temperature=2.0, doubled_inverse_temperature=[2.0, 4.0, 6.0])
+        @test returned_value.parameters_model_output.cognitive_parameters ==
+            (; learning_rate=fill(0.3, 3), inverse_temperature=[1.0, 2.0, 3.0])
+        #The downstream model received it: it returns the mean, and scores its measurement around it
+        @test returned_value.downstream_values == 2.0
+        @test loglikelihood(model, given) ≈
+            sessions_by_hand(FULL_TABLE, fill(0.3, 3), [1.0, 2.0, 3.0]) +
+              logpdf(Normal(2.0, 1.0), 2.5)
+        #Without a downstream model it is returned all the same
+        without_downstream = full_model(
+            TuringBackend(), sessions_info, SharedLearningRateWithMean()
+        )
+        @test returned(without_downstream, given).parameters_model_output.additional_output ==
+            returned_value.parameters_model_output.additional_output
+        @test returned(without_downstream, given).downstream_values === nothing
+    end
+
+    @testset "The downstream model receives the sessions' information, the whole output of the parameter model and the saved trajectories" begin
+        sessions_info = sessions_for_test(; impute_missing_actions=false)
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            SharedLearningRateWithMean();
+            downstream_model=ReturnsWhatItReceives(),
+        )
+        given = Dict(
+            @varname(parameters_model.learning_rate) => 0.3,
+            @varname(parameters_model.inverse_temperature) => [1.0, 2.0, 3.0],
+        )
+        returned_value = returned(model, given)
+        received = returned_value.downstream_values
+        @test received.sessions_info === model.args.sessions_info
+        @test received.parameters_model_output isa ParametersModelOutput
+        @test received.parameters_model_output.cognitive_parameters ==
+            (; learning_rate=fill(0.3, 3), inverse_temperature=[1.0, 2.0, 3.0])
+        @test received.parameters_model_output.environment_parameters === (;)
+        @test received.parameters_model_output.additional_output ==
+            (; mean_inverse_temperature=2.0, doubled_inverse_temperature=[2.0, 4.0, 6.0])
+        @test received.saved_trajectories === returned_value.saved_trajectories
+        #The full model returns the output that the downstream model received
+        @test returned_value.parameters_model_output === received.parameters_model_output
+        #A parameter model that computes nothing else gives the downstream model an empty additional output
+        without_more = full_model(
+            TuringBackend(),
+            sessions_info,
+            SharedLearningRate();
+            downstream_model=ReturnsWhatItReceives(),
+        )
+        @test returned(without_more, given).downstream_values.parameters_model_output.additional_output ===
+            (;)
+    end
+
+    @testset "A parameter model returns a ParametersModelOutput, with a value of each parameter for every session" begin
+        sessions_info = sessions_for_test(; impute_missing_actions=false)
+        alone = full_model(TuringBackend(), sessions_info, ReturnsParametersAlone())
+        @test_throws "The model of a parameter model returns a ParametersModelOutput, as in ParametersModelOutput(parameters) with the parameters of every session in a NamedTuple, but that of the ReturnsParametersAlone returned a @NamedTuple{learning_rate::Vector{Float64}, inverse_temperature::Vector{Float64}}." alone()
+        for_two = full_model(TuringBackend(), sessions_info, GivesValuesForTwoSessions())
+        @test_throws "The parameter model gave 2 values of learning_rate and 2 values of inverse_temperature, but there are 3 sessions. Each parameter has one value for every session, in the order of the sessions." for_two()
     end
 
     @testset "A downstream model reads the state after each timestep from what the sessions saved, and a fit recovers its noise with the learning rates" begin
@@ -723,7 +865,7 @@ end
         )
         @test isempty(keys(rand(Xoshiro(1), same)))
         @test logjoint(same, (;)) ≈ sessions_by_hand(FULL_TABLE, fill(0.3, 3), fill(2.0, 3))
-        @test returned(same, (;)).cognitive_parameters ==
+        @test returned(same, (;)).parameters_model_output.cognitive_parameters ==
             (; learning_rate=fill(0.3, 3), inverse_temperature=fill(2.0, 3))
         #By session, the values are found by the session's data identifier, in any order
         by_session = saving_full_model(
@@ -737,7 +879,7 @@ end
         @test isempty(keys(rand(Xoshiro(1), by_session)))
         @test logjoint(by_session, (;)) ≈
             sessions_by_hand(FULL_TABLE, [0.2, 0.3, 0.4], [1.0, 2.0, 3.0])
-        @test returned(by_session, (;)).cognitive_parameters ==
+        @test returned(by_session, (;)).parameters_model_output.cognitive_parameters ==
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0])
         #A session without values is an error when the model is made, since the values are looked up then
         @test_logs SAVING_WARNING @test_throws "SessionwiseFixedParameters has no parameters for the session S3." full_model(
@@ -799,7 +941,23 @@ end
             @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
             @varname(parameters_model.environment__mean_reward.shared) => 0.6,
         )
-        @test returned(shared, given).environment_parameters == (; mean_reward=fill(0.6, 3))
+        @test returned(shared, given).parameters_model_output.environment_parameters ==
+            (; mean_reward=fill(0.6, 3))
+        #The downstream model gets them in the output of the parameter model, apart from those of the cognitive model and without the prefix
+        with_downstream = full_model(
+            TuringBackend(),
+            sessions_info,
+            (
+                IndependentParameters(FULL_PRIORS),
+                IdenticalParameters((; environment__mean_reward=Normal(0, 1))),
+            );
+            downstream_model=ReturnsWhatItReceives(),
+        )
+        received = returned(with_downstream, given).downstream_values
+        @test received.parameters_model_output.environment_parameters ==
+            (; mean_reward=fill(0.6, 3))
+        @test received.parameters_model_output.cognitive_parameters ==
+            (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0])
         by_session = full_model(
             TuringBackend(),
             sessions_info,
@@ -812,13 +970,13 @@ end
                 )),
             ),
         )
-        @test returned(by_session, given).environment_parameters ==
+        @test returned(by_session, given).parameters_model_output.environment_parameters ==
             (; mean_reward=[0.1, 0.2, 0.3])
         #Without environment parameters there are none
         @test returned(
             full_model(TuringBackend(), sessions_info, IndependentParameters(FULL_PRIORS)),
             given,
-        ).environment_parameters === (;)
+        ).parameters_model_output.environment_parameters === (;)
     end
 
     @testset "IdenticalParameters gives every session the same sampled cognitive parameters, as name.shared" begin
@@ -836,7 +994,7 @@ end
             sessions_by_hand(FULL_TABLE, fill(0.3, 3), fill(2.0, 3))
         @test logprior(model, given) ≈
             logpdf(Beta(2, 2), 0.3) + logpdf(LogNormal(0, 0.5), 2.0)
-        @test returned(model, given).cognitive_parameters ==
+        @test returned(model, given).parameters_model_output.cognitive_parameters ==
             (; learning_rate=fill(0.3, 3), inverse_temperature=fill(2.0, 3))
         chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
         @test Set(Turing.FlexiChains.parameters(chain)) == Set([
@@ -984,7 +1142,9 @@ end
         ])
         returned_values = returned(model, chain)
         @test length(returned_values) == 50
-        @test length(returned_values[1].cognitive_parameters.learning_rate) == 3
+        @test length(
+            returned_values[1].parameters_model_output.cognitive_parameters.learning_rate
+        ) == 3
         @test [
             length(session.states) for session in returned_values[1].saved_trajectories
         ] == [3, 2, 4]
@@ -1047,6 +1207,8 @@ end
         rejected_value = returned(model, rejected)
         @test rejected_value.downstream_values === nothing &&
             rejected_value.saved_trajectories[2].parameters_valid === false
+        #What the parameter model computed beside the parameters is among the rest, empty for this one
+        @test rejected_value.parameters_model_output.additional_output === (;)
         accepted = Dict(
             @varname(parameters_model.learning_rate.sessions) => fill(0.3, 3),
             @varname(downstream_model.slope) => 0.8,
@@ -1217,7 +1379,8 @@ end
         ] == [3, 2, 4]
         @test returned(unsaved, chain)[1].saved_trajectories[1].states == fill((;), 3)
         #The first state of each session follows from the initial one, and the parameters are the chain's
-        learning_rates = returned_values[1].cognitive_parameters.learning_rate
+        learning_rates =
+            returned_values[1].parameters_model_output.cognitive_parameters.learning_rate
         @test returned_values[1].saved_trajectories[1].initial_timestep.states ==
             (; expected_reward=0.5)
         @test returned_values[1].saved_trajectories[1].states[1].expected_reward ≈

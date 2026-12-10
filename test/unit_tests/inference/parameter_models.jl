@@ -1274,13 +1274,89 @@ end
         )
         with_own = CompositeParameters(sampled, ParametersModelOfOwn())
         @test CognitiveModeling.parameter_names(with_own) === nothing
-        #What the parts give is merged when it runs, where the others are checked
-        @test CognitiveModeling.merge_parameters_of_parts(
-            (; probability=[0.2, 0.3]), (; scale=[2.0, 2.0])
+        #What the parts give of one kind is merged when it runs, where the others are checked
+        @test CognitiveModeling.merge_entries_of_parts(
+            (; probability=[0.2, 0.3]), (; scale=[2.0, 2.0]), "parameters", "parameter"
         ) == (; probability=[0.2, 0.3], scale=[2.0, 2.0])
-        @test_throws "Two parts of CompositeParameters give the parameters (:scale,). Each parameter must come from one part." CognitiveModeling.merge_parameters_of_parts(
-            (; probability=[0.2], scale=[1.0]), (; scale=[2.0])
+        @test_throws "Two parts of CompositeParameters give the parameters (:scale,). Each parameter must come from one part." CognitiveModeling.merge_entries_of_parts(
+            (; probability=[0.2], scale=[1.0]), (; scale=[2.0]), "parameters", "parameter"
         )
+        @test @inferred(
+            CognitiveModeling.merge_entries_of_parts(
+                (; probability=[0.2]), (; scale=[2.0]), "parameters", "parameter"
+            )
+        ) == (; probability=[0.2], scale=[2.0])
+        @test_throws ArgumentError CognitiveModeling.throw_parts_give_same_entries(
+            (:scale,), "parameters", "parameter"
+        )
+        #The names that both have are found when the code is compiled, in the order of the first
+        @test @inferred(
+            CognitiveModeling.names_in_both(
+                (; probability=1, scale=2, bias=3), (; bias=4, noise=5, probability=6)
+            )
+        ) === (:probability, :bias)
+        @test CognitiveModeling.names_in_both((; probability=1), (; scale=2)) === ()
+        @test CognitiveModeling.names_in_both((;), (; scale=2)) === ()
+        allocated_by_merge(entries, other_entries) = @allocated(
+            CognitiveModeling.merge_entries_of_parts(
+                entries, other_entries, "parameters", "parameter"
+            )
+        )
+        allocated_by_merge((; probability=[0.2]), (; scale=[2.0]))
+        @test allocated_by_merge((; probability=[0.2]), (; scale=[2.0])) == 0
+    end
+
+    @testset "What the parts of a CompositeParameters return is merged, with one rule for the parameters and for what they computed beside them" begin
+        given_by_first = ParametersModelOutput((; probability=[0.2, 0.3]))
+        given_by_second = ParametersModelOutput((;
+            scale=[2.0, 2.0], environment__reward_probability=[0.7, 0.8]
+        ))
+        merged_parameters = CognitiveModeling.merge_outputs_of_parts(
+            given_by_first, given_by_second
+        )
+        @test merged_parameters.cognitive_parameters ==
+            (; probability=[0.2, 0.3], scale=[2.0, 2.0])
+        @test merged_parameters.environment_parameters == (; reward_probability=[0.7, 0.8])
+        @test merged_parameters.additional_output === (;)
+
+        #What the parts computed beside their parameters is merged as it is, whether or not a part has a name
+        with_mean = ParametersModelOutput(
+            (; probability=[0.2, 0.3]); additional_output=(; mean_probability=0.25)
+        )
+        with_sum = ParametersModelOutput(
+            (; scale=[2.0, 2.0]); additional_output=(; sum_of_scales=4.0)
+        )
+        @test CognitiveModeling.merge_outputs_of_parts(with_mean, given_by_second).additional_output ===
+            (; mean_probability=0.25)
+        merged = CognitiveModeling.merge_outputs_of_parts(
+            with_mean,
+            CognitiveModeling.merge_outputs_of_parts(with_sum, ParametersModelOutput((;))),
+        )
+        @test merged.cognitive_parameters == (; probability=[0.2, 0.3], scale=[2.0, 2.0])
+        @test merged.additional_output === (; mean_probability=0.25, sum_of_scales=4.0)
+        @test @inferred(CognitiveModeling.merge_outputs_of_parts(with_mean, with_sum)) isa
+            ParametersModelOutput
+
+        #Two parts can't give the same parameter, of either model, or the same entry of the additional output
+        @test_throws "Two parts of CompositeParameters give the parameters (:probability,). Each parameter must come from one part." CognitiveModeling.merge_outputs_of_parts(
+            with_mean, given_by_first
+        )
+        @test_throws "Two parts of CompositeParameters give the parameters of the environment (:reward_probability,). Each parameter must come from one part." CognitiveModeling.merge_outputs_of_parts(
+            given_by_second,
+            ParametersModelOutput((; environment__reward_probability=[0.1, 0.2])),
+        )
+        @test_throws "Two parts of CompositeParameters give the additional outputs (:mean_probability,). Each entry of the additional output must come from one part." CognitiveModeling.merge_outputs_of_parts(
+            with_mean,
+            ParametersModelOutput(
+                (; scale=[2.0, 2.0]); additional_output=(; mean_probability=0.5)
+            ),
+        )
+    end
+
+    @testset "A tuple or a NamedTuple of parameter models is made into a CompositeParameters" begin
+        sampled = IndependentParameters((; probability=1))
+        fixed = FixedParameters((; scale=2.0))
+        composite = CompositeParameters(sampled, fixed)
         #A tuple of parameter models is made into a composite of them, a NamedTuple into one with each part under its name, and anything else is left as it is
         @test CognitiveModeling.as_parameters_model(sampled) === sampled
         @test CognitiveModeling.as_parameters_model((sampled, fixed)) === composite

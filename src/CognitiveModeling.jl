@@ -66,6 +66,7 @@ include("inference/utility_functions/within_models/to_condition_on.jl")
 include("inference/utility_functions/within_models/save_fitted_session_trajectories.jl")
 include("inference/utility_functions/within_models/mask_fitted_timesteps.jl")
 include("inference/utility_functions/within_models/split_parameters_of_models.jl")
+include("inference/utility_functions/within_models/check_parameters_model_output.jl")
 include("inference/utility_functions/workflow_and_postprocessing/with_save_trajectories.jl")
 include(
     "inference/utility_functions/workflow_and_postprocessing/sessions_with_other_data.jl"
@@ -101,6 +102,7 @@ export simulate_session, simulate_session!, simulate_timestep, simulate_timestep
 export SessionInfo, MultipleSessionsInfo, NoEnvironment
 export decondition_sessions, condition_sessions
 export AbstractParametersModel,
+    ParametersModelOutput,
     NoParameters,
     FixedParameters,
     SessionwiseFixedParameters,

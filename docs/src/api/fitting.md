@@ -19,7 +19,7 @@ Pages = ["fitting.md"]
 Modules = [CognitiveModeling]
 Private = false
 Pages = ["inference/types.jl"]
-Filter = t -> t !== AbstractParametersModel
+Filter = t -> t !== AbstractParametersModel && t !== ParametersModelOutput
 ```
 
 ## The models of an inference backend

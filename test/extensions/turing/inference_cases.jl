@@ -62,8 +62,12 @@ function test_reading_the_fit(case, model, chain)
         for name in keys(case.cognitive_parameters)
             variable = chain_variable(parameters, "$session_id.$name")
             variable === nothing && continue
-            @test vec(parameters[variable]) ==
-                vec(map(values -> values.cognitive_parameters[name][i], returned_values))
+            @test vec(parameters[variable]) == vec(
+                map(
+                    values -> values.parameters_model_output.cognitive_parameters[name][i],
+                    returned_values,
+                ),
+            )
         end
         for name in keys(session.actions)
             variable = chain_variable(trajectories, "$session_id.$name")
@@ -125,8 +129,8 @@ end
         @test logjoint(model, values) ≈
             parameter_model_log_density(case, values) + sessions_log_density_by_hand(
             case,
-            returned_values.cognitive_parameters,
-            returned_values.environment_parameters,
+            returned_values.parameters_model_output.cognitive_parameters,
+            returned_values.parameters_model_output.environment_parameters,
             values;
             sessions_info=model.args.sessions_info,
         )

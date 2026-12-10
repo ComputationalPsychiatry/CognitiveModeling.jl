@@ -81,7 +81,7 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
             @varname(parameters_model.choice_probabilities.shared) => [0.2, 0.3, 0.5]
         )
         #Every session has the same vector, and the lapse rate takes its default in the sessions
-        parameters = returned(model, values).cognitive_parameters
+        parameters = returned(model, values).parameters_model_output.cognitive_parameters
         @test parameters.choice_probabilities == fill([0.2, 0.3, 0.5], 3)
         @test logjoint(model, values) ≈
             logpdf(Dirichlet(ones(3)), [0.2, 0.3, 0.5]) +
@@ -104,7 +104,7 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
             @varname(parameters_model.choice_probabilities.sessions) =>
                 reduce(hcat, CHOICE_PROBABILITIES),
         )
-        parameters = returned(model, values).cognitive_parameters
+        parameters = returned(model, values).parameters_model_output.cognitive_parameters
         @test parameters.choice_probabilities == CHOICE_PROBABILITIES
         @test all(vector -> vector isa Vector{Float64}, parameters.choice_probabilities)
         @test logjoint(model, values) ≈
@@ -147,7 +147,8 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
                 ),
             )
             @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
-            parameters = returned(model, values).cognitive_parameters
+            parameters =
+                returned(model, values).parameters_model_output.cognitive_parameters
             @test parameters.choice_probabilities == CHOICE_PROBABILITIES
             @test logjoint(model, values) ≈
                 prior +
@@ -170,7 +171,7 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
                 reduce(hcat, CHOICE_PROBABILITIES),
             @varname(parameters_model.lapse_rate.shared) => 0.1,
         )
-        parameters = returned(model, values).cognitive_parameters
+        parameters = returned(model, values).parameters_model_output.cognitive_parameters
         @test parameters.choice_probabilities == CHOICE_PROBABILITIES
         @test parameters.lapse_rate == fill(0.1, 3)
         @test logjoint(model, values) ≈

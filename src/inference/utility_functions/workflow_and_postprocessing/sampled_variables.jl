@@ -42,13 +42,16 @@ end
 ## The variables of the parts of a full model, read from a chain of FlexiChains.jl ##
 
 """
-    variables_of_parameters_model(chain, parameters_model)
+    variables_of_parameters_model(chain, parameters_model, additional_outputs=nothing)
 
 Return the variables under `parameters_model` in `chain`, a `FlexiChain` of a full model's
 variables, without that name, as [`sampled_parameters_model`](@ref) gives them, with the
-samples of `chain`. The type of `parameters_model` is named in the error when it has no
-variables in `chain`. The package's extension for FlexiChains.jl has its method, and each
-inference backend calls it from its method of `sampled_parameters_model`.
+samples of `chain`. `additional_outputs` has what the parameter model computed beside the
+parameters for every sample, each a `NamedTuple`, as the full model returns it, whose
+entries are added under `additional_output`, or `nothing` to add none. The type of
+`parameters_model` is named in the error when it has no variables in `chain` and nothing is
+added. The package's extension for FlexiChains.jl has its method, and each inference backend
+calls it from its method of `sampled_parameters_model`.
 """
 function variables_of_parameters_model end
 

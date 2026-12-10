@@ -1125,3 +1125,74 @@ end
     @test isbitstype(NoDownstreamModel) && isbitstype(NoEnvironment)
     @test isbitstype(SerialSessions) && isbitstype(ParallelSessions)
 end
+
+@testset "ParametersModelOutput" begin
+    @testset "It holds the parameters of every session, and anything else that the parameter model computes" begin
+        parameters = (; learning_rate=[0.1, 0.2])
+        output = ParametersModelOutput(parameters)
+        @test output.cognitive_parameters === parameters
+        @test output.environment_parameters === (;)
+        @test output.additional_output === (;)
+        with_more = ParametersModelOutput(
+            parameters; additional_output=(; mean_learning_rate=0.15)
+        )
+        @test with_more.cognitive_parameters === parameters
+        @test with_more.additional_output === (; mean_learning_rate=0.15)
+        @test with_more isa ParametersModelOutput{
+            typeof(parameters),@NamedTuple{},@NamedTuple{mean_learning_rate::Float64}
+        }
+        @test fieldnames(ParametersModelOutput) ==
+            (:cognitive_parameters, :environment_parameters, :additional_output)
+        #An entry of the additional output can be anything, and a model that gives no parameters gives an empty NamedTuple
+        @test ParametersModelOutput(
+            (;); additional_output=(; counts=[1, 2], nested=(; a=1))
+        ).additional_output == (; counts=[1, 2], nested=(; a=1))
+        @test ParametersModelOutput((;)) === ParametersModelOutput((;))
+        @test ParametersModelOutput((;)).cognitive_parameters === (;)
+        #A parameter whose value is a vector has a vector of them
+        @test ParametersModelOutput((; probabilities=[[0.5, 0.5], [0.2, 0.8]])).cognitive_parameters.probabilities[2] ==
+            [0.2, 0.8]
+        @test @inferred(
+            ParametersModelOutput(parameters; additional_output=(; mean=1.0))
+        ) isa ParametersModelOutput
+    end
+
+    @testset "It splits the parameters into those of the cognitive model and those of the environment, whose names start with environment__" begin
+        output = ParametersModelOutput((;
+            learning_rate=[0.1, 0.2],
+            environment__reward_probability=[0.7, 0.8],
+            inverse_temperature=[1.0, 2.0],
+            environment__volatility=[0.3, 0.4],
+        ))
+        @test output.cognitive_parameters ==
+            (; learning_rate=[0.1, 0.2], inverse_temperature=[1.0, 2.0])
+        @test output.environment_parameters ==
+            (; reward_probability=[0.7, 0.8], volatility=[0.3, 0.4])
+        #The split is decided when the code is compiled, and keeps the vectors as they are
+        learning_rates = [0.1, 0.2]
+        split = @inferred ParametersModelOutput((;
+            learning_rate=learning_rates, environment__reward_probability=[0.7, 0.8]
+        ))
+        @test split.cognitive_parameters.learning_rate === learning_rates
+        #The parameters as they are kept, already split, with the additional output, as what several parameter models gave together is made
+        already_split = @inferred ParametersModelOutput(
+            (; learning_rate=[0.1]), (; reward_probability=[0.7]), (; mean=0.1)
+        )
+        @test already_split.cognitive_parameters == (; learning_rate=[0.1])
+        @test already_split.environment_parameters == (; reward_probability=[0.7])
+        @test already_split.additional_output === (; mean=0.1)
+    end
+
+    @testset "The parameters are named, each with a vector, and the additional output is named" begin
+        @test_throws MethodError ParametersModelOutput([0.1, 0.2])
+        @test_throws "Each parameter of a ParametersModelOutput is a vector with one value for every session, but learning_rate is a Float64." ParametersModelOutput((;
+            learning_rate=0.1
+        ))
+        @test_throws "The additional output of a ParametersModelOutput is a NamedTuple with a name for each value, as in additional_output = (; predictions = predictions), but it was given a Vector{Int64}." ParametersModelOutput(
+            (; learning_rate=[0.1]); additional_output=[1, 2]
+        )
+        @test_throws "but it was given a Nothing." ParametersModelOutput(
+            (;); additional_output=nothing
+        )
+    end
+end

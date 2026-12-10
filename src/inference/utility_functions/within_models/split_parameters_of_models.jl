@@ -55,7 +55,7 @@ parameter, split into those of the cognitive model and those of the environment 
 `NamedTuple` with `cognitive_parameters` and `environment_parameters`. A parameter whose
 name starts with [`ENVIRONMENT_PARAMETER_PREFIX`](@ref) is the environment's, under its name
 without it, and every other is the cognitive model's, under its name. Each keeps its order.
-Used by the full models of the inference backends.
+Used by [`ParametersModelOutput`](@ref).
 
 # Examples
 ```jldoctest

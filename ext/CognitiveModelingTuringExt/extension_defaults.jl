@@ -67,9 +67,9 @@ end
 #Without a downstream model, nothing is sampled after the sessions
 Turing.@model function CognitiveModeling.turing_downstream_model(
     ::NoDownstreamModel,
-    saved_trajectories,
-    cognitive_parameters,
     sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
 )
     return nothing
 end
@@ -79,7 +79,7 @@ function CognitiveModeling.turing_parameters_model(
     parameters_model::AbstractParametersModel, sessions_info::MultipleSessionsInfo
 )
     return error(
-        "There is no turing_parameters_model method for a parameter model of type $(typeof(parameters_model)). Each parameter model must define Turing.@model function CognitiveModeling.turing_parameters_model(parameters_model::$(typeof(parameters_model)), sessions_info::MultipleSessionsInfo), which returns a NamedTuple with one vector for each parameter.",
+        "There is no turing_parameters_model method for a parameter model of type $(typeof(parameters_model)). Each parameter model must define Turing.@model function CognitiveModeling.turing_parameters_model(parameters_model::$(typeof(parameters_model)), sessions_info::MultipleSessionsInfo), which returns a ParametersModelOutput with one vector for each parameter.",
     )
 end
 
@@ -97,21 +97,21 @@ end
 #Informative error for a downstream model without a method of its own
 function CognitiveModeling.turing_downstream_model(
     downstream_model::AbstractDownstreamModel,
-    saved_trajectories,
-    cognitive_parameters,
     sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
 )
     return error(
-        "There is no turing_downstream_model method for a downstream model of type $(typeof(downstream_model)). Each downstream model must define Turing.@model function CognitiveModeling.turing_downstream_model(downstream_model::$(typeof(downstream_model)), saved_trajectories, cognitive_parameters, sessions_info::MultipleSessionsInfo).",
+        "There is no turing_downstream_model method for a downstream model of type $(typeof(downstream_model)). Each downstream model must define Turing.@model function CognitiveModeling.turing_downstream_model(downstream_model::$(typeof(downstream_model)), sessions_info::MultipleSessionsInfo, parameters_model_output, saved_trajectories).",
     )
 end
 
 #Informative error for something that isn't a downstream model
 function CognitiveModeling.turing_downstream_model(
     downstream_model,
-    saved_trajectories,
-    cognitive_parameters,
     sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
 )
     return throw(
         ArgumentError(

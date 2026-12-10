@@ -56,7 +56,8 @@ end
         )
         @test size(chain, 1) == 60
         sampled_parameters = map(
-            sampled -> sampled.cognitive_parameters, returned(model, chain)
+            sampled -> sampled.parameters_model_output.cognitive_parameters,
+            returned(model, chain),
         )
         @test all(
             parameters -> parameters.uses_rewards isa Vector{Bool}, sampled_parameters

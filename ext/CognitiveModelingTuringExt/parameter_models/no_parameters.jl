@@ -4,5 +4,5 @@
 Turing.@model function CognitiveModeling.turing_parameters_model(
     ::NoParameters, sessions_info::MultipleSessionsInfo
 )
-    return (;)
+    return ParametersModelOutput((;))
 end

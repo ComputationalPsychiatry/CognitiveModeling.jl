@@ -836,14 +836,98 @@ prefix `environment__`, as in `environment__reward_probability`. The package com
 
 # Implementation
 Create a subtype, and for each inference backend it is used with, add a method of that
-backend's function for parameter models, as the backend's documentation describes. A method
-of [`CognitiveModeling.parameter_names`](@ref) lets the parameters it gives be checked
-before a fit, and a method of [`CognitiveModeling.prepare_parameters_model`](@ref) lets it
-work out once, before the backend's model is made, what doesn't change between evaluations.
-A model which only gives values, and estimates nothing, adds a method of
+backend's function for parameter models, as the backend's documentation describes, whose
+model returns a [`ParametersModelOutput`](@ref). A method of
+[`CognitiveModeling.parameter_names`](@ref) lets the parameters it gives be checked before a
+fit, and a method of [`CognitiveModeling.prepare_parameters_model`](@ref) lets it work out
+once, before the backend's model is made, what doesn't change between evaluations. A model
+which only gives values, and estimates nothing, adds a method of
 [`CognitiveModeling.estimates_parameters`](@ref).
 """
 abstract type AbstractParametersModel end
+
+"""
+    ParametersModelOutput(parameters::NamedTuple; additional_output=(;))
+
+What a parameter model returns in a full model: the parameters of every session, and
+anything else that it computes. It keeps the parameters of the cognitive model under
+`cognitive_parameters`, those of the environment model under `environment_parameters`,
+under their names without the prefix `environment__`, and the rest under
+`additional_output`. The sessions get the parameters, and the downstream model of the full
+model gets the whole output, which the full model returns as `parameters_model_output`.
+
+# Arguments
+- `parameters::NamedTuple`: the parameters of every session, with one entry for each
+  parameter, named as the model names it, a parameter of the environment model with the
+  prefix `environment__`, and a vector in each with one value for every session, in the
+  order of the sessions. A parameter model that gives no parameters gives an empty
+  `NamedTuple`, `(;)`.
+- `additional_output=(;)`: anything else that the parameter model computes, in a
+  `NamedTuple` with a name for each value, such as the predictions of a regression.
+  [`sampled_parameters_model`](@ref) gives its entries for every sample of a fit. A
+  parameter model that computes nothing else leaves the default, which is empty.
+
+# Examples
+```jldoctest
+julia> output = ParametersModelOutput((;
+           learning_rate = [0.1, 0.2], environment__reward_probability = [0.7, 0.8]
+       ));
+
+julia> output.cognitive_parameters
+(learning_rate = [0.1, 0.2],)
+
+julia> output.environment_parameters
+(reward_probability = [0.7, 0.8],)
+
+julia> output.additional_output
+NamedTuple()
+
+julia> ParametersModelOutput(
+           (; learning_rate = [0.1, 0.2]); additional_output = (; mean_learning_rate = 0.15)
+       ).additional_output
+(mean_learning_rate = 0.15,)
+```
+"""
+struct ParametersModelOutput{
+    Tcognitive_parameters<:NamedTuple,
+    Tenvironment_parameters<:NamedTuple,
+    Tadditional_output<:NamedTuple,
+}
+    cognitive_parameters::Tcognitive_parameters
+    environment_parameters::Tenvironment_parameters
+    additional_output::Tadditional_output
+
+    #Takes the parameters of both models in one NamedTuple, as a parameter model names them, each with a vector of values, and splits them into those of the cognitive model and those of the environment, which is decided when the code is compiled
+    function ParametersModelOutput(parameters::NamedTuple; additional_output=(;))
+        check_parameters_are_vectors(parameters)
+        check_additional_output_has_names(additional_output)
+        parameters_of_models = split_parameters_of_models(parameters)
+        return new{
+            typeof(parameters_of_models.cognitive_parameters),
+            typeof(parameters_of_models.environment_parameters),
+            typeof(additional_output),
+        }(
+            parameters_of_models.cognitive_parameters,
+            parameters_of_models.environment_parameters,
+            additional_output,
+        )
+    end
+
+    #Takes the parameters as they are kept, already split, for what several parameter models gave together
+    function ParametersModelOutput(
+        cognitive_parameters::NamedTuple,
+        environment_parameters::NamedTuple,
+        additional_output::NamedTuple,
+    )
+        return new{
+            typeof(cognitive_parameters),
+            typeof(environment_parameters),
+            typeof(additional_output),
+        }(
+            cognitive_parameters, environment_parameters, additional_output
+        )
+    end
+end
 
 ## Types for what runs after the sessions in a full model ##
 

@@ -21,6 +21,7 @@ Pages = ["parameter_models.md"]
 
 ```@docs
 AbstractParametersModel
+ParametersModelOutput
 ```
 
 ```@autodocs
