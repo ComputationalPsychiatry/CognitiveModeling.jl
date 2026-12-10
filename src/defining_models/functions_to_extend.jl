@@ -75,10 +75,12 @@ each a context with its own parameters, as `AbstractSubmodel` shows.
 Every model must add a method of this function, which throws an error otherwise. It returns
 a `NamedTuple` with one entry for each state in the model's attributes, also when the state
 is a single object, as in `(; rl_env)`, and a model without a state returns an empty
-`NamedTuple`, `(;)`. A model whose initial state is random samples it from `context.rng`,
-and says so with [`is_stochastic_at_initialization`](@ref). For use within PPLs, this
-function can also have special implementations: see the documentation for the specific PPL
-for details.
+`NamedTuple`, `(;)`. A state that has no value before the first timestep, such as a
+prediction error, starts as [`BeforeFirstTimestep`](@ref), as in `(; expected_reward = 0.5,
+prediction_error = BeforeFirstTimestep())`. A model whose initial state is random samples it
+from `context.rng`, and says so with [`is_stochastic_at_initialization`](@ref). For use
+within PPLs, this function can also have special implementations: see the documentation for
+the specific PPL for details.
 
 # Examples
 ```jldoctest

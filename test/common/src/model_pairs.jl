@@ -205,6 +205,13 @@ const MODEL_PAIRS = [
         environment_parameters=(; reward_probability=0.8),
     ),
     (;
+        name="StateWithoutInitialValue",
+        model=StateWithoutInitialValue,
+        environment=BaselineEnvironment,
+        cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0),
+        environment_parameters=(; reward_probability=0.8),
+    ),
+    (;
         name="WithSubmodels",
         model=WithSubmodels,
         environment=BaselineEnvironment,

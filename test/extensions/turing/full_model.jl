@@ -31,6 +31,25 @@ Turing.@model function CognitiveModeling.turing_downstream_model(
     return slope
 end
 
+#A toy downstream model: a noisy measurement of the expected reward of each session after every timestep, whose noise
+#it infers. The states that a session saves start with the first timestep, so there is one for each measurement
+struct NoisyExpectedRewards{T} <: AbstractDownstreamModel
+    measurements::T
+end
+Turing.@model function CognitiveModeling.turing_downstream_model(
+    downstream_model::NoisyExpectedRewards,
+    saved_trajectories,
+    cognitive_parameters,
+    sessions_info::MultipleSessionsInfo,
+)
+    noise ~ truncated(Normal(0, 0.5); lower=0)
+    for (session, saved) in enumerate(saved_trajectories)
+        expected_rewards = [state.expected_reward for state in saved.states]
+        downstream_model.measurements[session] ~ MvNormal(expected_rewards, noise^2 * I)
+    end
+    return noise
+end
+
 #An environment which gives a reward around a mean which is a parameter, so that the rewards in the data inform the mean
 struct RewardsAroundMean <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
@@ -521,6 +540,82 @@ end
         @test loglikelihood(model, given) ≈
             sessions_by_hand(FULL_TABLE, [0.2, 0.3, 0.4], [1.0, 2.0, 3.0]) +
               logpdf(MvNormal(0.8 .* last_expected_rewards, 1.0), measurements)
+    end
+
+    @testset "A downstream model reads the state after each timestep from what the sessions saved, and a fit recovers its noise with the learning rates" begin
+        #Three sessions of the baseline, with a measurement of its expected reward after each timestep, with a noise of 0.1
+        rng = Xoshiro(1)
+        true_learning_rates = [0.2, 0.4, 0.6]
+        n_timesteps = 60
+        simulations = [
+            simulate_session(
+                Baseline(DistributionsJl()),
+                BaselineEnvironment(DistributionsJl());
+                who_starts=EnvironmentStarts(),
+                n_steps=n_timesteps,
+                cognitive_parameters=(; learning_rate, inverse_temperature=2.0),
+                environment_parameters=(; reward_probability=0.7),
+                rng,
+                save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+            ) for learning_rate in true_learning_rates
+        ]
+        table = (;
+            id=repeat(1:3; inner=n_timesteps),
+            reward=[
+                observation.reward for simulation in simulations for
+                observation in simulation.observations
+            ],
+            choice=[
+                action.choice for simulation in simulations for action in simulation.actions
+            ],
+        )
+        measurements = [
+            [state.expected_reward + 0.1 * randn(rng) for state in simulation.states] for
+            simulation in simulations
+        ]
+        sessions_info = MultipleSessionsInfo(
+            Baseline(DistributionsJl()),
+            table;
+            observation_columns=:reward,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+            save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+        )
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters((;
+                learning_rate=Beta(2, 2), inverse_temperature=LogNormal(0, 1)
+            ));
+            downstream_model=NoisyExpectedRewards(measurements),
+        )
+        #The states that the downstream model gets start with the first timestep, one for each measurement, and the
+        #initial timestep is apart from them
+        given = Dict(
+            @varname(parameters_model.learning_rate.sessions) => true_learning_rates,
+            @varname(parameters_model.inverse_temperature.sessions) => fill(2.0, 3),
+            @varname(downstream_model.noise) => 0.1,
+        )
+        returned_value = returned(model, given)
+        @test returned_value.downstream_values == 0.1
+        @test all(
+            saved -> length(saved.states) == n_timesteps, returned_value.saved_trajectories
+        )
+        @test all(
+            saved -> saved.initial_timestep.states == (; expected_reward=0.5),
+            returned_value.saved_trajectories,
+        )
+        #With the parameters that simulated them, the saved states are those of the simulations
+        @test all(
+            ((saved, simulation),) ->
+                [state.expected_reward for state in saved.states] ≈ [state.expected_reward for state in simulation.states],
+            zip(returned_value.saved_trajectories, simulations),
+        )
+        chain = sample(Xoshiro(2), model, NUTS(), 500; progress=false)
+        @test 0.07 < mean(chain[@varname(downstream_model.noise)]) < 0.13
+        @test mean(chain[@varname(parameters_model.learning_rate.sessions)]) ≈
+            true_learning_rates atol = 0.1
     end
 
     @testset "A tuple of parameter models gives the model of a composite of them, and a NamedTuple names their variables under its names" begin

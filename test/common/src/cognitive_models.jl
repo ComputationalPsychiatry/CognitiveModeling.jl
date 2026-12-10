@@ -1124,6 +1124,50 @@ function log_likelihood_by_hand(model::StateChangesType, parameters, timesteps, 
     )
 end
 
+#The baseline, which also keeps its prediction error as a state. A prediction error has no value before the first
+#timestep, so the state starts as BeforeFirstTimestep(), as is the convention for such a state, and is a number after
+#every timestep, which is zero on a timestep without a reward
+struct StateWithoutInitialValue{Tdistributions} <: AbstractCognitiveModel
+    distributions::Tdistributions
+end
+function CognitiveModeling.initialize_state(
+    model::StateWithoutInitialValue, context::InitializationContext
+)
+    return (; expected_reward=0.5, prediction_error=BeforeFirstTimestep())
+end
+function CognitiveModeling.timestep_model(
+    model::StateWithoutInitialValue, context::ModelContext
+)
+    previous_expected_reward = context.previous_state.expected_reward
+    reward = context.input.reward
+    expected_reward = learn(
+        previous_expected_reward, context.parameters.learning_rate, reward
+    )
+    logit = choice_logit(expected_reward, context.parameters.inverse_temperature)
+    return ModelOutput(
+        (; choice=bernoulli_logit(model.distributions, logit)),
+        (;
+            expected_reward,
+            prediction_error=prediction_error(previous_expected_reward, reward),
+        ),
+    )
+end
+prediction_error(expected_reward, reward) = reward - expected_reward
+prediction_error(expected_reward, reward::AbstractNoValue) = zero(expected_reward)
+function CognitiveModeling.attribute_names(model::StateWithoutInitialValue)
+    return ModelAttributes(;
+        parameters=(:learning_rate, :inverse_temperature),
+        states=(:expected_reward, :prediction_error),
+        inputs=:reward,
+        outputs=:choice,
+    )
+end
+function log_likelihood_by_hand(
+    model::StateWithoutInitialValue, parameters, timesteps, latents=(;)
+)
+    return log_likelihood_by_hand(Baseline(ByHand()), parameters, timesteps)
+end
+
 ## Submodels ##
 #The baseline as a perception and a response, which are its submodels. The model is given the parameters of both flat,
 #and reads those of each under the name of its field, and it keeps the state of the perception under that name too

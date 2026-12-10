@@ -1163,6 +1163,23 @@ end
             action_map=NameMap(),
         )
         @test expected_rewards(states) == [1, 0.5, 0.25]
+        #A state without a value before the first timestep starts as BeforeFirstTimestep(), which the initial timestep
+        #has, apart from the states of the timesteps, which have one type
+        simulation = simulate_for_test(
+            StateWithoutInitialValue(ByHand()),
+            FixedObservationsEnvironment((; reward=[1.0, 0.0, 1.0]));
+            n_steps=3,
+            environment_parameters=(;),
+            action_map=NameMap(),
+            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+        )
+        @test simulation.initial_timestep.states ===
+            (; expected_reward=0.5, prediction_error=BeforeFirstTimestep())
+        @test simulation.states isa
+            Vector{@NamedTuple{expected_reward::Float64,prediction_error::Float64}}
+        @test [state.prediction_error for state in simulation.states] == [0.5, -0.75, 0.625]
+        @test with_initial_timestep(simulation).states[1].prediction_error ===
+            BeforeFirstTimestep()
     end
 
     @testset "Models and environments can leave things out" begin
