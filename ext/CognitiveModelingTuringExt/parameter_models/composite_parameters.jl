@@ -5,41 +5,54 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
     parameters_model::CompositeParameters, sessions_info::MultipleSessionsInfo
 )
     parameters ~ to_submodel(
-        turing_composite_parameters(
-            parameters_model.parts, Val(part_names(parameters_model)), sessions_info
-        ),
-        false,
+        turing_composite_parameters(part_submodels(parameters_model, sessions_info)), false
     )
     return parameters
 end
 
 """
-    turing_composite_parameters(parts, Val(part_names), sessions_info)
+    part_submodels(parameters_model, sessions_info)
 
-Turing.jl model which runs the parameter models in `parts`, a tuple, one at a time, each
-with its variables under its name in `part_names`, or as it names them itself when its name
-is `nothing`, and returns the parameters they give merged into one `NamedTuple`, which is an
-error when two give the same parameter. Used by [`CompositeParameters`](@ref).
+Return a tuple with the submodel of each part of `parameters_model`, a
+[`CompositeParameters`](@ref), in the order of its parts: the Turing.jl model of the part,
+as [`turing_part_parameters_model`](@ref) gives it, with its variables under the name of the
+part when it has one. Used by `CompositeParameters`, whose
+[`turing_composite_parameters`](@ref) runs them.
 """
-Turing.@model function turing_composite_parameters(
-    parts::Tuple, ::Val{Tpart_names}, sessions_info::MultipleSessionsInfo
-) where {Tpart_names}
-    parameters ~ to_submodel(
-        turing_part_parameters_model(first(parts), Val(first(Tpart_names)), sessions_info),
-        false,
+function part_submodels(
+    parameters_model::CompositeParameters, sessions_info::MultipleSessionsInfo
+)
+    return map(
+        (part, name) ->
+            to_submodel(turing_part_parameters_model(part, name, sessions_info), false),
+        parameters_model.parts,
+        map(Val, part_names(parameters_model)),
     )
-    other_parameters ~ to_submodel(
-        turing_composite_parameters(
-            Base.tail(parts), Val(Base.tail(Tpart_names)), sessions_info
-        ),
-        false,
-    )
-    return merge_parameters_of_parts(parameters, other_parameters)
 end
 
-Turing.@model function turing_composite_parameters(
-    parts::Tuple{}, ::Val{()}, sessions_info::MultipleSessionsInfo
-)
+#The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
+"""
+    turing_composite_parameters(part_submodels)
+
+Turing.jl model which runs the parameter models of the parts of a
+[`CompositeParameters`](@ref) one at a time: it runs the first of `part_submodels`, a tuple
+with the submodel of each part, as [`part_submodels`](@ref) makes them, and calls itself for
+those after it. It returns the parameters they give merged into one `NamedTuple`, which is
+an error when two give the same parameter. Used by `CompositeParameters`.
+"""
+Turing.@model function turing_composite_parameters(part_submodels::Tuple)
+
+    #The parameters that the first part gives
+    returned_parameters ~ first(part_submodels)
+    parameters_of_first = returned_parameters
+
+    #Those of the parts after the first, from this model again
+    returned_parameters ~
+    to_submodel(turing_composite_parameters(Base.tail(part_submodels)), false)
+    return merge_parameters_of_parts(parameters_of_first, returned_parameters)
+end
+
+Turing.@model function turing_composite_parameters(part_submodels::Tuple{})
     return (;)
 end
 
@@ -48,7 +61,7 @@ end
 
 Return the Turing.jl model of `part`, a part of a [`CompositeParameters`](@ref), with its
 variables under `name`, or as the part names them itself when `name` is `nothing`. Used by
-[`turing_composite_parameters`](@ref).
+[`part_submodels`](@ref).
 """
 function turing_part_parameters_model(
     part, ::Val{nothing}, sessions_info::MultipleSessionsInfo

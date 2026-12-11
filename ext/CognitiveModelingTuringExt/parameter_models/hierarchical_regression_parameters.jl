@@ -49,7 +49,8 @@ Turing.@model function turing_regression_parameters_model(
     correlated ~ to_submodel(turing_correlated_varying_effects(correlation_blocks), false)
     values ~ to_submodel(
         turing_hierarchical_regression_parameters(
-            parameters, designs, correlated, n_sessions
+            regression_parameter_submodels(parameters, designs, correlated, n_sessions),
+            names_as_types(parameters),
         ),
         false,
     )
@@ -57,41 +58,65 @@ Turing.@model function turing_regression_parameters_model(
 end
 
 """
-    turing_hierarchical_regression_parameters(parameters, designs, correlated, n_sessions)
+    regression_parameter_submodels(parameters, designs, correlated, n_sessions)
 
-Turing.jl model which gives one parameter at a time from `parameters`, the
+Return a tuple with the submodel of each parameter in `parameters`, the
 [`RegressionParameter`](@ref) of each parameter of a
-[`HierarchicalRegressionParameters`](@ref), with
-[`turing_hierarchical_regression_parameter`](@ref) under the parameter's name, and returns
-them in a `NamedTuple`, each as a vector with a value for each of `n_sessions` sessions.
-`designs` has the design of each regression, and `correlated` the correlated standard normal
-values of the correlated varying effects of each name. Used by
-[`turing_regression_parameters_model`](@ref).
+[`HierarchicalRegressionParameters`](@ref), in their order:
+[`turing_hierarchical_regression_parameter`](@ref) with the design of its regression in
+`designs`, with its variables under the parameter's name. `correlated` has the correlated
+standard normal values of the correlated varying effects of each name, and each parameter
+is given for each of `n_sessions` sessions. Used by
+[`turing_regression_parameters_model`](@ref), whose
+[`turing_hierarchical_regression_parameters`](@ref) runs them.
+"""
+function regression_parameter_submodels(
+    parameters::NamedTuple, designs::NamedTuple, correlated::NamedTuple, n_sessions
+)
+    return map(
+        (regression_parameter, design, name) -> submodel_under_name(
+            turing_hierarchical_regression_parameter(
+                regression_parameter, design, correlated, n_sessions
+            ),
+            name,
+        ),
+        values(parameters),
+        values(designs),
+        names_as_types(parameters),
+    )
+end
+
+#The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
+"""
+    turing_hierarchical_regression_parameters(parameter_submodels, names)
+
+Turing.jl model which gives one parameter at a time: it runs the first of
+`parameter_submodels`, a tuple with the submodel of each parameter, as
+[`regression_parameter_submodels`](@ref) makes them, and calls itself for those after it. It
+returns the parameters in a `NamedTuple`, each as a vector with a value for every session,
+under its name in `names`, a tuple with the name of each parameter as a `Val`, as
+[`names_as_types`](@ref) gives them. Used by [`turing_regression_parameters_model`](@ref).
 """
 Turing.@model function turing_hierarchical_regression_parameters(
-    parameters::NamedTuple{names}, designs::NamedTuple, correlated::NamedTuple, n_sessions
-) where {names}
-    name = first(names)
-    values ~ to_submodel(
-        prefix(
-            turing_hierarchical_regression_parameter(
-                first(parameters), first(designs), correlated, n_sessions
-            ),
-            VarName{name}(),
-        ),
-        false,
-    )
-    other_values ~ to_submodel(
+    parameter_submodels::Tuple, names::Tuple{Val{name},Vararg}
+) where {name}
+
+    #The value of the first parameter for every session, under its name
+    returned_values ~ first(parameter_submodels)
+    first_parameter = NamedTuple{(name,)}((returned_values,))
+
+    #The parameters after the first, from this model again
+    returned_values ~ to_submodel(
         turing_hierarchical_regression_parameters(
-            Base.tail(parameters), Base.tail(designs), correlated, n_sessions
+            Base.tail(parameter_submodels), Base.tail(names)
         ),
         false,
     )
-    return merge(NamedTuple{(name,)}((values,)), other_values)
+    return merge(first_parameter, returned_values)
 end
 
 Turing.@model function turing_hierarchical_regression_parameters(
-    parameters::NamedTuple{()}, designs::NamedTuple, correlated::NamedTuple, n_sessions
+    parameter_submodels::Tuple{}, names::Tuple{}
 )
     return (;)
 end
@@ -115,7 +140,7 @@ like `learning_rate.sessions`, from the distribution that
 [`CognitiveModeling.build_family_distribution`](@ref) makes of the session's transformed sum
 and the other parameters, and those values are returned instead. `design` has the design
 columns and the levels of the regression, for each of `n_sessions` sessions. Used by
-[`turing_hierarchical_regression_parameters`](@ref).
+[`regression_parameter_submodels`](@ref).
 """
 Turing.@model function turing_hierarchical_regression_parameter(
     regression_parameter, design, correlated, n_sessions
@@ -131,8 +156,13 @@ Turing.@model function turing_hierarchical_regression_parameter(
     end
 
     #Sample the deviations of the varying coefficients of each grouping column, and add up their effects on every session
+    designs_of_varying_effects = design.varying_effects
     varying_effects ~ to_submodel(
-        turing_regression_varying_effects(design.varying_effects, correlated), false
+        turing_regression_varying_effects(
+            varying_coefficients_submodels(designs_of_varying_effects, correlated),
+            values(designs_of_varying_effects),
+        ),
+        false,
     )
 
     #Transform every sum to the scale of the parameter
@@ -149,25 +179,32 @@ Turing.@model function turing_hierarchical_regression_parameter(
     #With one, sample the other parameters of its distribution once, as one variable named family, and the value of every session from the distribution of its transformed sum
     family_priors = regression_family.priors
     if isempty(family_priors)
-        sessions ~ arraydist(
-            map(
-                regression_outcome ->
-                    build_family_distribution(regression_family, regression_outcome, ()),
-                transformed_sums,
-            ),
-        )
+        sessions ~ arraydist(family_distributions(regression_family, transformed_sums, ()))
     else
         family ~ product_distribution(family_priors)
-        sessions ~ arraydist(
-            map(
-                regression_outcome -> build_family_distribution(
-                    regression_family, regression_outcome, family
-                ),
-                transformed_sums,
-            ),
-        )
+        sessions ~
+        arraydist(family_distributions(regression_family, transformed_sums, family))
     end
     return sessions
+end
+
+#A function of its own, since a function written inside the model which used family, a variable that a ~ statement gives its value, would hide the type of the variable from the compiler in the whole model
+"""
+    family_distributions(regression_family, transformed_sums, other_parameters)
+
+Return the distribution of the value of every session of a regression with a family, in a
+vector: what [`CognitiveModeling.build_family_distribution`](@ref) makes of
+`regression_family`, each of `transformed_sums`, the transformed sum of the effects on a
+session, and `other_parameters`, the other parameters of the family's distribution, which
+is empty without any. Used by [`turing_hierarchical_regression_parameter`](@ref).
+"""
+function family_distributions(regression_family, transformed_sums, other_parameters)
+    return map(
+        regression_outcome -> build_family_distribution(
+            regression_family, regression_outcome, other_parameters
+        ),
+        transformed_sums,
+    )
 end
 
 """
@@ -193,46 +230,72 @@ function add_up_effects(
 end
 
 """
-    turing_regression_varying_effects(designs, correlated)
+    varying_coefficients_submodels(designs, correlated)
+
+Return a tuple with the submodel of the varying effects of each grouping column in
+`designs`, the design of the varying effects of each grouping column under their name, in
+their order: [`turing_regression_varying_coefficients`](@ref) with the submodels that
+[`deviations_submodels`](@ref) makes of their coefficients, with its variables under the
+name of the varying effects. Correlated varying effects get their rows of the correlated
+standard normal values in `correlated`. Used by
+[`turing_hierarchical_regression_parameter`](@ref), whose
+[`turing_regression_varying_effects`](@ref) runs them.
+"""
+function varying_coefficients_submodels(designs::NamedTuple, correlated::NamedTuple)
+    return map(
+        (design, name) -> submodel_under_name(
+            turing_regression_varying_coefficients(
+                deviations_submodels(
+                    design.coefficient_sd_priors,
+                    design.levels,
+                    design.centered,
+                    correlated_values_of(correlated, name, design.correlated_rows),
+                ),
+            ),
+            name,
+        ),
+        values(designs),
+        names_as_types(designs),
+    )
+end
+
+#The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
+"""
+    turing_regression_varying_effects(coefficient_submodels, designs)
 
 Turing.jl model which goes through the varying effects of a regression one grouping column
-at a time, from `designs`, the design of the varying effects of each grouping column under
-their name. It samples the deviations of their varying coefficients with
-[`turing_regression_varying_coefficients`](@ref) under the name of the varying effects,
-those of correlated varying effects from their rows of the correlated standard normal values
-in `correlated`, and adds up their effects with [`add_up_varying_effects`](@ref). It returns
+at a time: it runs the first of `coefficient_submodels`, a tuple with the submodel of the
+varying effects of each grouping column, as [`varying_coefficients_submodels`](@ref) makes
+them, which samples the deviations of their varying coefficients, adds up their effects
+with [`add_up_varying_effects`](@ref) and the first of `designs`, a tuple with the design of
+the varying effects of each grouping column, and calls itself for those after it. It returns
 the sum of the effects of all varying effects on every session, as a vector with a value for
 every session, or zero without varying effects. Used by
 [`turing_hierarchical_regression_parameter`](@ref).
 """
 Turing.@model function turing_regression_varying_effects(
-    designs::NamedTuple{names}, correlated::NamedTuple
-) where {names}
-    name = first(names)
+    coefficient_submodels::Tuple, designs::Tuple
+)
+
+    #The deviations of the varying coefficients of the first grouping column, and their effects on every session
     design = first(designs)
-    correlated_values = correlated_values_of(correlated, Val(name), design.correlated_rows)
-    deviations ~ to_submodel(
-        prefix(
-            turing_regression_varying_coefficients(
-                design.coefficient_sd_priors,
-                design.levels,
-                design.centered,
-                correlated_values,
-            ),
-            VarName{name}(),
+    returned_values ~ first(coefficient_submodels)
+    effects = add_up_varying_effects(
+        returned_values, design.design_columns, design.levels.level_of_each_session
+    )
+
+    #The effects of the grouping columns after the first, from this model again
+    returned_values ~ to_submodel(
+        turing_regression_varying_effects(
+            Base.tail(coefficient_submodels), Base.tail(designs)
         ),
         false,
     )
-    effects = add_up_varying_effects(
-        deviations, design.design_columns, design.levels.level_of_each_session
-    )
-    other_effects ~
-    to_submodel(turing_regression_varying_effects(Base.tail(designs), correlated), false)
-    return effects .+ other_effects
+    return effects .+ returned_values
 end
 
 Turing.@model function turing_regression_varying_effects(
-    designs::NamedTuple{()}, correlated::NamedTuple
+    coefficient_submodels::Tuple{}, designs::Tuple{}
 )
     return 0.0
 end
@@ -244,7 +307,7 @@ Return the rows `correlated_rows` of the correlated standard normal values of th
 effects `name` in `correlated`, a matrix with a row for each of the regression's
 coefficients of them and a column for each level, or `nothing` for independent varying
 effects, whose `correlated_rows` are `nothing`. Used by
-[`turing_regression_varying_effects`](@ref).
+[`varying_coefficients_submodels`](@ref).
 """
 correlated_values_of(correlated::NamedTuple, ::Val, ::Nothing) = nothing
 function correlated_values_of(
@@ -276,63 +339,71 @@ function add_up_varying_effects(
 end
 
 """
-    turing_regression_varying_coefficients(coefficient_sd_priors, levels, centered,
-                                           correlated_values)
+    deviations_submodels(coefficient_sd_priors, levels, centered, correlated_values)
 
-Turing.jl model which samples the deviations of the varying coefficients of one grouping
-column, one coefficient at a time, with [`turing_regression_deviations`](@ref) under the
-name of the coefficient and the prior of their standard deviation in
-`coefficient_sd_priors`. It returns the deviations of each coefficient, a vector with a
-value for each level, in a tuple in the order of `coefficient_sd_priors`, which is empty
-without coefficients. `levels` has the number of levels and their groups, and `centered`
-says how the deviations are sampled. `correlated_values` has the correlated standard normal
-values of the coefficients, a row for each, in their order, when the varying effects are
-correlated, and is `nothing` otherwise. Used by [`turing_regression_varying_effects`](@ref).
+Return a tuple with the submodel of each varying coefficient of one grouping column, in the
+order of `coefficient_sd_priors`, the prior of the standard deviation of the deviations of
+each coefficient under its name: [`turing_regression_deviations`](@ref) with that prior,
+with its variables under the name of the coefficient. `levels` has the number of levels and
+their groups, and `centered` says how the deviations are sampled. `correlated_values` has
+the correlated standard normal values of the coefficients, a row for each, in their order,
+of which each coefficient gets its row, when the varying effects are correlated, and is
+`nothing` otherwise. Used by [`varying_coefficients_submodels`](@ref), whose
+[`turing_regression_varying_coefficients`](@ref) runs them.
 """
-Turing.@model function turing_regression_varying_coefficients(
+function deviations_submodels(
     coefficient_sd_priors::NamedTuple{names}, levels, centered, correlated_values
 ) where {names}
-    name = first(names)
-    deviations ~ to_submodel(
-        prefix(
+    return map(
+        (sd_prior, name, row) -> submodel_under_name(
             turing_regression_deviations(
-                first(coefficient_sd_priors), levels, centered, first_row(correlated_values)
+                sd_prior, levels, centered, row_of(correlated_values, row)
             ),
-            VarName{name}(),
+            name,
         ),
-        false,
+        values(coefficient_sd_priors),
+        names_as_types(coefficient_sd_priors),
+        ntuple(identity, Val(length(names))),
     )
-    other_deviations ~ to_submodel(
-        turing_regression_varying_coefficients(
-            Base.tail(coefficient_sd_priors),
-            levels,
-            centered,
-            other_rows(correlated_values),
-        ),
-        false,
-    )
-    return (deviations, other_deviations...)
 end
 
-Turing.@model function turing_regression_varying_coefficients(
-    coefficient_sd_priors::NamedTuple{()}, levels, centered, correlated_values
-)
+#The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
+"""
+    turing_regression_varying_coefficients(deviations_submodels)
+
+Turing.jl model which samples the deviations of the varying coefficients of one grouping
+column, one coefficient at a time: it runs the first of `deviations_submodels`, a tuple with
+the submodel of each coefficient, as [`deviations_submodels`](@ref) makes them, and calls
+itself for those after it. It returns the deviations of each coefficient, a vector with a
+value for each level, in a tuple in the order of the coefficients, which is empty without
+coefficients. Used by [`varying_coefficients_submodels`](@ref).
+"""
+Turing.@model function turing_regression_varying_coefficients(deviations_submodels::Tuple)
+
+    #The deviations of the first coefficient
+    returned_values ~ first(deviations_submodels)
+    deviations_of_first = returned_values
+
+    #Those of the coefficients after the first, from this model again
+    returned_values ~ to_submodel(
+        turing_regression_varying_coefficients(Base.tail(deviations_submodels)), false
+    )
+    return (deviations_of_first, returned_values...)
+end
+
+Turing.@model function turing_regression_varying_coefficients(deviations_submodels::Tuple{})
     return ()
 end
 
 """
-    first_row(correlated_values)
-    other_rows(correlated_values)
+    row_of(correlated_values, row)
 
-Return the first row of `correlated_values`, the correlated standard normal values of the
-coefficients of varying effects, a row for each coefficient, and the rows after it, or
-`nothing` for independent varying effects, whose values are `nothing`. Used by
-[`turing_regression_varying_coefficients`](@ref).
+Return row number `row` of `correlated_values`, the correlated standard normal values of the
+coefficients of varying effects, a row for each coefficient, or `nothing` for independent
+varying effects, whose values are `nothing`. Used by [`deviations_submodels`](@ref).
 """
-first_row(::Nothing) = nothing
-first_row(correlated_values::AbstractMatrix) = correlated_values[1, :]
-other_rows(::Nothing) = nothing
-other_rows(correlated_values::AbstractMatrix) = correlated_values[2:end, :]
+row_of(::Nothing, row) = nothing
+row_of(correlated_values::AbstractMatrix, row) = correlated_values[row, :]
 
 """
     turing_regression_deviations(sd_prior, levels, centered, correlated_row)
@@ -350,7 +421,7 @@ as the variable `deviation_z`, named like `learning_rate.participant.intercept.d
 and the deviation is that value times the standard deviation. When the varying effects are
 correlated, `correlated_row` has the coefficient's correlated standard normal values, which
 the standard deviation scales, and is `nothing` otherwise. `levels` has the number of levels
-and their groups. Used by [`turing_regression_varying_coefficients`](@ref).
+and their groups. Used by [`deviations_submodels`](@ref).
 """
 Turing.@model function turing_regression_deviations(
     sd_prior, levels, centered, correlated_row

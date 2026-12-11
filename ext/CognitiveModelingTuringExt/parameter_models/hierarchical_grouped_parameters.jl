@@ -5,8 +5,10 @@ function CognitiveModeling.turing_parameters_model(
     parameters_model::HierarchicalGroupedParameters{<:NamedTuple,<:NamedTuple},
     ::MultipleSessionsInfo,
 )
+    parameters = parameters_model.parameters
     return turing_hierarchical_grouped_parameters(
-        parameters_model.parameters, parameters_model.groups
+        hierarchical_grouped_parameter_submodels(parameters, parameters_model.groups),
+        names_as_types(parameters),
     )
 end
 
@@ -22,35 +24,64 @@ function CognitiveModeling.turing_parameters_model(
 end
 
 """
-    turing_hierarchical_grouped_parameters(parameters, groups)
+    hierarchical_grouped_parameter_submodels(parameters, groups)
 
-Turing.jl model which samples one parameter at a time from `parameters`, the
+Return a tuple with the submodel of each parameter in `parameters`, the
 [`HierarchicalParameter`](@ref) of each parameter of a
-[`HierarchicalGroupedParameters`](@ref), with
-[`turing_hierarchical_grouped_parameter`](@ref) under the parameter's name, and returns them
-in a `NamedTuple`, each as a vector with a value for every session. `groups` has the groups
-of the sessions for each parameter. Used by `HierarchicalGroupedParameters`.
+[`HierarchicalGroupedParameters`](@ref), in their order:
+[`turing_hierarchical_grouped_parameter`](@ref) with the groups that the sessions have for
+the parameter in `groups`, with its variables under the parameter's name. Used by
+`HierarchicalGroupedParameters`, whose [`turing_hierarchical_grouped_parameters`](@ref) runs
+them.
+"""
+function hierarchical_grouped_parameter_submodels(
+    parameters::NamedTuple, groups::NamedTuple
+)
+    return map(
+        (hierarchical_parameter, groups_of_parameter, name) -> submodel_under_name(
+            turing_hierarchical_grouped_parameter(
+                hierarchical_parameter, groups_of_parameter
+            ),
+            name,
+        ),
+        values(parameters),
+        values(groups),
+        names_as_types(parameters),
+    )
+end
+
+#The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
+"""
+    turing_hierarchical_grouped_parameters(parameter_submodels, names)
+
+Turing.jl model which samples one parameter at a time: it runs the first of
+`parameter_submodels`, a tuple with the submodel of each parameter, as
+[`hierarchical_grouped_parameter_submodels`](@ref) makes them, and calls itself for those
+after it. It returns the parameters in a `NamedTuple`, each as a vector with a value for
+every session, under its name in `names`, a tuple with the name of each parameter as a
+`Val`, as [`names_as_types`](@ref) gives them. Used by
+[`HierarchicalGroupedParameters`](@ref).
 """
 Turing.@model function turing_hierarchical_grouped_parameters(
-    parameters::NamedTuple{names}, groups::NamedTuple
-) where {names}
-    name = first(names)
-    values ~ to_submodel(
-        prefix(
-            turing_hierarchical_grouped_parameter(first(parameters), first(groups)),
-            VarName{name}(),
+    parameter_submodels::Tuple, names::Tuple{Val{name},Vararg}
+) where {name}
+
+    #The value of the first parameter for every session, under its name
+    returned_values ~ first(parameter_submodels)
+    first_parameter = NamedTuple{(name,)}((returned_values,))
+
+    #The parameters after the first, from this model again
+    returned_values ~ to_submodel(
+        turing_hierarchical_grouped_parameters(
+            Base.tail(parameter_submodels), Base.tail(names)
         ),
         false,
     )
-    other_values ~ to_submodel(
-        turing_hierarchical_grouped_parameters(Base.tail(parameters), Base.tail(groups)),
-        false,
-    )
-    return merge(NamedTuple{(name,)}((values,)), other_values)
+    return merge(first_parameter, returned_values)
 end
 
 Turing.@model function turing_hierarchical_grouped_parameters(
-    parameters::NamedTuple{()}, groups::NamedTuple
+    parameter_submodels::Tuple{}, names::Tuple{}
 )
     return (;)
 end
@@ -68,25 +99,27 @@ a standard normal value is sampled for every session, as the variable `session_z
 like `learning_rate.session_z`, and the value of the session is the mean of its group plus
 that value times the standard deviation of its group. It returns the value of each session,
 with [`values_of_sessions`](@ref), with the transformation applied to each. Used by
-[`turing_hierarchical_grouped_parameters`](@ref).
+[`hierarchical_grouped_parameter_submodels`](@ref).
 """
 Turing.@model function turing_hierarchical_grouped_parameter(hierarchical_parameter, groups)
 
     #Sample the parameters of the group-level distribution, each with a value for every group, or one value without groups
-    group_parameters ~
-    to_submodel(turing_group_level_parameters(groups.group_priors), false)
+    group_priors = groups.group_priors
+    group_parameters ~ to_submodel(
+        turing_group_level_parameters(
+            group_level_parameter_submodels(group_priors), names_as_types(group_priors)
+        ),
+        false,
+    )
 
     #Sample the value of every session from the distribution of its group, or non-centered, as a standard normal value which the group's mean shifts and its standard deviation scales
     group_of_each_session = groups.group_of_each_session
     if hierarchical_parameter.centered
         sessions ~ arraydist(
-            map(
-                group -> group_level_distribution(
-                    hierarchical_parameter.distribution,
-                    group_parameters,
-                    groups.group_priors,
-                    group,
-                ),
+            group_level_distributions(
+                hierarchical_parameter.distribution,
+                group_parameters,
+                group_priors,
                 group_of_each_session,
             ),
         )
@@ -94,7 +127,7 @@ Turing.@model function turing_hierarchical_grouped_parameter(hierarchical_parame
     else
         session_z ~ filldist(Normal(), length(group_of_each_session))
         means, standard_deviations = values(group_parameters)
-        mean_prior, standard_deviation_prior = values(groups.group_priors)
+        mean_prior, standard_deviation_prior = values(group_priors)
         session_values =
             select_by_group(means, group_of_each_session, mean_prior) .+
             select_by_group(
@@ -107,27 +140,53 @@ Turing.@model function turing_hierarchical_grouped_parameter(hierarchical_parame
 end
 
 """
-    turing_group_level_parameters(group_priors)
+    group_level_parameter_submodels(group_priors)
 
-Turing.jl model which samples one parameter of a group-level distribution at a time from
-`group_priors`, the priors of the parameters under their names, each for every group with
-[`turing_group_level_parameter`](@ref) under the name of its prior, and returns them
-in a `NamedTuple`, each as a vector with a value for every group, or as one value without
-groups. Used by [`turing_hierarchical_grouped_parameter`](@ref).
+Return a tuple with the submodel of each parameter of a group-level distribution in
+`group_priors`, the priors of the parameters under their names, in their order:
+[`turing_group_level_parameter`](@ref) with the prior, with its variable under the name of
+the prior. Used by [`turing_hierarchical_grouped_parameter`](@ref), whose
+[`turing_group_level_parameters`](@ref) runs them.
 """
-Turing.@model function turing_group_level_parameters(
-    group_priors::NamedTuple{names}
-) where {names}
-    name = first(names)
-    values ~ to_submodel(
-        prefix(turing_group_level_parameter(first(group_priors)), VarName{name}()), false
+function group_level_parameter_submodels(group_priors::NamedTuple)
+    return map(
+        (prior, name) -> submodel_under_name(turing_group_level_parameter(prior), name),
+        values(group_priors),
+        names_as_types(group_priors),
     )
-    other_values ~
-    to_submodel(turing_group_level_parameters(Base.tail(group_priors)), false)
-    return merge(NamedTuple{(name,)}((values,)), other_values)
 end
 
-Turing.@model function turing_group_level_parameters(group_priors::NamedTuple{()})
+#The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
+"""
+    turing_group_level_parameters(parameter_submodels, names)
+
+Turing.jl model which samples one parameter of a group-level distribution at a time: it runs
+the first of `parameter_submodels`, a tuple with the submodel of each parameter, as
+[`group_level_parameter_submodels`](@ref) makes them, and calls itself for those after it.
+It returns the parameters in a `NamedTuple`, each as a vector with a value for every group,
+or as one value without groups, under its name in `names`, a tuple with the name of each
+parameter as a `Val`, as [`names_as_types`](@ref) gives them. Used by
+[`turing_hierarchical_grouped_parameter`](@ref).
+"""
+Turing.@model function turing_group_level_parameters(
+    parameter_submodels::Tuple, names::Tuple{Val{name},Vararg}
+) where {name}
+
+    #The values of the first parameter, under its name
+    returned_values ~ first(parameter_submodels)
+    first_parameter = NamedTuple{(name,)}((returned_values,))
+
+    #The parameters after the first, from this model again
+    returned_values ~ to_submodel(
+        turing_group_level_parameters(Base.tail(parameter_submodels), Base.tail(names)),
+        false,
+    )
+    return merge(first_parameter, returned_values)
+end
+
+Turing.@model function turing_group_level_parameters(
+    parameter_submodels::Tuple{}, names::Tuple{}
+)
     return (;)
 end
 
@@ -140,7 +199,7 @@ named like `learning_rate.mean.group`. Without groups, `prior` is its prior, and
 value is returned. With groups, `prior` is a `NamedTuple` with the prior of each group under
 its symbol name, `group` has the value of each group under the same name, such as
 `learning_rate.mean.group.clinical`, and the values are returned as a vector with a value
-for every group. Used by [`turing_group_level_parameters`](@ref).
+for every group. Used by [`group_level_parameter_submodels`](@ref).
 """
 Turing.@model function turing_group_level_parameter(prior)
     group ~ prior
@@ -154,6 +213,28 @@ Turing.@model function turing_group_level_parameter(priors_of_groups::NamedTuple
     return collect(values(group))
 end
 
+#A function of its own, since a function written inside the model which used group_parameters, a variable that a ~ statement gives its value, would hide the type of the variable from the compiler in the whole model
+"""
+    group_level_distributions(distribution, group_parameters, group_priors,
+                              group_of_each_session)
+
+Return the distribution of the group of each session, in a vector: for each group number in
+`group_of_each_session`, what [`group_level_distribution`](@ref) makes. Used by
+[`turing_hierarchical_grouped_parameter`](@ref).
+"""
+function group_level_distributions(
+    distribution,
+    group_parameters::NamedTuple,
+    group_priors::NamedTuple,
+    group_of_each_session,
+)
+    return map(
+        group ->
+            group_level_distribution(distribution, group_parameters, group_priors, group),
+        group_of_each_session,
+    )
+end
+
 """
     group_level_distribution(distribution, group_parameters, group_priors, group)
 
@@ -161,7 +242,7 @@ Return the distribution of the group numbered `group`, made by `distribution` fr
 values that the group has in `group_parameters`, a `NamedTuple` with the values of each
 parameter of the distribution, in the order the distribution takes them, which
 [`select_by_group`](@ref) reads with the priors in `group_priors`. `nothing` makes a normal
-distribution. Used by [`turing_hierarchical_grouped_parameter`](@ref).
+distribution. Used by [`group_level_distributions`](@ref).
 """
 function group_level_distribution(
     distribution, group_parameters::NamedTuple, group_priors::NamedTuple, group
