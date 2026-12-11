@@ -662,10 +662,7 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
         model, ruled_out, each_model.parameters_valid, each_model.new_state
     )
     return ModelOutput(
-        combine_each_output(
-            given_by_models -> selected_output(selected_model, given_by_models),
-            each_model.outputs,
-        ),
+        selected_outputs(selected_model, each_model.outputs),
         merge(
             (; selected_model, log_model_selection_posterior=NoValue(), invalid_models),
             states_kept_for_models(
@@ -999,6 +996,22 @@ function jointly_mixed_output(
 end
 function jointly_mixed_output(log_weights::Tuple, given_by_models::Tuple)
     return JointlyMixedOutput(log_weights, map(distribution_to_mix, given_by_models))
+end
+
+#A function of its own, since a function written inside the model which used selected_model, a variable that a ~ statement gives its value, would hide the type of the variable from the compiler in the whole model
+"""
+    selected_outputs(index, outputs_of_models)
+
+Return what a [`ModelSelection`](@ref) whose selected model a fit samples gives for each of
+its outputs on a timestep, in a `NamedTuple`: what [`selected_output`](@ref) gives for each,
+from `outputs_of_models`, a tuple with the outputs of each model, and `index`, the number of
+the selected model. Used by the method of [`turing_timestep_model`](@ref) of a selection per
+timestep which a fit samples.
+"""
+function selected_outputs(index, outputs_of_models::Tuple)
+    return combine_each_output(
+        given_by_models -> selected_output(index, given_by_models), outputs_of_models
+    )
 end
 
 """
