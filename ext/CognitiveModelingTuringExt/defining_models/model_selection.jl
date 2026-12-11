@@ -51,16 +51,16 @@ end
 """
     selected_model_before_first_timestep(model)
 
-Return the state `selected_model` of `model`, a [`ModelSelection`](@ref) per timestep, before
-its first timestep in a fit: [`BeforeFirstTimestep`](@ref) when the fit samples the model of
-each timestep, whose number the state has after it, and [`NoValue`](@ref) when the fit sums
-it out, as the state has it on every timestep after. Used by the method of
+Return the state `selected_model` of `model`, a [`ModelSelection`](@ref) per timestep,
+before its first timestep in a fit: [`NoInitialValue`](@ref) when the fit samples the model
+of each timestep, whose number the state has after it, and [`NoValue`](@ref) when the fit
+sums it out, as the state has it on every timestep after. Used by the method of
 [`turing_initialize_state`](@ref) of a selection per timestep.
 """
 function selected_model_before_first_timestep(
     model::SelectionWith{SelectedPerTimestep,SampledFitting}
 )
-    return BeforeFirstTimestep()
+    return NoInitialValue()
 end
 function selected_model_before_first_timestep(
     model::SelectionWith{SelectedPerTimestep,MarginalizedFitting}
@@ -110,7 +110,7 @@ end
 
 Turing.jl model which gives the states that the models of a [`ModelSelection`](@ref) start
 from, from `models`, a tuple of its models, named in `names`: the state of each from
-[`turing_initialize_state`](@ref) with the model's own context, which
+[`turing_initial_state_in_selection`](@ref) with the model's own context, which
 [`InitializationContext`](@ref) makes from `context`, the context of the selection, and the
 model's name, run under the model's name, and kept under that name, as
 [`named_state`](@ref) keeps it. Each model has a statement of its own, in a method for each
@@ -124,7 +124,9 @@ Turing.@model function turing_initial_state_of_each_model(
     name = first(names)
     state ~ to_submodel(
         prefix(
-            turing_initialize_state(first(models), InitializationContext(context, name)),
+            turing_initial_state_in_selection(
+                first(models), InitializationContext(context, name)
+            ),
             VarName{name}(),
         ),
         false,
@@ -235,7 +237,7 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
                 :(
                     $(states[index]) ~ to_submodel(
                         prefix(
-                            turing_initialize_state(
+                            turing_initial_state_in_selection(
                                 models[$index],
                                 InitializationContext(context, names[$index]),
                             ),

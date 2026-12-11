@@ -220,13 +220,10 @@ end
         #With the initial timestep in front of the vectors of each session
         saved = map(with_initial_timestep, returned(model, (;)).saved_trajectories)
         @test saved[1].actions == [
-            (; choice=BeforeFirstTimestep()),
-            (; choice=true),
-            (; choice=false),
-            (; choice=true),
+            (; choice=NoInitialValue()), (; choice=true), (; choice=false), (; choice=true)
         ]
         @test saved[3].actions == [
-            (; choice=BeforeFirstTimestep()),
+            (; choice=NoInitialValue()),
             (; choice=true),
             (; choice=true),
             (; choice=UnimputedMissingValue()),

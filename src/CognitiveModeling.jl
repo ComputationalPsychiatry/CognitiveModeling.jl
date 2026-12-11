@@ -21,6 +21,7 @@ include("defining_models/utility_functions/selecting_models.jl")
 include("defining_models/utility_functions/check_attributes_against_names.jl")
 include("defining_models/utility_functions/check_parameters_in_domains.jl")
 include("defining_models/utility_functions/outputs_and_inputs_before_first_timestep.jl")
+include("defining_models/utility_functions/complete_initial_state.jl")
 include("defining_models/utility_functions/display_models.jl")
 include("saving_trajectories/types.jl")
 include("saving_trajectories/utility_functions/read_selection.jl")
@@ -85,7 +86,7 @@ include("extensions/turing/turing_models.jl")
 
 #What users work with directly
 export AbstractCognitiveModel, AbstractEnvironmentModel, AbstractSubmodel
-export AbstractNoValue, NoValue, BeforeFirstTimestep
+export AbstractNoValue, NoValue, NoInitialValue
 export ImputedMissingValue, UnimputedMissingValue, SimulatedMissingValue
 export ModelContext, InitializationContext, ModelOutput, ModelAttributes, Deterministic
 export ValidByDefault, NoStoppingCriterion

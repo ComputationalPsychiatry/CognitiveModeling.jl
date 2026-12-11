@@ -28,11 +28,11 @@
             actions=(;),
             action_distributions=(; choice=BernoulliByHand(0.7)),
         )
-        #The initial timestep has BeforeFirstTimestep for every action distribution
+        #The initial timestep has NoInitialValue for every action distribution
         previous = (;
             state=(; expected_reward=0.5),
-            observation=(; reward=BeforeFirstTimestep()),
-            action=(; choice=BeforeFirstTimestep()),
+            observation=(; reward=NoInitialValue()),
+            action=(; choice=NoInitialValue()),
             environment=(; state=nothing),
         )
         saving_everything = SessionInfo(
@@ -41,8 +41,8 @@
         initial = CognitiveModeling.select_initial_timestep_values_to_save(
             Val(true), saving_everything, previous
         )
-        @test initial.action_distributions === (; choice=BeforeFirstTimestep()) &&
-            initial.actions === (; choice=BeforeFirstTimestep())
+        @test initial.action_distributions === (; choice=NoInitialValue()) &&
+            initial.actions === (; choice=NoInitialValue())
         @test CognitiveModeling.select_initial_timestep_values_to_save(
             Val(false), saving_everything, previous
         ) === nothing
@@ -54,7 +54,7 @@
             states=(; expected_reward=0.5),
             observations=(;),
             actions=(;),
-            action_distributions=(; choice=BeforeFirstTimestep()),
+            action_distributions=(; choice=NoInitialValue()),
         )
         #The storage of a simulation takes the arrangement without an environment too: it has an element for each timestep, which go in by index
         storage = CognitiveModeling.initialize_all_storage(saved, 2)
@@ -130,7 +130,7 @@
             ),
         )
         @test initial_both.environment.observation_distributions ===
-              (; reward=BeforeFirstTimestep()) &&
+              (; reward=NoInitialValue()) &&
             initial_both.environment.states === (; level=0.0)
         storage_both = CognitiveModeling.initialize_all_storage(saved_both, 2)
         storage_both = CognitiveModeling.store_timestep_values!(storage_both, saved_both, 2)

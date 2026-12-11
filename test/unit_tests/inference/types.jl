@@ -122,8 +122,8 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test session_info.last_timestep_with_action == 3 &&
             session_info.last_timestep_with_observation == 3
         @test session_info.check_parameter_domains === true
-        @test session_info.previous_observation === (; reward=BeforeFirstTimestep())
-        @test session_info.previous_action === (; choice=BeforeFirstTimestep())
+        @test session_info.previous_observation === (; reward=NoInitialValue())
+        @test session_info.previous_action === (; choice=NoInitialValue())
         @test !CognitiveModeling.has_environment(session_info)
         @test CognitiveModeling.action_names_to_condition_on(session_info) ===
             Val((:choice,))
@@ -169,7 +169,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         @test session_info.environment_observations.cue == fill(ImputedMissingValue(), 3)
         @test session_info.previous_environment_observation ===
-            (; payoff=BeforeFirstTimestep(), cue=BeforeFirstTimestep())
+            (; payoff=NoInitialValue(), cue=NoInitialValue())
         #The observations to condition on are in the environment's names
         @test keys(session_info.observations_to_condition_on) == (:payoff,)
         @test session_info.observations_to_condition_on.payoff == [1.0, 0.0]

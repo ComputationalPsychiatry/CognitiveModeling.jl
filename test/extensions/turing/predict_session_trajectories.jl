@@ -13,8 +13,7 @@
             Turing.FlexiChains.iter_indices(chain)
         #Without an environment, the rewards are those in the data, and the choices are simulated, every one of them
         @test all(
-            ==([BeforeFirstTimestep(), 1.0, 1.0, 0.0, 1.0]),
-            vec(simulated[@varname(S3.reward)]),
+            ==([NoInitialValue(), 1.0, 1.0, 0.0, 1.0]), vec(simulated[@varname(S3.reward)])
         )
         simulated_choices = vec(simulated[@varname(S3.choice)])
         @test all(

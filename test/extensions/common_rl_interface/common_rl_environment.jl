@@ -181,7 +181,7 @@ end
     @testset "Before the first action, and when the model takes none, the environment stays where it is" begin
         rl_env = CountingBandit(0, 0)
         environment = CommonRLEnvironment(rl_env; action_name=:arm)
-        for no_action in (BeforeFirstTimestep(), NoValue())
+        for no_action in (NoInitialValue(), NoValue())
             output = CognitiveModeling.timestep_model(
                 environment,
                 ModelContext(
@@ -266,11 +266,11 @@ end
             save_environment_trajectories=everything,
         )
         @test simulation.initial_timestep.observations === (;
-            observation=BeforeFirstTimestep(),
-            reward=BeforeFirstTimestep(),
-            terminated=BeforeFirstTimestep(),
+            observation=NoInitialValue(),
+            reward=NoInitialValue(),
+            terminated=NoInitialValue(),
         )
-        @test simulation.initial_timestep.actions === (; arm=BeforeFirstTimestep())
+        @test simulation.initial_timestep.actions === (; arm=NoInitialValue())
         @test simulation.initial_timestep.environment.states.rl_env.pulls == 0
         @test [state.rl_env.pulls for state in simulation.environment.states] == [0, 1, 2, 3]
         @test [
@@ -293,9 +293,9 @@ end
         rl_env = CountingBandit(0, 0)
         environment = InstantiatedModel(CommonRLEnvironment(rl_env; action_name=:arm), (;))
         @test environment.previous_output === (;
-            observation=BeforeFirstTimestep(),
-            reward=BeforeFirstTimestep(),
-            terminated=BeforeFirstTimestep(),
+            observation=NoInitialValue(),
+            reward=NoInitialValue(),
+            terminated=NoInitialValue(),
         )
         agent = InstantiatedModel(
             PullsArm(),

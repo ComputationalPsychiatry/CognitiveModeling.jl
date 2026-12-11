@@ -511,7 +511,7 @@ function session_for_test(
 end
 
 @testset "turing_behavioral_session" begin
-    @testset "The session starts with BeforeFirstTimestep for the previous action, and for the observation when the agent starts" begin
+    @testset "The session starts with NoInitialValue for the previous action, and for the observation when the agent starts" begin
         #RepeatsPreviousChoice chooses at random when there is no previous action, and repeats its choice with 0.9 otherwise
         @test logjoint(
             session_for_test(
@@ -550,11 +550,11 @@ end
                 state in with_initial_timestep(trajectories).states
             ] ≈ [0.5; states]
             @test with_initial_timestep(trajectories).actions == [
-                (; choice=BeforeFirstTimestep()),
+                (; choice=NoInitialValue()),
                 ((; choice) for choice in SESSION_CHOICES.choice)...,
             ]
             @test with_initial_timestep(trajectories).observations == [
-                (; reward=BeforeFirstTimestep()),
+                (; reward=NoInitialValue()),
                 ((; reward) for reward in SESSION_REWARDS.reward)...,
             ]
         end
@@ -748,7 +748,7 @@ end
         ).saved_trajectories
         @test with_initial_timestep(trajectories).observations == fill((;), 6)
         @test with_initial_timestep(trajectories).actions == [
-            (; choice=BeforeFirstTimestep()),
+            (; choice=NoInitialValue()),
             ((; choice) for choice in SESSION_CHOICES.choice)...,
         ]
         @test with_initial_timestep(trajectories).states[1:2] ==
@@ -781,7 +781,7 @@ end
     end
 
     @testset "The sizes of the timesteps are returned when anything is saved, and are empty otherwise" begin
-        #They start with BeforeFirstTimestep for timestep 0
+        #They start with NoInitialValue for timestep 0
         @test isequal(
             with_initial_timestep(
                 returned(
@@ -793,7 +793,7 @@ end
                     (;),
                 ).saved_trajectories,
             ).timestep_sizes,
-            [BeforeFirstTimestep(); fill(1, 5)],
+            [NoInitialValue(); fill(1, 5)],
         )
         @test isequal(
             with_initial_timestep(
@@ -807,7 +807,7 @@ end
                     (;),
                 ).saved_trajectories,
             ).timestep_sizes,
-            [BeforeFirstTimestep(); fill(0.5, 5)],
+            [NoInitialValue(); fill(0.5, 5)],
         )
         sizes = [0.5, 1.0, 1.5, 2.0, 2.5]
         @test isequal(
@@ -820,7 +820,7 @@ end
                     (;),
                 ).saved_trajectories,
             ).timestep_sizes,
-            [BeforeFirstTimestep(); sizes],
+            [NoInitialValue(); sizes],
         )
         @test returned(
             session_for_test(;
@@ -841,7 +841,7 @@ end
         @test without_environment.environment === NoEnvironment() &&
             without_environment.n_timesteps == length(SESSION_REWARDS.reward) &&
             without_environment.last_timestep === nothing
-        #The action distributions are saved when the model's output distributions are selected, with BeforeFirstTimestep in the initial timestep, which is in front here
+        #The action distributions are saved when the model's output distributions are selected, with NoInitialValue in the initial timestep, which is in front here
         distributions = with_initial_timestep(
             returned(
                 session_for_test(;
@@ -852,8 +852,7 @@ end
                 (;),
             ).saved_trajectories,
         ).action_distributions
-        @test distributions[1] === (; choice=BeforeFirstTimestep()) &&
-            length(distributions) == 6
+        @test distributions[1] === (; choice=NoInitialValue()) && length(distributions) == 6
         @test distributions[2].choice ≈ BernoulliLogit(2.0 * (0.65 - 0.5))
         @test with_initial_timestep(returned(session_for_test(), (;)).saved_trajectories).action_distributions ==
             fill((;), 6)
@@ -917,7 +916,7 @@ end
         #The returned actions have the imputed values, after timestep 0
         @test with_initial_timestep(
             (@test_logs match_mode = :any returned(model, given)).saved_trajectories
-        ).actions == [(; choice=BeforeFirstTimestep(), bet=BeforeFirstTimestep()); filled]
+        ).actions == [(; choice=NoInitialValue(), bet=NoInitialValue()); filled]
         #A single missing action keeps the types of the rest known
         single = session_for_test(
             TwoContinuousActions(),
@@ -1444,10 +1443,10 @@ end
         @test with_initial_timestep(saved).environment.states ==
             [(; n_timesteps=t) for t in 0:3]
         @test with_initial_timestep(saved).environment.observations ==
-            [(; reward=BeforeFirstTimestep()); [(; reward) for reward in rewards.reward]]
+            [(; reward=NoInitialValue()); [(; reward) for reward in rewards.reward]]
         @test with_initial_timestep(saved).environment.actions == fill((;), 4)
         @test with_initial_timestep(saved).environment.observation_distributions == [
-            (; reward=BeforeFirstTimestep())
+            (; reward=NoInitialValue())
             [(; reward=Deterministic(reward)) for reward in rewards.reward]
         ]
         #The rewards all match, so the log density is that of the session without the environment
@@ -1767,7 +1766,7 @@ end
         #The sizes of the timesteps are returned with what is saved
         @test isequal(
             with_initial_timestep(trajectories).timestep_sizes,
-            [BeforeFirstTimestep(), 0.5, 1.0, 1.5, 2.0],
+            [NoInitialValue(), 0.5, 1.0, 1.5, 2.0],
         )
         #With a single size, every timestep gets it
         @test [

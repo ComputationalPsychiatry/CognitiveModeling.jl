@@ -223,9 +223,9 @@ table.
   error otherwise.
 - `previous_observation` and `previous_action`: what the first timestep receives as the
   observation and the action before it, in the cognitive model's names, with
-  [`BeforeFirstTimestep`](@ref) for each name by default, as in `simulate_session`. The
+  [`NoInitialValue`](@ref) for each name by default, as in `simulate_session`. The
   environment starts from the same observation in its own names, with
-  `BeforeFirstTimestep()` for an output that `observation_map` doesn't pass on. The states
+  `NoInitialValue()` for an output that `observation_map` doesn't pass on. The states
   where the session starts are not given here, since they come from
   [`initialize_state`](@ref) with the parameters that are fitted.
 
@@ -462,7 +462,7 @@ function prepare_session(
         fill(marker_of_unmapped_outputs(observations, actions), n_timesteps),
     )
     previous_environment_observation = map_to_environment_outputs(
-        previous_observation, environment, observation_map, BeforeFirstTimestep()
+        previous_observation, environment, observation_map, NoInitialValue()
     )
 
     #The types of the rows of each timestep that occur in the data, which a fitted session reads its rows as, so that it doesn't look up what to call on every timestep when several columns can hold a marker

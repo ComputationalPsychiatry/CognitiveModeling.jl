@@ -24,7 +24,7 @@ function CognitiveModeling.timestep_model(
 )
 
     ## Unpack the context ##
-    #The outcome observed on the previous trial, which is BeforeFirstTimestep() on the first
+    #The outcome observed on the previous trial, which is NoInitialValue() on the first
     r = context.input.outcome
     #Expected value from the previous state
     V₋₁ = context.previous_state.expected_value

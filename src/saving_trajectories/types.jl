@@ -36,14 +36,14 @@ submodel, as the state keeps them, such as
 
 `save_initial_timestep` is whether the initial timestep is saved, timestep 0, before the
 first timestep: the initial states, and the previous input and output, which are
-[`BeforeFirstTimestep`](@ref) unless others are given. It is `true` by default, which
+[`NoInitialValue`](@ref) unless others are given. It is `true` by default, which
 matters when the initial state depends on parameters that are fitted. The trajectories of a
 session and of an instantiated model keep it apart from the timesteps, under
 `initial_timestep`, so that element `t` of each vector is timestep `t` either way.
 
 Saving some names of a kind gives a `NamedTuple` with those names on each timestep, and
 saving none gives an empty one, `(;)`. Before the first timestep there is no output
-distribution, so the initial timestep has `BeforeFirstTimestep()` for each name that is
+distribution, so the initial timestep has `NoInitialValue()` for each name that is
 saved.
 
 Each model of a simulation has one: [`simulate_session`](@ref) and [`SessionInfo`](@ref)
@@ -238,9 +238,9 @@ timestep is kept with its own type, which is the type parameter of the trajector
 - `timestep_sizes::Vector{Any}`: how much time each timestep covered.
 - `initial_timestep::Union{Nothing,NamedTuple}`: where the model started, in a `NamedTuple`
   with its initial state under `states`, every input in the model's attributes as
-  [`BeforeFirstTimestep`](@ref) under `inputs`, since it has received nothing yet, its
+  [`NoInitialValue`](@ref) under `inputs`, since it has received nothing yet, its
   previous output under `outputs`, which by default has every output as
-  `BeforeFirstTimestep()`, and `BeforeFirstTimestep()` for every output under
+  `NoInitialValue()`, and `NoInitialValue()` for every output under
   `output_distributions`, since nothing was given yet, each as the `SaveTrajectories`
   selects it. It is `nothing` when the `SaveTrajectories` selects nothing, or doesn't save
   the initial timestep.
@@ -297,7 +297,7 @@ stayed valid. On one line, as inside a vector, they show the number of timesteps
   `SaveTrajectories` of the cognitive model saves the initial timestep, in a `NamedTuple`
   with one value for each kind of trajectory, under the names of the vectors: the `states`
   before the first timestep, the previous `observations` and `actions`, which are
-  [`BeforeFirstTimestep`](@ref) unless others are given, `BeforeFirstTimestep()` for each of
+  [`NoInitialValue`](@ref) unless others are given, `NoInitialValue()` for each of
   the `action_distributions`, and the same of the environment under `environment`. Otherwise
   `nothing`.
 - `parameters_valid`: whether the parameters of both models stayed valid on every timestep.

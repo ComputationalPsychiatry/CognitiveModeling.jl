@@ -97,10 +97,10 @@ end
             FULL_TABLE.reward[rows], parameters[@varname(S1.learning_rate)][5]
         )
         @test session_trajectories[@varname(S1.choice)][5] ==
-            [BeforeFirstTimestep(), true, false, true]
+            [NoInitialValue(), true, false, true]
         #S3 saves UnimputedMissingValue() for its missing choice, so its saved trajectories have another type than the other sessions'
         @test session_trajectories[@varname(S3.choice)][5] ==
-            [BeforeFirstTimestep(), true, true, UnimputedMissingValue(), true]
+            [NoInitialValue(), true, true, UnimputedMissingValue(), true]
         #The two chains merge into one
         merged = merge(session_trajectories, parameters)
         @test @varname(S1.choice) in Turing.FlexiChains.parameters(merged) &&

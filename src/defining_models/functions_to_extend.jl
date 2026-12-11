@@ -73,14 +73,18 @@ each a context with its own parameters, as `AbstractSubmodel` shows.
 
 # Implementation
 Every model must add a method of this function, which throws an error otherwise. It returns
-a `NamedTuple` with one entry for each state in the model's attributes, also when the state
-is a single object, as in `(; rl_env)`, and a model without a state returns an empty
-`NamedTuple`, `(;)`. A state that has no value before the first timestep, such as a
-prediction error, starts as [`BeforeFirstTimestep`](@ref), as in `(; expected_reward = 0.5,
-prediction_error = BeforeFirstTimestep())`. A model whose initial state is random samples it
-from `context.rng`, and says so with [`is_stochastic_at_initialization`](@ref). For use
-within PPLs, this function can also have special implementations: see the documentation for
-the specific PPL for details.
+a `NamedTuple` with an entry for each state in the model's attributes that has a value
+before the first timestep, also when the state is a single object, as in `(; rl_env)`. Every
+other state starts as [`NoInitialValue`](@ref), such as a prediction error, so that
+`(; expected_reward = 0.5)` starts a model with the states `expected_reward` and
+`prediction_error` as `(; expected_reward = 0.5, prediction_error = NoInitialValue())`, and
+a model without such a state returns an empty `NamedTuple`, `(;)`. The state of a submodel
+that it leaves out starts as the submodel's own `initialize_state` gives it, completed in the
+same way, with the context that [`InitializationContext`](@ref) makes for the submodel. A
+name that isn't a state in the model's attributes is an error. A model whose initial state
+is random samples it from `context.rng`, and says so with
+[`is_stochastic_at_initialization`](@ref). For use within PPLs, this function can also have
+special implementations: see the documentation for the specific PPL for details.
 
 # Examples
 ```jldoctest
@@ -443,11 +447,13 @@ function is_stochastic(model::AbstractTimestepModel)
 end
 
 """
-    is_stochastic_at_initialization(model::AbstractTimestepModel)
+    is_stochastic_at_initialization(model::AbstractSubmodel)
 
-Return whether `model`, a cognitive model or an environment model, samples randomly when it
-creates the state it starts from, from the random number generator in the context that
-[`initialize_state`](@ref) receives, such as a starting value drawn around a parameter.
+Return whether `model`, a cognitive model, an environment model or a submodel, samples
+randomly when it creates the state it starts from, from the random number generator in the
+context that [`initialize_state`](@ref) receives, such as a starting value drawn around a
+parameter. A model says so for what its own `initialize_state` samples, and a submodel whose
+state the model leaves out says so for its own.
 
 # Implementation
 A model which samples when it initializes must add a method of this function which returns
@@ -466,7 +472,7 @@ julia> CognitiveModeling.is_stochastic_at_initialization(StartsUncertain())
 true
 ```
 """
-function is_stochastic_at_initialization(model::AbstractTimestepModel)
+function is_stochastic_at_initialization(model::AbstractSubmodel)
     return false
 end
 

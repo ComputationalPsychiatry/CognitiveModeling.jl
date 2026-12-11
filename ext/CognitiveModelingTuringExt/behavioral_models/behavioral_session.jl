@@ -16,7 +16,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
         cognitive_model, cognitive_parameters_with_defaults
     )
     initial_cognitive_state ~ to_submodel(
-        turing_initialize_state(
+        turing_initial_state(
             cognitive_model,
             InitializationContext(
                 bundled_cognitive_parameters, default_rng(), session_info.who_starts
@@ -93,7 +93,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
         environment, environment_parameters_with_defaults
     )
     initial_cognitive_state ~ to_submodel(
-        turing_initialize_state(
+        turing_initial_state(
             cognitive_model,
             InitializationContext(
                 bundled_cognitive_parameters, default_rng(), session_info.who_starts
@@ -101,7 +101,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
         ),
     )
     initial_environment_state ~ to_submodel(
-        turing_initialize_state(
+        turing_initial_state(
             environment,
             InitializationContext(
                 bundled_environment_parameters, default_rng(), session_info.who_starts

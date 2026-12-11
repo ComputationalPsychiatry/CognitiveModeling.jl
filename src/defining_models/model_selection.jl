@@ -96,7 +96,7 @@ random number generator of its [`InitializationContext`](@ref), and a selection 
 draws one on each timestep, with that of its [`ModelContext`](@ref). The state
 `selected_model` is the number of the drawn model, in the order of `models`, and every
 output of a timestep is that model's. Before its first timestep, a selection per timestep
-has drawn no model, so its `selected_model` is [`BeforeFirstTimestep`](@ref), not a number,
+has drawn no model, so its `selected_model` is [`NoInitialValue`](@ref), not a number,
 which the initial timestep of its trajectories has when it is saved, apart from the selected
 models of the timesteps. So a selection per session is
 [`CognitiveModeling.is_stochastic_at_initialization`](@ref), and a selection per timestep
@@ -121,7 +121,7 @@ each model given the outputs of the session before them for a selection per sess
 model, under the model's name: given the outputs of the session so far for a selection per
 session, and given the outputs of the timestep for a selection per timestep. With
 `SampledFitting()`, the backend samples the selected model instead, as a discrete variable,
-and `selected_model` has the sampled number, and `BeforeFirstTimestep()` before the first
+and `selected_model` has the sampled number, and `NoInitialValue()` before the first
 timestep for a selection per timestep. A state that doesn't apply, such as
 `log_model_selection_posterior` in a simulation, is [`NoValue`](@ref).
 [`model_selection_posterior`](@ref) gives the posterior probability of each model from a
@@ -347,13 +347,13 @@ function initialize_state(
     )
 end
 
-#A selection per timestep draws its model on each timestep, so none is selected before the first, which BeforeFirstTimestep marks, as it marks the outputs before the first timestep
+#A selection per timestep draws its model on each timestep, so none is selected before the first, which NoInitialValue marks, as it marks the outputs before the first timestep
 function initialize_state(
     model::SelectionWith{SelectedPerTimestep}, context::InitializationContext
 )
     return merge(
         (;
-            selected_model=BeforeFirstTimestep(),
+            selected_model=NoInitialValue(),
             log_model_selection_posterior=NoValue(),
             invalid_models=no_model_invalid(model),
         ),

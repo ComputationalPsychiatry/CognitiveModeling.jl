@@ -488,7 +488,7 @@ named_state(::Val{name}, state) where {name} = NamedTuple{(name,)}((state,))
 
 Return the states that the models of a [`ModelSelection`](@ref) start from: the initial
 state of each of `models`, a tuple of its models, named in `names`, from
-[`initialize_state`](@ref) with the model's own context, which
+[`initial_state`](@ref) with the model's own context, which
 [`InitializationContext`](@ref) makes from `context`, the context of the selection, and the
 model's name, under which [`named_state`](@ref) keeps the state. The models are
 taken one at a time off the front of the tuple. Used by the methods of `initialize_state` of
@@ -497,7 +497,7 @@ a selection.
 initial_state_of_each_model(::Val{()}, ::Tuple{}, context) = (;)
 function initial_state_of_each_model(::Val{names}, models::Tuple, context) where {names}
     name = first(names)
-    state = initialize_state(first(models), InitializationContext(context, name))
+    state = initial_state(first(models), InitializationContext(context, name))
     return merge(
         named_state(Val(name), state),
         initial_state_of_each_model(Val(Base.tail(names)), Base.tail(models), context),
@@ -555,13 +555,13 @@ end
     is_first_timestep(previous_output)
 
 Return whether a timestep is the first of a session, from `previous_output`, the previous
-output in the context of the timestep, whose outputs are all [`BeforeFirstTimestep`](@ref)
+output in the context of the timestep, whose outputs are all [`NoInitialValue`](@ref)
 before the first timestep, unless a simulation is given others. The empty previous output of
 a model without outputs counts as that of a later timestep. Decided by the type of
 `previous_output`. Used by [`runs_invalid_timestep`](@ref).
 """
 function is_first_timestep(
-    ::NamedTuple{names,<:Tuple{Vararg{BeforeFirstTimestep}}}
+    ::NamedTuple{names,<:Tuple{Vararg{NoInitialValue}}}
 ) where {names}
     return true
 end

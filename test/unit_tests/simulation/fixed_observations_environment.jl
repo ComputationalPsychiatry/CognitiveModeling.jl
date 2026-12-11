@@ -90,7 +90,7 @@ end
             ModelContext(
                 (;),
                 (; n_observations_given=0),
-                (; reward=BeforeFirstTimestep(), cue=BeforeFirstTimestep()),
+                (; reward=NoInitialValue(), cue=NoInitialValue()),
                 (;),
             ),
         ) === ModelOutput(

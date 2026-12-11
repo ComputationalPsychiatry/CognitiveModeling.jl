@@ -55,13 +55,13 @@ environment_with_initial_timestep(initial_timestep, environment) = environment
 """
     timestep_sizes_with_initial_timestep(timestep_sizes, states)
 
-Return the sizes of the timesteps with [`BeforeFirstTimestep`](@ref) in front, for the
+Return the sizes of the timesteps with [`NoInitialValue`](@ref) in front, for the
 initial timestep, when they are a vector with a size for each element of `states`, the
 saved states. A single size for every timestep is returned as it is, and so is the empty
 vector of sizes of a session that saves nothing. Used by [`with_initial_timestep`](@ref).
 """
 function timestep_sizes_with_initial_timestep(timestep_sizes::AbstractVector, states)
     length(timestep_sizes) == length(states) || return timestep_sizes
-    return with_value_in_front(BeforeFirstTimestep(), timestep_sizes)
+    return with_value_in_front(NoInitialValue(), timestep_sizes)
 end
 timestep_sizes_with_initial_timestep(timestep_size, states) = timestep_size

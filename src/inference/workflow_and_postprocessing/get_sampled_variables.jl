@@ -53,7 +53,7 @@ sample. With `with_initial_timestep = true`, the default, the vector starts with
 timestep when the session saved it, so that element `t + 1` is timestep `t`, and with
 `false` it starts with the first timestep, so that element `t` is timestep `t`. The
 observations, the actions and the distributions of the initial timestep are
-[`BeforeFirstTimestep`](@ref) unless others were given, so a summary of those entries needs
+[`NoInitialValue`](@ref) unless others were given, so a summary of those entries needs
 it left out. The symbol name of a session with several session columns joins the name and
 the value of each column, as in `id_S1__block_2`, as
 [`CognitiveModeling.session_id_to_symbol`](@ref) gives it. Each session also has an entry

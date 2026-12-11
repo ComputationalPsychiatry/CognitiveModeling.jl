@@ -178,7 +178,7 @@
             NoEnvironment(),
             1,
             (;
-                states=(; selected_model=BeforeFirstTimestep()),
+                states=(; selected_model=NoInitialValue()),
                 observations=(;),
                 actions=(;),
                 action_distributions=(;),
