@@ -395,7 +395,7 @@ for an output that the map doesn't pass on. Without a map the names are the same
 environment `values` is returned as it is. Used by [`SessionInfo`](@ref) for the
 environment's data, with a column of the marker from [`marker_of_unmapped_outputs`](@ref)
 for each output that isn't passed on, and for the observation the environment starts from,
-with [`BeforeFirstTimestep`](@ref).
+with [`NoInitialValue`](@ref).
 """
 function map_to_environment_outputs(
     values, ::NoEnvironment, observation_map, value_if_not_passed_on

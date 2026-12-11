@@ -55,8 +55,8 @@ function renamed(values::NamedTuple, (from, to))
     return NamedTuple{to}(map(name -> values[name], from))
 end
 
-#A NamedTuple of BeforeFirstTimestep() for each name
-before_first_timestep(names) = NamedTuple{names}(map(_ -> BeforeFirstTimestep(), names))
+#A NamedTuple of NoInitialValue() for each name
+before_first_timestep(names) = NamedTuple{names}(map(_ -> NoInitialValue(), names))
 
 ## The log density of a session by hand ##
 #The values of a row of the data, with the value of the variable of each missing value that is imputed, named by

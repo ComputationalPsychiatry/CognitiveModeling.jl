@@ -1125,15 +1125,15 @@ function log_likelihood_by_hand(model::StateChangesType, parameters, timesteps, 
 end
 
 #The baseline, which also keeps its prediction error as a state. A prediction error has no value before the first
-#timestep, so the state starts as BeforeFirstTimestep(), as is the convention for such a state, and is a number after
-#every timestep, which is zero on a timestep without a reward
+#timestep, so initialize_state leaves it out, and it starts as NoInitialValue(), and is a number after every timestep,
+#which is zero on a timestep without a reward
 struct StateWithoutInitialValue{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
 function CognitiveModeling.initialize_state(
     model::StateWithoutInitialValue, context::InitializationContext
 )
-    return (; expected_reward=0.5, prediction_error=BeforeFirstTimestep())
+    return (; expected_reward=0.5)
 end
 function CognitiveModeling.timestep_model(
     model::StateWithoutInitialValue, context::ModelContext

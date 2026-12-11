@@ -218,12 +218,12 @@ end
         @test simulation.states[2].expected_reward isa Float64
 
         #StateWithoutInitialValue has no prediction error before its first timestep, where the state is
-        #BeforeFirstTimestep(), and a number after every timestep
+        #NoInitialValue(), and a number after every timestep
         simulation = simulate_pair(
             pair_named("StateWithoutInitialValue"), ByHand(), EnvironmentStarts()
         )
         @test simulation.states[1] ===
-            (; expected_reward=0.5, prediction_error=BeforeFirstTimestep())
+            (; expected_reward=0.5, prediction_error=NoInitialValue())
         @test all(state -> state.prediction_error isa Float64, simulation.states[2:end])
 
         #StateChangedInPlace saves a copy of its state on every timestep, so the saved states differ
@@ -248,7 +248,7 @@ end
         ).output_distribution.choice
         @test first_timestep(true) ==
             first_timestep(false) ==
-            first_timestep(BeforeFirstTimestep())
+            first_timestep(NoInitialValue())
 
         #The models with submodels give what the baseline gives, with the state of the perception under its name: with
         #prefixes and without, with a submodel within a submodel, and with a state that the submodel changes in place

@@ -19,12 +19,12 @@
             1,
             (;
                 states=(; expected_reward=0.5),
-                observations=(; reward=BeforeFirstTimestep()),
+                observations=(; reward=NoInitialValue()),
                 actions=(;),
                 action_distributions=(;),
                 environment=(;
                     states=(;),
-                    observations=(; reward=BeforeFirstTimestep()),
+                    observations=(; reward=NoInitialValue()),
                     actions=(;),
                     observation_distributions=(;),
                 ),

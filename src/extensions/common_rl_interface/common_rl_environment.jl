@@ -28,7 +28,7 @@ CommonRLInterface.jl has its own randomness.
 Each observation is a `NamedTuple` `(; observation, reward, terminated)`: what `observe`
 gives, copied unless it is plain data such as a number, the reward that `act!` returned, and
 whether the episode has ended. Each is given in a [`Deterministic`](@ref), so nothing more
-is sampled. Before the first action, when the action is [`BeforeFirstTimestep`](@ref), the
+is sampled. Before the first action, when the action is [`NoInitialValue`](@ref), the
 environment is at its initial observation, so the reward is [`NoValue`](@ref) and nothing
 is done with the action. The same goes for a timestep where the model takes no action,
 [`NoValue`](@ref): the environment stays where it is. Its [`attribute_names`](@ref) are
@@ -79,7 +79,7 @@ foreach(println, with_initial_timestep(simulation).observations)
 
 # output
 
-(observation = BeforeFirstTimestep(), reward = BeforeFirstTimestep(), terminated = BeforeFirstTimestep())
+(observation = NoInitialValue(), reward = NoInitialValue(), terminated = NoInitialValue())
 (observation = 0, reward = NoValue(), terminated = false)
 (observation = 1, reward = 1.0, terminated = false)
 (observation = 2, reward = 1.0, terminated = true)

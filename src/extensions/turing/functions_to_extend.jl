@@ -78,12 +78,14 @@ default calls `invalid_timestep` for it.
 function turing_invalid_timestep end
 
 """
-    turing_initialize_state(model::AbstractTimestepModel, context::InitializationContext)
+    turing_initialize_state(model::AbstractSubmodel, context::InitializationContext)
 
-Create a Turing.jl model which gives the state of `model`, a cognitive model or an
-environment model, before the first timestep, to be used as a submodel, as
-[`initialize_state`](@ref) does with the same [`InitializationContext`](@ref). This needs
-Turing.jl to be loaded.
+Create a Turing.jl model which gives the state of `model`, a cognitive model, an environment
+model or a submodel, before the first timestep, to be used as a submodel, as
+[`initialize_state`](@ref) does with the same [`InitializationContext`](@ref). As in a
+simulation, every state that it leaves out starts as [`NoInitialValue`](@ref), and the state
+of a submodel that it leaves out comes from the submodel's own method of this function.
+This needs Turing.jl to be loaded.
 
 # Implementation
 A model can add a method of this function. The default calls `initialize_state`, which is
@@ -94,7 +96,9 @@ of its own when it initializes, as its method of
 [`is_stochastic_at_initialization`](@ref) says, needs to add a method, and sample it with
 `~`, as for [`turing_timestep_model`](@ref), and a fit of such a model without one is an
 error. Its variables are named under `initial_cognitive_state`, or
-`initial_environment_state` for an environment model.
+`initial_environment_state` for an environment model, and those of a submodel whose state
+the model leaves out under the submodel's name too, as in
+`initial_cognitive_state.perception.V₀`.
 
 # Examples
 ```julia

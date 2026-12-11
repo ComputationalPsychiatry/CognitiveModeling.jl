@@ -421,7 +421,7 @@ Return what is saved from before the first timestep, the initial timestep, arran
 `save_initial_timestep` is `Val(false)`.
 
 The observation and the action are the previous ones, as each side receives them, the
-output distributions are [`BeforeFirstTimestep`](@ref) for every output, since none was
+output distributions are [`NoInitialValue`](@ref) for every output, since none was
 given yet, and the states are the states before the first timestep. They must be saved
 before the first timestep is simulated, since it can change a state in place. Used by
 [`simulate_session`](@ref).
@@ -1304,7 +1304,7 @@ renames them. The action distributions are what the cognitive model gave its act
 sampled from, and the observation distributions what the environment gave its observations
 to be sampled from. The initial timestep, timestep 0, has one value of each kind, under the
 same names: the states before the first timestep, the previous observation and action, which
-are [`BeforeFirstTimestep`](@ref) unless others are given, and `BeforeFirstTimestep()` for
+are [`NoInitialValue`](@ref) unless others are given, and `NoInitialValue()` for
 every distribution. [`with_initial_timestep`](@ref) puts it in front of the vectors, so that
 element `t + 1` is timestep `t`, as for a plot that starts at timestep 0.
 
@@ -1407,13 +1407,13 @@ still differentiated.
   parameters, `rng` and `who_starts`, in an [`InitializationContext`](@ref). A state that
   `cognitive_model` changes in place will be changed.
 - `previous_action=output_before_first_timestep(cognitive_model)`: the action before the
-  first timestep. By default every action is [`BeforeFirstTimestep`](@ref), with the names
+  first timestep. By default every action is [`NoInitialValue`](@ref), with the names
   from [`attribute_names`](@ref).
 - `previous_environment_state=initialize_state(environment, ...)`: the state of
   `environment` before the first timestep, by default its initial state from the full
   parameters, `rng` and `who_starts`.
 - `previous_observation=output_before_first_timestep(environment)`: the observation before
-  the first timestep. By default every observation is `BeforeFirstTimestep()`, with the
+  the first timestep. By default every observation is `NoInitialValue()`, with the
   names from `attribute_names` of `environment`.
 
 See also [`simulate_session!`](@ref), which continues from where the last simulation left
@@ -1482,7 +1482,7 @@ The return type is concrete as long as the types of the outputs don't change bet
 timesteps. If they do, like an observation with an entry that is sometimes
 [`NoValue`](@ref), the vector for that output holds a `Union` of the types. The initial
 timestep usually has other types than the timesteps after it, as the observations and
-actions are `BeforeFirstTimestep()` there, and it is kept apart, so that it doesn't widen
+actions are `NoInitialValue()` there, and it is kept apart, so that it doesn't widen
 the types of the vectors.
 
 Nothing is copied when outputs are saved. A model or environment which changes an object in
@@ -1506,7 +1506,7 @@ function simulate_session(
     action_map::Union{Nothing,NameMap}=nothing,
     check_parameter_domains::Bool=true,
     warn_on_invalid_parameters::Bool=true,
-    previous_cognitive_state=initialize_state(
+    previous_cognitive_state=initial_state(
         cognitive_model,
         InitializationContext(
             bundle_parameters(
@@ -1518,7 +1518,7 @@ function simulate_session(
         ),
     ),
     previous_action=output_before_first_timestep(cognitive_model),
-    previous_environment_state=initialize_state(
+    previous_environment_state=initial_state(
         environment,
         InitializationContext(
             bundle_parameters(
@@ -1934,7 +1934,7 @@ simulation.
   by default its initial state from the full parameters and `rng`, in an
   [`InitializationContext`](@ref). A state that `model` changes in place will be changed.
 - `previous_output=output_before_first_timestep(model)`: the output before this timestep.
-  By default every output is [`BeforeFirstTimestep`](@ref).
+  By default every output is [`NoInitialValue`](@ref).
 - `check_parameter_domains::Bool=true`: whether the parameters are checked against their
   domains in [`parameter_domains`](@ref), as for a whole simulation.
 - `warn_on_invalid_parameters::Bool=true`: whether a warning says when the parameters turn
@@ -1988,7 +1988,7 @@ function simulate_timestep(
     parameters::NamedTuple,
     timestep_size=1,
     rng::AbstractRNG=default_rng(),
-    previous_state=initialize_state(
+    previous_state=initial_state(
         model,
         InitializationContext(
             bundle_parameters(model, merge_default_parameters(model, parameters)), rng

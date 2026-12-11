@@ -78,6 +78,14 @@ Public = false
 Pages = ["defining_models/utility_functions/outputs_and_inputs_before_first_timestep.jl"]
 ```
 
+### The initial state, with the states that `initialize_state` leaves out
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["defining_models/utility_functions/complete_initial_state.jl"]
+```
+
 ### Displaying models, and describing them in messages
 
 ```@autodocs

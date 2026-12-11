@@ -41,7 +41,7 @@ end
 #Can be extended for specific models that sample when they initialize, and must be for those that say they do, which is
 #decided by their type, so the check costs nothing for the others
 Turing.@model function CognitiveModeling.turing_initialize_state(
-    model::AbstractTimestepModel, context
+    model::AbstractSubmodel, context
 )
     is_stochastic_at_initialization(model) && throw_without_turing_initialize_state(model)
     return initialize_state(model, context)

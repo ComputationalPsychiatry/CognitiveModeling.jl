@@ -8,12 +8,12 @@ Return the fields of `trajectories` in a `NamedTuple`, with the initial timestep
 each vector, so that element `t + 1` is timestep `t`, as for a plot that starts at timestep
 0, or for code that reads the states from before the first timestep with the others. The
 vectors of the environment start with its initial timestep too, and a vector of timestep
-sizes starts with [`BeforeFirstTimestep`](@ref), while a single size stays as it is. The
+sizes starts with [`NoInitialValue`](@ref), while a single size stays as it is. The
 `NamedTuple` has every other field as it is, and no `initial_timestep`. The trajectories
 of an instantiated model, a [`TrajectoryHistory`](@ref), are given in the same way.
 
 The initial timestep usually has other types than the timesteps after it, as an action that
-is `BeforeFirstTimestep()` before the first one, so the vectors hold a `Union` of both.
+is `NoInitialValue()` before the first one, so the vectors hold a `Union` of both.
 Trajectories without an initial timestep, as when their [`SaveTrajectories`](@ref) doesn't
 save it, throw an `ArgumentError`.
 
@@ -54,7 +54,7 @@ julia> with_initial_timestep(trajectories).states
  (expected_reward = 0.875,)
 
 julia> with_initial_timestep(trajectories).actions[1]
-(choice = BeforeFirstTimestep(),)
+(choice = NoInitialValue(),)
 ```
 """
 function with_initial_timestep(trajectories::SessionTrajectories)
@@ -88,7 +88,7 @@ function with_initial_timestep(trajectories::TrajectoryHistory)
     initial_timestep = trajectories.initial_timestep
     initial_timestep === nothing && throw_no_initial_timestep()
 
-    #Put where the model started in front of each vector, with BeforeFirstTimestep as the size of that timestep
+    #Put where the model started in front of each vector, with NoInitialValue as the size of that timestep
     return (;
         states=with_value_in_front(initial_timestep.states, trajectories.states),
         inputs=with_value_in_front(initial_timestep.inputs, trajectories.inputs),
@@ -96,8 +96,6 @@ function with_initial_timestep(trajectories::TrajectoryHistory)
         output_distributions=with_value_in_front(
             initial_timestep.output_distributions, trajectories.output_distributions
         ),
-        timestep_sizes=with_value_in_front(
-            BeforeFirstTimestep(), trajectories.timestep_sizes
-        ),
+        timestep_sizes=with_value_in_front(NoInitialValue(), trajectories.timestep_sizes),
     )
 end

@@ -15,12 +15,12 @@
             timestep_sizes,
             (;
                 states=(; expected_reward=0.5),
-                observations=(; reward=BeforeFirstTimestep()),
-                actions=(; choice=BeforeFirstTimestep()),
+                observations=(; reward=NoInitialValue()),
+                actions=(; choice=NoInitialValue()),
                 action_distributions=(;),
                 environment=(;
                     states=(; n_timesteps=0),
-                    observations=(; reward=BeforeFirstTimestep()),
+                    observations=(; reward=NoInitialValue()),
                     actions=(;),
                     observation_distributions=(;),
                 ),
@@ -41,17 +41,17 @@
         #A value of another type, as a marker, gives a vector of both types
         @test isequal(
             in_front.observations,
-            [(; reward=BeforeFirstTimestep()), (; reward=1.0), (; reward=0.0)],
+            [(; reward=NoInitialValue()), (; reward=1.0), (; reward=0.0)],
         )
         @test in_front.observations isa Vector{
-            Union{@NamedTuple{reward::BeforeFirstTimestep},@NamedTuple{reward::Float64}}
+            Union{@NamedTuple{reward::NoInitialValue},@NamedTuple{reward::Float64}}
         }
-        @test in_front.actions[1] === (; choice=BeforeFirstTimestep()) &&
+        @test in_front.actions[1] === (; choice=NoInitialValue()) &&
             in_front.actions[3] === (; choice=false)
         @test in_front.action_distributions == fill((;), 3)
         @test in_front.environment.states ==
             [(; n_timesteps=0), (; n_timesteps=1), (; n_timesteps=2)]
-        @test in_front.environment.observations[1] === (; reward=BeforeFirstTimestep())
+        @test in_front.environment.observations[1] === (; reward=NoInitialValue())
         @test keys(in_front.environment) ==
             (:states, :observations, :actions, :observation_distributions)
         @test all(vector -> length(vector) == 3, values(in_front.environment))
@@ -60,10 +60,10 @@
             trajectories == trajectories_with_initial_timestep([0.5, 2.0])
     end
 
-    @testset "A vector of timestep sizes starts with BeforeFirstTimestep, and a single size stays as it is" begin
+    @testset "A vector of timestep sizes starts with NoInitialValue, and a single size stays as it is" begin
         in_front = with_initial_timestep(trajectories_with_initial_timestep([0.5, 2.0]))
-        @test isequal(in_front.timestep_sizes, [BeforeFirstTimestep(), 0.5, 2.0])
-        @test in_front.timestep_sizes isa Vector{Union{BeforeFirstTimestep,Float64}}
+        @test isequal(in_front.timestep_sizes, [NoInitialValue(), 0.5, 2.0])
+        @test in_front.timestep_sizes isa Vector{Union{NoInitialValue,Float64}}
         @test with_initial_timestep(trajectories_with_initial_timestep(1)).timestep_sizes ===
             1
     end

@@ -190,6 +190,88 @@ function CognitiveModeling.timestep_model(
     )
 end
 
+## Models whose initialize_state leaves the state of a submodel out ##
+#The baseline with the two submodels, which leaves the state of the perception out, so that it starts as the perception's own initialize_state gives it
+struct BaselineLeavingOutPerception{Tperception} <: AbstractCognitiveModel
+    perception::Tperception
+    response::RespondsToRewards
+end
+function CognitiveModeling.submodel_fields(model::BaselineLeavingOutPerception)
+    return (:perception, :response)
+end
+function CognitiveModeling.attribute_names(model::BaselineLeavingOutPerception)
+    return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
+end
+function CognitiveModeling.initialize_state(
+    model::BaselineLeavingOutPerception, context::InitializationContext
+)
+    return (;)
+end
+function CognitiveModeling.timestep_model(
+    model::BaselineLeavingOutPerception, context::ModelContext
+)
+    expected_reward = CommonTestFunctionality.learn(
+        context.previous_state.perception.expected_reward,
+        context.parameters.perception.learning_rate,
+        context.input.reward,
+    )
+    logit = CommonTestFunctionality.choice_logit(
+        expected_reward, context.parameters.response.inverse_temperature
+    )
+    return ModelOutput(
+        (; choice=bernoulli_logit(DistributionsJl(), logit)),
+        (; perception=(; expected_reward)),
+    )
+end
+
+#A perception whose expected reward starts drawn around 0.5, with a noise that is a parameter, and which a fit samples as V₀
+struct PerceivesFromADrawnStart <: AbstractSubmodel end
+function CognitiveModeling.attribute_names(perception::PerceivesFromADrawnStart)
+    return ModelAttributes(;
+        parameters=(:learning_rate, :start_noise),
+        states=:expected_reward,
+        inputs=(),
+        outputs=(),
+    )
+end
+function CognitiveModeling.is_stochastic_at_initialization(
+    perception::PerceivesFromADrawnStart
+)
+    return true
+end
+function CognitiveModeling.initialize_state(
+    perception::PerceivesFromADrawnStart, context::InitializationContext
+)
+    return (; expected_reward=0.5 + context.parameters.start_noise * randn(context.rng))
+end
+Turing.@model function CognitiveModeling.turing_initialize_state(
+    perception::PerceivesFromADrawnStart, context::InitializationContext
+)
+    V₀ ~ Normal(0.5, context.parameters.start_noise)
+    return (; expected_reward=V₀)
+end
+
+#The same perception without a Turing.jl model of its start, which a fit can't sample
+struct PerceivesFromAnUnfittedStart <: AbstractSubmodel end
+function CognitiveModeling.attribute_names(perception::PerceivesFromAnUnfittedStart)
+    return ModelAttributes(;
+        parameters=(:learning_rate, :start_noise),
+        states=:expected_reward,
+        inputs=(),
+        outputs=(),
+    )
+end
+function CognitiveModeling.is_stochastic_at_initialization(
+    perception::PerceivesFromAnUnfittedStart
+)
+    return true
+end
+function CognitiveModeling.initialize_state(
+    perception::PerceivesFromAnUnfittedStart, context::InitializationContext
+)
+    return (; expected_reward=0.5 + context.parameters.start_noise * randn(context.rng))
+end
+
 @testset "Models with submodels are fitted with their parameters flat" begin
     #The sessions of FULL_TABLE, whose choice that wasn't recorded isn't imputed, so that the only variables are parameters
     sessions_of(model) = sessions_for_test(model; impute_missing_actions=false)
@@ -352,5 +434,113 @@ end
         )
         @test selected[@varname(S1.perception.learning.expected_reward)] ==
             trajectories[@varname(S1.perception.learning.expected_reward)]
+    end
+end
+
+@testset "A submodel whose state the model leaves out starts as its own initialize_state gives it, in a fit from its own turing_initialize_state" begin
+    sessions_of(model) = sessions_for_test(model; impute_missing_actions=false)
+    priors = (; learning_rate=Beta(2, 2), inverse_temperature=LogNormal(0, 0.5))
+    values = Dict(
+        @varname(parameters_model.learning_rate.sessions) => [0.3, 0.5, 0.7],
+        @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
+    )
+
+    #A perception that starts at 0.5 gives the log density of the model that gives its state itself
+    leaving_out = full_model(
+        TuringBackend(),
+        sessions_of(BaselineLeavingOutPerception(PerceivesRewards(), RespondsToRewards())),
+        IndependentParameters(priors),
+    )
+    giving = full_model(
+        TuringBackend(), sessions_of(BaselineOfSubmodels()), IndependentParameters(priors)
+    )
+    @test logjoint(leaving_out, values) ≈ logjoint(giving, values)
+
+    #A perception whose start is drawn has its start as a variable of each session, under the name of the perception
+    session_info = SessionInfo(
+        BaselineLeavingOutPerception(PerceivesFromADrawnStart(), RespondsToRewards()),
+        (; reward=[1.0, 0.0, 1.0]),
+        (; choice=[true, false, true]);
+        who_starts=EnvironmentStarts(),
+    )
+    parameters = (; learning_rate=0.3, start_noise=0.1, inverse_temperature=2.0)
+    session = session_model(TuringBackend(), session_info, parameters)
+    start = @varname(initial_cognitive_state.perception.V₀)
+    @test collect(keys(rand(Xoshiro(1), session))) == [start]
+    #Its log density is that of the start and of the choices of a learner from it
+    function log_density_by_hand(V₀)
+        expected_reward = V₀
+        log_density = logpdf(Normal(0.5, 0.1), V₀)
+        for (reward, choice) in zip([1.0, 0.0, 1.0], [true, false, true])
+            expected_reward = CommonTestFunctionality.learn(expected_reward, 0.3, reward)
+            log_density += logpdf(
+                BernoulliLogit(CommonTestFunctionality.choice_logit(expected_reward, 2.0)),
+                choice,
+            )
+        end
+        return log_density
+    end
+    @test logjoint(session, Dict(start => 0.7)) ≈ log_density_by_hand(0.7)
+    @test logjoint(session, Dict(start => 0.4)) ≈ log_density_by_hand(0.4)
+    #The trajectories start from the sampled value
+    saving = session_model(
+        TuringBackend(),
+        SessionInfo(
+            session_info; save_cognitive_trajectories=SaveTrajectories(SaveEverything())
+        ),
+        parameters,
+    )
+    @test returned(saving, Dict(start => 0.7)).saved_trajectories.initial_timestep.states ===
+        (; perception=(; expected_reward=0.7))
+
+    #A submodel which samples its start without a Turing.jl model of it is an error, which names it
+    unfitted = session_model(
+        TuringBackend(),
+        SessionInfo(
+            BaselineLeavingOutPerception(
+                PerceivesFromAnUnfittedStart(), RespondsToRewards()
+            ),
+            (; reward=[1.0, 0.0, 1.0]),
+            (; choice=[true, false, true]);
+            who_starts=EnvironmentStarts(),
+        ),
+        parameters,
+    )
+    @test_throws "A submodel of type PerceivesFromAnUnfittedStart samples when it initializes" rand(
+        Xoshiro(1), unfitted
+    )
+
+    @testset "A session of a model that leaves the state of a submodel out calls nothing whose type the compiler doesn't know" begin
+        #A Turing.jl model that runs inside itself, as one model of the initial state would for the state of a submodel, hides the type of the state a session starts from. The models of a selection have a model of their own too, which the tests of selections check
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+        for (model, parameters) in (
+            (
+                BaselineLeavingOutPerception(PerceivesRewards(), RespondsToRewards()),
+                (; learning_rate=0.3, inverse_temperature=2.0),
+            ),
+            (
+                BaselineLeavingOutPerception(
+                    PerceivesFromADrawnStart(), RespondsToRewards()
+                ),
+                (; learning_rate=0.3, start_noise=0.1, inverse_temperature=2.0),
+            ),
+        )
+            session = session_model(
+                TuringBackend(),
+                SessionInfo(
+                    model,
+                    (; reward=[1.0, 0.0, 1.0]),
+                    (; choice=[true, false, true]);
+                    who_starts=EnvironmentStarts(),
+                ),
+                parameters,
+            )
+            result = JET.report_opt(
+                logjoint,
+                (typeof(session), typeof((;)));
+                target_modules=(CognitiveModeling, extension),
+            )
+            @test isempty(JET.get_reports(result))
+        end
     end
 end

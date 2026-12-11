@@ -34,8 +34,8 @@
         @test CognitiveModeling.map_names_back((;), NameMap()) === (;)
         #Markers are passed on like any value
         @test CognitiveModeling.map_names_back(
-            (; reward=BeforeFirstTimestep()), NameMap(:payoff => :reward)
-        ) === (; payoff=BeforeFirstTimestep())
+            (; reward=NoInitialValue()), NameMap(:payoff => :reward)
+        ) === (; payoff=NoInitialValue())
         @test_throws FieldError CognitiveModeling.map_names_back(
             received, NameMap(:payoff => :nope)
         )

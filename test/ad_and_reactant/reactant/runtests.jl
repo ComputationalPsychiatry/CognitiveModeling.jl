@@ -61,7 +61,7 @@ function test_compiled_with_generator(case)
 
     #The simulation in Julia draws the models that the compiled one drew
     compiled_models = @jit selected_models(x_reactant, reactant_generator(case))
-    drawn = [Int(model) for model in compiled_models if !(model isa BeforeFirstTimestep)]
+    drawn = [Int(model) for model in compiled_models if !(model isa NoInitialValue)]
     numbers = [
         uniform_number_drawing(model, case.selection_probabilities) for model in drawn
     ]

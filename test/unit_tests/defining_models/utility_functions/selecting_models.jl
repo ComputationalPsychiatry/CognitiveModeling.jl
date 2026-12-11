@@ -198,15 +198,13 @@ using Random: Xoshiro
         @test !CognitiveModeling.flag_to_branch_on(Ref(true))
     end
 
-    @testset "A timestep is the first when every previous output is BeforeFirstTimestep, which a model without outputs never has" begin
-        @test CognitiveModeling.is_first_timestep((; choice=BeforeFirstTimestep()))
+    @testset "A timestep is the first when every previous output is NoInitialValue, which a model without outputs never has" begin
+        @test CognitiveModeling.is_first_timestep((; choice=NoInitialValue()))
         @test CognitiveModeling.is_first_timestep((;
-            choice=BeforeFirstTimestep(), rating=BeforeFirstTimestep()
+            choice=NoInitialValue(), rating=NoInitialValue()
         ))
         @test !CognitiveModeling.is_first_timestep((; choice=true))
-        @test !CognitiveModeling.is_first_timestep((;
-            choice=BeforeFirstTimestep(), rating=0.5
-        ))
+        @test !CognitiveModeling.is_first_timestep((; choice=NoInitialValue(), rating=0.5))
         @test !CognitiveModeling.is_first_timestep((;))
     end
 end

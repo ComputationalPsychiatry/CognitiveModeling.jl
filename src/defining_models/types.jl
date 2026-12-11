@@ -16,8 +16,10 @@ model receives them bundled, in the contexts of [`timestep_model`](@ref) and
 [`initialize_state`](@ref): its own under their names, and those of each submodel in a
 `NamedTuple` under the submodel's name, as in `context.parameters.perception.learning_rate`.
 Its state keeps the state of each submodel that has one in the same way, under the
-submodel's name, and the model's own `initialize_state` and `timestep_model` build it. The
-defaults and the domains of the submodels' parameters are read from the submodels. A
+submodel's name, and the model's own `timestep_model` builds it. Before the first timestep,
+the model's `initialize_state` can leave the state of a submodel out, which then starts as
+the submodel's own `initialize_state` gives it. The defaults and the domains of the
+submodels' parameters are read from the submodels. A
 submodel has [`attribute_names`](@ref), with the names of its own attributes only,
 [`initialize_state`](@ref), [`default_parameters`](@ref), [`parameter_domains`](@ref) and
 [`prepare_state_for_saving`](@ref), as a model has them. What else it has, such as a
@@ -26,7 +28,8 @@ REPL, a submodel shows as a model does.
 
 A submodel starts from a context with its own parameters, and the model's random number
 generator and who starts, which [`InitializationContext`](@ref) makes from the model's
-context and the submodel's name:
+context and the submodel's name. A model that starts a submodel itself makes it in the same
+way:
 ```julia
 perception_state = initialize_state(
     model.perception, InitializationContext(context, :perception)
@@ -149,10 +152,11 @@ abstract type AbstractEnvironmentModel <: AbstractTimestepModel end
 """
     AbstractNoValue
 
-Supertype for what stands in for an observation or an action that isn't there:
-[`NoValue`](@ref) and [`BeforeFirstTimestep`](@ref), and in the data of a fitted session
-[`UnimputedMissingValue`](@ref). A model which treats them all the same can check for it, as
-in `context.input.reward isa AbstractNoValue`.
+Supertype for what stands in for a value that isn't there: [`NoValue`](@ref) for an
+observation or an action on a timestep, [`NoInitialValue`](@ref) for a state, an observation
+or an action that has no value before the first timestep, and in the data of a fitted
+session [`UnimputedMissingValue`](@ref). A model which treats them all the same can check for
+it, as in `context.input.reward isa AbstractNoValue`.
 """
 abstract type AbstractNoValue end
 
@@ -163,20 +167,24 @@ Stand-in for an observation that isn't made, or an action that isn't taken, on a
 as one entry of the observations or the actions `NamedTuple`, such as
 `(; reward = NoValue())` or `(; choice = NoValue())`. Whether it is an observation or an
 action is given by where it is. Before the first timestep, an observation or an action is
-[`BeforeFirstTimestep`](@ref) instead.
+[`NoInitialValue`](@ref) instead.
 """
 struct NoValue <: AbstractNoValue end
 
 """
-    BeforeFirstTimestep()
+    NoInitialValue()
 
-Stand-in for an observation or an action from before the first timestep, when there is none
-yet, as one entry of a `NamedTuple`, such as `(; choice = BeforeFirstTimestep())`.
+Stand-in for a value that there is none of before the first timestep, as one entry of a
+`NamedTuple`, such as `(; choice = NoInitialValue())`: a state of a model that has no value
+before its first timestep, such as a prediction error, and an observation or an action from
+before the first timestep.
 
-A model receives it for every previous output on its first timestep, and for every input
-too when the other side hasn't moved yet: a cognitive model when the agent starts, and an
-environment model when the environment starts. [`NoValue`](@ref) is different: it says that
-nothing was observed or done on a timestep that did run.
+A model starts with it for every state in its attributes that its
+[`initialize_state`](@ref) leaves out. It receives it for every previous output on its
+first timestep, and for every input too when the other side hasn't moved yet: a cognitive
+model when the agent starts, and an environment model when the environment starts.
+[`NoValue`](@ref) is different: it says that nothing was observed or done on a timestep that
+did run.
 
 Before the first timestep is the initial timestep, timestep 0, which the trajectories of a
 simulation, of an instantiated model and of a fitted session keep apart, under
@@ -184,7 +192,7 @@ simulation, of an instantiated model and of a fitted session keep apart, under
 Its observation and action are this marker unless others are given, and so is its size when
 [`with_initial_timestep`](@ref) puts it in front of the others.
 """
-struct BeforeFirstTimestep <: AbstractNoValue end
+struct NoInitialValue <: AbstractNoValue end
 
 ## Type for an action or an observation that isn't random ##
 
@@ -230,7 +238,7 @@ Make the agent move first on each timestep of a simulation or a fitted session.
 
 On a timestep, the cognitive model updates and acts on the previous observation, and the
 environment then responds to its action. On the first timestep, the cognitive model receives
-an observation with every entry [`BeforeFirstTimestep`](@ref). Both models receive it as the
+an observation with every entry [`NoInitialValue`](@ref). Both models receive it as the
 `who_starts` of their [`ModelContext`](@ref), so that a cognitive model can act before it
 updates when that is what it means.
 
@@ -246,7 +254,7 @@ Make the environment move first on each timestep of a simulation or a fitted ses
 
 On a timestep, the environment gives an observation in response to the previous action, and
 the cognitive model then updates and acts on it. On the first timestep, the environment
-receives an action with every entry [`BeforeFirstTimestep`](@ref). Both models receive it as
+receives an action with every entry [`NoInitialValue`](@ref). Both models receive it as
 the `who_starts` of their [`ModelContext`](@ref).
 
 See also [`AgentStarts`](@ref), [`UnknownWhoStarts`](@ref), [`simulate_session`](@ref) and
@@ -283,12 +291,12 @@ the input is the action of the cognitive model and the output the observation it
 - `input`: what the model receives on this timestep, in a `NamedTuple` with the names the
   other side gave the entries, as in `context.input.reward`. An entry that isn't there on
   this timestep is [`NoValue`](@ref). On the first timestep, when the other side hasn't
-  moved yet, every entry is [`BeforeFirstTimestep`](@ref).
+  moved yet, every entry is [`NoInitialValue`](@ref).
 - `previous_state`: the state of the model after the previous timestep. On the first
   timestep, this is the output of [`initialize_state`](@ref).
 - `previous_output`: what the model gave on the previous timestep, in a `NamedTuple` with
   the names the model gave the entries, as in `context.previous_output.choice`. On the first
-  timestep, each of them is [`BeforeFirstTimestep`](@ref).
+  timestep, each of them is [`NoInitialValue`](@ref).
 - `parameters`: the parameters of the model, in a `NamedTuple`, with those of each of its
   submodels bundled under the submodel's name, as [`AbstractSubmodel`](@ref) describes.
 - `timestep_size=1`: how much time this timestep covers; the difference between the end of
@@ -308,7 +316,7 @@ julia> input = (; reward = 1.0);
 
 julia> previous_state = (; expected_reward = 0.5);
 
-julia> previous_output = (; choice = BeforeFirstTimestep());
+julia> previous_output = (; choice = NoInitialValue());
 
 julia> parameters = (; learning_rate = 0.1);
 

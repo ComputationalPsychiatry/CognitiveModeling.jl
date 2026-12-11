@@ -93,6 +93,7 @@ using CognitiveModeling:
     state_kept_for_model,
     runs_invalid_timestep
 using CognitiveModeling: bundle_parameters, submodel_states_of
+using CognitiveModeling: complete_initial_state, submodels, submodel_state_names
 using CognitiveModeling: with_selection_states_saved
 using CognitiveModeling: marginal_distribution, conditional_distribution
 using CognitiveModeling:
@@ -123,6 +124,7 @@ using LogExpFunctions: logsumexp
 include("extension_defaults.jl")
 #The Turing.jl models of the selections of models, and the distributions of their outputs
 include("defining_models/model_selection.jl")
+include("defining_models/initial_state.jl")
 #The full model, made from its parts, the Turing.jl models of the full model, the sessions, a session and a timestep, each in a file named after it, and the helpers they use, in files named after the models they serve
 include("full_model.jl")
 include("behavioral_models/full_model.jl")

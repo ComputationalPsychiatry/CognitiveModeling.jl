@@ -112,7 +112,7 @@ session has one, which are empty when it didn't run, and [`NoEnvironment`](@ref)
 none, and `timestep_sizes`. Each is a vector with one element for each timestep that ran, so
 that element `t` is timestep `t`. What is saved from before the first timestep is under
 `initial_timestep`: the previous observation and action, which are
-[`BeforeFirstTimestep`](@ref) unless others are given, `BeforeFirstTimestep()` for every
+[`NoInitialValue`](@ref) unless others are given, `NoInitialValue()` for every
 distribution, and the initial states, which can depend on the parameters. A
 [`SaveTrajectories`](@ref) with `save_initial_timestep = false` leaves it out, as `nothing`,
 and [`with_initial_timestep`](@ref) puts it in front of the vectors. The returned actions

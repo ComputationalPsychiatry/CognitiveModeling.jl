@@ -2,7 +2,7 @@
     model = ModelWithAttributes()
     parameters = (; learning_rate=0.1, action_noise=1.0)
     state = (; expected_reward=0.5)
-    previous_output = (; choice=BeforeFirstTimestep())
+    previous_output = (; choice=NoInitialValue())
 
     @testset "The parameters, the state and the previous output must have the names in the model's attributes" begin
         @test CognitiveModeling.check_match_attribute_names(
@@ -33,10 +33,10 @@
             EnvironmentWithAttributes(),
             (; reward_probability=0.7),
             (;),
-            (; reward=BeforeFirstTimestep()),
+            (; reward=NoInitialValue()),
         ) === nothing
         @test_throws "The parameters are named (), but the parameters in the attributes of an environment model of type EnvironmentWithAttributes are (:reward_probability,)." CognitiveModeling.check_match_attribute_names(
-            EnvironmentWithAttributes(), (;), (;), (; reward=BeforeFirstTimestep())
+            EnvironmentWithAttributes(), (;), (;), (; reward=NoInitialValue())
         )
     end
 

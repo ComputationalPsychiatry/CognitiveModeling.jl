@@ -2,9 +2,9 @@
     @testset "A value goes in front of a vector, whose type holds both" begin
         same_type = CognitiveModeling.with_value_in_front(0.5, [1.0, 2.0])
         @test same_type == [0.5, 1.0, 2.0] && same_type isa Vector{Float64}
-        other_type = CognitiveModeling.with_value_in_front(BeforeFirstTimestep(), [1.0])
-        @test isequal(other_type, [BeforeFirstTimestep(), 1.0])
-        @test other_type isa Vector{Union{BeforeFirstTimestep,Float64}}
+        other_type = CognitiveModeling.with_value_in_front(NoInitialValue(), [1.0])
+        @test isequal(other_type, [NoInitialValue(), 1.0])
+        @test other_type isa Vector{Union{NoInitialValue,Float64}}
         #A vector without timesteps, as that of a simulation which ended on its first, gets the value alone
         @test CognitiveModeling.with_value_in_front(0.5, Float64[]) == [0.5]
         #The vector that is given is left as it is
@@ -18,9 +18,9 @@
             states=(;),
             environment=(;
                 states=(; level=0.0),
-                observations=(; reward=BeforeFirstTimestep()),
+                observations=(; reward=NoInitialValue()),
                 actions=(;),
-                observation_distributions=(; reward=BeforeFirstTimestep()),
+                observation_distributions=(; reward=NoInitialValue()),
             ),
         )
         environment = (;
@@ -33,7 +33,7 @@
             initial_timestep, environment
         )
         @test in_front.states == [(; level=0.0), (; level=0.3)]
-        @test in_front.observations[1] === (; reward=BeforeFirstTimestep()) &&
+        @test in_front.observations[1] === (; reward=NoInitialValue()) &&
             in_front.observations[2] === (; reward=1.0)
         @test in_front.actions == [(;), (;)]
         @test in_front.observation_distributions[2] === (; reward=Deterministic(1.0))
@@ -42,11 +42,11 @@
         ) === NoEnvironment()
     end
 
-    @testset "The sizes of the timesteps get BeforeFirstTimestep in front when there is one for each saved state" begin
+    @testset "The sizes of the timesteps get NoInitialValue in front when there is one for each saved state" begin
         states = [(; expected_reward=0.75), (; expected_reward=0.6)]
         @test isequal(
             CognitiveModeling.timestep_sizes_with_initial_timestep([0.5, 2.0], states),
-            [BeforeFirstTimestep(), 0.5, 2.0],
+            [NoInitialValue(), 0.5, 2.0],
         )
         #A single size is the size of every timestep, and stays as it is
         @test CognitiveModeling.timestep_sizes_with_initial_timestep(0.5, states) === 0.5
@@ -58,7 +58,7 @@
             CognitiveModeling.timestep_sizes_with_initial_timestep(
                 Float64[], empty(states)
             ),
-            [BeforeFirstTimestep()],
+            [NoInitialValue()],
         )
     end
 

@@ -180,11 +180,11 @@ end
             Any[], Any[], Any[], Any[], Any[], nothing
         ) isa CognitiveModeling.TrajectoryHistory{Nothing}
         @test_throws TypeError CognitiveModeling.TrajectoryHistory{Int}
-        #With the initial timestep in front, each vector starts with it, the sizes with BeforeFirstTimestep
+        #With the initial timestep in front, each vector starts with it, the sizes with NoInitialValue
         in_front = with_initial_timestep(trajectories)
         @test in_front.states == [(; expected_reward=0.5), (; expected_reward=0.75)] &&
             in_front.inputs == [(;), (;)] &&
-            in_front.timestep_sizes == [BeforeFirstTimestep(), 1]
+            in_front.timestep_sizes == [NoInitialValue(), 1]
         @test in_front.states isa Vector{Any}
         @test_throws "The trajectories have no initial timestep" with_initial_timestep(
             CognitiveModeling.TrajectoryHistory(Any[], Any[], Any[], Any[], Any[], nothing)
@@ -212,7 +212,7 @@ end
             1,
             (;
                 states=(; expected_reward=0.5),
-                observations=(; reward=BeforeFirstTimestep()),
+                observations=(; reward=NoInitialValue()),
                 actions=(;),
                 action_distributions=(;),
                 environment=(;
@@ -244,8 +244,7 @@ end
         @test trajectories.observations[1] === (; reward=1.0)
         @test trajectories.environment.states == fill((;), 2)
         @test trajectories.initial_timestep.states === (; expected_reward=0.5) &&
-            trajectories.initial_timestep.observations ===
-              (; reward=BeforeFirstTimestep())
+            trajectories.initial_timestep.observations === (; reward=NoInitialValue())
         @test trajectories.timestep_sizes === 1 &&
             trajectories.parameters_valid === true &&
             trajectories.n_timesteps === 2 &&

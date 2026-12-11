@@ -8,7 +8,7 @@
 Return the output and the input from before the first timestep: a `NamedTuple` with the
 output or the input names in the attributes of `model`, a cognitive model or an environment
 model, from [`attribute_names`](@ref), or those that `attributes`, a
-[`ModelAttributes`](@ref), has, each [`BeforeFirstTimestep`](@ref). A model's names are
+[`ModelAttributes`](@ref), has, each [`NoInitialValue`](@ref). A model's names are
 checked to be a `ModelAttributes` first. Used wherever a model starts: by
 [`InstantiatedModel`](@ref), [`reset!`](@ref), [`simulate_session`](@ref),
 [`simulate_timestep`](@ref) and fitted sessions, for the previous output and for the output
@@ -29,11 +29,11 @@ end
 function output_before_first_timestep(
     ::ModelAttributes{Tparameters,Tstates,Tinputs,Toutputs}
 ) where {Tparameters,Tstates,Tinputs,Toutputs}
-    return NamedTuple{Toutputs}(map(_ -> BeforeFirstTimestep(), Toutputs))
+    return NamedTuple{Toutputs}(map(_ -> NoInitialValue(), Toutputs))
 end
 
 function input_before_first_timestep(
     ::ModelAttributes{Tparameters,Tstates,Tinputs,Toutputs}
 ) where {Tparameters,Tstates,Tinputs,Toutputs}
-    return NamedTuple{Tinputs}(map(_ -> BeforeFirstTimestep(), Tinputs))
+    return NamedTuple{Tinputs}(map(_ -> NoInitialValue(), Tinputs))
 end

@@ -120,7 +120,7 @@ end
 Return what a session saves from before the first timestep, the initial timestep, when
 `save_initial_timestep` is `Val(true)`, and `nothing` otherwise. `previous` has the values
 that the first timestep starts from, arranged as those of a timestep. The distributions of
-the initial timestep are [`BeforeFirstTimestep`](@ref) for every output of each model, since
+the initial timestep are [`NoInitialValue`](@ref) for every output of each model, since
 none was given yet. Used by fitted sessions, before their first timestep runs.
 """
 function select_initial_timestep_values_to_save(

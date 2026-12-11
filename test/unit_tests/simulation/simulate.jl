@@ -380,7 +380,7 @@ struct RemembersReward <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
     environment::RemembersReward, context::InitializationContext
 )
-    return (; previous_reward=BeforeFirstTimestep())
+    return (; previous_reward=NoInitialValue())
 end
 function CognitiveModeling.timestep_model(
     environment::RemembersReward, context::ModelContext
@@ -722,7 +722,7 @@ end
             WithDomains(ByHand()),
             (; learning_rate=-0.1, inverse_temperature=2.0),
             (; expected_reward=0.0),
-            (; choice=BeforeFirstTimestep()),
+            (; choice=NoInitialValue()),
         )
         agent = InstantiatedModel(
             WithDomains(ByHand()),
@@ -736,7 +736,7 @@ end
             WithDomains(ByHand()),
             (; learning_rate=-0.1, inverse_temperature=2.0),
             (; expected_reward=0.0),
-            (; choice=BeforeFirstTimestep());
+            (; choice=NoInitialValue());
             check_parameter_domains=false,
         ).parameters == (; learning_rate=-0.1, inverse_temperature=2.0)
     end
@@ -878,8 +878,7 @@ end
             simulation = with_initial_timestep(simulate_vectors(who_starts))
             @test length(simulation.states) == length(simulation.environment.states) == 7
             @test eltype(simulation.observations) == Union{
-                @NamedTuple{rewards::BeforeFirstTimestep},
-                @NamedTuple{rewards::Vector{Float64}},
+                @NamedTuple{rewards::NoInitialValue},@NamedTuple{rewards::Vector{Float64}}
             }
             for t in 2:7
                 #The environment receives the choice of the same timestep when the agent starts, and of the timestep before
@@ -1131,7 +1130,7 @@ end
             simulate_with(who_starts, 10)
             #Doubling the timesteps only adds the storage: for the cognitive model, 8 bytes each for an action distribution and a
             #state, and 1 each for an observation and an action, and a byte each for the observation, the action and the action
-            #distribution to say which of two types it has, since timestep 0 has BeforeFirstTimestep. The environment's
+            #distribution to say which of two types it has, since timestep 0 has NoInitialValue. The environment's
             #observations, actions and observation distributions take the same again, and its state 8 bytes
             extra_bytes =
                 @allocated(simulate_with(who_starts, 20_000)) -
@@ -1163,7 +1162,7 @@ end
             action_map=NameMap(),
         )
         @test expected_rewards(states) == [1, 0.5, 0.25]
-        #A state without a value before the first timestep starts as BeforeFirstTimestep(), which the initial timestep
+        #A state without a value before the first timestep starts as NoInitialValue(), which the initial timestep
         #has, apart from the states of the timesteps, which have one type
         simulation = simulate_for_test(
             StateWithoutInitialValue(ByHand()),
@@ -1174,12 +1173,12 @@ end
             save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
         )
         @test simulation.initial_timestep.states ===
-            (; expected_reward=0.5, prediction_error=BeforeFirstTimestep())
+            (; expected_reward=0.5, prediction_error=NoInitialValue())
         @test simulation.states isa
             Vector{@NamedTuple{expected_reward::Float64,prediction_error::Float64}}
         @test [state.prediction_error for state in simulation.states] == [0.5, -0.75, 0.625]
         @test with_initial_timestep(simulation).states[1].prediction_error ===
-            BeforeFirstTimestep()
+            NoInitialValue()
     end
 
     @testset "Models and environments can leave things out" begin
@@ -1404,7 +1403,7 @@ end
                 environment_parameters=(;),
             )
             environment_states = simulation.environment.states
-            @test environment_states[1] === (; previous_reward=BeforeFirstTimestep())
+            @test environment_states[1] === (; previous_reward=NoInitialValue())
             @test [state.previous_reward for state in environment_states[2:end]] == [
                 observation.reward for observation in simulation.observations[1:(end - 1)]
             ]
@@ -1513,18 +1512,17 @@ end
                 save_environment_trajectories=everything,
             )
             initial_timestep = with_initial.initial_timestep
-            @test initial_timestep.observations === (; reward=BeforeFirstTimestep())
-            @test initial_timestep.actions === (; choice=BeforeFirstTimestep())
+            @test initial_timestep.observations === (; reward=NoInitialValue())
+            @test initial_timestep.actions === (; choice=NoInitialValue())
             @test initial_timestep.states === (; expected_reward=0.5, n_timesteps=0)
-            @test initial_timestep.action_distributions === (; choice=BeforeFirstTimestep())
+            @test initial_timestep.action_distributions === (; choice=NoInitialValue())
             @test initial_timestep.environment.states === (; n_timesteps=0)
             #The environment's observation and action before the first timestep, and its observation distributions, which are
-            #BeforeFirstTimestep since none was given yet
-            @test initial_timestep.environment.observations ===
-                (; reward=BeforeFirstTimestep())
-            @test initial_timestep.environment.actions === (; choice=BeforeFirstTimestep())
+            #NoInitialValue since none was given yet
+            @test initial_timestep.environment.observations === (; reward=NoInitialValue())
+            @test initial_timestep.environment.actions === (; choice=NoInitialValue())
             @test initial_timestep.environment.observation_distributions ===
-                (; reward=BeforeFirstTimestep())
+                (; reward=NoInitialValue())
             #The vectors have the timesteps, as without it, and with_initial_timestep puts it in front of each of them
             without_initial = simulate_for_test(
                 DependsOnPreviousOutput(ByHand()),
@@ -1597,11 +1595,11 @@ end
             save_environment_trajectories=everything,
         )
         initial_timestep = simulation.initial_timestep
-        @test initial_timestep.observations === (; reward=BeforeFirstTimestep()) &&
-            initial_timestep.actions === (; choice=BeforeFirstTimestep())
+        @test initial_timestep.observations === (; reward=NoInitialValue()) &&
+            initial_timestep.actions === (; choice=NoInitialValue())
         @test initial_timestep.environment.observations ===
-              (; payoff=BeforeFirstTimestep(), timestep_number=BeforeFirstTimestep()) &&
-            initial_timestep.environment.actions === (; lever=BeforeFirstTimestep())
+              (; payoff=NoInitialValue(), timestep_number=NoInitialValue()) &&
+            initial_timestep.environment.actions === (; lever=NoInitialValue())
         #A selection applies to it too, and save_cognitive_trajectories decides for the environment's as well
         simulation = simulate_for_test(
             DependsOnPreviousOutput(ByHand()),
@@ -1640,7 +1638,7 @@ end
         end
         @test simulate_timestep(RecordsWhoStarts(), (; reward=1.0); parameters=(;))[2] ===
             (; who_starts=UnknownWhoStarts())
-        #The action distributions are saved when selected, with BeforeFirstTimestep for every action in the initial timestep
+        #The action distributions are saved when selected, with NoInitialValue for every action in the initial timestep
         fixed_rewards = FixedObservationsEnvironment((; reward=[1.0, 0.0, 1.0]))
         simulation = simulate_for_test(
             Baseline(ByHand()),
@@ -1654,7 +1652,7 @@ end
         )
         (; actions, action_distributions) = simulation
         @test simulation.initial_timestep.action_distributions ===
-            (; choice=BeforeFirstTimestep())
+            (; choice=NoInitialValue())
         @test [distribution.choice.probability for distribution in action_distributions] ≈ baseline_choice_probability.([0.75, 0.375, 0.6875])
         @test length(action_distributions) == length(actions) == 3
         @test simulate_for_test(
@@ -1736,9 +1734,9 @@ end
             )
                 @test distribution.payoff === Deterministic(observation.payoff)
             end
-            #In the initial timestep every observation distribution is BeforeFirstTimestep
+            #In the initial timestep every observation distribution is NoInitialValue
             @test environment.observation_distributions[1] ===
-                (; payoff=BeforeFirstTimestep(), timestep_number=BeforeFirstTimestep())
+                (; payoff=NoInitialValue(), timestep_number=NoInitialValue())
             #The cognitive model's action distributions are what it gave its actions to be sampled from
             @test [
                 distribution.choice.probability for
@@ -1813,25 +1811,21 @@ end
         end
     end
 
-    @testset "The output before the first timestep has every output as BeforeFirstTimestep" begin
+    @testset "The output before the first timestep has every output as NoInitialValue" begin
         #For a cognitive model, the outputs are its actions
         @test CognitiveModeling.output_before_first_timestep(Baseline(ByHand())) ===
-            (; choice=BeforeFirstTimestep())
+            (; choice=NoInitialValue())
         @test CognitiveModeling.output_before_first_timestep(WithoutOutputs()) === (;)
         #The names are in the type, so it is inferred
         @test @inferred(
             CognitiveModeling.output_before_first_timestep(ManyAttributes(ByHand()))
         ) === (;
-            choice=BeforeFirstTimestep(),
-            confidence=BeforeFirstTimestep(),
-            report=BeforeFirstTimestep(),
+            choice=NoInitialValue(), confidence=NoInitialValue(), report=NoInitialValue()
         )
         @test InstantiatedModel(
             ManyAttributes(ByHand()), (; BASELINE_PARAMETERS..., noise=0.2)
         ).previous_output === (;
-            choice=BeforeFirstTimestep(),
-            confidence=BeforeFirstTimestep(),
-            report=BeforeFirstTimestep(),
+            choice=NoInitialValue(), confidence=NoInitialValue(), report=NoInitialValue()
         )
         #The environment receives it on the first timestep when it starts, and NoOutputBeforeFirstInputEnvironment gives no
         #reward for it
@@ -1842,29 +1836,25 @@ end
         #For an environment model, the outputs are the observations it gives
         @test CognitiveModeling.output_before_first_timestep(
             BaselineEnvironment(ByHand())
-        ) === (; reward=BeforeFirstTimestep())
+        ) === (; reward=NoInitialValue())
         @test CognitiveModeling.output_before_first_timestep(ObservesTimestepSize()) ===
-            (; timestep_size=BeforeFirstTimestep())
+            (; timestep_size=NoInitialValue())
         @test @inferred(
             CognitiveModeling.output_before_first_timestep(OtherNamesEnvironment(ByHand()))
-        ) === (; payoff=BeforeFirstTimestep(), timestep_number=BeforeFirstTimestep())
+        ) === (; payoff=NoInitialValue(), timestep_number=NoInitialValue())
         @test InstantiatedModel(OtherNamesEnvironment(ByHand()), REWARDS).previous_output ===
-            (; payoff=BeforeFirstTimestep(), timestep_number=BeforeFirstTimestep())
+            (; payoff=NoInitialValue(), timestep_number=NoInitialValue())
     end
 
-    @testset "The input before the first timestep has every input as BeforeFirstTimestep" begin
+    @testset "The input before the first timestep has every input as NoInitialValue" begin
         #For a cognitive model, the inputs are its observations
         @test CognitiveModeling.input_before_first_timestep(Baseline(ByHand())) ===
-            (; reward=BeforeFirstTimestep())
+            (; reward=NoInitialValue())
         @test CognitiveModeling.input_before_first_timestep(WithoutInputs(ByHand())) === (;)
         #The names are in the type, so it is inferred
         @test @inferred(
             CognitiveModeling.input_before_first_timestep(ManyAttributes(ByHand()))
-        ) === (;
-            reward=BeforeFirstTimestep(),
-            cue=BeforeFirstTimestep(),
-            bonus=BeforeFirstTimestep(),
-        )
+        ) === (; reward=NoInitialValue(), cue=NoInitialValue(), bonus=NoInitialValue())
         #The model receives it on the first timestep when it starts, so it learns nothing there
         (; states) = simulate_for_test(
             Baseline(ByHand()),
@@ -1878,18 +1868,18 @@ end
         #For an environment model, the inputs are the actions it receives, which it can have none of
         @test CognitiveModeling.input_before_first_timestep(
             BaselineEnvironment(ByHand())
-        ) === (; choice=BeforeFirstTimestep())
+        ) === (; choice=NoInitialValue())
         @test CognitiveModeling.input_before_first_timestep(
             OtherNamesEnvironment(ByHand())
-        ) === (; lever=BeforeFirstTimestep())
+        ) === (; lever=NoInitialValue())
         @test CognitiveModeling.input_before_first_timestep(
             WithoutInputsEnvironment(ByHand())
         ) === (;)
     end
 
     @testset "The markers for nothing there share a supertype, and the one for before the first timestep is its own" begin
-        @test NoValue() isa AbstractNoValue && BeforeFirstTimestep() isa AbstractNoValue
-        @test !(BeforeFirstTimestep() isa NoValue)
+        @test NoValue() isa AbstractNoValue && NoInitialValue() isa AbstractNoValue
+        @test !(NoInitialValue() isa NoValue)
         @test !(ImputedMissingValue() isa AbstractNoValue)
     end
 
@@ -2185,7 +2175,7 @@ end
             @test simulate_until_end(20; timestep_sizes=collect(0.5:0.5:10.0)).timestep_sizes ==
                 collect(0.5:0.5:3.5)
             #With the initial timestep, the vectors have the same timesteps, and with it in front, everything has it too, the
-            #sizes as BeforeFirstTimestep
+            #sizes as NoInitialValue
             with_initial = simulate_until_end(
                 20;
                 timestep_sizes=collect(0.5:0.5:10.0),
@@ -2198,8 +2188,8 @@ end
                 with_initial.environment.states[end] == (; n_timesteps=7)
             in_front = with_initial_timestep(with_initial)
             @test all(vector -> length(vector) == 8, saved_vectors(in_front))
-            @test isequal(in_front.timestep_sizes, [BeforeFirstTimestep(); 0.5:0.5:3.5]) &&
-                in_front.timestep_sizes isa Vector{Union{BeforeFirstTimestep,Float64}}
+            @test isequal(in_front.timestep_sizes, [NoInitialValue(); 0.5:0.5:3.5]) &&
+                in_front.timestep_sizes isa Vector{Union{NoInitialValue,Float64}}
             @test in_front.environment.states[1] == (; n_timesteps=0) &&
                 in_front.environment.states[end] == (; n_timesteps=7)
             #The return type is still known
@@ -2907,7 +2897,7 @@ end
         @test length(with_initial_timestep(agent.trajectories).output_distributions) ==
               length(with_initial_timestep(agent.trajectories).outputs) &&
             with_initial_timestep(agent.trajectories).output_distributions[1] ===
-              (; choice=BeforeFirstTimestep())
+              (; choice=NoInitialValue())
         @test all(observation -> keys(observation) == (:reward,), agent.trajectories.inputs)
         @test all(action -> keys(action) == (:choice,), agent.trajectories.outputs)
         #The environment's are the same values, under its own names, with the number of the timestep the model didn't receive,
@@ -2932,7 +2922,7 @@ end
         @test with_initial_timestep(environment.trajectories).output_distributions[2:end] ==
             simulation.environment.observation_distributions
         @test with_initial_timestep(environment.trajectories).output_distributions[1] ===
-            (; payoff=BeforeFirstTimestep(), timestep_number=BeforeFirstTimestep())
+            (; payoff=NoInitialValue(), timestep_number=NoInitialValue())
         #Where they are left for the next simulation, each side has its own names too
         @test keys(environment.previous_output) == (:payoff, :timestep_number)
         @test keys(agent.previous_output) == (:choice,)
@@ -2987,7 +2977,7 @@ end
             length(with_initial_timestep(agent.trajectories).timestep_sizes) ==
             5
         @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-            [BeforeFirstTimestep(), 1, 1, 1.0, 2.0]
+            [NoInitialValue(), 1, 1, 1.0, 2.0]
         @test environment.trajectories.timestep_sizes == agent.trajectories.timestep_sizes
         @test length(with_initial_timestep(environment.trajectories).states) == 5
         #It has ended, so it can't be simulated further until it is reset, and the agent and the environment stay as they are
@@ -3152,11 +3142,11 @@ end
         @test environment.previous_output === observation
         @test environment.state === (; n_timesteps=1)
         @test with_initial_timestep(environment.trajectories).inputs ==
-            [(; choice=BeforeFirstTimestep()), (; choice=true)]
+            [(; choice=NoInitialValue()), (; choice=true)]
         @test with_initial_timestep(environment.trajectories).outputs ==
-            [(; reward=BeforeFirstTimestep()), (; reward=0.8)]
+            [(; reward=NoInitialValue()), (; reward=0.8)]
         @test with_initial_timestep(environment.trajectories).output_distributions ==
-            [(; reward=BeforeFirstTimestep()), (; reward=Deterministic(0.8))]
+            [(; reward=NoInitialValue()), (; reward=Deterministic(0.8))]
         @test_throws "The input is (cue = 1,), but it must be a NamedTuple with the inputs in the attributes of an environment model of type BaselineEnvironment{Means}, (:choice,)." simulate_timestep!(
             environment, (; cue=1)
         )
@@ -3349,21 +3339,21 @@ end
         @test trajectories isa CognitiveModeling.TrajectoryHistory
         @test trajectories.initial_timestep === (;
             states=(; expected_reward=0.5),
-            inputs=(; reward=BeforeFirstTimestep()),
-            outputs=(; choice=BeforeFirstTimestep()),
-            output_distributions=(; choice=BeforeFirstTimestep()),
+            inputs=(; reward=NoInitialValue()),
+            outputs=(; choice=NoInitialValue()),
+            output_distributions=(; choice=NoInitialValue()),
         )
         #The vectors are empty until a timestep is simulated, and untyped, since what is saved can change type between timesteps
         @test isempty(trajectories.states) && isempty(trajectories.timestep_sizes)
         @test trajectories.states isa Vector{Any} &&
             trajectories.timestep_sizes isa Vector{Any}
-        #With the initial timestep in front, each vector starts with it, and the sizes with BeforeFirstTimestep
+        #With the initial timestep in front, each vector starts with it, and the sizes with NoInitialValue
         in_front = with_initial_timestep(trajectories)
-        @test in_front.inputs == [(; reward=BeforeFirstTimestep())] &&
-            in_front.outputs == [(; choice=BeforeFirstTimestep())] &&
-            in_front.output_distributions == [(; choice=BeforeFirstTimestep())] &&
+        @test in_front.inputs == [(; reward=NoInitialValue())] &&
+            in_front.outputs == [(; choice=NoInitialValue())] &&
+            in_front.output_distributions == [(; choice=NoInitialValue())] &&
             in_front.states == [(; expected_reward=0.5)] &&
-            in_front.timestep_sizes == [BeforeFirstTimestep()]
+            in_front.timestep_sizes == [NoInitialValue()]
         @test keys(in_front) ==
             (:states, :inputs, :outputs, :output_distributions, :timestep_sizes)
         #Also if the state and the previous output are given
@@ -3376,9 +3366,9 @@ end
         ).trajectories
         @test trajectories.initial_timestep === (;
             states=(; expected_reward=0.25),
-            inputs=(; reward=BeforeFirstTimestep()),
+            inputs=(; reward=NoInitialValue()),
             outputs=(; choice=true),
-            output_distributions=(; choice=BeforeFirstTimestep()),
+            output_distributions=(; choice=NoInitialValue()),
         )
     end
 
@@ -3519,7 +3509,7 @@ end
         )
         simulate_timestep!(agent, (; reward=1.0, cue=1.0))
         @test with_initial_timestep(agent.trajectories).inputs ==
-            [(; reward=BeforeFirstTimestep()), (; reward=1.0)]
+            [(; reward=NoInitialValue()), (; reward=1.0)]
     end
 
     @testset "It adds what simulate_session! returns" begin
@@ -3535,15 +3525,14 @@ end
             second_part = simulate_session!(agent, environment; who_starts, n_steps=2, rng)
 
             @test with_initial_timestep(agent.trajectories).inputs == vcat(
-                [(; reward=BeforeFirstTimestep())],
+                [(; reward=NoInitialValue())],
                 first_part.observations,
                 second_part.observations,
             )
-            @test with_initial_timestep(agent.trajectories).outputs == vcat(
-                (; choice=BeforeFirstTimestep()), first_part.actions, second_part.actions
-            )
+            @test with_initial_timestep(agent.trajectories).outputs ==
+                vcat((; choice=NoInitialValue()), first_part.actions, second_part.actions)
             @test with_initial_timestep(agent.trajectories).output_distributions == vcat(
-                (; choice=BeforeFirstTimestep()),
+                (; choice=NoInitialValue()),
                 first_part.action_distributions,
                 second_part.action_distributions,
             )
@@ -3562,11 +3551,11 @@ end
         second_action = simulate_timestep!(agent, (; reward=NoValue()))
 
         @test with_initial_timestep(agent.trajectories).inputs ==
-            [(; reward=BeforeFirstTimestep()), (; reward=1.0), (; reward=NoValue())]
+            [(; reward=NoInitialValue()), (; reward=1.0), (; reward=NoValue())]
         @test with_initial_timestep(agent.trajectories).outputs ==
-            [(; choice=BeforeFirstTimestep()), first_action, second_action]
+            [(; choice=NoInitialValue()), first_action, second_action]
         @test with_initial_timestep(agent.trajectories).output_distributions == [
-            (; choice=BeforeFirstTimestep()),
+            (; choice=NoInitialValue()),
             (;
                 choice=CommonTestFunctionality.BernoulliByHand(
                     baseline_choice_probability(0.75)
@@ -3693,9 +3682,9 @@ end
         )
         #New trajectories start with the marker for before the first timestep, as the rest of them
         @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-              [BeforeFirstTimestep()] &&
+              [NoInitialValue()] &&
             with_initial_timestep(environment.trajectories).timestep_sizes ==
-              [BeforeFirstTimestep()]
+              [NoInitialValue()]
         #A vector of sizes, and one size for every timestep
         simulate_session!(
             agent,
@@ -3708,9 +3697,9 @@ end
             agent, environment; who_starts=EnvironmentStarts(), n_steps=2, timestep_sizes=4
         )
         @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-            [BeforeFirstTimestep(), 0.5, 2.0, 0.25, 4, 4]
+            [NoInitialValue(), 0.5, 2.0, 0.25, 4, 4]
         @test with_initial_timestep(environment.trajectories).timestep_sizes ==
-            [BeforeFirstTimestep(), 0.5, 2.0, 0.25, 4, 4]
+            [NoInitialValue(), 0.5, 2.0, 0.25, 4, 4]
         #One entry for each entry of the outputs, which start with the previous output
         @test length(agent.trajectories.outputs) ==
             length(agent.trajectories.timestep_sizes)
@@ -3722,11 +3711,10 @@ end
         simulate_timestep!(agent, (; timestep_size=NoValue()); timestep_size=1.5)
         simulate_timestep!(agent, (; timestep_size=NoValue()))
         @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-            [BeforeFirstTimestep(), 0.5, 2.0, 0.25, 4, 4, 1.5, 1]
+            [NoInitialValue(), 0.5, 2.0, 0.25, 4, 4, 1.5, 1]
         #reset! starts from the marker again
         reset!(agent)
-        @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-            [BeforeFirstTimestep()]
+        @test with_initial_timestep(agent.trajectories).timestep_sizes == [NoInitialValue()]
         #Nothing is kept when nothing is saved, on either side
         agent = InstantiatedModel(SavesTimestepSize(), (;))
         environment = InstantiatedModel(
@@ -3744,7 +3732,7 @@ end
         simulate_timestep!(agent, (; timestep_size=1.0); timestep_size=1.5)
         @test isempty(agent.trajectories.timestep_sizes)
         @test with_initial_timestep(environment.trajectories).timestep_sizes ==
-            [BeforeFirstTimestep(), 0.5, 2.0, 0.25]
+            [NoInitialValue(), 0.5, 2.0, 0.25]
     end
 
     @testset "The environment has trajectories too, with the same observations and actions as its outputs and inputs" begin
@@ -3761,10 +3749,10 @@ end
         )
         @test environment.trajectories isa CognitiveModeling.TrajectoryHistory
         @test with_initial_timestep(environment.trajectories).outputs ==
-            [(; reward=BeforeFirstTimestep())]
+            [(; reward=NoInitialValue())]
         #It starts with the actions in its attributes as inputs, which an environment can have none of
         @test with_initial_timestep(environment.trajectories).inputs ==
-            [(; choice=BeforeFirstTimestep())]
+            [(; choice=NoInitialValue())]
         @test InstantiatedModel(
             WithoutInputsEnvironment(ByHand()),
             REWARDS;
@@ -3773,7 +3761,7 @@ end
         @test with_initial_timestep(environment.trajectories).states == [(; n_timesteps=0)]
         #Before the first timestep, it has given nothing to sample the observations from
         @test with_initial_timestep(environment.trajectories).output_distributions ==
-            [(; reward=BeforeFirstTimestep())]
+            [(; reward=NoInitialValue())]
         simulate_session!(
             agent, environment; who_starts=EnvironmentStarts(), n_steps=3, rng=Xoshiro(1)
         )
@@ -3784,7 +3772,7 @@ end
         #The observation distributions are what it gave its observations to be sampled from: a reward of a half for no choice,
         #before the first, and then the reward for each choice
         @test with_initial_timestep(environment.trajectories).output_distributions == [
-            (; reward=BeforeFirstTimestep()),
+            (; reward=NoInitialValue()),
             (; reward=Deterministic(0.5)),
             (;
                 reward=Deterministic(
@@ -3848,17 +3836,17 @@ end
         trajectories = agent.trajectories
         @test reset!(agent) === agent
         @test agent.state === (; expected_reward=0.5)
-        @test agent.previous_output === (; choice=BeforeFirstTimestep())
+        @test agent.previous_output === (; choice=NoInitialValue())
         @test agent.parameters === BASELINE_PARAMETERS
         #The trajectories are new ones, and those from before are as they were
         @test agent.trajectories !== trajectories
         @test length(trajectories.states) == 5
         @test with_initial_timestep(agent.trajectories).inputs ==
-            [(; reward=BeforeFirstTimestep())]
+            [(; reward=NoInitialValue())]
         @test with_initial_timestep(agent.trajectories).outputs ==
-            [(; choice=BeforeFirstTimestep())]
+            [(; choice=NoInitialValue())]
         @test with_initial_timestep(agent.trajectories).output_distributions ==
-            [(; choice=BeforeFirstTimestep())]
+            [(; choice=NoInitialValue())]
         @test with_initial_timestep(agent.trajectories).states == [(; expected_reward=0.5)]
         #With the environment reset too, simulating again gives the same
         reset!(environment)
@@ -3911,7 +3899,7 @@ end
         )
         reset!(agent)
         @test agent.state === (; expected_reward=0.5)
-        @test agent.previous_output === (; choice=BeforeFirstTimestep())
+        @test agent.previous_output === (; choice=NoInitialValue())
     end
 
     @testset "An environment goes back to where a new one starts, with new trajectories" begin
@@ -3930,14 +3918,14 @@ end
         trajectories = environment.trajectories
         @test reset!(environment) === environment
         @test environment.state === (; n_observations_given=0)
-        @test environment.previous_output === (; reward=BeforeFirstTimestep())
+        @test environment.previous_output === (; reward=NoInitialValue())
         @test environment.trajectories !== trajectories
         @test length(trajectories.states) == 2
         @test with_initial_timestep(environment.trajectories).outputs ==
-            [(; reward=BeforeFirstTimestep())]
+            [(; reward=NoInitialValue())]
         @test with_initial_timestep(environment.trajectories).inputs == [(;)]
         @test with_initial_timestep(environment.trajectories).output_distributions ==
-            [(; reward=BeforeFirstTimestep())]
+            [(; reward=NoInitialValue())]
         @test with_initial_timestep(environment.trajectories).states ==
             [(; n_observations_given=0)]
         #It can then be simulated from the start again

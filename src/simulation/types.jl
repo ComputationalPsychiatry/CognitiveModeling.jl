@@ -16,7 +16,7 @@ for them, and `agent.parameters` has them all in the order of the model's attrib
 [`CognitiveModeling.get_parameter_names`](@ref) gives them. The state defaults to the output
 of [`initialize_state`](@ref) with the full parameters and `rng`, the random number
 generator that a model which samples its initial state samples from, and the previous output
-to every output being [`BeforeFirstTimestep`](@ref). The previous output and the state must
+to every output being [`NoInitialValue`](@ref). The previous output and the state must
 be `NamedTuple`s, and the names of the parameters, of the previous output and of the state
 must be those in the model's attributes, from [`attribute_names`](@ref), or an error is
 thrown.
@@ -39,7 +39,7 @@ before it can be simulated again. On one line, as inside a vector, it shows the 
 kind of its model and how many timesteps it has simulated.
 
 An instantiated model is a convenience, and isn't type stable, by design: its state and its
-previous output can change type, as an output does from `BeforeFirstTimestep()` to a `Bool`,
+previous output can change type, as an output does from `NoInitialValue()` to a `Bool`,
 and so can what its trajectories hold, so they are kept untyped. Each call of
 `simulate_session!` or `simulate_timestep!` on it is therefore dynamically dispatched, and
 the compiler doesn't know what it returns, whatever is saved. Where that matters, use
@@ -84,7 +84,7 @@ mutable struct InstantiatedModel{
 }
     model::Tmodel
     parameters::Tparameters
-    #Not typed, because they can change type, for example from BeforeFirstTimestep() to a Bool inside the output
+    #Not typed, because they can change type, for example from NoInitialValue() to a Bool inside the output
     state::Any
     previous_output::Any
     #Without the type of their initial timestep, which a reset can change
@@ -105,7 +105,7 @@ function InstantiatedModel(
     return InstantiatedModel(
         model,
         parameters,
-        initialize_state(
+        initial_state(
             model, InitializationContext(bundle_parameters(model, parameters), rng)
         ),
         output_before_first_timestep(model);
@@ -154,7 +154,7 @@ where it starts as its initial timestep. When nothing is selected, or `save_traj
 doesn't save the initial timestep, it has `nothing` there.
 
 A model hasn't received anything when it starts, so the initial timestep has every input in
-the model's attributes as [`BeforeFirstTimestep`](@ref), and so has every output
+the model's attributes as [`NoInitialValue`](@ref), and so has every output
 distribution. [`reset!`](@ref) starts from the same trajectories as the constructors.
 """
 function starting_trajectories(
@@ -187,7 +187,7 @@ Put `instantiated_model` back to where a new one starts, and return it.
 
 The state becomes the output of [`initialize_state`](@ref) with the parameters it has and
 `rng`, the random number generator that a model which samples its initial state samples
-from, the previous output has every output as [`BeforeFirstTimestep`](@ref) again, and
+from, the previous output has every output as [`NoInitialValue`](@ref) again, and
 `n_timesteps` is 0. The trajectories are new ones which start from there, with it as their
 initial timestep when the [`SaveTrajectories`](@ref) saves it, so trajectories that were
 read before the reset, as in `trajectories = agent.trajectories`, are kept as they were. The
@@ -227,11 +227,11 @@ agent.state, agent.previous_output, agent.trajectories.states, agent.trajectorie
 
 # output
 
-((expected_reward = 0.5,), (choice = BeforeFirstTimestep(),), Any[], (expected_reward = 0.5,))
+((expected_reward = 0.5,), (choice = NoInitialValue(),), Any[], (expected_reward = 0.5,))
 ```
 """
 function reset!(instantiated_model::InstantiatedModel; rng::AbstractRNG=default_rng())
-    instantiated_model.state = initialize_state(
+    instantiated_model.state = initial_state(
         instantiated_model.model,
         InitializationContext(
             bundle_parameters(instantiated_model.model, instantiated_model.parameters), rng

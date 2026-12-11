@@ -668,7 +668,7 @@ end
         )
         @test Set(action.choice for action in simulation.actions[2:end]) == Set((1, 2))
         @test first(simulation.states) === (;
-            selected_model=BeforeFirstTimestep(),
+            selected_model=NoInitialValue(),
             log_model_selection_posterior=NoValue(),
             invalid_models=(; first=0, second=0),
         )
@@ -747,10 +747,10 @@ end
         #The second model gives the choice, which every model receives as the previous choice on the next timestep
         @test simulation.actions[2:3] == [(; choice=7), (; choice=7)]
         @test simulation.states[2].remembers ===
-            (; last_reward=1.0, previous_choice=BeforeFirstTimestep())
+            (; last_reward=1.0, previous_choice=NoInitialValue())
         @test simulation.states[3].remembers === (; last_reward=0.0, previous_choice=7)
         @test simulation.states[2].other ===
-            (; last_outcome=1.0, previous_response=BeforeFirstTimestep())
+            (; last_outcome=1.0, previous_response=NoInitialValue())
         @test simulation.states[3].other === (; last_outcome=0.0, previous_response=7)
         @test simulation.states[3].same === (; n_timesteps=2)
 
@@ -1022,7 +1022,7 @@ end
         @test keep(true, (; value=[1, 2]), (; value=[2.5, 3.5])).value == [1.0, 2.0]
         @test keep(true, (; value=[1, 2]), (; value=[2.5, 3.5])).value isa Vector{Float64}
         @test keep(true, (; value=2.5), (; value=1)) === (; value=1)
-        @test keep(true, (; value=BeforeFirstTimestep()), (; value=3)) === (; value=3)
+        @test keep(true, (; value=NoInitialValue()), (; value=3)) === (; value=3)
         @test keep(true, (; a=1), (; b=2)) === (; b=2)
         @test @inferred(keep(true, (; value=1), (; value=2.5))) === (; value=1.0)
     end

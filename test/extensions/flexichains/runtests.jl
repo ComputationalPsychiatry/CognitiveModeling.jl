@@ -91,10 +91,10 @@ function environment_record(levels, rewards)
     n_saved = length(levels)
     return (;
         states=[(; level) for level in levels],
-        observations=[(; reward=BeforeFirstTimestep()); [(; reward) for reward in rewards]],
+        observations=[(; reward=NoInitialValue()); [(; reward) for reward in rewards]],
         actions=fill((;), n_saved),
         observation_distributions=[
-            (; reward=BeforeFirstTimestep());
+            (; reward=NoInitialValue());
             [(; reward=Deterministic(reward)) for reward in rewards]
         ],
     )
@@ -105,15 +105,15 @@ function saves_everything(outcomes, predictions, expected_values)
     return saved_by_session(
         length(outcomes);
         observations=[
-            (; outcome=BeforeFirstTimestep());
+            (; outcome=NoInitialValue());
             [(; outcome) for outcome in outcomes]
         ],
         actions=[
-            (; prediction=BeforeFirstTimestep());
+            (; prediction=NoInitialValue());
             [(; prediction) for prediction in predictions]
         ],
         action_distributions=[
-            (; prediction=BeforeFirstTimestep());
+            (; prediction=NoInitialValue());
             [(; prediction=Deterministic(prediction)) for prediction in predictions]
         ],
         states=[(; expected_value) for expected_value in expected_values],
@@ -214,10 +214,10 @@ end
         #What a session saved has a vector over its timesteps from timestep 0, for each sample
         @test size(entry(chain, "P1.expected_value")) == (2, 1)
         @test entry(chain, "P1.expected_value")[2] == [0.0, 0.0, 0.4]
-        @test entry(chain, "P1.outcome")[1] == [BeforeFirstTimestep(), 1.0, 0.0]
-        @test entry(chain, "P2.prediction")[1] == [BeforeFirstTimestep(), 0.0]
+        @test entry(chain, "P1.outcome")[1] == [NoInitialValue(), 1.0, 0.0]
+        @test entry(chain, "P2.prediction")[1] == [NoInitialValue(), 0.0]
         @test entry(chain, "P1.action_distributions.prediction")[1] ==
-            [BeforeFirstTimestep(), Deterministic(0.0), Deterministic(0.3)]
+            [NoInitialValue(), Deterministic(0.0), Deterministic(0.3)]
     end
 
     @testset "The vectors start with the initial timestep when it is asked for and was saved, and with the first timestep otherwise" begin
@@ -403,7 +403,7 @@ end
             "P2.environment.level",
         ]
         @test entry(chain, "P1.environment.level")[1] == [(0.0), 0.1, 0.2]
-        @test entry(chain, "P2.environment.reward")[1] == [BeforeFirstTimestep(), 1.0]
+        @test entry(chain, "P2.environment.reward")[1] == [NoInitialValue(), 1.0]
         #An environment that saved nothing, as when it didn't run, has no entries
         empty_environment = saved_by_session(
             1;
@@ -586,7 +586,7 @@ end
             saved_by_session(
                 1;
                 states=[(; outcome=0.1), (; outcome=0.2)],
-                observations=[(; outcome=BeforeFirstTimestep()), (; outcome=1.0)],
+                observations=[(; outcome=NoInitialValue()), (; outcome=1.0)],
             ),
             saves_expected_values([0.0, 0.0]),
         ]
