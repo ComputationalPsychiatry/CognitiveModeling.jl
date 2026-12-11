@@ -15,13 +15,19 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     bundled_cognitive_parameters = bundle_parameters(
         cognitive_model, cognitive_parameters_with_defaults
     )
+
+    #The state the model starts from, with the variables that it samples to start under initial_state
     initial_cognitive_state ~ to_submodel(
-        turing_initial_state(
-            cognitive_model,
-            InitializationContext(
-                bundled_cognitive_parameters, default_rng(), session_info.who_starts
+        prefix(
+            turing_initial_state(
+                cognitive_model,
+                InitializationContext(
+                    bundled_cognitive_parameters, default_rng(), session_info.who_starts
+                ),
             ),
+            @varname(initial_state),
         ),
+        false,
     )
 
     #Check the names of the parameters, the state and the previous action against attribute_names, which is decided at compile time, and that each parameter is within its domain
@@ -92,21 +98,31 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     bundled_environment_parameters = bundle_parameters(
         environment, environment_parameters_with_defaults
     )
+
+    #The states both models start from, with the variables that the cognitive model samples to start under initial_state, and those of the environment under initial_state.environment, as its variables of each timestep are under environment
     initial_cognitive_state ~ to_submodel(
-        turing_initial_state(
-            cognitive_model,
-            InitializationContext(
-                bundled_cognitive_parameters, default_rng(), session_info.who_starts
+        prefix(
+            turing_initial_state(
+                cognitive_model,
+                InitializationContext(
+                    bundled_cognitive_parameters, default_rng(), session_info.who_starts
+                ),
             ),
+            @varname(initial_state),
         ),
+        false,
     )
     initial_environment_state ~ to_submodel(
-        turing_initial_state(
-            environment,
-            InitializationContext(
-                bundled_environment_parameters, default_rng(), session_info.who_starts
+        prefix(
+            turing_initial_state(
+                environment,
+                InitializationContext(
+                    bundled_environment_parameters, default_rng(), session_info.who_starts
+                ),
             ),
+            @varname(initial_state.environment),
         ),
+        false,
     )
 
     #Check the names of both models against attribute_names, which is decided at compile time

@@ -2,7 +2,7 @@
 
 ## The state where a session starts ##
 
-#A selection per session which a fit sums out starts from the logarithm of the probability of each model before the data, and selects no model. The state of each model comes from the Turing.jl version of its initialize_state, so that a model which samples its start has its variables, named under the model's name, as in initial_cognitive_state.learner.initial_offset
+#A selection per session which a fit sums out starts from the logarithm of the probability of each model before the data, and selects no model. The state of each model comes from the Turing.jl version of its initialize_state, so that a model which samples its start has its variables, named under the model's name, as in initial_state.learner.initial_offset
 Turing.@model function CognitiveModeling.turing_initialize_state(
     model::SelectionWith{SelectedPerSession,MarginalizedFitting}, context
 )
@@ -24,7 +24,7 @@ Turing.@model function CognitiveModeling.turing_initialize_state(
     )
 end
 
-#A selection per session which a fit samples has its selected model as a variable of the session, as in initial_cognitive_state.selected_model, so that each session's can be given a sampler of its own
+#A selection per session which a fit samples has its selected model as a variable of the session, as in initial_state.selected_model, so that each session's can be given a sampler of its own
 Turing.@model function CognitiveModeling.turing_initialize_state(
     model::SelectionWith{SelectedPerSession,SampledFitting}, context
 )

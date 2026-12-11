@@ -151,7 +151,7 @@ Turing.@model function CognitiveModeling.turing_timestep_model(
     return CommonTestFunctionality.update_with_noise(model, context, noise)
 end
 
-#The offset of where the expected reward starts, named initial_cognitive_state.initial_offset in a session
+#The offset of where the expected reward starts, named initial_state.initial_offset in a session
 Turing.@model function CognitiveModeling.turing_initialize_state(
     model::Union{SampledInitialState,EveryFeature}, context::InitializationContext
 )

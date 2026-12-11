@@ -264,7 +264,7 @@ sampled_model = full_model(
 # each session's selected model on its own, and NUTS the parameters:
 
 selected_of_sessions = [
-    @varname(sessions[session].initial_cognitive_state.selected_model) for session in 1:4
+    @varname(sessions[session].initial_state.selected_model) for session in 1:4
 ]
 parameters_of_sessions = [
     @varname(parameters_model.learner__learning_rate.sessions),

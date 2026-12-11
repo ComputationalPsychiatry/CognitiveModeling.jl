@@ -7,11 +7,11 @@ function latents_from_variables(model::SamplingWithinTimestep, variable, n_times
     return (; noise=[variable("timesteps[$t].noise") for t in 1:n_timesteps])
 end
 function latents_from_variables(model::SampledInitialState, variable, n_timesteps)
-    return (; initial_offset=variable("initial_cognitive_state.initial_offset"))
+    return (; initial_offset=variable("initial_state.initial_offset"))
 end
 function latents_from_variables(model::EveryFeature, variable, n_timesteps)
     return (;
-        initial_offset=variable("initial_cognitive_state.initial_offset"),
+        initial_offset=variable("initial_state.initial_offset"),
         noise=[variable("timesteps[$t].noise") for t in 1:n_timesteps],
     )
 end
@@ -24,7 +24,7 @@ function latents_from_variables(
     variable,
     n_timesteps,
 )
-    return (; selected_model=variable("initial_cognitive_state.selected_model"))
+    return (; selected_model=variable("initial_state.selected_model"))
 end
 function latents_from_variables(
     model::CognitiveModeling.SelectionWith{SelectedPerTimestep,SampledFitting},

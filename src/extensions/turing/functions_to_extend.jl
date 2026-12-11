@@ -95,10 +95,9 @@ a prior on the parameter is a prior on the starting state. A model which samples
 of its own when it initializes, as its method of
 [`is_stochastic_at_initialization`](@ref) says, needs to add a method, and sample it with
 `~`, as for [`turing_timestep_model`](@ref), and a fit of such a model without one is an
-error. Its variables are named under `initial_cognitive_state`, or
-`initial_environment_state` for an environment model, and those of a submodel whose state
-the model leaves out under the submodel's name too, as in
-`initial_cognitive_state.perception.V₀`.
+error. Its variables are named under `initial_state`, or `initial_state.environment` for an
+environment model, and those of a submodel whose state the model leaves out under the
+submodel's name too, as in `initial_state.perception.V₀`.
 
 # Examples
 ```julia

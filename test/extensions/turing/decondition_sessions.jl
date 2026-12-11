@@ -208,8 +208,8 @@ end
         for (model_name, variable_of_fit, variable_of_prediction) in (
             (
                 "SampledInitialState",
-                @varname(sessions[2].initial_cognitive_state.initial_offset),
-                @varname(simulated_sessions[2].initial_cognitive_state.initial_offset),
+                @varname(sessions[2].initial_state.initial_offset),
+                @varname(simulated_sessions[2].initial_state.initial_offset),
             ),
             (
                 "SamplingWithinTimestep",
