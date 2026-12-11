@@ -1219,6 +1219,18 @@ end
             @test isempty(JET.get_reports(result))
         end
 
+        #A selection per timestep which a fit samples, whose model of each timestep is a variable that the outputs of the timestep are chosen by
+        sampled_per_timestep = turing_session_of_combined_model(
+            ModelSelection(learner_and_reactive, SelectedPerTimestep(), SampledFitting()),
+            merge((; selection_probabilities=[0.3, 0.7]), parameters_of_models),
+        )
+        result = JET.report_opt(
+            rand,
+            (Xoshiro, typeof(sampled_per_timestep));
+            target_modules=(CognitiveModeling, extension),
+        )
+        @test isempty(JET.get_reports(result))
+
         #Models which give more than one output, of different types, a choice and a rating: the outputs of each timestep of a selection which a fit sums out are kept and scored together. Also with a rating that isn't recorded on some timesteps
         some_ratings = [
             0.2, UnimputedMissingValue(), 1.1, 0.7, UnimputedMissingValue(), -0.1
