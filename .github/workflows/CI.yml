@@ -66,7 +66,10 @@ jobs:
         # docs/how_scripts_are_run.toml is fast; .github/workflows/LongTests.yml runs those whose tier is long.
         # The two suites of automatic differentiation test each group of backends in a job of its own, which the runner
         # selects by the arguments it is given: the backends whose names start with one of them. The Turing.jl extension's
-        # suite runs its two parts, the tests of its features and the shared inference cases, in a job each
+        # suite runs its two parts, the tests of its features and the shared inference cases, in a job each. Its suite of
+        # automatic differentiation runs Enzyme.jl in forward mode on the two parts of its cases, sessions and full_models,
+        # in a job each, since the gradients that both forms of that mode compile for every case need more memory than
+        # a runner has
         include:
           - name: ad, ForwardDiff and ReverseDiff
             path: test/ad_and_reactant/ad
@@ -95,9 +98,12 @@ jobs:
           - name: turing ad, ForwardDiff and ReverseDiff
             path: test/extensions/turing/ad
             arguments: ForwardDiff ReverseDiff
-          - name: turing ad, Enzyme forward
+          - name: turing ad, Enzyme forward, sessions
             path: test/extensions/turing/ad
-            arguments: '"Enzyme forward"'
+            arguments: '"Enzyme forward" sessions'
+          - name: turing ad, Enzyme forward, full models
+            path: test/extensions/turing/ad
+            arguments: '"Enzyme forward" full_models'
           - name: turing ad, Enzyme reverse
             path: test/extensions/turing/ad
             arguments: '"Enzyme reverse"'

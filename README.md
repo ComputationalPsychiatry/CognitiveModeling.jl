@@ -69,6 +69,12 @@ Both suites of automatic differentiation test every backend when they are run wi
 julia --project=test/ad_and_reactant/ad test/ad_and_reactant/ad/runtests.jl "Enzyme forward" Mooncake
 ```
 
+The suite of the Turing.jl extension also takes the part of its cases to run, `sessions` or `full_models`, as CI runs Enzyme.jl in forward mode in a job for each:
+
+```bash
+julia --project=test/extensions/turing/ad test/extensions/turing/ad/runtests.jl "Enzyme forward" full_models
+```
+
 The scripts of the documentation are tested with the checks of their results, as `docs/how_scripts_are_run.toml` describes. Each runner takes the tier of the tests as its argument, `fast` or `long`, and runs the scripts of that tier. `CI.yml` runs the fast tier on every push, and `LongTests.yml` the long tier on pull requests into `main` and when started by hand. The tutorials that the documentation's build runs are tested in its environment:
 
 ```bash
