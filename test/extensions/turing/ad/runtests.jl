@@ -29,15 +29,25 @@ const BACKENDS = [
     "Mooncake forward" => AutoMooncakeForward(),
 ]
 
-#The backends that this run tests: every one when the suite is run without arguments, and otherwise those whose names
-#start with one of the arguments, such as Enzyme or "Enzyme forward", so that CI can test the backends in jobs of their
-#own: julia --project=<this folder> <this folder>/runtests.jl ForwardDiff ReverseDiff
+#The two parts of the cases: sessions, the models of one or several sessions, and full_models, the full models with a
+#parameter model. An argument that names a part selects it, and every part runs when none is named, so that CI can test a
+#backend whose gradients of every case need more memory than a runner has in a job for each part:
+#julia --project=<this folder> <this folder>/runtests.jl "Enzyme forward" full_models
+const PARTS = ("sessions", "full_models")
+const NAMED_PARTS = filter(argument -> argument in PARTS, ARGS)
+const SELECTED_PARTS = isempty(NAMED_PARTS) ? collect(PARTS) : NAMED_PARTS
+
+#The backends that this run tests: every one when the suite is run without arguments other than parts, and otherwise
+#those whose names start with one of the other arguments, such as Enzyme or "Enzyme forward", so that CI can test the
+#backends in jobs of their own: julia --project=<this folder> <this folder>/runtests.jl ForwardDiff ReverseDiff
+const BACKEND_ARGUMENTS = filter(argument -> !(argument in PARTS), ARGS)
 const SELECTED_BACKENDS = filter(BACKENDS) do (name, backend)
-    return isempty(ARGS) || any(prefix -> startswith(name, prefix), ARGS)
+    return isempty(BACKEND_ARGUMENTS) ||
+           any(prefix -> startswith(name, prefix), BACKEND_ARGUMENTS)
 end
 isempty(SELECTED_BACKENDS) && throw(
     ArgumentError(
-        "No backend's name starts with any of $(ARGS). The backends are $(first.(BACKENDS)).",
+        "No backend's name starts with any of $(BACKEND_ARGUMENTS). The backends are $(first.(BACKENDS)), and the parts of the cases $(PARTS).",
     ),
 )
 
@@ -222,7 +232,8 @@ end
         end
     end
 
-    @testset "$(case.name)" for case in TURING_CASES
+    @testset "$(case.name)" for case in
+                                filter(case -> case.part in SELECTED_PARTS, TURING_CASES)
         (; f, x) = case
         reference = grad(central_fdm(5, 1), f, x)[1]
 

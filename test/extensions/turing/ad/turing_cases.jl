@@ -157,13 +157,14 @@ is_continuous(value) = false
 #initialization strategy, on the unconstrained values. The point holds the parameters of the case, or values drawn from
 #the priors of a full model, and latent values drawn from their distributions. Whether every variable is continuous is
 #read from values drawn from `model_with_values`, the model itself or, for one with flat priors, which can't be drawn
-#from, the model of its sessions with the case's parameters. The LogDensityFunction is made from the same point
-function log_density_case(name, model, initialization, model_with_values=model)
+#from, the model of its sessions with the case's parameters. The LogDensityFunction is made from the same point. The
+#case belongs to a part, sessions or full_models, which the runner can select
+function log_density_case(name, part, model, initialization, model_with_values=model)
     all_continuous(rand(Xoshiro(2), model_with_values)) || return nothing
     varinfo = VarInfo(Xoshiro(2), model, initialization, LinkAll())
     log_density_function = LogDensityFunction(model, getlogjoint_internal, varinfo)
     x = rand(Xoshiro(2), log_density_function, initialization)
-    return (; name, f=x -> LogDensityProblems.logdensity(log_density_function, x), x)
+    return (; name, part, f=x -> LogDensityProblems.logdensity(log_density_function, x), x)
 end
 
 #The sessions of the cases of one session: every model with its environment, also when the agent starts for the
@@ -216,7 +217,10 @@ function turing_cases()
             case.cognitive_parameters,
             case.environment_parameters,
         )
-        push!(cases, log_density_case(case.name, model, initialization, with_values))
+        push!(
+            cases,
+            log_density_case(case.name, "sessions", model, initialization, with_values),
+        )
     end
     for case in sessions_cases(DistributionsJl())
         isempty(real_numbers(case.cognitive_parameters)) && continue
@@ -230,7 +234,10 @@ function turing_cases()
             case.cognitive_parameters,
             case.environment_parameters,
         )
-        push!(cases, log_density_case(case.name, model, initialization, with_values))
+        push!(
+            cases,
+            log_density_case(case.name, "sessions", model, initialization, with_values),
+        )
     end
     #Every full model without missing values, but the one that has none anyway
     full_models = [
@@ -251,7 +258,7 @@ function turing_cases()
             case.parameters_model;
             case.full_model_keywords...,
         )
-        push!(cases, log_density_case(case.name, model, InitFromPrior()))
+        push!(cases, log_density_case(case.name, "full_models", model, InitFromPrior()))
     end
     #The selections with a model whose parameters turn invalid
     for case in SHRINKING_SELECTION_CASES
@@ -259,6 +266,7 @@ function turing_cases()
             cases,
             log_density_case(
                 case.name,
+                "sessions",
                 session_with_flat_priors(case),
                 InitFromParams(
                     (; real_parameters=real_numbers(case.cognitive_parameters)),
