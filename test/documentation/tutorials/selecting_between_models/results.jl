@@ -1,8 +1,9 @@
 #What the tutorial on selecting between models gave when it ran: the parameters of the selection and their defaults,
 #the models that the simulations drew, the posterior probability of each model for each session from the fit which sums
-#the selected model out, with other selection probabilities, and from the fit which samples it, the share of learners, and
-#the fit of a selection per timestep. The tutorial is a sketch which takes very few samples, so its fits are mostly
-#checked for their form, and for what the clear data of its sessions decides
+#the selected model out, with other selection probabilities, and from the fit which samples it, the share of learners,
+#the fit of a selection per timestep, and the downstream model which mixes over the models of a selection that is summed
+#out. The tutorial is a sketch which takes very few samples, so its fits are mostly checked for their form, and for what
+#the clear data of its sessions decides
 
 @testset "The selection has its selection probabilities, equal by default, and the parameters of its models named after them" begin
     @test parameter_names == (
@@ -55,4 +56,70 @@ end
     @test names(trial_posterior) == ["session_id", "timestep", "learner", "guesser"]
     @test first_trials_of_P4.timestep == 1:5
     @test all(first_trials_of_P4.learner .+ first_trials_of_P4.guesser .≈ 1)
+end
+
+#The selection that samples the selected model, with a downstream model that rates the expected reward of each session's
+#selected model, for the check below
+struct RatesExpectedRewardOfSelectedModel{T} <: AbstractDownstreamModel
+    ratings::T
+end
+Turing.@model function CognitiveModeling.turing_downstream_model(
+    downstream_model::RatesExpectedRewardOfSelectedModel,
+    sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
+)
+    noise ~ truncated(Normal(0, 0.5); lower=0)
+    for (session, saved) in enumerate(saved_trajectories)
+        name = keys(learners)[saved.states[1].selected_model]
+        expected_rewards = [getfield(state, name).expected_reward for state in saved.states]
+        Turing.@addlogprob! sum(
+            logpdf.(Normal.(expected_rewards, noise), downstream_model.ratings[session])
+        )
+    end
+    return noise
+end
+
+@testset "A downstream model which mixes over the models of a selection that is summed out gives the log density of the selection that samples them, summed over the models of each session" begin
+    sampled_rating_model = full_model(
+        TuringBackend(),
+        MultipleSessionsInfo(
+            ModelSelection(learners, SampledFitting()),
+            rated_table;
+            observation_columns=:reward,
+            action_columns=:choice,
+            session_columns=:participant,
+            who_starts=EnvironmentStarts(),
+            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+        ),
+        IndependentParameters(priors_of_learners);
+        downstream_model=RatesExpectedRewardOfSelectedModel(ratings),
+    )
+    point = Dict(
+        @varname(parameters_model.learner__learning_rate.sessions) => fill(0.3, 4),
+        @varname(parameters_model.learner__inverse_temperature.sessions) => fill(6.0, 4),
+        @varname(parameters_model.gains_and_losses__learning_rate_gains.sessions) =>
+            fill(0.6, 4),
+        @varname(parameters_model.gains_and_losses__learning_rate_losses.sessions) =>
+            fill(0.1, 4),
+        @varname(parameters_model.gains_and_losses__inverse_temperature.sessions) =>
+            fill(6.0, 4),
+        @varname(downstream_model.noise) => 0.1,
+    )
+    summed_over_models = logsumexp([
+        logjoint(
+            sampled_rating_model,
+            merge(
+                point,
+                Dict(
+                    @varname(sessions[session].initial_state.selected_model) =>
+                        models_of_sessions[session] for session in 1:4
+                ),
+            ),
+        ) for models_of_sessions in Iterators.product(ntuple(_ -> 1:2, 4)...)
+    ])
+    @test logjoint(rating_model, point) ≈ summed_over_models
+    #The fit estimates the noise of the ratings, which is 0.1
+    @test size(rating_chain) == (50, 1)
+    @test 0.05 < rating_noise < 0.2
 end

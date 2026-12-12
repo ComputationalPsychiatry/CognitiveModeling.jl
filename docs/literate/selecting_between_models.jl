@@ -29,6 +29,7 @@
 
 using CognitiveModeling
 using DataFrames: DataFrame
+using LogExpFunctions: logsumexp
 using Random: Xoshiro
 using Statistics: mean
 using Turing
@@ -370,6 +371,165 @@ learner_share_P4 = mean(first, switching_parameters[@varname(P4.selection_probab
 
 trial_posterior = DataFrame(model_selection_posterior(switching_model, switching_chain))
 first_trials_of_P4 = trial_posterior[trial_posterior.session_id .== "P4", :][1:5, :]
+
+# ## A downstream model with a selection that is summed out
+#
+# A downstream model, given to a full model as `downstream_model` with a method of
+# [`CognitiveModeling.turing_downstream_model`](@ref), adds data that depend on what the
+# model of each session did, such as a rating of the expected reward on every trial. When a
+# fit sums the selected model out, no model is selected: the downstream model gets the
+# trajectories of every model, and nothing tells it which model each session used. Its
+# likelihood is then only right if it mixes the terms that depend on the selected model over
+# the models itself, each weighted by the posterior probability of the model given the
+# session's choices, which the selection keeps in its state `log_model_selection_posterior`,
+# since
+# ``p(\text{choices}) \sum_m p(m \mid \text{choices}) \, p(\text{ratings} \mid m) = \sum_m p(m) \, p(\text{choices} \mid m) \, p(\text{ratings} \mid m)``.
+#
+# - The package doesn't mix them itself. A downstream model that doesn't, such as one that
+#   rates the average of the models' expected rewards, gives a wrong likelihood, without an
+#   error.
+# - With a selection per timestep, each timestep has weights of its own, in its state, and
+#   the terms of each timestep are mixed on their own. A term that depends on the models of
+#   several timesteps can't be mixed this way.
+# - With a [`SampledFitting`](@ref) marker, the selected model is a variable of each
+#   session, which the downstream model can read instead.
+# - The posterior probabilities of the models that [`model_selection_posterior`](@ref) gives
+#   are given the choices alone, and not the downstream data.
+#
+# A toy: the learner from above, and a learner that learns from rewards above its expected
+# reward with one learning rate and from those below it with another:
+
+struct LearnerOfGainsAndLosses <: AbstractCognitiveModel end
+
+function CognitiveModeling.attribute_names(model::LearnerOfGainsAndLosses)
+    return ModelAttributes(;
+        parameters=(:learning_rate_gains, :learning_rate_losses, :inverse_temperature),
+        states=:expected_reward,
+        inputs=:reward,
+        outputs=:choice,
+    )
+end
+
+function CognitiveModeling.initialize_state(
+    model::LearnerOfGainsAndLosses, context::InitializationContext
+)
+    return (; expected_reward=0.5)
+end
+
+function CognitiveModeling.timestep_model(
+    model::LearnerOfGainsAndLosses, context::ModelContext
+)
+    V₋₁ = context.previous_state.expected_reward
+    δ = context.input.reward - V₋₁
+    α = ifelse(
+        δ > 0,
+        context.parameters.learning_rate_gains,
+        context.parameters.learning_rate_losses,
+    )
+    Vₜ = V₋₁ + α * δ
+    logit = context.parameters.inverse_temperature * (Vₜ - 0.5)
+    return ModelOutput((; choice=BernoulliLogit(logit)), (; expected_reward=Vₜ))
+end
+
+# The downstream model has each session's ratings of the expected reward, with a noise that
+# the fit estimates. For each session, it mixes the likelihood of the ratings over the
+# models, with the posterior probabilities from the state after the last trial:
+
+struct RatesExpectedReward{T} <: AbstractDownstreamModel
+    ratings::T
+end
+
+Turing.@model function CognitiveModeling.turing_downstream_model(
+    downstream_model::RatesExpectedReward,
+    sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
+)
+    noise ~ truncated(Normal(0, 0.5); lower=0)
+    for (session, saved) in enumerate(saved_trajectories)
+        log_posterior = saved.states[end].log_model_selection_posterior
+        log_likelihoods = map(keys(log_posterior)) do name
+            expected_rewards = [
+                getfield(state, name).expected_reward for state in saved.states
+            ]
+            sum(
+                logpdf.(Normal.(expected_rewards, noise), downstream_model.ratings[session])
+            )
+        end
+        Turing.@addlogprob! logsumexp(values(log_posterior) .+ log_likelihoods)
+    end
+    return noise
+end
+
+# Four participants make 30 choices each. The first two learn with one learning rate, and
+# the other two from gains and losses with two, and each rates the expected reward of their
+# own model on every trial:
+
+learners = (; learner=Learner(), gains_and_losses=LearnerOfGainsAndLosses())
+learner_selection = ModelSelection(learners)
+parameters_of_learners = (;
+    learner__learning_rate=0.3,
+    learner__inverse_temperature=6.0,
+    gains_and_losses__learning_rate_gains=0.6,
+    gains_and_losses__learning_rate_losses=0.1,
+    gains_and_losses__inverse_temperature=6.0,
+)
+rated_simulations = map(1:4) do participant
+    return simulate_session(
+        learner_selection,
+        FixedObservationsEnvironment((;
+            reward=Float64.(rand(Xoshiro(participant), 30) .< 0.8)
+        ));
+        who_starts=EnvironmentStarts(),
+        n_steps=30,
+        cognitive_parameters=merge(
+            (; selection_probabilities=learners_and_guessers[participant]),
+            parameters_of_learners,
+        ),
+        environment_parameters=(;),
+        action_map=NameMap(),
+        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+        rng=Xoshiro(participant),
+    )
+end
+ratings = map(1:4) do participant
+    expected_rewards = [
+        getfield(state, keys(learners)[state.selected_model]).expected_reward for
+        state in rated_simulations[participant].states
+    ]
+    return expected_rewards .+ 0.1 .* randn(Xoshiro(10 + participant), 30)
+end
+rated_table = (;
+    participant=repeat(["P1", "P2", "P3", "P4"]; inner=30),
+    reward=[o.reward for s in rated_simulations for o in s.observations],
+    choice=[a.choice for s in rated_simulations for a in s.actions],
+)
+
+# The fit saves the trajectories that the downstream model reads, and NUTS samples it all:
+
+priors_of_learners = (;
+    learner__learning_rate=Beta(2, 2),
+    learner__inverse_temperature=LogNormal(1, 0.5),
+    gains_and_losses__learning_rate_gains=Beta(2, 2),
+    gains_and_losses__learning_rate_losses=Beta(2, 2),
+    gains_and_losses__inverse_temperature=LogNormal(1, 0.5),
+)
+rating_model = full_model(
+    TuringBackend(),
+    MultipleSessionsInfo(
+        learner_selection,
+        rated_table;
+        observation_columns=:reward,
+        action_columns=:choice,
+        session_columns=:participant,
+        who_starts=EnvironmentStarts(),
+        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+    ),
+    IndependentParameters(priors_of_learners);
+    downstream_model=RatesExpectedReward(ratings),
+)
+rating_chain = sample(Xoshiro(1), rating_model, NUTS(), 50; progress=false)
+rating_noise = mean(rating_chain[@varname(downstream_model.noise)])
 
 # ## Models with several outputs
 #
