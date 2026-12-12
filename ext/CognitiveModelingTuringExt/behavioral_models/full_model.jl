@@ -9,7 +9,7 @@ Turing.@model function CognitiveModeling.turing_full_model(
 )
 
     #Give or sample the parameters of every session, for the cognitive model and for the environment, with the variables under parameters_model
-    parameters ~ to_submodel(
+    parameters_model_output ~ to_submodel(
         prefix(
             turing_parameters_model(parameters_model, sessions_info),
             @varname(parameters_model),
@@ -17,10 +17,11 @@ Turing.@model function CognitiveModeling.turing_full_model(
         false,
     )
 
-    #Split them into the cognitive model's and the environment's, whose names start with environment__, which is decided when the model is compiled
-    parameters_of_models = split_parameters_of_models(parameters)
-    cognitive_parameters = parameters_of_models.cognitive_parameters
-    environment_parameters = parameters_of_models.environment_parameters
+    #The parameter model gives a ParametersModelOutput, which has the parameters of the cognitive model and those of the environment apart, with a value of each for every session, and what else it computed, and which the full model returns
+    check_is_parameters_model_output(parameters_model_output, parameters_model)
+    check_values_for_every_session(parameters_model_output, n_sessions(sessions_info))
+    cognitive_parameters = parameters_model_output.cognitive_parameters
+    environment_parameters = parameters_model_output.environment_parameters
 
     #Run all behavioral sessions
     sessions_result ~ to_submodel(
@@ -35,26 +36,19 @@ Turing.@model function CognitiveModeling.turing_full_model(
 
     #A draw whose parameters turned invalid in a session, or whose stopping criterion ended a session while its data continues, has a log density of -Inf already, so the downstream model doesn't run on the trajectories that ended early. Its variables then don't exist for that draw, and a sampler takes the variables of the model from one draw from the prior, so sampling can fail to start when the downstream model has variables of its own, as the docstring describes
     if !parameters_valid_in_every_session(saved_trajectories)
-        return (;
-            cognitive_parameters,
-            environment_parameters,
-            saved_trajectories,
-            downstream_values=nothing,
-        )
+        return (; parameters_model_output, saved_trajectories, downstream_values=nothing)
     end
 
     #Do the optional downstream model, with its variables under downstream_model
     downstream_values ~ to_submodel(
         prefix(
             turing_downstream_model(
-                downstream_model, saved_trajectories, cognitive_parameters, sessions_info
+                downstream_model, sessions_info, parameters_model_output, saved_trajectories
             ),
             @varname(downstream_model),
         ),
         false,
     )
 
-    return (;
-        cognitive_parameters, environment_parameters, saved_trajectories, downstream_values
-    )
+    return (; parameters_model_output, saved_trajectories, downstream_values)
 end

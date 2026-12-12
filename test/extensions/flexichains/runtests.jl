@@ -128,13 +128,14 @@ function saves_expected_values(expected_values)
     )
 end
 
-#What a full model returns, with the parameters of every session for both models
+#What a full model returns, with the parameters of every session for both models in what the parameter model returned
 function full_model_result(
     cognitive_parameters, saved_trajectories; environment_parameters=(;)
 )
     return (;
-        cognitive_parameters,
-        environment_parameters,
+        parameters_model_output=ParametersModelOutput(
+            cognitive_parameters, environment_parameters, (;)
+        ),
         saved_trajectories,
         downstream_values=nothing,
     )
@@ -654,12 +655,67 @@ end
 
         #Parts without variables are errors, which name their types
         only_sessions = full_chain[[FlexiChains.Parameter(name_of(:sessions, :choice))]]
-        @test_throws "The parameter model of the full model, a FixedParameters, samples no variables. sampled_session_parameters gives the parameters that it gave each session." CognitiveModeling.variables_of_parameters_model(
+        @test_throws "The parameter model of the full model, a FixedParameters, samples no variables, and nothing that it computed beside the parameters is read. sampled_session_parameters gives the parameters that it gave each session." CognitiveModeling.variables_of_parameters_model(
             only_sessions, FixedParameters((; learning_rate=0.3))
         )
         @test_throws "The downstream model of the full model, a NoDownstreamModel, samples no variables." CognitiveModeling.variables_of_downstream_model(
             only_sessions, NoDownstreamModel()
         )
+
+        #What the parameter model computed beside the parameters, given for every sample, has its entries under
+        #additional_output, after the variables
+        parameters_model = CompositeParameters(
+            IndependentParameters((; learning_rate=1)),
+            IdenticalParameters((; environment__reward_probability=1)),
+        )
+        outputs = [
+            (; mean_learning_rate=0.1 * iteration + chain, predictions=[iteration, chain])
+            for iteration in 1:3, chain in 1:2
+        ]
+        with_outputs = CognitiveModeling.variables_of_parameters_model(
+            full_chain, parameters_model, outputs
+        )
+        @test entry_names(with_outputs) == [
+            in_order_of_chain
+            "additional_output.mean_learning_rate"
+            "additional_output.predictions"
+        ]
+        @test vec(entry(with_outputs, "additional_output.mean_learning_rate")) ==
+            vec([0.1 * iteration + chain for iteration in 1:3, chain in 1:2])
+        @test entry(with_outputs, "additional_output.predictions")[3, 2] == [3, 2]
+        @test vec(entry(with_outputs, "learning_rate.sessions")) == vec(values_from(100.0))
+        @test FlexiChains.iter_indices(with_outputs) == 11:13 &&
+            FlexiChains.chain_indices(with_outputs) == [4, 7]
+        #Nothing adds nothing, and is the default
+        @test entry_names(
+            CognitiveModeling.variables_of_parameters_model(
+                full_chain, parameters_model, nothing
+            ),
+        ) == in_order_of_chain
+        #A parameter model that samples nothing has what it computed alone
+        @test entry_names(
+            CognitiveModeling.variables_of_parameters_model(
+                only_sessions, FixedParameters((; learning_rate=0.3)), outputs
+            ),
+        ) == ["additional_output.mean_learning_rate", "additional_output.predictions"]
+        #A variable of the parameter model can't be under the name of the entries
+        named_as_output = FlexiChains.FlexiChain{FlexiChains.VarName}(
+            3,
+            2,
+            Dict(
+                FlexiChains.Parameter(
+                    name_of(:parameters_model, :additional_output, :shared)
+                ) => values_from(0.0),
+            ),
+        )
+        @test_throws "The chain has what the parameter model computed beside the parameters under additional_output, but the parameter model has a variable under that name too. sampled_parameters_model(model, chain; with_additional_output = false) gives the variables alone." CognitiveModeling.variables_of_parameters_model(
+            named_as_output, IdenticalParameters((; additional_output=1)), outputs
+        )
+        @test entry_names(
+            CognitiveModeling.variables_of_parameters_model(
+                named_as_output, IdenticalParameters((; additional_output=1))
+            ),
+        ) == ["additional_output.shared"]
 
         #A variable of the parameter model can be named environment
         named_environment = FlexiChains.Parameter(

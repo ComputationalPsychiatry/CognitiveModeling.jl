@@ -1,15 +1,21 @@
 ### EACH PARAMETER SAMPLED FROM THE DISTRIBUTION OF A GROUP OF SESSIONS ###
 
 #Each parameter of every session sampled from the distribution of its group, with the group of every session found when the full model was prepared, by the model that goes through the parameters
-function CognitiveModeling.turing_parameters_model(
+Turing.@model function CognitiveModeling.turing_parameters_model(
     parameters_model::HierarchicalGroupedParameters{<:NamedTuple,<:NamedTuple},
     ::MultipleSessionsInfo,
 )
-    parameters = parameters_model.parameters
-    return turing_hierarchical_grouped_parameters(
-        hierarchical_grouped_parameter_submodels(parameters, parameters_model.groups),
-        names_as_types(parameters),
+    hierarchical_parameters = parameters_model.parameters
+    parameters ~ to_submodel(
+        turing_hierarchical_grouped_parameters(
+            hierarchical_grouped_parameter_submodels(
+                hierarchical_parameters, parameters_model.groups
+            ),
+            names_as_types(hierarchical_parameters),
+        ),
+        false,
     )
+    return ParametersModelOutput(parameters)
 end
 
 #One that wasn't prepared is an error when its model is made, since it would find the group of every session on each evaluation

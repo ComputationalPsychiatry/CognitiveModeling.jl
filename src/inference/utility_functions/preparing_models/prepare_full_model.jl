@@ -10,22 +10,22 @@ them, and return them in a `NamedTuple` with `sessions_info`, `parameters_model`
 doesn't change between the evaluations of the model is worked out once.
 
 The parameter model gives the parameters of the cognitive model and those of the environment
-model, whose names start with `environment__`, as in `environment__reward_probability`. The
-full model splits them with [`split_parameters_of_models`](@ref) and gives the environment
-model its own without the prefix. A parameter model can be given as a tuple of parameter
-models, or a `NamedTuple` of them, which is made into a [`CompositeParameters`](@ref) of
-them by [`as_parameters_model`](@ref), with each part of a `NamedTuple` under its name. It
-checks that the parameter model and the downstream model are of the right kind, and that no
-parameter of the cognitive model has a name that starts with `environment__`. The values in
-`fixed_parameters`, such as `(; initial_value = 0.3, environment__reward_probability =
-0.7)`, are given to every session for the parameters they name: the parameter model is
-combined with them in a [`CompositeParameters`](@ref), so a parameter is either fixed or
-given by the parameter model. It checks the fixed parameters, and those that the parameter
-model gives when [`CognitiveModeling.parameter_names`](@ref) knows them, against those of
-the cognitive model and of the environment model: a parameter that isn't in the attributes
-of either is an error, and so is one in their attributes which is neither given nor has a
-default value, unless it is a parameter of an environment that no session runs. It prepares
-the parameter model for the sessions with
+model, whose names start with `environment__`, as in `environment__reward_probability`. Its
+[`ParametersModelOutput`](@ref) splits them with [`split_parameters_of_models`](@ref), and
+the full model gives the environment model its own without the prefix. A parameter model can
+be given as a tuple of parameter models, or a `NamedTuple` of them, which is made into a
+[`CompositeParameters`](@ref) of them by [`as_parameters_model`](@ref), with each part of a
+`NamedTuple` under its name. It checks that the parameter model and the downstream model are
+of the right kind, and that no parameter of the cognitive model has a name that starts with
+`environment__`. The values in `fixed_parameters`, such as `(; initial_value = 0.3,
+environment__reward_probability = 0.7)`, are given to every session for the parameters they
+name: the parameter model is combined with them in a [`CompositeParameters`](@ref), so a
+parameter is either fixed or given by the parameter model. It checks the fixed parameters,
+and those that the parameter model gives when [`CognitiveModeling.parameter_names`](@ref)
+knows them, against those of the cognitive model and of the environment model: a parameter
+that isn't in the attributes of either is an error, and so is one in their attributes which
+is neither given nor has a default value, unless it is a parameter of an environment that no
+session runs. It prepares the parameter model for the sessions with
 [`CognitiveModeling.prepare_parameters_model`](@ref). When the parameter model estimates a
 parameter of the environment, every session with an environment includes it in the returned
 `sessions_info`. It warns when the sessions save anything and there is no downstream model

@@ -141,10 +141,13 @@ the parameters of every session in `sessions_info`, for the cognitive model and 
 environment model of a [`turing_full_model`](@ref), whose parameters are named with the
 prefix `environment__`. This needs Turing.jl to be loaded.
 
-The model must return a `NamedTuple` with one entry for each parameter, named as the model
-names it, and a vector in each with one value for every session, in the order of the
-sessions. Each subtype of [`AbstractParametersModel`](@ref) that comes with
-CognitiveModeling.jl has a method.
+The model must return a [`ParametersModelOutput`](@ref), with a `NamedTuple` that has one
+entry for each parameter, named as the model names it, and a vector in each with one value
+for every session, in the order of the sessions, as in `ParametersModelOutput(parameters)`.
+Anything else that it computes goes in its `additional_output`, a `NamedTuple` with a name
+for each value. The full model returns the whole output as `parameters_model_output`, and
+gives it to the downstream model. Each subtype of [`AbstractParametersModel`](@ref) that
+comes with CognitiveModeling.jl has a method.
 
 # Implementation
 A parameter model of another kind, such as a regression, is a subtype of
@@ -163,13 +166,16 @@ function turing_parameters_model end
 ## Functions that a downstream model implements ##
 
 """
-    turing_downstream_model(downstream_model, saved_trajectories,
-                            cognitive_parameters, sessions_info::MultipleSessionsInfo)
+    turing_downstream_model(downstream_model, sessions_info::MultipleSessionsInfo,
+                            parameters_model_output, saved_trajectories)
 
 Create the Turing.jl model of `downstream_model`, the final submodel of a
-[`turing_full_model`](@ref), which is run after the sessions, with the trajectories the
-sessions saved, the cognitive parameters of every session as the parameter model returned
-them, and the sessions' `sessions_info`. This needs Turing.jl to be loaded.
+[`turing_full_model`](@ref), which is run after the sessions, with the sessions'
+`sessions_info`, what the parameter model returned, and the trajectories the sessions saved.
+`parameters_model_output` is the [`ParametersModelOutput`](@ref) of the parameter model: the
+parameters of every session under `cognitive_parameters` and `environment_parameters`, and
+what the parameter model computed beside them under `additional_output`, a `NamedTuple`
+which is empty when it computed nothing else. This needs Turing.jl to be loaded.
 
 The model can return anything, which the full model returns as its `downstream_values`.
 [`NoDownstreamModel`](@ref) is the default, with a method which samples nothing and returns

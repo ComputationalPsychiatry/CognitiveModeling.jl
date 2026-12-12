@@ -25,9 +25,36 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
 )
     environment ~ Beta(2, 2)
     n_sessions = CognitiveModeling.n_sessions(sessions_info)
-    return (;
+    return ParametersModelOutput((;
         learning_rate=fill(environment, n_sessions),
         inverse_temperature=fill(2.0, n_sessions),
+    ))
+end
+
+#Parameter models of one's own which compute something beside the parameters: one which samples nothing, and one which
+#samples a variable named additional_output, the name that the entries of what it computed are under in a chain
+struct GivenValuesWithTheirSum <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::GivenValuesWithTheirSum, sessions_info::MultipleSessionsInfo
+)
+    n_sessions = CognitiveModeling.n_sessions(sessions_info)
+    return ParametersModelOutput(
+        (; learning_rate=fill(0.3, n_sessions), inverse_temperature=fill(2.0, n_sessions));
+        additional_output=(; sum_of_learning_rates=0.3 * n_sessions),
+    )
+end
+struct SamplesVariableNamedAsTheOutput <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::SamplesVariableNamedAsTheOutput, sessions_info::MultipleSessionsInfo
+)
+    additional_output ~ Beta(2, 2)
+    n_sessions = CognitiveModeling.n_sessions(sessions_info)
+    return ParametersModelOutput(
+        (;
+            learning_rate=fill(additional_output, n_sessions),
+            inverse_temperature=fill(2.0, n_sessions),
+        );
+        additional_output=(; doubled=2 * additional_output),
     )
 end
 
@@ -456,6 +483,132 @@ end
         ) == [@varname(learning.learning_rate.sessions)]
     end
 
+    @testset "sampled_parameters_model adds a variable for each entry of what the parameter model computed beside the parameters, under additional_output, unless it is left out" begin
+        with_output = full_model(
+            TuringBackend(),
+            sessions_for_test(; impute_missing_actions=false),
+            SharedLearningRateWithMean(),
+        )
+        with_output_chain = sample(
+            Xoshiro(4), with_output, Prior(), MCMCSerial(), 3, 2; progress=false
+        )
+        variables = sampled_parameters_model(with_output, with_output_chain)
+        @test Turing.FlexiChains.parameters(variables) == [
+            @varname(learning_rate),
+            @varname(inverse_temperature),
+            @varname(additional_output.mean_inverse_temperature),
+            @varname(additional_output.doubled_inverse_temperature),
+        ]
+        #The entries have what the full model returns for each sample, whatever an entry holds: a number, or a vector
+        returned_values = returned(with_output, with_output_chain)
+        @test vec(variables[@varname(additional_output.mean_inverse_temperature)]) == vec(
+            map(
+                value ->
+                    value.parameters_model_output.additional_output.mean_inverse_temperature,
+                returned_values,
+            ),
+        )
+        @test vec(variables[@varname(additional_output.mean_inverse_temperature)]) ≈ vec(
+            map(
+                temperatures -> sum(temperatures) / 3,
+                with_output_chain[@varname(parameters_model.inverse_temperature)],
+            ),
+        )
+        @test vec(variables[@varname(additional_output.doubled_inverse_temperature)]) ==
+            vec(
+            map(
+                temperatures -> 2 .* temperatures,
+                with_output_chain[@varname(parameters_model.inverse_temperature)],
+            ),
+        )
+        @test vec(variables[@varname(learning_rate)]) ==
+            vec(with_output_chain[@varname(parameters_model.learning_rate)])
+        @test size(variables) == size(with_output_chain) == (3, 2)
+        @test Turing.FlexiChains.iter_indices(variables) ==
+            Turing.FlexiChains.iter_indices(with_output_chain)
+        @test Turing.FlexiChains.chain_indices(variables) ==
+            Turing.FlexiChains.chain_indices(with_output_chain)
+        #Left out, the chain has the variables alone, as that of a parameter model that computes nothing else has either way
+        @test Turing.FlexiChains.parameters(
+            sampled_parameters_model(
+                with_output, with_output_chain; with_additional_output=false
+            ),
+        ) == [@varname(learning_rate), @varname(inverse_temperature)]
+        @test Turing.FlexiChains.parameters(
+            sampled_parameters_model(model, chain; with_additional_output=false)
+        ) == Turing.FlexiChains.parameters(sampled_parameters_model(model, chain))
+        #Some of the samples of a chain are numbered as they are in it
+        later_samples = with_output_chain[iter = 2:3]
+        later_variables = sampled_parameters_model(with_output, later_samples)
+        @test Turing.FlexiChains.iter_indices(later_variables) ==
+            Turing.FlexiChains.iter_indices(later_samples)
+        @test vec(later_variables[@varname(additional_output.mean_inverse_temperature)]) ==
+            vec(variables[@varname(additional_output.mean_inverse_temperature)][2:3, :])
+
+        #A parameter model that samples nothing gives what it computed alone
+        saving_sessions = sessions_for_test(;
+            impute_missing_actions=false,
+            save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+        )
+        only_computes = full_model(
+            TuringBackend(),
+            saving_sessions,
+            GivenValuesWithTheirSum();
+            downstream_model=MeasurementRegression([0.4, 0.6, 0.5]),
+        )
+        only_computes_chain = sample(Xoshiro(5), only_computes, Prior(), 2; progress=false)
+        computed = sampled_parameters_model(only_computes, only_computes_chain)
+        @test Turing.FlexiChains.parameters(computed) ==
+            [@varname(additional_output.sum_of_learning_rates)]
+        @test all(≈(0.9), computed[@varname(additional_output.sum_of_learning_rates)])
+        @test_throws "The parameter model of the full model, a GivenValuesWithTheirSum, samples no variables, and nothing that it computed beside the parameters is read." sampled_parameters_model(
+            only_computes, only_computes_chain; with_additional_output=false
+        )
+
+        #What the parts of a composite computed is read in the same way
+        composite = full_model(
+            TuringBackend(),
+            sessions_for_test(; impute_missing_actions=false),
+            CompositeParameters(
+                LearningRateWithItsLogit(); temperature=InverseTemperaturesWithTheirSum()
+            ),
+        )
+        composite_chain = sample(Xoshiro(6), composite, Prior(), 2; progress=false)
+        composite_variables = sampled_parameters_model(composite, composite_chain)
+        @test Turing.FlexiChains.parameters(composite_variables) == [
+            @varname(learning_rate),
+            @varname(temperature.inverse_temperature),
+            @varname(additional_output.logit_learning_rate),
+            @varname(additional_output.sum_of_inverse_temperatures),
+        ]
+        @test vec(
+            composite_variables[@varname(additional_output.sum_of_inverse_temperatures)]
+        ) ≈ vec(
+            map(
+                sum,
+                composite_chain[@varname(parameters_model.temperature.inverse_temperature)],
+            ),
+        )
+
+        #A variable of the parameter model under the name of the entries is an error, unless they are left out
+        named_as_output = full_model(
+            TuringBackend(),
+            sessions_for_test(; impute_missing_actions=false),
+            SamplesVariableNamedAsTheOutput(),
+        )
+        named_as_output_chain = sample(
+            Xoshiro(7), named_as_output, Prior(), 2; progress=false
+        )
+        @test_throws "The chain has what the parameter model computed beside the parameters under additional_output, but the parameter model has a variable under that name too." sampled_parameters_model(
+            named_as_output, named_as_output_chain
+        )
+        @test Turing.FlexiChains.parameters(
+            sampled_parameters_model(
+                named_as_output, named_as_output_chain; with_additional_output=false
+            ),
+        ) == [@varname(additional_output)]
+    end
+
     @testset "Parts that sample nothing, models other than a full model and chains of another kind are errors" begin
         only_downstream = full_model(
             TuringBackend(),
@@ -469,7 +622,7 @@ end
         only_downstream_chain = sample(
             Xoshiro(3), only_downstream, Prior(), 2; progress=false
         )
-        @test_throws "The parameter model of the full model, a FixedParameters, samples no variables. sampled_session_parameters gives the parameters that it gave each session." sampled_parameters_model(
+        @test_throws "The parameter model of the full model, a FixedParameters, samples no variables, and nothing that it computed beside the parameters is read. sampled_session_parameters gives the parameters that it gave each session." sampled_parameters_model(
             only_downstream, only_downstream_chain
         )
         @test_throws "The downstream model of the full model, a NoDownstreamModel, samples no variables." sampled_downstream_model(

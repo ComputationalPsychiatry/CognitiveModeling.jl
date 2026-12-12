@@ -4,5 +4,7 @@
 Turing.@model function CognitiveModeling.turing_parameters_model(
     parameters_model::FixedParameters, sessions_info::MultipleSessionsInfo
 )
-    return map(value -> fill(value, n_sessions(sessions_info)), parameters_model.parameters)
+    return ParametersModelOutput(
+        map(value -> fill(value, n_sessions(sessions_info)), parameters_model.parameters)
+    )
 end

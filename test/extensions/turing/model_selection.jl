@@ -1695,7 +1695,7 @@ end
         recorded(value) = value === missing ? nothing : value
         for (session, id) in enumerate(unique(table.id)), draw in 1:3
             name = @varname(sessions[session].session_info.actions_to_condition_on)
-            weights = returned(model, chain)[draw, 1].cognitive_parameters.selection_probabilities[session]
+            weights = returned(model, chain)[draw, 1].parameters_model_output.cognitive_parameters.selection_probabilities[session]
             rows = findall(==(id), table.id)
             each_value = pointwise[name][draw, 1]
 
@@ -2351,7 +2351,7 @@ end
         @test all(
             sampled -> all(
                 weights -> length(weights) == 2 && sum(weights) ≈ 1,
-                sampled.cognitive_parameters.selection_probabilities,
+                sampled.parameters_model_output.cognitive_parameters.selection_probabilities,
             ),
             returned(model, chain),
         )
@@ -2501,7 +2501,10 @@ end
         samples = returned(model, chain)
         by_hand = zeros(3)
         for sampled in samples, session in 1:3
-            parameters = map(values -> values[session], sampled.cognitive_parameters)
+            parameters = map(
+                values -> values[session],
+                sampled.parameters_model_output.cognitive_parameters,
+            )
             by_hand[session] +=
                 posterior_of_learner(
                     log_likelihoods_of_sessions(parameters)[session], (0.5, 0.5)
@@ -2523,7 +2526,7 @@ end
         @test all(
             sampled -> all(
                 probabilities -> sum(probabilities) ≈ 1,
-                sampled.cognitive_parameters.selection_probabilities,
+                sampled.parameters_model_output.cognitive_parameters.selection_probabilities,
             ),
             returned(how_common, chain),
         )

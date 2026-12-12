@@ -11,8 +11,10 @@ in `parts` are named as that part names them, and those of a part given by keywo
 `named_parts` are named under its keyword, such as `noise.learning_rate.sessions` for a part
 given as `noise`. No two parts can give the same parameter: this is checked when it is made,
 for the parts whose [`CognitiveModeling.parameter_names`](@ref) are known, and when it runs,
-for the others. It samples when any part does. The parts are kept in the field `parts`, as a
-tuple, with those in `named_parts` last.
+for the others. It samples when any part does. What the parts compute beside their
+parameters, the `additional_output` of their [`ParametersModelOutput`](@ref), is merged in
+the same way, and no two parts can give an entry of the same name there either. The parts
+are kept in the field `parts`, as a tuple, with those in `named_parts` last.
 
 # Examples
 ```julia
@@ -176,23 +178,84 @@ function check_parts_give_different_parameters(parts::Tuple)
 end
 
 """
-    merge_parameters_of_parts(parameters, other_parameters)
+    merge_outputs_of_parts(output, other_output)
 
-Return the parameters that two parts of a [`CompositeParameters`](@ref) give, each a
-`NamedTuple` with one vector for each parameter, merged into one, after checking that they
-give different parameters, which matters for the parts whose names weren't known when the
-model was made. Used by the models of `CompositeParameters` in the inference backends.
+Return what two parts of a [`CompositeParameters`](@ref) give, each a
+[`ParametersModelOutput`](@ref), merged into one: the parameters of the cognitive model,
+those of the environment model, and what the parts computed beside them, each merged with
+[`merge_entries_of_parts`](@ref), which is an error when both parts give an entry of the
+same name. Used by the models of `CompositeParameters` in the inference backends.
 """
-function merge_parameters_of_parts(parameters::NamedTuple, other_parameters::NamedTuple)
-    shared_names = Tuple(
-        name for name in keys(parameters) if name in keys(other_parameters)
+function merge_outputs_of_parts(
+    output::ParametersModelOutput, other_output::ParametersModelOutput
+)
+    return ParametersModelOutput(
+        merge_entries_of_parts(
+            output.cognitive_parameters,
+            other_output.cognitive_parameters,
+            "parameters",
+            "parameter",
+        ),
+        merge_entries_of_parts(
+            output.environment_parameters,
+            other_output.environment_parameters,
+            "parameters of the environment",
+            "parameter",
+        ),
+        merge_entries_of_parts(
+            output.additional_output,
+            other_output.additional_output,
+            "additional outputs",
+            "entry of the additional output",
+        ),
     )
-    if !isempty(shared_names)
-        throw(
-            ArgumentError(
-                "Two parts of CompositeParameters give the parameters $shared_names. Each parameter must come from one part.",
-            ),
-        )
-    end
-    return merge(parameters, other_parameters)
+end
+
+"""
+    merge_entries_of_parts(entries, other_entries, kind, one_of_kind)
+
+Return what two parts of a [`CompositeParameters`](@ref) give of one kind, each a
+`NamedTuple`, merged into one, after checking that their entries have different names, which
+matters for the parts whose names weren't known when the model was made. `kind` and
+`one_of_kind` say what the entries are in the error, as `"parameters"` and `"parameter"`.
+Used by [`merge_outputs_of_parts`](@ref).
+"""
+function merge_entries_of_parts(
+    entries::NamedTuple, other_entries::NamedTuple, kind::String, one_of_kind::String
+)
+    shared_names = names_in_both(entries, other_entries)
+    isempty(shared_names) || throw_parts_give_same_entries(shared_names, kind, one_of_kind)
+    return merge(entries, other_entries)
+end
+
+#Generated, so that the names are compared when the code is compiled, and the check costs nothing when the model runs
+"""
+    names_in_both(entries, other_entries)
+
+Return the names that `entries` and `other_entries`, two `NamedTuple`s, both have, in a
+tuple, in the order of `entries`. Used by [`merge_entries_of_parts`](@ref).
+"""
+@generated function names_in_both(
+    ::NamedTuple{names}, ::NamedTuple{other_names}
+) where {names,other_names}
+    shared_names = filter(in(other_names), names)
+    return Expr(:tuple, map(QuoteNode, shared_names)...)
+end
+
+#A function of its own, which isn't inlined, so that the merge holds no strings where the parts give different entries
+"""
+    throw_parts_give_same_entries(shared_names, kind, one_of_kind)
+
+Throw an `ArgumentError` which says that two parts of a [`CompositeParameters`](@ref) give
+the entries `shared_names` of `kind`, each of which is `one_of_kind`. Used by
+[`merge_entries_of_parts`](@ref).
+"""
+@noinline function throw_parts_give_same_entries(
+    shared_names, kind::String, one_of_kind::String
+)
+    return throw(
+        ArgumentError(
+            "Two parts of CompositeParameters give the $kind $shared_names. Each $one_of_kind must come from one part.",
+        ),
+    )
 end

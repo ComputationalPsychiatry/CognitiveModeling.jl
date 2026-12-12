@@ -287,13 +287,13 @@ the environment model. Those of the downstream model are under `downstream_model
 name has its variables under that name too. The variables of the sessions are under
 `sessions[i]`. `rand(model)` shows every variable's name.
 
-The model returns a `NamedTuple` with `cognitive_parameters`, `environment_parameters`,
-`saved_trajectories` and `downstream_values`: the parameters of every session as the
-parameter model gave them, split into those of the cognitive model and those of the
-environment model, without the prefix, the trajectories each session saved, as
-[`turing_multiple_behavioral_sessions`](@ref) returns them, and what the downstream model
-returned. `returned(model, chain)` gives them for each sample, so a fitted
-state is read from the chain without simulating again.
+The model returns a `NamedTuple` with `parameters_model_output`, `saved_trajectories` and
+`downstream_values`: the [`ParametersModelOutput`](@ref) that the parameter model returned,
+with the parameters of every session split into those of the cognitive model and those of
+the environment model, without the prefix, and what the parameter model computed beside
+them, the trajectories each session saved, as [`turing_multiple_behavioral_sessions`](@ref)
+returns them, and what the downstream model returned. `returned(model, chain)` gives them for each sample, so a
+fitted state is read from the chain without simulating again.
 
 When a cognitive model or an environment model sets `parameters_valid` to `false` in its
 [`ModelOutput`](@ref), or a [`stopping_criterion`](@ref) is met while the data of a session
@@ -356,7 +356,7 @@ chain = sample(model, NUTS(), 1000)
 
 #The parameters and the expected rewards of every session, for each sample
 returned_values = returned(model, chain)
-returned_values[1].cognitive_parameters.learning_rate
+returned_values[1].parameters_model_output.cognitive_parameters.learning_rate
 returned_values[1].saved_trajectories[2].states
 
 #The same fit without saving, and the states read from the chain afterwards
@@ -377,9 +377,9 @@ full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, parameters_mode
                       parallelization=SerialSessions())
 
 Create the Turing.jl model of a full model from parts that [`prepare_full_model`](@ref)
-prepared: the parameter model gives or samples the parameters of every session, which
-[`CognitiveModeling.split_parameters_of_models`](@ref) splits into those of the cognitive
-model and those of the environment model, the sessions run with them as
+prepared: the parameter model gives or samples the parameters of every session, which its
+[`ParametersModelOutput`](@ref) has split into those of the cognitive model and those of
+the environment model, the sessions run with them as
 [`turing_multiple_behavioral_sessions`](@ref), and the downstream model runs after them, as
 [`full_model`](@ref) with [`TuringBackend`](@ref) describes, which prepares the parts and
 returns this model. This needs Turing.jl to be loaded.

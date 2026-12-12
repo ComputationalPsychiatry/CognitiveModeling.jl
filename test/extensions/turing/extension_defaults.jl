@@ -234,28 +234,28 @@ end
         session_columns=:id,
         who_starts=EnvironmentStarts(),
     )
-    @test_throws "There is no turing_parameters_model method for a parameter model of type ParametersModelWithoutMethod. Each parameter model must define Turing.@model function CognitiveModeling.turing_parameters_model(parameters_model::ParametersModelWithoutMethod, sessions_info::MultipleSessionsInfo), which returns a NamedTuple with one vector for each parameter." CognitiveModeling.turing_parameters_model(
+    @test_throws "There is no turing_parameters_model method for a parameter model of type ParametersModelWithoutMethod. Each parameter model must define Turing.@model function CognitiveModeling.turing_parameters_model(parameters_model::ParametersModelWithoutMethod, sessions_info::MultipleSessionsInfo), which returns a ParametersModelOutput with one vector for each parameter." CognitiveModeling.turing_parameters_model(
         ParametersModelWithoutMethod(), sessions_info
     )
     @test_throws "A parameter model must be a subtype of AbstractParametersModel, such as IndependentParameters(priors) with the priors in a NamedTuple, or FixedParameters(values) for given values, but it has type @NamedTuple{learning_rate::Beta{Float64}}." CognitiveModeling.turing_parameters_model(
         (; learning_rate=Beta(2, 2)), sessions_info
     )
-    @test_throws "There is no turing_downstream_model method for a downstream model of type DownstreamModelWithoutMethod." CognitiveModeling.turing_downstream_model(
-        DownstreamModelWithoutMethod(), [], (;), sessions_info
+    @test_throws "There is no turing_downstream_model method for a downstream model of type DownstreamModelWithoutMethod. Each downstream model must define Turing.@model function CognitiveModeling.turing_downstream_model(downstream_model::DownstreamModelWithoutMethod, sessions_info::MultipleSessionsInfo, parameters_model_output, saved_trajectories)." CognitiveModeling.turing_downstream_model(
+        DownstreamModelWithoutMethod(), sessions_info, ParametersModelOutput((;)), []
     )
     @test_throws "The downstream model must be a subtype of AbstractDownstreamModel, or NoDownstreamModel() for none, but it has type Nothing." CognitiveModeling.turing_downstream_model(
-        nothing, [], (;), sessions_info
+        nothing, sessions_info, ParametersModelOutput((;)), []
     )
     #The default downstream model samples nothing and returns nothing
     @test CognitiveModeling.turing_downstream_model(
-        NoDownstreamModel(), [], (;), sessions_info
+        NoDownstreamModel(), sessions_info, ParametersModelOutput((;)), []
     )() === nothing
     @test isempty(
         keys(
             rand(
                 Xoshiro(1),
                 CognitiveModeling.turing_downstream_model(
-                    NoDownstreamModel(), [], (;), sessions_info
+                    NoDownstreamModel(), sessions_info, ParametersModelOutput((;)), []
                 ),
             ),
         ),

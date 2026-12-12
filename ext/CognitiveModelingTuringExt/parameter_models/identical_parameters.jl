@@ -13,7 +13,7 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
         ),
         false,
     )
-    return parameters
+    return ParametersModelOutput(parameters)
 end
 
 """

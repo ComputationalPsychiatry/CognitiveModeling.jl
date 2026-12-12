@@ -8,12 +8,49 @@ function prepared_turing_model(parameters_model, sessions_info)
     )
 end
 
+#Parameter models of their own for the parts of a composite, each giving one parameter and something beside it: the
+#learning rate of every session with its logit, and the inverse temperatures with their sum
+struct LearningRateWithItsLogit <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::LearningRateWithItsLogit, sessions_info::MultipleSessionsInfo
+)
+    learning_rate ~ Beta(2, 2)
+    return ParametersModelOutput(
+        (; learning_rate=fill(learning_rate, CognitiveModeling.n_sessions(sessions_info)));
+        additional_output=(; logit_learning_rate=log(learning_rate / (1 - learning_rate))),
+    )
+end
+struct InverseTemperaturesWithTheirSum <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::InverseTemperaturesWithTheirSum, sessions_info::MultipleSessionsInfo
+)
+    inverse_temperature ~
+    filldist(LogNormal(0, 0.5), CognitiveModeling.n_sessions(sessions_info))
+    return ParametersModelOutput(
+        (; inverse_temperature);
+        additional_output=(; sum_of_inverse_temperatures=sum(inverse_temperature)),
+    )
+end
+
+#A parameter model of its own which gives the inverse temperatures with their logit under the name that
+#LearningRateWithItsLogit gives its own under, so that the two can't be parts of one composite
+struct InverseTemperaturesWithSameEntry <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::InverseTemperaturesWithSameEntry, sessions_info::MultipleSessionsInfo
+)
+    inverse_temperature ~
+    filldist(LogNormal(0, 0.5), CognitiveModeling.n_sessions(sessions_info))
+    return ParametersModelOutput(
+        (; inverse_temperature); additional_output=(; logit_learning_rate=0.0)
+    )
+end
+
 @testset "turing_parameters_model" begin
     sessions_info = sessions_for_test(; impute_missing_actions=false)
 
     @testset "NoParameters gives no parameters, and samples nothing" begin
         model = CognitiveModeling.turing_parameters_model(NoParameters(), sessions_info)
-        @test model() === (;)
+        @test model() === ParametersModelOutput((;))
         @test isempty(keys(rand(Xoshiro(1), model)))
     end
 
@@ -21,7 +58,8 @@ end
         model = CognitiveModeling.turing_parameters_model(
             FixedParameters((; learning_rate=0.3, inverse_temperature=2.0)), sessions_info
         )
-        @test model() == (; learning_rate=fill(0.3, 3), inverse_temperature=fill(2.0, 3))
+        @test model().cognitive_parameters ==
+            (; learning_rate=fill(0.3, 3), inverse_temperature=fill(2.0, 3))
         @test isempty(keys(rand(Xoshiro(1), model)))
         @test logjoint(model, (;)) == 0
     end
@@ -35,7 +73,7 @@ end
             )),
             sessions_info,
         )
-        @test model() ==
+        @test model().cognitive_parameters ==
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0])
         @test isempty(keys(rand(Xoshiro(1), model)))
         #The same from a dictionary keyed by the sessions' data identifiers
@@ -49,7 +87,7 @@ end
             ),
             sessions_info,
         )
-        @test from_dictionary() == model()
+        @test from_dictionary().cognitive_parameters == model().cognitive_parameters
         @test_throws "SessionwiseFixedParameters has no parameters for the session S3. It has parameters for (:S1, :S2)." CognitiveModeling.turing_parameters_model(
             SessionwiseFixedParameters((;
                 S1=(; learning_rate=0.2), S2=(; learning_rate=0.3)
@@ -68,7 +106,7 @@ end
             @varname(learning_rate.shared) => 0.3,
             @varname(inverse_temperature.shared) => 2.0,
         )
-        @test returned(model, given) ==
+        @test returned(model, given).cognitive_parameters ==
             (; learning_rate=fill(0.3, 3), inverse_temperature=fill(2.0, 3))
         @test logjoint(model, given) ≈
             logpdf(Beta(2, 2), 0.3) + logpdf(LogNormal(0, 0.5), 2.0)
@@ -87,7 +125,7 @@ end
             @varname(learning_rate.sessions) => [0.2, 0.3, 0.4],
             @varname(inverse_temperature.sessions) => [1.0, 2.0, 3.0],
         )
-        @test returned(model, given) ==
+        @test returned(model, given).cognitive_parameters ==
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0])
         @test logjoint(model, given) ≈
             sum(logpdf.(Beta(2, 2), [0.2, 0.3, 0.4])) +
@@ -99,7 +137,7 @@ end
             model = CognitiveModeling.turing_parameters_model(
                 parameters_model, sessions_info
             )
-            @test model() === (;)
+            @test model().cognitive_parameters === (;)
             @test isempty(keys(rand(Xoshiro(1), model)))
         end
     end
@@ -144,7 +182,7 @@ end
             @varname(inverse_temperature.sd.group) => 0.5,
             @varname(inverse_temperature.session_z) => [1.0, 0.0, -1.0],
         )
-        parameters = returned(model, values)
+        parameters = returned(model, values).cognitive_parameters
         @test parameters.learning_rate ≈
             to_unit_interval.([0.5 + 1.0 * 0.1, -1.0 + 2.0 * 0.2, 0.5 + 1.0 * -0.3])
         @test parameters.inverse_temperature ≈ exp.(0.3 .+ 0.5 .* [1.0, 0.0, -1.0])
@@ -181,7 +219,8 @@ end
             @varname(learning_rate.sd.group) => (; a=1.0, b=2.0),
             @varname(learning_rate.sessions) => [0.6, -0.6, 0.2],
         )
-        @test returned(model, values).learning_rate ≈ to_unit_interval.([0.6, -0.6, 0.2])
+        @test returned(model, values).cognitive_parameters.learning_rate ≈
+            to_unit_interval.([0.6, -0.6, 0.2])
         @test logjoint(model, values) ≈
             sum(logpdf.(Normal(0, 1), [0.5, -1.0])) +
               sum(logpdf.(Exponential(1), [1.0, 2.0])) +
@@ -234,7 +273,7 @@ end
             @varname(inverse_temperature.sessions) => [1.0, 2.0, 3.0],
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
-        parameters = returned(model, values)
+        parameters = returned(model, values).cognitive_parameters
         @test keys(parameters) == (:learning_rate, :inverse_temperature)
         @test parameters.learning_rate ≈ to_unit_interval.(0.5 .+ [0.1, 0.2, -0.3])
         @test parameters.inverse_temperature == [1.0, 2.0, 3.0]
@@ -243,6 +282,92 @@ end
         @test_throws "Two parts of CompositeParameters give the parameters (:learning_rate, :inverse_temperature). Each parameter must come from one part." rand(
             Xoshiro(1), CognitiveModeling.turing_parameters_model(twice, sessions_info)
         )
+        #The parts that come with the package compute nothing beside their parameters, so neither does their composite
+        @test returned(model, values).additional_output === (;)
+    end
+
+    @testset "CompositeParameters merges what its parts computed beside their parameters, by the rule of the parameters" begin
+        with_name = CompositeParameters(
+            LearningRateWithItsLogit(); temperature=InverseTemperaturesWithTheirSum()
+        )
+        model = CognitiveModeling.turing_parameters_model(with_name, sessions_info)
+        values = Dict(
+            @varname(learning_rate) => 0.5,
+            @varname(temperature.inverse_temperature) => [1.0, 2.0, 3.0],
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        output = returned(model, values)
+        @test output isa ParametersModelOutput
+        @test output.cognitive_parameters ==
+            (; learning_rate=fill(0.5, 3), inverse_temperature=[1.0, 2.0, 3.0])
+        #The entries of the parts are merged as they are, also those of a part with a name, whose name is for its variables
+        @test output.additional_output ===
+            (; logit_learning_rate=0.0, sum_of_inverse_temperatures=6.0)
+        without_names = CompositeParameters(
+            LearningRateWithItsLogit(), InverseTemperaturesWithTheirSum()
+        )
+        @test returned(
+            CognitiveModeling.turing_parameters_model(without_names, sessions_info),
+            Dict(
+                @varname(learning_rate) => 0.5,
+                @varname(inverse_temperature) => [1.0, 2.0, 3.0],
+            ),
+        ).additional_output === (; logit_learning_rate=0.0, sum_of_inverse_temperatures=6.0)
+        #Two parts can't give an entry of the same name, as they can't give the same parameter
+        same_entry = CompositeParameters(
+            LearningRateWithItsLogit(), InverseTemperaturesWithSameEntry()
+        )
+        @test_throws "Two parts of CompositeParameters give the additional outputs (:logit_learning_rate,). Each entry of the additional output must come from one part." returned(
+            CognitiveModeling.turing_parameters_model(same_entry, sessions_info),
+            Dict(
+                @varname(learning_rate) => 0.5,
+                @varname(inverse_temperature) => [1.0, 2.0, 3.0],
+            ),
+        )
+        #A part that computes something beside parts that compute nothing else gives it alone, as when the other parameters are fixed
+        with_fixed = CompositeParameters(
+            InverseTemperaturesWithTheirSum(), FixedParameters((; learning_rate=0.3))
+        )
+        @test returned(
+            CognitiveModeling.turing_parameters_model(with_fixed, sessions_info),
+            Dict(@varname(inverse_temperature) => [1.0, 2.0, 3.0]),
+        ).additional_output === (; sum_of_inverse_temperatures=6.0)
+        with_plain_part = CompositeParameters(
+            LearningRateWithItsLogit(),
+            IndependentParameters((; inverse_temperature=LogNormal(0, 0.5))),
+        )
+        @test returned(
+            CognitiveModeling.turing_parameters_model(with_plain_part, sessions_info),
+            Dict(
+                @varname(learning_rate) => 0.5,
+                @varname(inverse_temperature.sessions) => [1.0, 2.0, 3.0],
+            ),
+        ).additional_output === (; logit_learning_rate=0.0)
+        #A part that returns its parameters in a NamedTuple alone is an error, which names the part
+        @test_throws "but that of the ReturnsParametersAlone returned a @NamedTuple{learning_rate::Vector{Float64}, inverse_temperature::Vector{Float64}}." CognitiveModeling.turing_parameters_model(
+            CompositeParameters(ReturnsParametersAlone()), sessions_info
+        )()
+        #In a full model, what the composite's parts computed is returned, and the downstream model gets it with the parameters
+        full = full_model(
+            TuringBackend(),
+            sessions_info,
+            with_name;
+            downstream_model=ReturnsWhatItReceives(),
+        )
+        returned_value = returned(
+            full,
+            Dict(
+                @varname(parameters_model.learning_rate) => 0.5,
+                @varname(parameters_model.temperature.inverse_temperature) =>
+                    [1.0, 2.0, 3.0],
+            ),
+        )
+        @test returned_value.parameters_model_output.additional_output ===
+            (; logit_learning_rate=0.0, sum_of_inverse_temperatures=6.0)
+        @test returned_value.downstream_values.parameters_model_output.additional_output ===
+            returned_value.parameters_model_output.additional_output
+        @test returned_value.downstream_values.parameters_model_output.cognitive_parameters ==
+            (; learning_rate=fill(0.5, 3), inverse_temperature=[1.0, 2.0, 3.0])
     end
 
     @testset "Values that were looked up for every session are given as they are" begin
@@ -257,7 +382,7 @@ end
             sessions_info,
         )
         model = CognitiveModeling.turing_parameters_model(looked_up, sessions_info)
-        @test model() ==
+        @test model().cognitive_parameters ==
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0])
         @test isempty(keys(rand(Xoshiro(1), model)))
     end
@@ -282,7 +407,8 @@ end
             0.5 + 1.0 * 0.1, -1.0 + 2.0 * 0.2, 0.5 + 1.0 * -0.3
         ])
         inverse_temperatures = exp.(0.3 .+ 0.5 .* [1.0, 0.0, -1.0])
-        @test returned(model, values).cognitive_parameters.learning_rate ≈ learning_rates
+        @test returned(model, values).parameters_model_output.cognitive_parameters.learning_rate ≈
+            learning_rates
         @test logjoint(model, values) ≈
             sum(logpdf.(Normal(0, 1), [0.5, -1.0, 0.3])) +
               sum(logpdf.(Exponential(1), [1.0, 2.0, 0.5])) +
@@ -397,7 +523,7 @@ end
         )
         #The coefficients are one variable under the parameter, and the variables of varying effects are under their name and the name of each coefficient
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
-        parameters = returned(model, values)
+        parameters = returned(model, values).cognitive_parameters
         @test parameters.learning_rate ≈ learning_rates
         @test parameters.inverse_temperature ≈ fill(exp(0.7), 3)
         @test logjoint(model, values) ≈ log_prior
@@ -425,7 +551,7 @@ end
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
         #S1 and S3 are in group a and S2 in group b, which scales its standard normal value by its own standard deviation
-        @test returned(model, given).learning_rate ≈
+        @test returned(model, given).cognitive_parameters.learning_rate ≈
             [0.6 + 0.5 * 0.1, -0.8 + 3.0 * 0.2, 0.6 + 0.5 * -0.3]
         @test logjoint(model, given) ≈
             logpdf(Exponential(1), 2.0) +
@@ -450,7 +576,7 @@ end
             @varname(learning_rate.session.intercept.deviation) => [0.1, 0.2, -0.3],
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
-        @test returned(model, given).learning_rate ≈ [0.1, 0.2, -0.3]
+        @test returned(model, given).cognitive_parameters.learning_rate ≈ [0.1, 0.2, -0.3]
         @test logjoint(model, given) ≈
             sum(logpdf.(Exponential(0.5), [0.5, 3.0])) +
               logpdf(Normal(0, 0.5), 0.1) +
@@ -500,8 +626,8 @@ end
                     @varname(learning_rate.session_z) => [0.1, 0.2, -0.3]
                 end,
             )
-            @test returned(as_regression, regression_values).learning_rate ≈
-                returned(as_groups, group_values).learning_rate
+            @test returned(as_regression, regression_values).cognitive_parameters.learning_rate ≈
+                returned(as_groups, group_values).cognitive_parameters.learning_rate
             @test logjoint(as_regression, regression_values) ≈
                 logjoint(as_groups, group_values)
         end
@@ -520,7 +646,7 @@ end
         given = Dict(@varname(learning_rate.coef) => (; group_a=0.2, group_b=-0.3))
         @test Set(keys(rand(Xoshiro(1), every_level))) == Set(keys(given))
         #S1 and S3 are in group a, and S2 in group b
-        @test returned(every_level, given).learning_rate ≈
+        @test returned(every_level, given).cognitive_parameters.learning_rate ≈
             to_unit_interval.([0.2, -0.3, 0.2])
         @test logjoint(every_level, given) ≈
             logpdf(Normal(0, 1), 0.2) + logpdf(Normal(0, 1), -0.3)
@@ -541,7 +667,7 @@ end
         )
         given = Dict(@varname(learning.learning_rate.coef) => (; intercept=0.1, age=0.01))
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
-        @test returned(model, given) == (;
+        @test returned(model, given).cognitive_parameters == (;
             inverse_temperature=fill(2.0, 3),
             learning_rate=[0.1 + 0.01 * 20, 0.1 + 0.01 * 30, 0.1 + 0.01 * 40],
         )
@@ -564,7 +690,7 @@ end
                 [0.1, 0.2, -0.3],
             @varname(parameters_model.inverse_temperature.coef) => (; intercept=0.7),
         )
-        @test returned(model, full_model_values).cognitive_parameters.learning_rate ≈
+        @test returned(model, full_model_values).parameters_model_output.cognitive_parameters.learning_rate ≈
             learning_rates
         @test logjoint(model, full_model_values) ≈
             log_prior + sessions_by_hand(FULL_TABLE, learning_rates, fill(exp(0.7), 3))
@@ -584,7 +710,7 @@ end
         @test returned(
             with_fixed,
             Dict(@varname(parameters_model.learning_rate.coef) => (; intercept=0.0)),
-        ).cognitive_parameters ==
+        ).parameters_model_output.cognitive_parameters ==
             (; learning_rate=fill(0.5, 3), inverse_temperature=fill(3.0, 3))
         #The mean reward of the environment of each session, by its group
         with_environment = sessions_for_test(
@@ -610,7 +736,8 @@ end
                 (; intercept=0.6, group_b=-0.2),
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
-        @test returned(model, given).environment_parameters.mean_reward ≈ [0.6, 0.4, 0.6]
+        @test returned(model, given).parameters_model_output.environment_parameters.mean_reward ≈
+            [0.6, 0.4, 0.6]
     end
 
     @testset "With a family, the value of every session is sampled from its distribution, as name.sessions" begin
@@ -654,7 +781,7 @@ end
         #The values of the sessions are a variable of their own, and the other parameters of the distribution are one variable, under family
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
         #The model gives the sampled values, which are of the type that the distribution gives
-        parameters = returned(model, given)
+        parameters = returned(model, given).cognitive_parameters
         @test parameters == (;
             uses_rewards=[true, false, true],
             inverse_temperature=[1.5, 2.0, 2.5],
@@ -698,7 +825,7 @@ end
             @varname(planning_steps.sessions) => [1, 3, 4],
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
-        @test returned(model, given) == (; planning_steps=[1, 3, 4])
+        @test returned(model, given).cognitive_parameters == (; planning_steps=[1, 3, 4])
         @test logjoint(model, given) ≈
             logpdf(Normal(0, 0.05), 0.02) +
               logpdf(
@@ -734,7 +861,7 @@ end
             @varname(parameters_model.uses_rewards.coef) => (; intercept=0.5, age=-0.01),
             @varname(parameters_model.uses_rewards.sessions) => [true, false, true],
         )
-        @test returned(model, given).cognitive_parameters.uses_rewards ==
+        @test returned(model, given).parameters_model_output.cognitive_parameters.uses_rewards ==
             [true, false, true]
         #A session that doesn't use its rewards is one with a learning rate of 0
         log_odds = 0.5 .- 0.01 .* [20, 30, 40]
@@ -760,7 +887,9 @@ end
         )
         @test size(chain, 1) == 20
         @test all(
-            sampled -> sampled.cognitive_parameters.uses_rewards isa Vector{Bool},
+            sampled ->
+                sampled.parameters_model_output.cognitive_parameters.uses_rewards isa
+                Vector{Bool},
             returned(model, chain),
         )
         #The values of the sessions after the fit, under each session's symbol name
@@ -914,8 +1043,9 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         learning_rates, inverse_temperatures = parameters_by_hand(
             factor.L * standard_normals
         )
-        @test returned(model, values).cognitive_parameters.learning_rate ≈ learning_rates
-        @test returned(model, values).cognitive_parameters.inverse_temperature ≈
+        @test returned(model, values).parameters_model_output.cognitive_parameters.learning_rate ≈
+            learning_rates
+        @test returned(model, values).parameters_model_output.cognitive_parameters.inverse_temperature ≈
             inverse_temperatures
         @test logjoint(model, values) ≈
             logpdf(Normal(0, 1), 0.2) +
@@ -982,9 +1112,9 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
             factor_a.L * standard_normals[:, 1], factor_b.L * standard_normals[:, 2]
         )
         learning_rates, inverse_temperatures = parameters_by_hand(correlated)
-        @test returned(model, grouped_values).cognitive_parameters.learning_rate ≈
+        @test returned(model, grouped_values).parameters_model_output.cognitive_parameters.learning_rate ≈
             learning_rates
-        @test returned(model, grouped_values).cognitive_parameters.inverse_temperature ≈
+        @test returned(model, grouped_values).parameters_model_output.cognitive_parameters.inverse_temperature ≈
             inverse_temperatures
     end
 
@@ -1076,9 +1206,12 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         ]
         mean_rewards = [0.5 + 0.3 * correlated[2, participant_of_session[s]] for s in 1:3]
         returned_values = returned(model, values)
-        @test returned_values.cognitive_parameters.learning_rate ≈ learning_rates
-        @test returned_values.cognitive_parameters.inverse_temperature == fill(2.0, 3)
-        @test returned_values.environment_parameters.mean_reward ≈ mean_rewards
+        @test returned_values.parameters_model_output.cognitive_parameters.learning_rate ≈
+            learning_rates
+        @test returned_values.parameters_model_output.cognitive_parameters.inverse_temperature ==
+            fill(2.0, 3)
+        @test returned_values.parameters_model_output.environment_parameters.mean_reward ≈
+            mean_rewards
 
         #The rewards of each session are scored against the mean reward of its environment
         rewards_by_hand = sum(

@@ -38,10 +38,10 @@ varying effects first, with [`turing_correlated_varying_effects`](@ref), since t
 regressions of several parameters can share them, and then gives one parameter at a time
 from `parameters`, the [`RegressionParameter`](@ref) of each parameter, with
 [`turing_hierarchical_regression_parameters`](@ref). It returns the parameters in a
-`NamedTuple`, each as a vector with a value for each of `n_sessions` sessions. `designs` has
-the design of each regression, and `correlation_blocks` the correlated varying effects of
-each name, as [`turing_correlation_block`](@ref) makes them. Used by
-`HierarchicalRegressionParameters`.
+[`ParametersModelOutput`](@ref), each as a vector with a value for each of `n_sessions`
+sessions. `designs` has the design of each regression, and `correlation_blocks` the
+correlated varying effects of each name, as [`turing_correlation_block`](@ref) makes them.
+Used by `HierarchicalRegressionParameters`.
 """
 Turing.@model function turing_regression_parameters_model(
     parameters::NamedTuple, designs::NamedTuple, correlation_blocks::NamedTuple, n_sessions
@@ -54,7 +54,7 @@ Turing.@model function turing_regression_parameters_model(
         ),
         false,
     )
-    return values
+    return ParametersModelOutput(values)
 end
 
 """

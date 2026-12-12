@@ -193,13 +193,48 @@ end
 
 ### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, READ FROM A CHAIN ###
 
-#Reads the variables of the parameter model of a full model from the chain, which has them under parameters_model
+#Reads the variables of the parameter model of a full model from the chain, which has them under parameters_model, and adds what the parameter model computed beside the parameters, when it computed anything, unless that is left out
 function CognitiveModeling.sampled_parameters_model(
-    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+    model::DynamicPPL.Model,
+    chain::Turing.FlexiChains.FlexiChain;
+    with_additional_output::Bool=true,
 )
     check_is_full_model(model, "sampled_parameters_model")
+    additional_outputs = if with_additional_output
+        additional_outputs_of_samples(model, chain)
+    else
+        nothing
+    end
     return CognitiveModeling.variables_of_parameters_model(
-        chain, model.args.parameters_model
+        chain, model.args.parameters_model, additional_outputs
+    )
+end
+
+"""
+    additional_outputs_of_samples(model, chain)
+
+Return what the parameter model of `model`, a Turing.jl model made by `turing_full_model`,
+computed beside the parameters, for every sample of `chain`, the `additional_output` of the
+`parameters_model_output` that the model returns, or `nothing` when it computed nothing else. The model is first rerun on
+one sample, which says whether there is anything to read, and only then on every sample.
+Used by `sampled_parameters_model`.
+"""
+function additional_outputs_of_samples(
+    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+)
+    #A chain without samples has nothing to read
+    isempty(Turing.FlexiChains.iter_indices(chain)) && return nothing
+
+    #Rerun the model on the first sample, which says whether the parameter model computed anything else
+    first_sample = chain[iter = 1:1, chain = 1:1]
+    first_returned_value = first(returned(model, first_sample))
+    isempty(first_returned_value.parameters_model_output.additional_output) &&
+        return nothing
+
+    #Rerun it on every sample, and take what the parameter model computed in each
+    return map(
+        returned_value -> returned_value.parameters_model_output.additional_output,
+        returned(model, chain),
     )
 end
 
@@ -214,7 +249,9 @@ function CognitiveModeling.sampled_downstream_model(
 end
 
 #A chain of another kind is an error, which says what the functions take
-function CognitiveModeling.sampled_parameters_model(model::DynamicPPL.Model, chain)
+function CognitiveModeling.sampled_parameters_model(
+    model::DynamicPPL.Model, chain; keywords...
+)
     return throw_not_flexichain("sampled_parameters_model(model, chain)", chain)
 end
 function CognitiveModeling.sampled_downstream_model(model::DynamicPPL.Model, chain)

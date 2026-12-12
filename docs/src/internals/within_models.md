@@ -61,3 +61,11 @@ Modules = [CognitiveModeling]
 Public = false
 Pages = ["inference/utility_functions/within_models/split_parameters_of_models.jl"]
 ```
+
+## Checking what a parameter model returns
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/utility_functions/within_models/check_parameters_model_output.jl"]
+```

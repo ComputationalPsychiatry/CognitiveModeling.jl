@@ -71,7 +71,7 @@ function CognitiveModeling.sampled_session_parameters(
             (symbol_name_of_session,),
             returned_value -> map(
                 values_of_sessions -> values_of_sessions[i],
-                returned_value.cognitive_parameters,
+                parameters_in(returned_value).cognitive_parameters,
             ),
         )
         add_parameter_entries!(
@@ -80,7 +80,7 @@ function CognitiveModeling.sampled_session_parameters(
             (symbol_name_of_session, :environment),
             returned_value -> map(
                 values_of_sessions -> values_of_sessions[i],
-                returned_value.environment_parameters,
+                parameters_in(returned_value).environment_parameters,
             ),
         )
     end
@@ -107,6 +107,23 @@ function CognitiveModeling.sampled_session_parameters(
         returned_value -> returned_value.environment_parameters,
     )
     return chain_of_entries(entries, size(returned_values)...; iter_indices, chain_indices)
+end
+
+"""
+    parameters_in(returned_value)
+
+Return what has the parameters of every session in `returned_value`, what a model of the
+sessions returned for one sample: the `parameters_model_output` of a full model, and the
+returned value itself for a model of one or several sessions, which returns the parameters
+it was given. Both have them under `cognitive_parameters` and `environment_parameters`. Used
+by [`CognitiveModeling.sampled_session_parameters`](@ref).
+"""
+function parameters_in(returned_value::NamedTuple)
+    return if hasproperty(returned_value, :parameters_model_output)
+        returned_value.parameters_model_output
+    else
+        returned_value
+    end
 end
 
 ### ADDING THE ENTRIES OF EACH SESSION ###
@@ -468,15 +485,15 @@ end
 
 ### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, FROM THE CHAIN OF A FULL MODEL ###
 
-#The variables of the parameter model, which a full model has under parameters_model, without that name
+#The variables of the parameter model, which a full model has under parameters_model, without that name, and after them what the parameter model computed beside the parameters, when it is given, under additional_output
 function CognitiveModeling.variables_of_parameters_model(
-    chain::FlexiChain{<:VarName}, parameters_model
+    chain::FlexiChain{<:VarName}, parameters_model, additional_outputs=nothing
 )
     parameters_model_entries = entries_under(chain, :parameters_model)
-    if isempty(parameters_model_entries)
+    if isempty(parameters_model_entries) && additional_outputs === nothing
         throw(
             ArgumentError(
-                "The parameter model of the full model, a $(nameof(typeof(parameters_model))), samples no variables. sampled_session_parameters gives the parameters that it gave each session.",
+                "The parameter model of the full model, a $(nameof(typeof(parameters_model))), samples no variables, and nothing that it computed beside the parameters is read. sampled_session_parameters gives the parameters that it gave each session.",
             ),
         )
     end
@@ -484,7 +501,44 @@ function CognitiveModeling.variables_of_parameters_model(
     for (name, values) in parameters_model_entries
         add_entry!(entries, name, values)
     end
+    add_additional_output_entries!(
+        entries, additional_outputs, first.(parameters_model_entries)
+    )
     return chain_of_entries(entries, size(chain)...; numbering_of(chain)...)
+end
+
+"""
+    add_additional_output_entries!(entries, additional_outputs, variable_names)
+
+Add an entry under `additional_output` to `entries` for each entry of what a parameter model
+computed beside the parameters, where `additional_outputs` has it for every sample, each a
+`NamedTuple` with the same names, and add none when it is `nothing`. A variable of the
+parameter model among `variable_names` that is under `additional_output` itself is an
+informative error. Used by [`CognitiveModeling.variables_of_parameters_model`](@ref).
+"""
+add_additional_output_entries!(entries, ::Nothing, variable_names) = entries
+function add_additional_output_entries!(
+    entries, additional_outputs::AbstractMatrix, variable_names
+)
+    #A variable of the parameter model can't be under the name that the additional output is under
+    output_prefix = VarName{:additional_output}()
+    if any(name -> is_under(name, output_prefix), variable_names)
+        throw(
+            ArgumentError(
+                "The chain has what the parameter model computed beside the parameters under additional_output, but the parameter model has a variable under that name too. sampled_parameters_model(model, chain; with_additional_output = false) gives the variables alone.",
+            ),
+        )
+    end
+
+    #Add each entry of the additional output, with its value for every sample, under the names of the first sample
+    for name in keys(first(additional_outputs))
+        add_entry!(
+            entries,
+            entry_name(:additional_output, name),
+            map(output -> getproperty(output, name), additional_outputs),
+        )
+    end
+    return entries
 end
 
 #The variables of the downstream model, which a full model has under downstream_model, without that name
@@ -610,8 +664,9 @@ parameters of the environment model too, which have their entries under that nam
 [`sampled_session_parameters`](@ref).
 """
 function check_parameter_names_not_reserved(returned_value::NamedTuple)
-    isempty(returned_value.environment_parameters) && return nothing
-    for name in keys(returned_value.cognitive_parameters)
+    parameters = parameters_in(returned_value)
+    isempty(parameters.environment_parameters) && return nothing
+    for name in keys(parameters.cognitive_parameters)
         check_not_reserved(
             name,
             "the parameters of the environment model",
