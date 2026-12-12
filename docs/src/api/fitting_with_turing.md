@@ -59,9 +59,9 @@ are selections, it gives the probabilities of each under `cognitive_model` and
 that state.
 
 The selected model of a selection which a fit samples, with [`SampledFitting`](@ref), is a
-discrete variable of each session, as in
-`sessions[2].initial_cognitive_state.selected_model`, or of each timestep of a selection per
-timestep, as in `sessions[2].timesteps[5].selected_model`. A sampler for discrete variables
+discrete variable of each session, as in `sessions[2].initial_state.selected_model`, or of
+each timestep of a selection per timestep, as in `sessions[2].timesteps[5].selected_model`. A
+sampler for discrete variables
 takes them, such as `MH()` for each session's on its own, or `PG` for the variables of all
 the sessions together, `@varname(sessions)`, in a `Gibbs` sampler beside `NUTS()` for the
 parameters.

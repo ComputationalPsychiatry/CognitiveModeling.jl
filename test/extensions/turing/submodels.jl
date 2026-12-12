@@ -465,7 +465,7 @@ end
     )
     parameters = (; learning_rate=0.3, start_noise=0.1, inverse_temperature=2.0)
     session = session_model(TuringBackend(), session_info, parameters)
-    start = @varname(initial_cognitive_state.perception.V₀)
+    start = @varname(initial_state.perception.V₀)
     @test collect(keys(rand(Xoshiro(1), session))) == [start]
     #Its log density is that of the start and of the choices of a learner from it
     function log_density_by_hand(V₀)

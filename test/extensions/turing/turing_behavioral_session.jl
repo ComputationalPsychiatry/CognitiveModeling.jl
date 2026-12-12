@@ -281,6 +281,35 @@ function CognitiveModeling.attribute_names(environment::RewardsPreviousChoice)
 end
 CognitiveModeling.default_parameters(environment::RewardsPreviousChoice) = (; scale=1.0)
 
+#Gives its level as the reward on every timestep, a level which starts drawn around 0.5, and which a fit samples as initial_level
+struct RewardsFromADrawnLevel <: AbstractEnvironmentModel end
+function CognitiveModeling.is_stochastic_at_initialization(
+    environment::RewardsFromADrawnLevel
+)
+    return true
+end
+function CognitiveModeling.initialize_state(
+    environment::RewardsFromADrawnLevel, context::InitializationContext
+)
+    return (; level=0.5 + 0.1 * randn(context.rng))
+end
+Turing.@model function CognitiveModeling.turing_initialize_state(
+    environment::RewardsFromADrawnLevel, context::InitializationContext
+)
+    initial_level ~ Normal(0.5, 0.1)
+    return (; level=initial_level)
+end
+function CognitiveModeling.timestep_model(
+    environment::RewardsFromADrawnLevel, context::ModelContext
+)
+    return ModelOutput(
+        (; reward=Deterministic(context.previous_state.level)), context.previous_state
+    )
+end
+function CognitiveModeling.attribute_names(environment::RewardsFromADrawnLevel)
+    return ModelAttributes(; parameters=(), states=:level, inputs=:choice, outputs=:reward)
+end
+
 #Gives a symbol as the reward, which can't be scored as a point mass
 struct GivesSymbol <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
@@ -652,7 +681,7 @@ end
             (; expected_reward=0.2)
         @test with_initial_timestep(returned(model, (;)).saved_trajectories).states[2].expected_reward ≈
             0.2 + 0.3 * (1.0 - 0.2)
-        #A model which samples its start in turing_initialize_state has the variable under initial_cognitive_state
+        #A model which samples its start in turing_initialize_state has the variable under initial_state
         model = session_for_test(
             SamplesItsStart(),
             (; learning_rate=0.3, initial_value=0.5),
@@ -661,14 +690,38 @@ end
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
         )
         @test collect(keys(rand(Xoshiro(1), model))) ==
-            [@varname(initial_cognitive_state.start_noise)]
-        given = (; initial_cognitive_state=(; start_noise=0.1))
+            [@varname(initial_state.start_noise)]
+        given = (; initial_state=(; start_noise=0.1))
         @test with_initial_timestep(returned(model, given).saved_trajectories).states[1] ==
             (; expected_reward=0.6)
         V₁ = 0.6 + 0.3 * (1.0 - 0.6)
         V₂ = V₁ + 0.3 * (0.0 - V₁)
         @test logjoint(model, given) ≈
             logpdf(Normal(0, 0.1), 0.1) +
+              logpdf(Normal(V₁, 1.0), 0.2) +
+              logpdf(Normal(V₂, 1.0), 0.4)
+        #An environment which samples its start has the variable under initial_state.environment, beside those of the cognitive model, as its variables of each timestep are under environment
+        model = session_for_test(
+            SamplesItsStart(),
+            (; learning_rate=0.3, initial_value=0.5),
+            (; reward=fill(ImputedMissingValue(), 2)),
+            (; choice=[0.2, 0.4]);
+            environment=RewardsFromADrawnLevel(),
+            environment_parameters=(;),
+        )
+        @test collect(keys(rand(Xoshiro(1), model))) == [
+            @varname(initial_state.start_noise),
+            @varname(initial_state.environment.initial_level),
+        ]
+        given = Dict(
+            @varname(initial_state.start_noise) => 0.1,
+            @varname(initial_state.environment.initial_level) => 0.7,
+        )
+        V₁ = 0.6 + 0.3 * (0.7 - 0.6)
+        V₂ = V₁ + 0.3 * (0.7 - V₁)
+        @test logjoint(model, given) ≈
+            logpdf(Normal(0, 0.1), 0.1) +
+              logpdf(Normal(0.5, 0.1), 0.7) +
               logpdf(Normal(V₁, 1.0), 0.2) +
               logpdf(Normal(V₂, 1.0), 0.4)
     end

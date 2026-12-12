@@ -316,7 +316,7 @@ end
     selection_that_warns(models, markers...) =
         @test_logs (:warn, r"no method of CognitiveModeling.invalid_timestep") match_mode =
             :any ModelSelection(models, markers...)
-    selected_variable = @varname(initial_cognitive_state.selected_model)
+    selected_variable = @varname(initial_state.selected_model)
     learner_and_reactive = (;
         learner=Baseline(distributions), reactive=WithoutStates(distributions)
     )
@@ -1362,7 +1362,7 @@ end
         noise = [0.05, -0.1, 0.02, 0.0, 0.08, -0.03]
         initial_offset = 0.1
         values = Dict(
-            @varname(initial_cognitive_state.start.initial_offset) => initial_offset,
+            @varname(initial_state.start.initial_offset) => initial_offset,
             (@varname(timesteps[t].noisy.noise) => noise[t] for t in 1:6)...,
         )
         noisy = likelihoods_of_learner(0.3, 2.0; noise)
@@ -2411,8 +2411,7 @@ end
         @varname(parameters_model.reactive__inverse_temperature.sessions),
     )
     selected_of_sessions = [
-        @varname(sessions[session].initial_cognitive_state.selected_model) for
-        session in 1:3
+        @varname(sessions[session].initial_state.selected_model) for session in 1:3
     ]
 
     @testset "A full model samples the selected model of each session of a ModelSelection which a fit samples without gradients, and the parameters of its models with them" begin

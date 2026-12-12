@@ -102,7 +102,7 @@
         )
         starts_of_fit =
             pair.cognitive_parameters.initial_value .+
-            vec(prior_chain[@varname(sessions[2].initial_cognitive_state.initial_offset)])
+            vec(prior_chain[@varname(sessions[2].initial_state.initial_offset)])
         predicted_starts = map(first, vec(simulated[@varname(S2.expected_reward)]))
         @test !(predicted_starts ≈ starts_of_fit)
     end
