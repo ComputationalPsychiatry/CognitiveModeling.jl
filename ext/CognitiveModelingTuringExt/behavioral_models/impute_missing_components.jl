@@ -1,5 +1,5 @@
 ### IMPUTING THE COMPONENTS OF A VALUE THAT ARE MISSING ###
-#The models and functions for the components of a value are kept in this file and in utility_functions/components_of_values.jl, so that they can be replaced or removed in one place. The models that impute whole values reach them through the methods of turing_impute_value, distribution_to_impute_from and with_imputed_value for values with components
+#The models and functions for the components of a value are kept in this file and in utility_functions/components_of_values.jl, so that they can be replaced or removed in one place. The models that impute whole values reach them through the methods of turing_impute_value, distribution_to_impute_from and with_imputed_value for values with components: NamedTuples, tuples, and the vectors that a session keeps by their elements
 
 #A value with components of which some are missing has those imputed, so that the value is complete, each in a statement of its own, in the methods of turing_impute_value for values with components, without another model between them and the components, since the compiler stops following the types of a session whose models are nested too deeply
 """
@@ -278,6 +278,78 @@ Turing.@model function turing_impute_component(
 )
     return deterministic.value
 end
+
+### IMPUTING THE ELEMENTS OF A VECTOR THAT ARE MISSING ###
+
+#A vector that a session keeps by its elements is given back as the vector. Its missing elements are imputed one at a time, each as a variable of its own with the number of the element, as in ratings.imputed[2], from the distribution of the element given the elements in the data and those imputed before it, so that their log densities add up, with that of the elements in the data under their marginal distribution, to the log density of the whole vector. The vector is made with a number type that Turing.jl sets to that of the automatic differentiation, so that it has one type whichever elements were imputed
+Turing.@model function turing_impute_value(
+    data_value::VectorWithMissingElements{ImputedMissingValue},
+    distribution,
+    ::Type{T}=Float64,
+) where {T}
+
+    #A vector with every element in the data is taken as it is, and so is one of an output that the model doesn't give, which is an error when some element is in the data
+    if isempty(data_value.missing_indices) || distribution isa AbstractNoValue
+        return whole_value(data_value)
+    end
+
+    #The vector with every element, which is named for the variables of the elements that are imputed
+    n_elements = length(data_value)
+    n_in_data = length(data_value.indices_in_data)
+    Telement = type_of_completed_elements(T, eltype(data_value.values_in_data))
+    imputed = Vector{Telement}(undef, n_elements)
+
+    #The known elements, of which the first are those in the data
+    known_indices = Vector{Int}(undef, n_elements)
+    known_values = Vector{Telement}(undef, n_elements)
+    copyto!(known_indices, data_value.indices_in_data)
+    copyto!(known_values, data_value.values_in_data)
+
+    #Each missing element in turn, from its distribution given the known ones, which the elements after it are given too
+    for (n_imputed, index) in enumerate(data_value.missing_indices)
+        n_known = n_in_data + n_imputed - 1
+        conditional = conditional_distribution(
+            distribution, index, known_indices[1:n_known] => known_values[1:n_known]
+        )
+        if conditional isa Deterministic
+            imputed[index] = conditional.value
+        else
+            imputed[index] ~ conditional
+        end
+        known_indices[n_known + 1] = index
+        known_values[n_known + 1] = imputed[index]
+    end
+
+    #The elements in the data go in at their places
+    for (index, value) in zip(data_value.indices_in_data, data_value.values_in_data)
+        imputed[index] = value
+    end
+    return imputed
+end
+
+#Without imputation, a vector with every element in the data is the vector, and one with missing elements is received as the session keeps it
+Turing.@model function turing_impute_value(
+    data_value::VectorWithMissingElements{UnimputedMissingValue}, distribution
+)
+    if isempty(data_value.missing_indices)
+        return whole_value(data_value)
+    end
+    return data_value
+end
+
+"""
+    type_of_completed_elements(T, Tdata)
+
+Return the type of the elements of a vector whose missing elements were imputed, from `T`,
+the number type that Turing.jl gives a model, and `Tdata`, the type of its elements in the
+data: the type that holds both when the elements in the data are floating-point numbers,
+and `Tdata` itself otherwise, as for whole numbers. Used by the method of
+[`turing_impute_value`](@ref) for a [`VectorWithMissingElements`](@ref).
+"""
+function type_of_completed_elements(::Type{T}, ::Type{Tdata}) where {T,Tdata<:AbstractFloat}
+    return promote_type(T, Tdata)
+end
+type_of_completed_elements(::Type{T}, ::Type{Tdata}) where {T,Tdata} = Tdata
 
 ### THE COMPONENTS OF AN OUTPUT OF A SELECTION OF MODELS WHOSE MODELS GIVE SEVERAL OUTPUTS ###
 

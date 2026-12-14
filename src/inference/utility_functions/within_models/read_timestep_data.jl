@@ -54,12 +54,11 @@ prepend_value(value, values::Tuple) = (value, values...)
     has_missing_value(data)
 
 Return whether any entry of `data`, the `NamedTuple` of the actions or the observations of
-one timestep, is [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), or has
-a component that is, as [`has_latent_component`](@ref) says. Used by the timesteps of fitted
-sessions, to skip imputing when nothing is missing.
+one timestep, is [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), has a
+component that is, or is a vector that the session keeps by its elements, as
+[`is_filled_in_by_imputation`](@ref) says. Used by the timesteps of fitted sessions, to skip
+imputing when nothing is missing.
 """
 function has_missing_value(data::NamedTuple)
-    return any(
-        value -> value isa LatentValueMarker || has_latent_component(value), Tuple(data)
-    )
+    return any(is_filled_in_by_imputation, Tuple(data))
 end

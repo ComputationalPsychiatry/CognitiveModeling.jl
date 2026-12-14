@@ -103,7 +103,9 @@ using CognitiveModeling:
     throw_no_method_for_components,
     has_latent_component,
     components_in_data,
-    value_to_condition_on
+    value_to_condition_on,
+    VectorWithMissingElements,
+    whole_value
 using CognitiveModeling: push_value!, is_value_to_condition_on
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session

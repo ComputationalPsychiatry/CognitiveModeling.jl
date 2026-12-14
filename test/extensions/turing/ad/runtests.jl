@@ -75,6 +75,8 @@ const KNOWN_FAILURES = [
             "ManyAttributes with a missing confidence, environment starts",
             "ManyAttributes with a missing cue observed, environment starts",
             "VectorAttributes with its environment, environment starts",
+            "VectorAttributes with missing elements of its ratings, environment starts",
+            "VectorAttributes with missing elements of its rewards observed, environment starts",
             "NamedTupleAttributes with its environment, environment starts",
             "NamedTupleAttributes with a missing time, environment starts",
             "ContinuousOutput with its environment, environment starts",
@@ -168,6 +170,8 @@ const KNOWN_FAILURES = [
         backends=["Enzyme forward, runtime activity"],
         cases=[
             "VectorAttributes with its environment, environment starts",
+            "VectorAttributes with missing elements of its ratings, environment starts",
+            "VectorAttributes with missing elements of its rewards observed, environment starts",
             "A parameter that is a vector, without missing values",
         ],
     ),
@@ -202,6 +206,14 @@ const KNOWN_FAILURES = [
         cases=[
             "ContinuousOutput, sessions, environment starts",
             "ContinuousOutput, sessions, agent starts",
+        ],
+    ),
+    (;
+        bug="Mooncake forward throws the same UndefRefError on a session in which elements of a vector are missing on some timesteps and imputed one at a time, differentiated as a function that holds the LogDensityFunction. A Turing.jl model whose variables are some elements of an array is right on its own, so it comes with the session, whose timesteps without imputed elements have nothing assigned. Mooncake reverse is right",
+        backends=["Mooncake forward"],
+        cases=[
+            "VectorAttributes with missing elements of its ratings, environment starts",
+            "VectorAttributes with missing elements of its rewards observed, environment starts",
         ],
     ),
 ]

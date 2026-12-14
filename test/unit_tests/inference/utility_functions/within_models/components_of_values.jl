@@ -61,4 +61,31 @@
             CognitiveModeling.has_missing_value((; response=partly_missing, cue=0.5))
         )
     end
+
+    @testset "A vector that is kept by its elements has a component to sample when an element that fitting imputes is missing, is given back as the vector by the imputation, and is conditioned on as it is" begin
+        Tvector = CognitiveModeling.VectorWithMissingElements
+        with_missing = Tvector{ImputedMissingValue}([1, 3], [0.3, 0.8], [2])
+        complete = Tvector{ImputedMissingValue}([1, 2, 3], [0.3, 0.5, 0.8], Int[])
+        unimputed = Tvector{UnimputedMissingValue}([1, 3], [0.3, 0.8], [2])
+        @test CognitiveModeling.has_latent_component(with_missing)
+        @test !CognitiveModeling.has_latent_component(complete)
+        @test !CognitiveModeling.has_latent_component(unimputed)
+        @test CognitiveModeling.has_component_not_in_data(with_missing) &&
+            CognitiveModeling.has_component_not_in_data(unimputed) &&
+            !CognitiveModeling.has_component_not_in_data(complete)
+
+        #The imputation gives every such vector back as the vector, with or without missing elements, which the compiler knows from its type
+        @test CognitiveModeling.is_filled_in_by_imputation(complete) &&
+            CognitiveModeling.is_filled_in_by_imputation(unimputed)
+        @test CognitiveModeling.is_filled_in_by_imputation(ImputedMissingValue()) &&
+            !CognitiveModeling.is_filled_in_by_imputation(0.5) &&
+            !CognitiveModeling.is_filled_in_by_imputation(left_out)
+        @test @inferred(CognitiveModeling.has_missing_value((; ratings=complete, cue=0.5)))
+        @test CognitiveModeling.whole_value(complete) == [0.3, 0.5, 0.8]
+        @test CognitiveModeling.whole_value(0.5) === 0.5
+
+        #It is a value to condition on, kept as it is
+        @test CognitiveModeling.is_value_to_condition_on(with_missing)
+        @test CognitiveModeling.value_to_condition_on(with_missing) === with_missing
+    end
 end

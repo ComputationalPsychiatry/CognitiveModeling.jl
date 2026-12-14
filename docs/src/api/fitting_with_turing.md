@@ -213,6 +213,12 @@ the components of its values from PartitionedDistributions.jl's `marginal` and
 of named components. A package of distributions can add such methods for its own
 distributions instead.
 
+A distribution of vectors of Distributions.jl, a `MultivariateDistribution`, gets the
+distributions of the components of its values by their numbers in the same way, for a
+vector in the data with missing elements. PartitionedDistributions.jl has them for the
+multivariate normal, log-normal and t distributions, for products of distributions of
+numbers, and for mixtures of these.
+
 ## Variables that only some samples have
 
 Turing.jl's samplers, and its `maximum_a_posteriori` and `maximum_likelihood`, take the

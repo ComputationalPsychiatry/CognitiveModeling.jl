@@ -24,7 +24,7 @@ using CommonTestFunctionality
 # continuous, since a gradient can't go through a discrete one, such as an imputed choice: every model with its
 # environment, the imputed values of each continuous kind, sessions with continuous imputed values, and every parameter
 # model, on sessions without missing values. Beside them, a selection of a model whose parameters turn invalid, which the
-# selection then keeps at its last valid state
+# selection then keeps at its last valid state, and sessions with vectors of which elements are missing
 
 #A model of the sessions of a case, whose real parameters are variables with flat priors, so that its log density is the
 #sessions' own, and the gradient is that of the parameters and of the latent values. The environment's parameters are
@@ -145,6 +145,52 @@ const SHRINKING_SELECTION_CASES = [
     ),
 ]
 
+#Sessions of the model with vectors in which elements of a vector are missing on some timesteps, and are imputed one at
+#a time: elements of its ratings, which it gives, and elements of the rewards that it observes, which its environment
+#gives
+function missing_elements_case(name, missing_elements)
+    pair = pair_named("VectorAttributes")
+    observations, actions, _ = simulated_data(pair, EnvironmentStarts(); n_steps=6)
+    return (;
+        name,
+        session_info=SessionInfo(
+            pair.model(DistributionsJl()),
+            with_missing_elements(observations, get(missing_elements, :observations, (;))),
+            with_missing_elements(actions, get(missing_elements, :actions, (;)));
+            who_starts=EnvironmentStarts(),
+            environment=pair.environment(DistributionsJl()),
+        ),
+        pair.cognitive_parameters,
+        pair.environment_parameters,
+    )
+end
+
+#The columns with ImputedMissingValue() in place of the elements of their vectors given for each name, as pairs of a
+#timestep and the numbers of its elements
+function with_missing_elements(columns::NamedTuple{names}, elements_by_name) where {names}
+    return NamedTuple{names}(
+        map(names) do name
+            column = Vector{Any}(columns[name])
+            for (t, indices) in get(elements_by_name, name, ())
+                vector = Vector{Any}(column[t])
+                vector[indices] .= Ref(ImputedMissingValue())
+                column[t] = vector
+            end
+            return identity.(column)
+        end,
+    )
+end
+const MISSING_ELEMENTS_CASES = [
+    missing_elements_case(
+        "VectorAttributes with missing elements of its ratings, environment starts",
+        (; actions=(; ratings=(2 => [2], 4 => [1, 3]))),
+    ),
+    missing_elements_case(
+        "VectorAttributes with missing elements of its rewards observed, environment starts",
+        (; observations=(; rewards=(3 => [1], 5 => [2, 3]))),
+    ),
+]
+
 #Whether every variable of a model is continuous, from values drawn from it: a floating-point number, or an array, a
 #tuple or a NamedTuple of them, such as the coefficients of a regression, or the Cholesky factor of a correlation matrix
 all_continuous(values) = all(name -> is_continuous(values[name]), keys(values))
@@ -260,8 +306,8 @@ function turing_cases()
         )
         push!(cases, log_density_case(case.name, "full_models", model, InitFromPrior()))
     end
-    #The selections with a model whose parameters turn invalid
-    for case in SHRINKING_SELECTION_CASES
+    #The selections with a model whose parameters turn invalid, and the sessions with missing elements of vectors
+    for case in [SHRINKING_SELECTION_CASES; MISSING_ELEMENTS_CASES]
         push!(
             cases,
             log_density_case(

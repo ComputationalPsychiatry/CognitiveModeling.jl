@@ -7,7 +7,9 @@ Return the log density of `value`, a value to condition on, under `distribution`
 model gave for it: that of the value itself, and for a
 [`ComponentsToConditionOn`](@ref), which has the components of a value that are in the
 data, that of those components under their marginal distribution, from
-[`marginal_distribution`](@ref). Used to score the values to condition on of a session, by
+[`marginal_distribution`](@ref), as for the elements in the data of a
+[`VectorWithMissingElements`](@ref) with a missing element. Used to score the values to
+condition on of a session, by
 [`ProductOfValuesOfAnyType`](@ref) and by [`add_log_densities`](@ref).
 """
 log_density_of_value_to_condition_on(distribution, value) = logpdf(distribution, value)
@@ -17,12 +19,27 @@ function log_density_of_value_to_condition_on(distribution, value::ComponentsToC
     )
 end
 
+#A vector that a session keeps by its elements is scored as the vector when every element is in the data, and otherwise its elements in the data are, under their marginal distribution
+function log_density_of_value_to_condition_on(
+    distribution, value::VectorWithMissingElements
+)
+    if isempty(value.missing_indices)
+        return logpdf(distribution, value.values_in_data)
+    end
+    return logpdf(
+        marginal_distribution(distribution, value.indices_in_data), value.values_in_data
+    )
+end
+
 #DynamicPPL.jl's check of a model, which sample runs first, looks for NaN in every value that is conditioned on, with isnan for a value that isn't an array or a NamedTuple, so the components of a value that are in the data say whether any of their numbers is NaN
 function Base.isnan(components_to_condition_on::ComponentsToConditionOn)
     return any(
         component -> component isa Number && isnan(component),
         Tuple(components_to_condition_on.values),
     )
+end
+function Base.isnan(vector::VectorWithMissingElements)
+    return any(element -> element isa Number && isnan(element), vector.values_in_data)
 end
 
 """
@@ -211,4 +228,75 @@ function marginal_of_component(
     distribution::Distributions.ProductNamedTupleDistribution, ::Val{name}
 ) where {name}
     return getfield(distribution.dists, name)
+end
+
+### THE COMPONENTS BY NUMBER OF A DISTRIBUTION OF VECTORS ###
+
+"""
+    PARTITIONED_DISTRIBUTIONS_BY_NUMBER_INSTEAD
+
+The sentence which the error for a distribution of vectors of Distributions.jl without the
+distributions of the components of its values adds: that a package of distributions can
+instead add methods of PartitionedDistributions.jl's marginal and conditional, which a fit
+with Turing.jl uses for such a distribution without a method of its own. Used by the methods
+of [`CognitiveModeling.fallback_marginal_distribution`](@ref) and
+[`CognitiveModeling.fallback_conditional_distribution`](@ref) for distributions of vectors,
+when they throw the error of [`throw_no_method_for_components`](@ref).
+"""
+const PARTITIONED_DISTRIBUTIONS_BY_NUMBER_INSTEAD = "A package of distributions can instead add methods of PartitionedDistributions.jl's marginal and conditional for it, which a fit with Turing.jl uses for a distribution of vectors of Distributions.jl without a method of its own."
+
+#PartitionedDistributions.jl's marginal and conditional have a method for every distribution of arrays, which calls a function of its own for the kind of distribution, so whether it has the components of a distribution is asked of that function, which isn't among its exported names
+"""
+    has_components_by_number(distribution)
+
+Return whether PartitionedDistributions.jl has the marginal distribution of some of the
+components of `distribution`, a distribution of vectors of Distributions.jl, by their
+numbers. Used by the methods of
+[`CognitiveModeling.fallback_marginal_distribution`](@ref) and
+[`CognitiveModeling.fallback_conditional_distribution`](@ref) for distributions of vectors.
+"""
+function has_components_by_number(distribution::Distributions.MultivariateDistribution)
+    return hasmethod(
+        PartitionedDistributions._marginal_impl, Tuple{typeof(distribution),Vector{Int}}
+    )
+end
+
+#Distributions.jl's distributions of vectors, such as a multivariate normal or a product of distributions of numbers, have the components of their values by number through the marginal and the conditional of PartitionedDistributions.jl, when it has methods for them
+function CognitiveModeling.fallback_marginal_distribution(
+    distribution::Distributions.MultivariateDistribution,
+    components::AbstractVector{<:Integer},
+)
+    if !has_components_by_number(distribution)
+        return throw_no_method_for_components(
+            :marginal,
+            distribution,
+            (components,),
+            PARTITIONED_DISTRIBUTIONS_BY_NUMBER_INSTEAD,
+        )
+    end
+    return PartitionedDistributions.marginal(distribution, components)
+end
+
+#PartitionedDistributions.jl's conditional takes a whole value, so the component given the known ones is its conditional in the marginal of the component and the known ones, at a vector with the values of the known ones after a first element that it doesn't read, which is one of them, so that it is a value of the distribution. Without known components, it is the marginal of the component
+function CognitiveModeling.fallback_conditional_distribution(
+    distribution::Distributions.MultivariateDistribution,
+    component::Integer,
+    known_components::Pair{<:AbstractVector{<:Integer},<:AbstractVector},
+)
+    if !has_components_by_number(distribution)
+        return throw_no_method_for_components(
+            :conditional,
+            distribution,
+            (component, known_components),
+            PARTITIONED_DISTRIBUTIONS_BY_NUMBER_INSTEAD,
+        )
+    end
+    known_indices, known_values = known_components
+    if isempty(known_indices)
+        return PartitionedDistributions.marginal(distribution, component)
+    end
+    joint = PartitionedDistributions.marginal(distribution, vcat(component, known_indices))
+    return PartitionedDistributions.conditional(
+        joint, vcat(first(known_values), known_values), 1
+    )
 end

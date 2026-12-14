@@ -103,6 +103,66 @@ function components_argument(
     return components
 end
 
+"""
+    VectorWithMissingElements{Tmarker}(indices_in_data, values_in_data, missing_indices)
+
+An action or an observation in the data that is a vector of which some elements can be
+missing, as a session keeps it: `indices_in_data` has the numbers of the elements that are
+in the data, `values_in_data` their values, and `missing_indices` the numbers of the
+elements that are missing, each in increasing order. `Tmarker` is the type of the marker
+that a missing element stands for: [`ImputedMissingValue`](@ref), when fitting imputes the
+missing elements, or [`UnimputedMissingValue`](@ref). A [`SessionInfo`](@ref) keeps every
+vector of a column in this form when a vector of the column can have a missing element, as
+in `[0.3, missing, 0.8]`.
+
+Fitting scores the elements in the data against their marginal distribution, which
+[`CognitiveModeling.marginal_distribution`](@ref) gives with `indices_in_data`, and imputes
+each missing element from what [`CognitiveModeling.conditional_distribution`](@ref) gives
+for it. A model receives the vector itself when no element is missing, and with the
+elements that were imputed. Without imputation, it receives a vector with missing elements
+in this form, which has a `length` and is indexed as the vector, where a missing element
+reads as `UnimputedMissingValue()`.
+"""
+struct VectorWithMissingElements{Tmarker,T}
+    indices_in_data::Vector{Int}
+    values_in_data::Vector{T}
+    missing_indices::Vector{Int}
+end
+function VectorWithMissingElements{Tmarker}(
+    indices_in_data, values_in_data::Vector{T}, missing_indices
+) where {Tmarker,T}
+    return VectorWithMissingElements{Tmarker,T}(
+        indices_in_data, values_in_data, missing_indices
+    )
+end
+
+#The length of the vector that it stands for
+function Base.length(vector::VectorWithMissingElements)
+    return length(vector.indices_in_data) + length(vector.missing_indices)
+end
+
+#The element of a number: its value when it is in the data, and the marker when it is missing
+function Base.getindex(
+    vector::VectorWithMissingElements{Tmarker}, index::Integer
+) where {Tmarker}
+    position = searchsortedfirst(vector.indices_in_data, index)
+    if position <= length(vector.indices_in_data) &&
+        vector.indices_in_data[position] == index
+        return vector.values_in_data[position]
+    end
+    index in vector.missing_indices || throw(BoundsError(vector, index))
+    return Tmarker()
+end
+
+#Two are equal when they stand for the same marker and have the same elements
+function Base.:(==)(
+    vector::VectorWithMissingElements{Tmarker}, other::VectorWithMissingElements{Tmarker}
+) where {Tmarker}
+    return vector.indices_in_data == other.indices_in_data &&
+           vector.values_in_data == other.values_in_data &&
+           vector.missing_indices == other.missing_indices
+end
+
 ## Types for how a session is set up, which are the same whatever it is fitted with ##
 
 """
@@ -205,22 +265,27 @@ table.
   or several in a tuple or a vector, such as `(missing, -1)`. Each is replaced by
   `ImputedMissingValue()`. A value is compared to them with `isequal`, and `()` keeps every
   value as it is, `missing` too. A function among them is called on each value instead,
-  which is then missing when it returns `true`, such as `value -> value isa AbstractVector
-  && any(ismissing, value)` for a vector with a missing element. `ImputedMissingValue()` can
-  also be put in the data directly. A `NamedTuple` or a tuple whose components are equal to
-  one of the values that aren't functions, or are `ImputedMissingValue()`, has only those
-  components missing, and is missing as a whole when every component is. The arrays in the
+  which is then missing when it returns `true`. `ImputedMissingValue()` can also be put in
+  the data directly. A `NamedTuple` or a tuple whose components are equal to one of the
+  values that aren't functions, or are `ImputedMissingValue()`, has only those components
+  missing, and is missing as a whole when every component is. So has a vector whose
+  elements are: in a column with such a vector, every vector is kept as a
+  [`CognitiveModeling.VectorWithMissingElements`](@ref), with the elements that are in the
+  data and the numbers of those that are missing. A function is called on a value before
+  its components are looked at, so `value -> value isa AbstractVector && any(ismissing,
+  value)` makes a vector with a missing element missing as a whole. The other arrays in the
   values that are kept are narrowed to the types they hold, such as a `Vector{Float64}` for
   a `Vector{Union{Missing,Float64}}` without a missing element.
 - `impute_missing_observations::Bool=true` and `impute_missing_actions::Bool=true`: whether
   the observations and the actions that are `ImputedMissingValue()` are imputed, as latent
   variables. With `false`, nothing is sampled for them, and they are replaced by
   [`UnimputedMissingValue`](@ref) here, which the models receive as it is. The missing
-  components of a value are imputed in the same way, each given the components in the data
-  and those imputed before it, and the components in the data are scored on their own. Both
-  need the distributions of the components from the distribution of the value, which an
-  inference backend gives for some kinds of distributions, and which is an informative
-  error otherwise.
+  components of a value, and the missing elements of a vector, are imputed in the same
+  way, each given the components in the data and those imputed before it, and the
+  components in the data are scored on their own. Both need the distributions of the
+  components from the distribution of the value, which an inference backend gives for some
+  kinds of distributions, and which is an informative error otherwise. Without imputation,
+  a model receives a vector with missing elements as the `VectorWithMissingElements`.
 - `previous_observation` and `previous_action`: what the first timestep receives as the
   observation and the action before it, in the cognitive model's names, with
   [`NoInitialValue`](@ref) for each name by default, as in `simulate_session`. The

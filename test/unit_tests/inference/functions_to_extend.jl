@@ -44,7 +44,7 @@ end
         )
 
         #Either error says how to do without a method: by treating a value as missing as a whole where any of its components is
-        whole_value_missing = "Or treat a value as missing as a whole where any of its components is, which needs no method: give missing in every column of the value on those rows, or build the value from its columns with a function, as in (:choice, :response_time) => ((choice, response_time) -> (; choice, response_time)), which makes the whole value missing when any of its columns is."
+        whole_value_missing = "Or treat a value as missing as a whole where any of its components is, which needs no method: give missing in every column of the value on those rows, or build the value from its columns with a function, as in (:choice, :response_time) => ((choice, response_time) -> (; choice, response_time)), which makes the whole value missing when any of its columns is. A vector is missing as a whole where any of its elements is with a function among the values that stand for a missing one, as in value -> value isa AbstractVector && any(ismissing, value)."
         @test_throws whole_value_missing CognitiveModeling.marginal_distribution(
             0.5, Val((:choice,))
         )

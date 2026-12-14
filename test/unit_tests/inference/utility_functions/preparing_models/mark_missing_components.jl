@@ -55,4 +55,79 @@
             (;), (missing,), ImputedMissingValue()
         ) === (;)
     end
+
+    @testset "A vector with elements that stand for a missing value is kept by its elements, with every other vector of its column, and is marked as a whole when every element is missing" begin
+        ratings = Vector{Union{Missing,Float64}}[
+            [0.3, missing, 0.8], [0.1, 0.2, 0.3], [missing, missing, missing]
+        ]
+        marked = CognitiveModeling.mark_missing_values(ratings, (missing,), true)
+        Tvector = CognitiveModeling.VectorWithMissingElements{ImputedMissingValue,Float64}
+        @test marked == [
+            Tvector([1, 3], [0.3, 0.8], [2]),
+            Tvector([1, 2, 3], [0.1, 0.2, 0.3], Int[]),
+            ImputedMissingValue(),
+        ]
+        @test marked isa Vector{Union{ImputedMissingValue,Tvector}}
+
+        #Every vector of the column is kept by its elements, an empty one too, so that the column has one type, and a column that is marked already is kept as it is
+        partly = CognitiveModeling.mark_missing_values(
+            Vector{Union{Missing,Float64}}[[0.3, missing], Union{Missing,Float64}[], [0.2]],
+            (missing,),
+            true,
+        )
+        @test partly isa Vector{Tvector}
+        @test CognitiveModeling.mark_missing_values(partly, (missing,), true) === partly
+
+        #The vectors of a column without a missing element are kept as vectors, narrowed to the types they hold, whatever their type allows
+        plain = [[0.1, 0.2], [0.3, 0.4]]
+        @test CognitiveModeling.mark_missing_values(plain, (missing,), true) === plain
+        @test CognitiveModeling.mark_missing_values(
+            Vector{Union{Missing,Float64}}[[0.3, 0.5], [0.1, 0.2]], (missing,), true
+        ) isa Vector{Vector{Float64}}
+        @test !CognitiveModeling.has_missing_element([0.1, 0.2], (missing,)) &&
+            !CognitiveModeling.has_missing_element(missing, (missing,)) &&
+            CognitiveModeling.has_missing_element([0.1, missing], (missing,))
+
+        #An element is missing when it is the marker itself, or equal to any value that stands for a missing one and isn't a function, of any type
+        @test CognitiveModeling.mark_missing_values(
+            [[0.1, -1.0], [0.3, 0.4]], (-1,), true
+        ) == [Tvector([1], [0.1], [2]), Tvector([1, 2], [0.3, 0.4], Int[])]
+        @test CognitiveModeling.mark_missing_values(
+            [Any[0.1, ImputedMissingValue()]], (), true
+        ) == [Tvector([1], [0.1], [2])]
+
+        #Without imputation, the vectors are kept for the marker of a value that isn't imputed, those kept for imputation already too
+        Tunimputed = CognitiveModeling.VectorWithMissingElements{
+            UnimputedMissingValue,Float64
+        }
+        @test CognitiveModeling.mark_missing_values(ratings, (missing,), false) == [
+            Tunimputed([1, 3], [0.3, 0.8], [2]),
+            Tunimputed([1, 2, 3], [0.1, 0.2, 0.3], Int[]),
+            UnimputedMissingValue(),
+        ]
+        unimputed = CognitiveModeling.mark_missing_values(marked, (missing,), false)
+        @test unimputed isa Vector{Union{UnimputedMissingValue,Tunimputed}}
+        @test CognitiveModeling.mark_missing_values(unimputed, (missing,), true) ===
+            unimputed
+
+        #A function is called on whole values first, which keeps a vector with a missing element missing as a whole, and without values that stand for a missing one every vector is kept as it is
+        whole = CognitiveModeling.mark_missing_values(
+            [[0.1, missing], [0.3, 0.4]],
+            (value -> value isa AbstractVector && any(ismissing, value),),
+            true,
+        )
+        @test whole[1] === ImputedMissingValue() && whole[2] == [0.3, 0.4]
+        kept = CognitiveModeling.mark_missing_values([[0.1, missing], [0.3, 0.4]], (), true)
+        @test isequal(kept, [[0.1, missing], [0.3, 0.4]])
+
+        #A matrix, and a vector within a NamedTuple, are kept as they are
+        matrices = [[0.1 missing; 0.2 0.3]]
+        @test isequal(
+            CognitiveModeling.mark_missing_values(matrices, (missing,), true), matrices
+        )
+        nested = [(; cues=[0.1, missing], choice=1)]
+        @test isequal(
+            CognitiveModeling.mark_missing_values(nested, (missing,), true), nested
+        )
+    end
 end

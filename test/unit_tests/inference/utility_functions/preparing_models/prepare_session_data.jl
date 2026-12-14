@@ -124,8 +124,11 @@
         ) == marked
         @test isequal(ratings[1], [0.1, missing, 0.2]) &&
             ratings[2] isa Vector{Union{Missing,Float64}}
-        #Without the function, the vector with a missing element is kept, and the other is narrowed
-        kept = CognitiveModeling.mark_missing_values(ratings, (missing,), true)
+        #Without the function, the vector with a missing element is kept by its elements, and so is the other, and without values that stand for a missing one, it is kept as it is, and the other is narrowed
+        @test CognitiveModeling.mark_missing_values(ratings, (missing,), true) isa Vector{
+            CognitiveModeling.VectorWithMissingElements{ImputedMissingValue,Float64}
+        }
+        kept = CognitiveModeling.mark_missing_values(ratings, (), true)
         @test isequal(kept, ratings) && kept[2] isa Vector{Float64}
         #A function on numbers, beside a value compared with isequal, and a function which returns missing counts as false
         @test CognitiveModeling.mark_missing_values(

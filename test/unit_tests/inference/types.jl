@@ -51,6 +51,18 @@ function CognitiveModeling.output_domains(::ChoosesWithinDomains)
     return (; choice=Domain(; possible_values=(1, 2)))
 end
 
+#A model which observes cues and gives ratings, each a vector of numbers between 0 and 1
+struct RatesCuesWithinDomains <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(::RatesCuesWithinDomains)
+    return ModelAttributes(; parameters=(), states=(), inputs=:cues, outputs=:ratings)
+end
+function CognitiveModeling.input_domains(::RatesCuesWithinDomains)
+    return (; cues=Domain(; type=AbstractVector{Real}, lower=0, upper=1))
+end
+function CognitiveModeling.output_domains(::RatesCuesWithinDomains)
+    return (; ratings=Domain(; type=AbstractVector{Real}, lower=0, upper=1))
+end
+
 #Models whose domains of inputs or outputs aren't right: for an input it doesn't have, and not Domains
 struct DomainForAnotherInput <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(::DomainForAnotherInput)
@@ -93,6 +105,30 @@ CognitiveModeling.output_domains(::OutputDomainsNotDomains) = (; choice=(1, 2))
         #Unlike missing, it doesn't pass through arithmetic without an error
         @test_throws MethodError ImputedMissingValue() + 1
         @test_throws MethodError ImputedMissingValue() * 2.0
+    end
+
+    @testset "A vector with missing elements has a length, and is indexed as the vector, where a missing element reads as its marker" begin
+        vector = CognitiveModeling.VectorWithMissingElements{ImputedMissingValue}(
+            [1, 3], [0.3, 0.8], [2]
+        )
+        @test vector isa
+            CognitiveModeling.VectorWithMissingElements{ImputedMissingValue,Float64}
+        @test length(vector) == 3
+        @test vector[1] == 0.3 && vector[2] === ImputedMissingValue() && vector[3] == 0.8
+        @test_throws BoundsError vector[4]
+        unimputed = CognitiveModeling.VectorWithMissingElements{UnimputedMissingValue}(
+            [1, 3], [0.3, 0.8], [2]
+        )
+        @test unimputed[2] === UnimputedMissingValue()
+
+        #Two are equal when they are for the same marker and have the same elements
+        @test vector == CognitiveModeling.VectorWithMissingElements{ImputedMissingValue}(
+            [1, 3], [0.3, 0.8], [2]
+        )
+        @test vector != unimputed
+        @test vector != CognitiveModeling.VectorWithMissingElements{ImputedMissingValue}(
+            [1, 2], [0.3, 0.8], [3]
+        )
     end
 end
 
@@ -634,6 +670,52 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test_throws "output_domains of a cognitive model of type OutputDomainsNotDomains returns (choice = (1, 2),), but it must return a NamedTuple with a Domain under the name of each of its outputs that has a domain" SessionInfo(
             OutputDomainsNotDomains(), [0.5, 1.0], [1, 2]; who_starts=EnvironmentStarts()
         )
+    end
+
+    @testset "A vector with a missing element is kept by its elements, which are checked against its domain when none is missing, and an observation needs an environment or no imputation" begin
+        Tvector = CognitiveModeling.VectorWithMissingElements
+        cues = [[0.2, 0.4], [0.6, 0.8]]
+        ratings = Vector{Union{Missing,Float64}}[[0.3, missing], [0.1, 0.9]]
+        session = SessionInfo(
+            RatesCuesWithinDomains(), cues, ratings; who_starts=EnvironmentStarts()
+        )
+        @test session.actions.ratings == [
+            Tvector{ImputedMissingValue}([1], [0.3], [2]),
+            Tvector{ImputedMissingValue}([1, 2], [0.1, 0.9], Int[]),
+        ]
+        @test session.actions_to_condition_on.ratings == session.actions.ratings
+
+        #A vector without a missing element is checked against its domain as the vector, and one with a missing element isn't checked
+        @test_throws ArgumentError(
+            "The action ratings at timestep 2 has ratings[2] = 1.9, which is outside its domain, from 0 to 1.",
+        ) SessionInfo(
+            RatesCuesWithinDomains(),
+            cues,
+            Vector{Union{Missing,Float64}}[[0.3, missing], [0.1, 1.9]];
+            who_starts=EnvironmentStarts(),
+        )
+        @test SessionInfo(
+            RatesCuesWithinDomains(),
+            cues,
+            Vector{Union{Missing,Float64}}[[1.3, missing], [0.1, 0.9]];
+            who_starts=EnvironmentStarts(),
+        ) isa SessionInfo
+
+        #An observation with a missing element needs an environment to impute it, as a missing observation does, or is received as the session keeps it without imputation
+        missing_cue = Vector{Union{Missing,Float64}}[[0.2, missing], [0.6, 0.8]]
+        @test_throws "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them." SessionInfo(
+            RatesCuesWithinDomains(), missing_cue, ratings; who_starts=EnvironmentStarts()
+        )
+        @test SessionInfo(
+            RatesCuesWithinDomains(),
+            missing_cue,
+            ratings;
+            who_starts=EnvironmentStarts(),
+            impute_missing_observations=false,
+        ).observations.cues == [
+            Tvector{UnimputedMissingValue}([1], [0.2], [2]),
+            Tvector{UnimputedMissingValue}([1, 2], [0.6, 0.8], Int[]),
+        ]
     end
 
     @testset "The data, the names and the environment are checked" begin

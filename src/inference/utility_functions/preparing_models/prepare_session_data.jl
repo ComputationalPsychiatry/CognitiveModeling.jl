@@ -185,8 +185,10 @@ replaced by the marker for a missing value: [`ImputedMissingValue`](@ref) when `
 `true`. When it is `false`, the marker is [`UnimputedMissingValue`](@ref), which every
 `ImputedMissingValue()` that is in the data already becomes too. A `NamedTuple` or a tuple
 whose components are some of the values that aren't functions has those components
-replaced, as [`mark_missing_components`](@ref) does. The arrays in the values that are kept
-are narrowed to the types they hold, by [`narrow_arrays_in_values`](@ref).
+replaced, as [`mark_missing_components`](@ref) does, and a vector whose elements are some of
+them is kept by its elements, as [`mark_missing_elements`](@ref) does. The other arrays in
+the values that are kept are narrowed to the types they hold, by
+[`narrow_arrays_in_values`](@ref).
 
 A column gets the type of the marker in its element type when its element type allows one
 of the values, whether it holds one or not, so that sessions whose columns have the same
@@ -211,7 +213,11 @@ function mark_missing_values(column::AbstractVector, missing_values::Tuple, impu
     #Only the values that the column can hold are replaced in it, and then the components of the values that have them
     replaced_values = filter(value -> column_can_hold(column, value), values)
     if isempty(replaced_values)
-        return narrow_arrays_in_values(mark_missing_components(column, values, marker))
+        return narrow_arrays_in_values(
+            mark_missing_elements(
+                mark_missing_components(column, values, marker), values, marker
+            ),
+        )
     end
 
     #The element type loses a replaced value which is the only one of its type, such as Missing, and gets the type of the marker
@@ -227,7 +233,11 @@ function mark_missing_values(column::AbstractVector, missing_values::Tuple, impu
     end
 
     #The arrays of the values that are kept, such as vectors which a function didn't find missing, hold only their own types
-    return narrow_arrays_in_values(mark_missing_components(marked, values, marker))
+    return narrow_arrays_in_values(
+        mark_missing_elements(
+            mark_missing_components(marked, values, marker), values, marker
+        ),
+    )
 end
 
 mark_missing_values(x, missing_values::Tuple, impute::Bool) = x
@@ -427,8 +437,9 @@ Check each value of each column in `columns` that has a domain in `domains` with
 [`check_value_in_domain`](@ref), as a [`DataValue`](@ref) of `kind`, `:observation` or
 `:action`, at its index in the column. A column without a domain, a domain without a column,
 a marker such as [`ImputedMissingValue`](@ref) or [`NoValue`](@ref), and a value with a
-component that is one, as [`has_component_not_in_data`](@ref) says, aren't checked. Used by
-[`check_data_in_domains`](@ref).
+component that is one, as [`has_component_not_in_data`](@ref) says, aren't checked. A
+vector that is kept by its elements, none of which is missing, is checked as the vector,
+which [`whole_value`](@ref) gives. Used by [`check_data_in_domains`](@ref).
 """
 function check_columns_in_domains(
     kind::Symbol, columns::NamedTuple, domains::NamedTuple, in_table::Bool
@@ -446,7 +457,9 @@ function check_columns_in_domains(
                 value isa LatentValueMarker ||
                 has_component_not_in_data(value)
             ) && continue
-            check_value_in_domain(DataValue(kind, index, in_table), name, value, domain)
+            check_value_in_domain(
+                DataValue(kind, index, in_table), name, whole_value(value), domain
+            )
         end
     end
     return nothing

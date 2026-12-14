@@ -8,11 +8,12 @@ Turing.jl model which fills in the outputs of one model on one timestep: each va
 as `choice.imputed`, with the distribution the model gives for it in `distributions`, each
 value that is [`SimulatedMissingValue`](@ref) is simulated in the same way as a latent
 variable such as `choice.simulated`, a value with components of which some are missing has
-those filled in as latent variables such as `response.rt.imputed`, and the rest are taken
-from the data. The data is returned as it is when nothing in it is missing. Otherwise each
-value is filled in with [`turing_impute_value`](@ref), in a statement of its own, in a
-method for each number of values up to [`MOST_VALUES_WRITTEN_OUT`](@ref), and with more
-values by [`turing_impute_values_in_turn`](@ref). For an environment it runs under the
+those filled in as latent variables such as `response.rt.imputed`, a vector with missing
+elements has those filled in as latent variables such as `ratings.imputed[2]`, and the rest
+are taken from the data. The data is returned as it is when nothing in it is missing.
+Otherwise each value is filled in with [`turing_impute_value`](@ref), in a statement of its
+own, in a method for each number of values up to [`MOST_VALUES_WRITTEN_OUT`](@ref), and with
+more values by [`turing_impute_values_in_turn`](@ref). For an environment it runs under the
 prefix `environment`, so that an observation and an action with the same name get a latent
 variable each.
 
@@ -305,7 +306,11 @@ in the data and those filled in before it, as
 with that of the components in the data under their marginal distribution, to the log
 density of the whole value. It has a method with a statement for each component for up to
 [`MOST_COMPONENTS_WRITTEN_OUT`](@ref) components, and with more,
-[`turing_impute_components_in_turn`](@ref) fills them in one after another. Used by
+[`turing_impute_components_in_turn`](@ref) fills them in one after another. A
+[`VectorWithMissingElements`](@ref) is returned as the vector: its missing elements are
+filled in in the same way, in their order, as latent variables with the numbers of the
+elements, such as `imputed[2]`, when the session imputes them, and without imputation a
+vector with missing elements is returned as it is. Used by
 [`turing_impute_missing_values`](@ref) and [`turing_impute_values_in_turn`](@ref).
 """
 Turing.@model function turing_impute_value(data_value, distribution)
