@@ -81,6 +81,13 @@ The suite of the Turing.jl extension also takes the part of its cases to run, `s
 julia --project=test/extensions/turing/ad test/extensions/turing/ad/runtests.jl "Enzyme forward" full_models
 ```
 
+The package is also tested in executables that `juliac` of JuliaC.jl trims, in an environment of its own. The suite builds every shared simulation case that can be trimmed into one executable and compares its numbers with Julia's, and builds what can't be trimmed into executables that are expected to fail. It needs a C compiler, and `CI.yml` runs it in a job that doesn't block a merge, since the trimming is experimental in Julia:
+
+```bash
+julia --project=test/trimming -e 'using Pkg; Pkg.instantiate()'
+julia --project=test/trimming test/trimming/runtests.jl
+```
+
 The scripts of the documentation are tested with the checks of their results, as `docs/how_scripts_are_run.toml` describes. Each runner takes the tier of the tests as its argument, `fast` or `long`, and runs the scripts of that tier. `CI.yml` runs the fast tier on every push, and `LongTests.yml` the long tier on pull requests into `main` and when started by hand. The tutorials that the documentation's build runs are tested in its environment:
 
 ```bash

@@ -7,6 +7,7 @@
 /test/gpu/Manifest*.toml
 /test/extensions/**/Manifest*.toml
 /test/documentation/**/Manifest*.toml
+/test/trimming/Manifest*.toml
 /benchmark/Manifest*.toml
 /benchmark/results.json
 /docs/build/

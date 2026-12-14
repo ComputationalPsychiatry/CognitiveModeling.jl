@@ -185,8 +185,29 @@ jobs:
         run: |
           julia --color=yes --project=PremadeCognitiveModels/test/ad_and_reactant/${{ matrix.suite }} -e 'using Pkg; Pkg.instantiate()'
           julia --color=yes --project=PremadeCognitiveModels/test/ad_and_reactant/${{ matrix.suite }} PremadeCognitiveModels/test/ad_and_reactant/${{ matrix.suite }}/runtests.jl
-  # One check that says whether every test job passed, those of the core and those of the premade models, whatever the
-  # matrix holds, which the protection of main and dev requires
+  # The package in executables that juliac trims, in its own environment: what can be trimmed is built into an executable
+  # whose numbers are compared with Julia's, and what can't is built into executables that are expected to fail. The
+  # trimming is experimental in Julia and changes between its versions, so this job is left out of the check below, and
+  # doesn't block a merge when it fails. juliac links with the C compiler of the runner
+  trimming:
+    name: Trimming (not required)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write # lets julia-actions/cache delete old caches
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Install the test environment
+        run: julia --color=yes --project=test/trimming -e 'using Pkg; Pkg.instantiate()'
+      - name: Run the tests
+        run: julia --color=yes --project=test/trimming test/trimming/runtests.jl
+  # One check that says whether every required test job passed, those of the core and those of the premade models,
+  # whatever the matrix holds, which the protection of main and dev requires
   all_tests_passed:
     name: All tests passed
     if: always()

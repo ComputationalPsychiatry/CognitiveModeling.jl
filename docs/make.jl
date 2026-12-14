@@ -106,6 +106,7 @@ makedocs(;
         ],
         "Automatic differentiation and Reactant" => "ad_and_reactant.md",
         "GPUs" => "gpus.md",
+        "Trimming" => "trimming.md",
         "API" => [
             "Overview" => "api/index.md",
             "api/defining_models.md",
