@@ -353,15 +353,19 @@ type_of_completed_elements(::Type{T}, ::Type{Tdata}) where {T,Tdata} = Tdata
 
 ### THE COMPONENTS OF AN OUTPUT OF A SELECTION OF MODELS WHOSE MODELS GIVE SEVERAL OUTPUTS ###
 
-#The methods for a value with components of which some are missing, of the functions that give the distribution to impute an output of such a selection from, and the weights of its models after it
+#The methods for a value with components of which some are missing, a NamedTuple, a tuple or a vector that a session keeps by its elements, of the functions that give the distribution to impute an output of such a selection from, and the weights of its models after it
 function distribution_to_impute_from(
-    data_value::Union{NamedTuple,Tuple}, output::JointlyMixedOutput, ::Nothing
+    data_value::Union{NamedTuple,Tuple,VectorWithMissingElements},
+    output::JointlyMixedOutput,
+    ::Nothing,
 )
     has_latent_component(data_value) || return output
     return MixtureOfOutputs(output.log_weights, output.distributions_of_models)
 end
 function distribution_to_impute_from(
-    data_value::Union{NamedTuple,Tuple}, output::JointlyMixedOutput, log_weights::Tuple
+    data_value::Union{NamedTuple,Tuple,VectorWithMissingElements},
+    output::JointlyMixedOutput,
+    log_weights::Tuple,
 )
     has_latent_component(data_value) || return output
     return MixtureOfOutputs(
@@ -375,7 +379,10 @@ end
 
 #A value with components of which some were imputed is known as a whole after them, in place of its components in the data
 function with_imputed_value(
-    log_weights, data_value::Union{NamedTuple,Tuple}, output::JointlyMixedOutput, value
+    log_weights,
+    data_value::Union{NamedTuple,Tuple,VectorWithMissingElements},
+    output::JointlyMixedOutput,
+    value,
 )
     has_latent_component(data_value) || return log_weights
     return add_known_value(

@@ -382,6 +382,81 @@ end
         ) ≈ logpdf(ratings, [0.6, 1.8, 3.3])
     end
 
+    @testset "The missing elements of a vector among the outputs of a ModelSelection which a fit sums out, and whose models give more than one output, are imputed given the other outputs of the timestep" begin
+        covariance = [1.0 0.5; 0.5 1.0]
+        weights = (0.4, 0.6)
+        ratings_of_models = (
+            MvNormal([1.0, 2.0], covariance), MvNormal([0.0, 0.0], covariance)
+        )
+        bets_of_models = (Normal(1.0, 1.0), Normal(-1.0, 2.0))
+        outputs = (;
+            ratings=TURING_EXTENSION.JointlyMixedOutput(log.(weights), ratings_of_models),
+            bet=TURING_EXTENSION.JointlyMixedOutput(log.(weights), bets_of_models),
+        )
+
+        #The joint density of the ratings and a bet, and that of the first rating and the bet, which are in the data
+        joint(ratings, bet) = log(
+            sum(
+                weight * exp(logpdf(ratings_of_model, ratings) + logpdf(bet_of_model, bet)) for
+                (weight, ratings_of_model, bet_of_model) in
+                zip(weights, ratings_of_models, bets_of_models)
+            ),
+        )
+        of_first_rating(rating, bet) = log(
+            sum(
+                weight * exp(
+                    logpdf(Normal(mean(ratings_of_model)[1], 1.0), rating) +
+                    logpdf(bet_of_model, bet),
+                ) for (weight, ratings_of_model, bet_of_model) in
+                zip(weights, ratings_of_models, bets_of_models)
+            ),
+        )
+        first_rating_in_data = CognitiveModeling.VectorWithMissingElements{
+            ImputedMissingValue
+        }(
+            [1], [0.3], [2]
+        )
+
+        #The second rating is imputed given the first and the bet, so that its log density is that of the whole timestep less that of what is in the data
+        model = TURING_EXTENSION.turing_impute_missing_values(
+            (; ratings=first_rating_in_data, bet=0.3), outputs
+        )
+        values = rand(Xoshiro(1), model)
+        @test string.(keys(values)) == ["ratings.imputed[2]"]
+        given = Dict{Turing.DynamicPPL.VarName,Any}(
+            variable_named(values, "ratings.imputed[2]") => 1.4
+        )
+        @test logjoint(model, given) ≈ joint([0.3, 1.4], 0.3) - of_first_rating(0.3, 0.3)
+        @test returned(model, given) == (; ratings=[0.3, 1.4], bet=0.3)
+
+        #With the bet missing too, it is imputed given the ratings with their imputed element
+        model = TURING_EXTENSION.turing_impute_missing_values(
+            (; ratings=first_rating_in_data, bet=ImputedMissingValue()), outputs
+        )
+        values = rand(Xoshiro(1), model)
+        given = Dict{Turing.DynamicPPL.VarName,Any}(
+            variable_named(values, "ratings.imputed[2]") => 1.4,
+            variable_named(values, "bet.imputed") => -0.5,
+        )
+        first_rating_alone = log(
+            sum(
+                weight * pdf(Normal(mean(ratings_of_model)[1], 1.0), 0.3) for
+                (weight, ratings_of_model) in zip(weights, ratings_of_models)
+            ),
+        )
+        @test logjoint(model, given) ≈ joint([0.3, 1.4], -0.5) - first_rating_alone
+
+        #The values to condition on of a session, where the ratings have only their first element, are scored together
+        product = TURING_EXTENSION.ProductOfJointlyMixedOutputs((;
+            ratings=[
+                TURING_EXTENSION.JointlyMixedOutputForConditioning(outputs.ratings, true)
+            ],
+            bet=[TURING_EXTENSION.JointlyMixedOutputForConditioning(outputs.bet, true)],
+        ))
+        @test logpdf(product, (; ratings=[first_rating_in_data], bet=[0.3])) ≈
+            of_first_rating(0.3, 0.3)
+    end
+
     @testset "The sessions of a table whose vectors are partly missing have one type, and a fit of them is read" begin
         table = (;
             id=["S1", "S1", "S1", "S2", "S2", "S2", "S2"],
