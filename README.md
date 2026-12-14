@@ -45,6 +45,12 @@ julia --project=test/ad_and_reactant/ad -e 'using Pkg; Pkg.instantiate(); includ
 julia --project=test/ad_and_reactant/reactant -e 'using Pkg; Pkg.instantiate(); include("test/ad_and_reactant/reactant/runtests.jl")'
 ```
 
+The GPU tests have an environment of their own too. They run the models inside kernels on the CPU backend of KernelAbstractions.jl, which compiles them as the backends of GPUs do, so they need no GPU:
+
+```bash
+julia --project=test/gpu -e 'using Pkg; Pkg.instantiate(); include("test/gpu/runtests.jl")'
+```
+
 The Turing.jl extension is tested in an environment of its own, since Turing.jl holds FlexiChains.jl at an older version than the main tests use:
 
 ```bash

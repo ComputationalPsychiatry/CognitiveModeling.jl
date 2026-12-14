@@ -69,7 +69,9 @@ jobs:
         # suite runs its two parts, the tests of its features and the shared inference cases, in a job each. Its suite of
         # automatic differentiation runs Enzyme.jl in forward mode on the two parts of its cases, sessions and full_models,
         # in a job each, since the gradients that both forms of that mode compile for every case need more memory than
-        # a runner has
+        # a runner has.
+        # The GPU suite runs its kernels on the CPU backend of KernelAbstractions.jl, which compiles them as the backends
+        # of GPUs do, so its job needs no GPU
         include:
           - name: ad, ForwardDiff and ReverseDiff
             path: test/ad_and_reactant/ad
@@ -85,6 +87,8 @@ jobs:
             arguments: Mooncake
           - name: reactant
             path: test/ad_and_reactant/reactant
+          - name: gpu kernels
+            path: test/gpu
           - name: turing, features
             path: test/extensions/turing
             arguments: features

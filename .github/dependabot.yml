@@ -16,6 +16,7 @@ updates:
       - "/docs"
       - "/test/ad_and_reactant/ad"
       - "/test/ad_and_reactant/reactant"
+      - "/test/gpu"
       - "/test/extensions/turing"
       - "/test/extensions/turing/ad"
       - "/benchmark"
