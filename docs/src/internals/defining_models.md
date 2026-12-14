@@ -46,6 +46,14 @@ Public = false
 Pages = ["defining_models/utility_functions/compare_names.jl"]
 ```
 
+### Error messages made when they are shown
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["defining_models/utility_functions/lazy_messages.jl"]
+```
+
 ### Passing values on under other names
 
 ```@autodocs
