@@ -16,6 +16,14 @@ Public = false
 Pages = ["inference/utility_functions/preparing_models/prepare_session_data.jl"]
 ```
 
+## Marking the components of values that are missing
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/utility_functions/preparing_models/mark_missing_components.jl"]
+```
+
 ## The types of the rows of the data of a session
 
 ```@autodocs

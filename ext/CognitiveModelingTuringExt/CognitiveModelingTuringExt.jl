@@ -133,6 +133,7 @@ include("behavioral_models/multiple_behavioral_sessions.jl")
 include("behavioral_models/behavioral_session.jl")
 include("behavioral_models/behavioral_timestep.jl")
 include("behavioral_models/impute_missing_values.jl")
+include("behavioral_models/impute_missing_components.jl")
 include("utility_functions/multiple_behavioral_sessions.jl")
 include("utility_functions/behavioral_session.jl")
 #The components of values, such as the choice and the response time of a response, which are scored and imputed apart when some of them are missing
