@@ -736,9 +736,10 @@ end
         )
         @test session_info.observations.reward == [1.0, UnimputedMissingValue(), 0.0] &&
             session_info.observations.reward isa
-              Vector{Union{UnimputedMissingValue,Float64}}
+              CognitiveModeling.DataColumn{Float64,UnimputedMissingValue}
         @test session_info.actions.choice == [true, ImputedMissingValue(), false] &&
-            session_info.actions.choice isa Vector{Union{ImputedMissingValue,Bool}}
+            session_info.actions.choice isa
+              CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
         @test session_info.actions_to_condition_on == (; choice=[true, false])
         #The model doesn't learn from the observation that isn't there, and the missing choice is imputed
         model = turing_behavioral_session(session_info, SESSION_PARAMETERS)
@@ -750,14 +751,14 @@ end
             SESSION_REWARDS,
             (; choice=Vector{Union{Missing,Bool}}(SESSION_CHOICES.choice));
             who_starts=EnvironmentStarts(),
-        ).actions.choice isa Vector{Union{ImputedMissingValue,Bool}}
+        ).actions.choice isa CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
         @test SessionInfo(
             WithDefaultParameters(DistributionsJl()),
             SESSION_REWARDS,
             (; choice=Vector{Union{Missing,Bool}}(SESSION_CHOICES.choice));
             who_starts=EnvironmentStarts(),
             impute_missing_actions=false,
-        ).actions.choice isa Vector{Union{UnimputedMissingValue,Bool}}
+        ).actions.choice isa CognitiveModeling.DataColumn{Bool,UnimputedMissingValue}
         #Without an environment, a missing observation can't be ImputedMissingValue, since nothing imputes it
         @test_throws "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedMissingValue(), with impute_missing_observations = false." SessionInfo(
             WithDefaultParameters(DistributionsJl()),

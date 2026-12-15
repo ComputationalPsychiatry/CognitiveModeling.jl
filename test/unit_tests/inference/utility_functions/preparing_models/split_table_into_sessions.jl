@@ -128,8 +128,9 @@
         )
         @test named ==
               [(; choice=true, rt=0.5), (; choice=false, rt=0.7), ImputedMissingValue()] &&
-            named isa
-              Vector{Union{ImputedMissingValue,@NamedTuple{choice::Bool,rt::Float64}}}
+            named isa CognitiveModeling.DataColumn{
+            @NamedTuple{choice::Bool,rt::Float64},ImputedMissingValue
+        }
         @test CognitiveModeling.build_column(composite, (:rtcol, :cue), (missing,), true) ==
             [(0.5, 1), (0.7, 2), (0.9, 3)]
         @test CognitiveModeling.build_column(
@@ -187,14 +188,14 @@
                 true,
             ),
             [1, 2],
-        ).choice isa Vector{Union{ImputedMissingValue,Bool}}
+        ).choice isa CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
         #A value is replaced in the whole column, so a session which doesn't have it gets the marker in its type too
         @test CognitiveModeling.select_rows(
             CognitiveModeling.build_columns(
                 (; choice=[1.0, 0.0, -1.0]), (; choice=:choice), (-1,), true
             ),
             [1, 2],
-        ).choice isa Vector{Union{ImputedMissingValue,Float64}}
+        ).choice isa CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
         @test CognitiveModeling.build_columns(table, (;), (), true) === (;)
         @test CognitiveModeling.select_rows((;), [1, 2]) === (;)
         @test CognitiveModeling.select_timestep_sizes(table, :dt, [1, 2]) == [0.5, 1.0]

@@ -377,9 +377,10 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         @test session_info.observations.reward == [1.0, ImputedMissingValue(), 1.0] &&
             session_info.observations.reward isa
-              Vector{Union{ImputedMissingValue,Float64}}
+              CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
         @test session_info.actions.choice == [true, ImputedMissingValue(), true] &&
-            session_info.actions.choice isa Vector{Union{ImputedMissingValue,Bool}}
+            session_info.actions.choice isa
+              CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
         @test session_info.actions_to_condition_on == (; choice=[true, true])
         #The markers can also be in the data already, and the original columns aren't changed
         rewards = (; reward=[1.0, missing, 1.0])
@@ -404,9 +405,10 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         @test session_info.observations.reward == [1.0, UnimputedMissingValue(), 1.0] &&
             session_info.observations.reward isa
-              Vector{Union{UnimputedMissingValue,Float64}}
+              CognitiveModeling.DataColumn{Float64,UnimputedMissingValue}
         @test session_info.actions.choice == [true, UnimputedMissingValue(), true] &&
-            session_info.actions.choice isa Vector{Union{UnimputedMissingValue,Bool}}
+            session_info.actions.choice isa
+              CognitiveModeling.DataColumn{Bool,UnimputedMissingValue}
         @test session_info.actions_to_condition_on == (; choice=[true, true])
         #Such a timestep has data
         @test session_info.last_timestep_with_action == 3 &&
@@ -437,7 +439,8 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             (; choice=[true, ImputedMissingValue(), true]);
             who_starts=EnvironmentStarts(),
         )
-        @test session_info.actions.choice isa Vector{Union{ImputedMissingValue,Bool}}
+        @test session_info.actions.choice isa
+            CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
         @test session_info.observations.reward isa Vector{Float64}
         @test SessionInfo(
             SessionCounter(),
@@ -721,7 +724,7 @@ const COUNTER_TABLE = (;
         )
         #Every session has the same type, since a column which can hold missing gets the marker in its type in every session
         @test sessions_info.sessions[1].actions.choice isa
-            Vector{Union{ImputedMissingValue,Bool}}
+            CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
         @test isconcretetype(eltype(sessions_info.sessions))
         @test !CognitiveModeling.has_environment(sessions_info)
         #Several session columns give a NamedTuple as the data identifier
@@ -791,8 +794,9 @@ const COUNTER_TABLE = (;
         @test sessions_info.sessions[1].actions.choice ==
             [(; choice=true, rt=0.5), (; choice=false, rt=0.7)]
         @test sessions_info.sessions[2].actions.choice == [ImputedMissingValue()] &&
-            sessions_info.sessions[2].actions.choice isa
-              Vector{Union{ImputedMissingValue,@NamedTuple{choice::Bool,rt::Float64}}}
+            sessions_info.sessions[2].actions.choice isa CognitiveModeling.DataColumn{
+            @NamedTuple{choice::Bool,rt::Float64},ImputedMissingValue
+        }
         @test sessions_info.sessions[1].actions_to_condition_on ==
             (; choice=[(; choice=true, rt=0.5), (; choice=false, rt=0.7)])
         #A session without a value to condition on has an empty vector of the same type, so that the sessions share a type
@@ -838,7 +842,7 @@ const COUNTER_TABLE = (;
         @test sessions_info.sessions[1].observations.reward ==
             [1.0, UnimputedMissingValue()]
         @test sessions_info.sessions[2].observations.reward isa
-            Vector{Union{UnimputedMissingValue,Float64}}
+            CognitiveModeling.DataColumn{Float64,UnimputedMissingValue}
         #A missing value in any column that an attribute is built from makes the whole value missing
         @test sessions_info.sessions[1].actions.choice ==
             [(; choice=1, rt=0.5), (; choice=0, rt=0.7)]
@@ -858,7 +862,7 @@ const COUNTER_TABLE = (;
         )
         @test with_code.sessions[2].observations.reward == [UnimputedMissingValue()] &&
             with_code.sessions[1].observations.reward isa
-              Vector{Union{UnimputedMissingValue,Float64}}
+              CognitiveModeling.DataColumn{Float64,UnimputedMissingValue}
         #Without values that stand for a missing one, missing stays in the data as a value
         kept = MultipleSessionsInfo(
             SessionCounter(),

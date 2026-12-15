@@ -53,6 +53,7 @@ include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_session_data.jl")
+include("inference/utility_functions/preparing_models/data_columns.jl")
 include("inference/utility_functions/preparing_models/split_table_into_sessions.jl")
 include("inference/utility_functions/preparing_models/rows_of_data.jl")
 include("inference/utility_functions/preparing_models/include_environment_in_session.jl")
@@ -148,6 +149,7 @@ public turing_timestep_model,
 public turing_behavioral_session, turing_multiple_behavioral_sessions, turing_full_model
 public TrajectoryHistory,
     n_sessions, session_index, session_id_to_symbol, session_column_values
+public DataColumn
 public parameter_names, estimates_parameters, prepare_parameters_model, prepare_full_model
 
 end

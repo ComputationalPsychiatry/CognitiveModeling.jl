@@ -56,12 +56,13 @@
         ).choice isa Vector{Bool}
         @test CognitiveModeling.mark_missing_values((;), (missing,), false) === (;)
         #A column that can hold a missing value gets the marker in its type whether it holds one or not, and loses the type of the value that was replaced
-        @test marked.choice isa Vector{Union{UnimputedMissingValue,NoValue,Bool}}
+        @test marked.choice isa
+            CognitiveModeling.DataColumn{Bool,Union{UnimputedMissingValue,NoValue}}
         @test CognitiveModeling.mark_missing_values(
             (; choice=Vector{Union{ImputedMissingValue,Bool}}([true, false])),
             (missing,),
             false,
-        ).choice isa Vector{Union{UnimputedMissingValue,Bool}}
+        ).choice isa CognitiveModeling.DataColumn{Bool,UnimputedMissingValue}
         #With imputation, an ImputedMissingValue in the data stays what it is
         @test CognitiveModeling.mark_missing_values(actions, (missing,), true).choice ==
             [true, ImputedMissingValue(), false, NoValue(), true]
@@ -74,12 +75,12 @@
             (; reward=[1.0, missing, 0.0], cue=[1, 2, 3]), (missing,), true
         )
         @test isequal(marked.reward, [1.0, ImputedMissingValue(), 0.0]) &&
-            marked.reward isa Vector{Union{ImputedMissingValue,Float64}}
+            marked.reward isa CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
         @test marked.cue == [1, 2, 3] && marked.cue isa Vector{Int}
         #A column whose element type allows the value gets the marker in its type whether it holds the value or not
         @test CognitiveModeling.mark_missing_values(
             (; reward=Vector{Union{Missing,Float64}}([1.0, 0.0])), (missing,), true
-        ).reward isa Vector{Union{ImputedMissingValue,Float64}}
+        ).reward isa CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
         #Several values can stand for a missing one
         @test CognitiveModeling.mark_missing_values(
             [1, missing, -1], (missing, -1), true
@@ -100,10 +101,10 @@
         #A column with the element type Any is narrowed to the types it holds
         @test CognitiveModeling.mark_missing_values(
             (; choice=[true, ImputedMissingValue(), true]), (missing,), true
-        ).choice isa Vector{Union{ImputedMissingValue,Bool}}
+        ).choice isa CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
         @test CognitiveModeling.mark_missing_values(
             (; choice=Any[true, missing, true]), (missing,), false
-        ).choice isa Vector{Union{UnimputedMissingValue,Bool}}
+        ).choice isa CognitiveModeling.DataColumn{Bool,UnimputedMissingValue}
     end
 
     @testset "A function among the values that stand for a missing one marks each value it returns true for, and the arrays of the values kept are narrowed" begin
@@ -114,7 +115,7 @@
             ratings, (missing, has_missing_element), true
         )
         @test marked == [ImputedMissingValue(), [0.3, 0.4, 0.5]]
-        @test marked isa Vector{Union{ImputedMissingValue,Vector{Float64}}}
+        @test marked isa CognitiveModeling.DataColumn{Vector{Float64},ImputedMissingValue}
         @test CognitiveModeling.mark_missing_values(
             ratings, (missing, has_missing_element), false
         ) == [UnimputedMissingValue(), [0.3, 0.4, 0.5]]
@@ -132,7 +133,7 @@
             [0.5, -0.2, 0.7, -1.0], (value -> value < 0 && value > -1, -1), true
         ) == [0.5, ImputedMissingValue(), 0.7, ImputedMissingValue()]
         @test CognitiveModeling.mark_missing_values([0.5, -0.2], (<(0),), true) isa
-            Vector{Union{ImputedMissingValue,Float64}}
+            CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
         @test isequal(
             CognitiveModeling.mark_missing_values([1.0, missing], (<(0),), true),
             [1.0, missing],
@@ -146,10 +147,17 @@
         )[1].ratings isa Vector{Float64}
         #Marking the rows of a session again, as each session of a table is, keeps the element type of the whole column
         @test CognitiveModeling.mark_missing_values(marked[2:2], (), true) isa
-            Vector{Union{ImputedMissingValue,Vector{Float64}}}
-        responses = Union{ImputedMissingValue,@NamedTuple{choice::Int,rt::Float64}}[(;
-            choice=2, rt=0.4
-        )]
+            CognitiveModeling.DataColumn{Vector{Float64},ImputedMissingValue}
+        responses = CognitiveModeling.mark_missing_values(
+            Union{ImputedMissingValue,@NamedTuple{choice::Int,rt::Float64}}[(;
+                choice=2, rt=0.4
+            )],
+            (),
+            true,
+        )
+        @test responses isa CognitiveModeling.DataColumn{
+            @NamedTuple{choice::Int,rt::Float64},ImputedMissingValue
+        }
         @test CognitiveModeling.mark_missing_values(responses, (), true) === responses
         @test CognitiveModeling.is_missing_data_value([missing], (has_missing_element,)) &&
             !CognitiveModeling.is_missing_data_value([1.0], (has_missing_element,))
