@@ -51,20 +51,14 @@ isempty(SELECTED_BACKENDS) && throw(
     ),
 )
 
-#Whether this process runs on macOS without bounds checks forced on, as the suite does on one's own Mac, but not on CI,
-#which runs Linux
-on_macos_without_bounds_checks() = Sys.isapple() && Base.JLOptions().check_bounds != 1
-
 # Gradients that are wrong or throw because of a bug or a limitation in a backend, which the
 # package doesn't work around. Their tests are marked broken, so that the suite passes while the
 # bug is there, and a fix shows up as an unexpected pass. A bug that kills the process, which no
 # test can catch, says kills_the_process = true, and its tests are skipped, so that a fix doesn't
-# show up, and the bug must be checked by hand. A bug that only happens in some settings says
-# only_when, a function which tells whether this process is in them, and is tested as any other
-# case elsewhere. A gradient that is only wrong when it is prepared at another point says
-# only_when_prepared_elsewhere = true. Each entry has the bug, the backends and the test cases it
-# hits. The documentation page on automatic differentiation lists the same bugs, so update both
-# together.
+# show up, and the bug must be checked by hand. A gradient that is only wrong when it is prepared
+# at another point says only_when_prepared_elsewhere = true. Each entry has the bug, the backends
+# and the test cases it hits. The documentation page on automatic differentiation lists the same
+# bugs, so update both together.
 
 const KNOWN_FAILURES = [
     (;
@@ -196,14 +190,10 @@ const KNOWN_FAILURES = [
     ),
 ]
 
-#The known failure of a case and a backend on this system, or nothing. One that kills the process is looked for first,
-#so that it is never run
+#The known failure of a case and a backend, or nothing. One that kills the process is looked for first, so that it is
+#never run
 function known_failure(case_name, backend_name)
-    function matches(failure)
-        return backend_name in failure.backends &&
-               case_name in failure.cases &&
-               get(failure, :only_when, Returns(true))()
-    end
+    matches(failure) = backend_name in failure.backends && case_name in failure.cases
     index = findfirst(
         failure -> matches(failure) && get(failure, :kills_the_process, false),
         KNOWN_FAILURES,

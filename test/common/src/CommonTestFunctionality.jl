@@ -1,10 +1,10 @@
 #The code that the test suites share, as a package which each suite's environment has: cognitive models and environments
 #which each have one feature beside the baseline they vary, the distributions they give in each suite, the log
 #likelihoods of their outputs by hand, each cognitive model with the environment it runs with, and the simulation and
-#inference cases made from them. Its extension for Turing.jl, which loads with Turing.jl, adds the distributions of
-#Distributions.jl, the priors of the inference cases and the Turing.jl methods of the models. The distributions written
-#by hand and log_density aren't exported, since tests of their own define the same names, so they are reached as
-#CommonTestFunctionality.BernoulliByHand
+#inference cases made from them. Its extension for Distributions.jl, which loads with Distributions.jl, adds the
+#distributions of Distributions.jl and the priors of the inference cases, and its extension for Turing.jl, which loads
+#with Turing.jl, the Turing.jl methods of the models. The distributions written by hand and log_density aren't exported,
+#since tests of their own define the same names, so they are reached as CommonTestFunctionality.BernoulliByHand
 module CommonTestFunctionality
 
 using CognitiveModeling
