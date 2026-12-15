@@ -74,17 +74,24 @@
         end
     end
 
-    @testset "Data has entries to impute or simulate when a value is a marker for one, or has a component that is" begin
+    @testset "Data has entries to impute or simulate when a value is a marker for one" begin
         @test CognitiveModeling.has_missing_entries((;
             choice=[true, ImputedMissingValue()]
         ))
         @test CognitiveModeling.has_missing_entries((;
-            response=[(; choice=1, rt=0.5), (; choice=2, rt=ImputedMissingValue())]
+            choice=[SimulatedMissingValue(), true]
         ))
-        @test CognitiveModeling.has_missing_entries((; pair=[(SimulatedMissingValue(), 1)]))
         @test !CognitiveModeling.has_missing_entries((;
-            response=[(; choice=2, rt=UnimputedMissingValue())]
+            choice=[true, UnimputedMissingValue()]
         ))
         @test !CognitiveModeling.has_missing_entries((; choice=[true, false]))
+
+        #A marker within a NamedTuple or a tuple isn't one: a value is missing as a whole
+        @test !CognitiveModeling.has_missing_entries((;
+            response=[(; choice=1, rt=0.5), (; choice=2, rt=ImputedMissingValue())]
+        ))
+        @test !CognitiveModeling.has_missing_entries((;
+            pair=[(SimulatedMissingValue(), 1)]
+        ))
     end
 end
