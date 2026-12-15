@@ -145,13 +145,12 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward without runtime activity throws an EnzymeRuntimeActivityError on sessions with their environment whose outputs are NoValue on some timesteps, where the session scores its actions in the product of its outputs: the type of the product isn't known there, so the call that scores the actions is chosen at runtime, and Enzyme reports constant memory stored with what it differentiates. They passed with Distributions.jl's product of a NamedTuple, which the product of the outputs replaced so that pointwise log-likelihoods split every kind of output. With runtime activity it is right, and Turing.jl's own tests run Enzyme only with it. Not reported yet",
-        backends=["Enzyme forward"],
+        bug="Enzyme reverse with runtime activity throws a FieldError with Enzyme 0.13.223, that Nothing has no field saved_trajectories, on a full model of a selection per timestep: it is thrown within Enzyme, in the reverse pass of the full model's read of the trajectories from what the model of its sessions returned, whose type isn't known there. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Enzyme 0.13.221 was right. Not reported yet",
+        backends=["Enzyme reverse, runtime activity"],
         cases=[
-            "OutputNotEveryTimestep with its environment, environment starts",
-            "Baseline with OutputNotEveryTimestepEnvironment with its environment, environment starts",
-            "Baseline with OutputNotEveryTimestepEnvironment with its environment, agent starts",
-            "Baseline with NoOutputBeforeFirstInputEnvironment with its environment, environment starts",
+            "A selection per timestep of two models, without missing values",
+            "A selection per timestep of two models with several outputs, without missing values",
+            "A selection per timestep of two models with several outputs",
         ],
     ),
     (;
@@ -169,15 +168,6 @@ const KNOWN_FAILURES = [
         cases=[
             "VectorAttributes with its environment, environment starts",
             "A parameter that is a vector, without missing values",
-        ],
-    ),
-    (;
-        bug="Enzyme reverse with runtime activity throws an LLVMException on macOS without bounds checks, \"Referring to an instruction in another function!\", when it links its code for the full model with a parameter that is a vector, with and without missing values. LLVM's GVN pass makes a load in one function refer to a load in another, which llvm/llvm-project#223456 fixes, after LLVM 20.1.8 of Julia 1.13.4. With --check-bounds=yes, and on CI's Linux, it is right without missing values, and with them it throws the IllegalTypeAnalysisException above. Not reported to Enzyme.jl yet",
-        backends=["Enzyme reverse, runtime activity"],
-        only_when=on_macos_without_bounds_checks,
-        cases=[
-            "A parameter that is a vector, without missing values",
-            "A parameter that is a vector",
         ],
     ),
     (;
