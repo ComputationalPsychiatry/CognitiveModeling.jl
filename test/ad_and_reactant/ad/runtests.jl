@@ -158,6 +158,24 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
+        bug="Enzyme without runtime activity, in forward and in reverse mode, throws an EnzymeRuntimeActivityError with Enzyme 0.13.223 when the differentiated function holds a vector among the values it was made with, such as a parameter that is a vector: it reports that constant memory, the vector, is stored with what it differentiates, where it keeps the function's values for the garbage collector. With runtime activity the gradients are right, and Enzyme 0.13.221 was right without it. Not reported yet",
+        backends=["Enzyme forward", "Enzyme reverse"],
+        cases=[
+            "VectorAttributes, environment starts",
+            "VectorAttributes, agent starts",
+            "EveryFeatureWithoutSampling saving the states only, environment starts",
+            "EveryFeatureWithoutSampling saving the states only, agent starts",
+        ],
+    ),
+    (;
+        bug="Enzyme reverse with runtime activity throws an EnzymeRuntimeException with Enzyme 0.13.223 on the model with every feature when only its states are saved: Enzyme reports that it could not determine how to keep a pointer rooted for the garbage collector, in the function that simulates the timesteps after the first. Forward mode with runtime activity is right, and Enzyme 0.13.221 was right in reverse mode too. Not reported yet",
+        backends=["Enzyme reverse, runtime activity"],
+        cases=[
+            "EveryFeatureWithoutSampling saving the states only, environment starts",
+            "EveryFeatureWithoutSampling saving the states only, agent starts",
+        ],
+    ),
+    (;
         bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a simulation that stops once a value passes a threshold, whose parameters turn invalid on another timestep, that samples its choices and rewards, or of a selection whose model is ruled out or stops on another timestep, takes another path, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
         backends=["ReverseDiff, compiled tape"],
         only_when_prepared_elsewhere=true,
