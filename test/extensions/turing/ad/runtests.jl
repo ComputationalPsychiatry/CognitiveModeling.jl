@@ -53,12 +53,10 @@ isempty(SELECTED_BACKENDS) && throw(
 
 # Gradients that are wrong or throw because of a bug or a limitation in a backend, which the
 # package doesn't work around. Their tests are marked broken, so that the suite passes while the
-# bug is there, and a fix shows up as an unexpected pass. A bug that kills the process, which no
-# test can catch, says kills_the_process = true, and its tests are skipped, so that a fix doesn't
-# show up, and the bug must be checked by hand. A gradient that is only wrong when it is prepared
-# at another point says only_when_prepared_elsewhere = true. Each entry has the bug, the backends
-# and the test cases it hits. The documentation page on automatic differentiation lists the same
-# bugs, so update both together.
+# bug is there, and a fix shows up as an unexpected pass. A gradient that is only wrong when it is
+# prepared at another point says only_when_prepared_elsewhere = true. Each entry has the bug, the
+# backends and the test cases it hits. The documentation page on automatic differentiation lists
+# the same bugs, so update both together.
 
 const KNOWN_FAILURES = [
     (;
@@ -190,15 +188,10 @@ const KNOWN_FAILURES = [
     ),
 ]
 
-#The known failure of a case and a backend, or nothing. One that kills the process is looked for first, so that it is
-#never run
+#The known failure of a case and a backend, or nothing
 function known_failure(case_name, backend_name)
     matches(failure) = backend_name in failure.backends && case_name in failure.cases
-    index = findfirst(
-        failure -> matches(failure) && get(failure, :kills_the_process, false),
-        KNOWN_FAILURES,
-    )
-    index === nothing && (index = findfirst(matches, KNOWN_FAILURES))
+    index = findfirst(matches, KNOWN_FAILURES)
     return index === nothing ? nothing : KNOWN_FAILURES[index]
 end
 
@@ -229,12 +222,6 @@ end
                 preparation = DI.prepare_gradient(f, backend, x .+ 0.25)
                 @test DI.gradient(f, preparation, backend, x) ≈ reference rtol = 1.0e-6 atol =
                     1.0e-10
-            elseif get(failure, :kills_the_process, false)
-                # Not run, since the backend would end the suite
-                @test_skip DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6
-                @test_skip DI.gradient(
-                    f, DI.prepare_gradient(f, backend, x .+ 0.25), backend, x
-                ) ≈ reference rtol = 1.0e-6
             elseif get(failure, :only_when_prepared_elsewhere, false)
                 # Right when prepared at the point itself, and broken when prepared at another
                 @test DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6 atol = 1.0e-10
