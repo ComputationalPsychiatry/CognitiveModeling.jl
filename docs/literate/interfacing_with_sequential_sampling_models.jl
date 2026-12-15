@@ -313,7 +313,8 @@ first(sessions_info_with_missing.sessions).actions.response[4:6]
 # response into its parts, and score only the part that is known: the probability of the
 # choice when the time is missing, and the density of the time, summed over both choices,
 # when the choice is missing. Its draws are those of the DDM, so the model simulates as
-# before.
+# before. The part that is missing isn't imputed: the inference backends can't sample a
+# part of one value, so missing parts of a value can't be imputed at present.
 
 #The DDM's distribution of a response, which scores a response with a missing part by the part that is known
 struct ResponseWithMissingParts{Tddm} <:
