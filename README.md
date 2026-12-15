@@ -81,7 +81,7 @@ The suite of the Turing.jl extension also takes the part of its cases to run, `s
 julia --project=test/extensions/turing/ad test/extensions/turing/ad/runtests.jl "Enzyme forward" full_models
 ```
 
-The package is also tested in executables that `juliac` of JuliaC.jl trims, in an environment of its own. The suite builds every shared simulation case that can be trimmed into one executable and compares its numbers with Julia's, and builds what can't be trimmed into executables that are expected to fail. It needs a C compiler, and `CI.yml` runs it in a job that doesn't block a merge, since the trimming is experimental in Julia:
+The package is also tested in executables that `juliac` of JuliaC.jl trims, in an environment of its own. The suite builds every shared simulation case that can be trimmed into one executable and compares its numbers with Julia's, and builds what can't be trimmed into executables that are expected to fail. It needs a C compiler, and a workflow of its own, `Trimming.yml`, runs it, which doesn't block a merge, since the trimming is experimental in Julia:
 
 ```bash
 julia --project=test/trimming -e 'using Pkg; Pkg.instantiate()'

@@ -9,8 +9,9 @@ with an error of its verifier. Trimming is experimental in Julia, and what the v
 accepts changes between the versions of Julia.
 
 Every commit is tested in trimmed executables, by a suite of its own in `test/trimming`,
-which builds them with JuliaC.jl. Since trimming is experimental, the job that runs the
-suite on GitHub doesn't block a merge when it fails. One executable holds everything that
+which builds them with JuliaC.jl. Since trimming is experimental, the suite runs on GitHub
+in a workflow of its own, which doesn't block a merge when it fails. One executable holds
+everything that
 can be trimmed, and each number that it gives is compared with the number that the same
 code gives in Julia:
 
