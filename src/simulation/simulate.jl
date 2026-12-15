@@ -1913,6 +1913,7 @@ Warn that the parameters of `model` turned invalid on a single timestep, followe
     return nothing
 end
 
+#Its code is put into the code that calls it, so that a call with warn_on_invalid_parameters = false holds no warning at all: the compiler then drops the branch that warns, which a GPU kernel can't compile, where it otherwise depends on the model whether it does
 """
     simulate_timestep(model, input; <keyword arguments>)
 
@@ -1995,7 +1996,7 @@ state
 (expected_reward = 0.875,)
 ```
 """
-function simulate_timestep(
+@inline function simulate_timestep(
     model::AbstractTimestepModel,
     input;
     parameters::NamedTuple,

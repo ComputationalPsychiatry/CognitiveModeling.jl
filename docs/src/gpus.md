@@ -43,8 +43,9 @@ not known.
   timesteps and a value on others changes the types of the values in the loop over the
   timesteps, which a kernel can't run.
 - **No warnings.** `simulate_timestep` warns when the parameters turn invalid, which a
-  kernel can't do. The compiler leaves the warning out for a model whose parameters can't
-  turn invalid. For a model whose parameters can, see the known limits.
+  kernel can't do. For a model whose parameters can turn invalid, write
+  `warn_on_invalid_parameters = false` out in the call, which leaves the warning out of
+  the kernel. The returned flag still says whether they are valid.
 - **A random number generator of the device.** `Random.default_rng()` inside a kernel is
   the generator that the backend gives each work item.
 - **Numbers of a type that the GPU has.** A GPU without `Float64`, such as those of Apple,
@@ -58,7 +59,7 @@ with the error of the backend, which doesn't have the message.
 
 The tests of these are marked broken in `test/gpu`, so that the suite passes while the
 limit is there, and a change that lifts it shows up as an unexpected pass. The tests of a
-limit that depends on the system or on the model are skipped. Last checked with Julia
+limit that depends on the system are skipped. Last checked with Julia
 1.13.4 and KernelAbstractions 0.10.9.
 
 | What | In a kernel |
@@ -67,4 +68,3 @@ limit that depends on the system or on the model are skipped. Last checked with 
 | A model with vectors among its states and outputs, which makes a `Vector` on every timestep | doesn't compile, also with the multivariate normal distribution of Distributions.jl |
 | A state that is a `Vector` which the model changes in place | only runs when the compiler can do without the `Vector`, which depends on the system and on who starts, so it isn't tested either way |
 | An output of either model that is `NoValue` on some timesteps | doesn't compile, since the types of a timestep's values change while the simulation runs |
-| `simulate_timestep` on a model whose parameters can turn invalid | only compiles when `warn_on_invalid_parameters = false` is written out in the call and the compiler puts the code of `simulate_timestep` into the code that calls it, which depends on the model, so it isn't tested either way. Otherwise the call that warns stays in the kernel |

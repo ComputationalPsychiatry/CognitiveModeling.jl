@@ -44,7 +44,7 @@ function run_kernel(kernel!, arguments...; n)
 end
 
 #The known failure among `known_failures` that has a case, or nothing. A known failure has the limit that stops its
-#cases, their names, and only_sometimes = true when it stops them on some systems or for some models only
+#cases, their names, and only_sometimes = true when it stops them on some systems only
 function known_failure(known_failures, case_name)
     index = findfirst(failure -> case_name in failure.cases, known_failures)
     return index === nothing ? nothing : known_failures[index]

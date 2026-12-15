@@ -93,14 +93,6 @@ function single_timesteps_in_julia(arguments, n_sessions)
     ]
 end
 
-#What simulate_timestep can't do in a kernel, each with its limit and the pairs it stops, as the known failures of
-#the simulations. The page of the documentation on GPUs lists the same limits, so update both together
-const KNOWN_FAILURES_OF_SINGLE_TIMESTEPS = [(;
-    limit="simulate_timestep warns when the parameters turn invalid, which a kernel can't do. With warn_on_invalid_parameters = false, the call that warns is only left out of the kernel when the compiler puts the code of simulate_timestep into the code that calls it, which depends on the model",
-    only_sometimes=true,
-    cases=["WithInvalidParameters"],
-),]
-
 #A generator that gives one number from 0 to 1, drawn beforehand, for a timestep that draws once
 struct GivenUniformNumber <: AbstractRNG
     number::Float64
@@ -161,14 +153,9 @@ end
     n_timesteps = 10
 
     #A plain pair, one whose parameters have domains, which are checked on every timestep, one with submodels, and one
-    #whose parameters can turn invalid, which is a known failure
+    #whose parameters can turn invalid, where simulate_timestep would warn if it wasn't told not to, which a kernel
+    #can't do
     names = ("Baseline", "WithDomains", "WithSubmodels", "WithInvalidParameters")
-
-    @testset "Every known failure names a pair that is tested" begin
-        for failure in KNOWN_FAILURES_OF_SINGLE_TIMESTEPS
-            @test all(name -> name in names, failure.cases)
-        end
-    end
 
     @testset "$name in a kernel, $kind" for name in names,
         (kind, distributions) in DISTRIBUTIONS_IN_KERNELS
@@ -186,7 +173,7 @@ end
             single_timesteps_in_julia,
             arguments,
             n_sessions,
-            known_failure(KNOWN_FAILURES_OF_SINGLE_TIMESTEPS, name),
+            nothing,
         )
     end
 
