@@ -45,6 +45,12 @@ julia --project=test/ad_and_reactant/ad -e 'using Pkg; Pkg.instantiate(); includ
 julia --project=test/ad_and_reactant/reactant -e 'using Pkg; Pkg.instantiate(); include("test/ad_and_reactant/reactant/runtests.jl")'
 ```
 
+The GPU tests have an environment of their own too. They run the models inside kernels on the CPU backend of KernelAbstractions.jl, which compiles them as the backends of GPUs do, so they need no GPU:
+
+```bash
+julia --project=test/gpu -e 'using Pkg; Pkg.instantiate(); include("test/gpu/runtests.jl")'
+```
+
 The Turing.jl extension is tested in an environment of its own, since Turing.jl holds FlexiChains.jl at an older version than the main tests use:
 
 ```bash
@@ -73,6 +79,13 @@ The suite of the Turing.jl extension also takes the part of its cases to run, `s
 
 ```bash
 julia --project=test/extensions/turing/ad test/extensions/turing/ad/runtests.jl "Enzyme forward" full_models
+```
+
+The package is also tested in executables that `juliac` of JuliaC.jl trims, in an environment of its own. The suite builds every shared simulation case that can be trimmed into one executable and compares its numbers with Julia's, and builds what can't be trimmed into executables that are expected to fail. It needs a C compiler, and a workflow of its own, `Trimming.yml`, runs it, which doesn't block a merge, since the trimming is experimental in Julia:
+
+```bash
+julia --project=test/trimming -e 'using Pkg; Pkg.instantiate()'
+julia --project=test/trimming test/trimming/runtests.jl
 ```
 
 The scripts of the documentation are tested with the checks of their results, as `docs/how_scripts_are_run.toml` describes. Each runner takes the tier of the tests as its argument, `fast` or `long`, and runs the scripts of that tier. `CI.yml` runs the fast tier on every push, and `LongTests.yml` the long tier on pull requests into `main` and when started by hand. The tutorials that the documentation's build runs are tested in its environment:

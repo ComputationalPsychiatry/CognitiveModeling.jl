@@ -135,8 +135,10 @@ Return the error for a value outside its domain, with `message`: a
 `ArgumentError` for a [`DataValue`](@ref). Used by the functions that throw the errors of
 [`check_value_in_domain`](@ref).
 """
-domain_error(::AbstractSubmodel, message::String) = ParameterDomainError(message)
-domain_error(::DataValue, message::String) = ArgumentError(message)
+function domain_error(::AbstractSubmodel, message::AbstractString)
+    return ParameterDomainError(message)
+end
+domain_error(::DataValue, message::AbstractString) = ArgumentError(message)
 
 """
     check_value_in_domain(checked, name, value, domain)
@@ -434,7 +436,7 @@ takes_value(::Type{T}, value::Real) where {T} = value isa T
 takes_value(::Type{T}, value::Real) where {T<:Integer} = value isa T || isinteger(value)
 takes_value(::Type{Bool}, value::Real) = value isa Bool || iszero(value) || isone(value)
 
-#Functions of their own, which aren't inlined, so that the messages are only built when there is an error
+#Functions of their own, which aren't inlined, and whose messages are made by functions of their own when the error is shown, so that the code that throws them holds no calls that make strings
 """
     throw_not_of_type(checked, name, value, type, position)
 
@@ -443,7 +445,23 @@ whose `value` isn't of `type`. The value is the whole value when `position` is `
 and its element at `position` otherwise. Used by [`check_value_in_domain`](@ref) and
 [`check_single_value`](@ref).
 """
-@noinline function throw_not_of_type(checked, name::Symbol, value, type::Type, position)
+@noinline function throw_not_of_type(
+    checked, name::Symbol, value, type::Type{T}, position
+) where {T}
+    return throw(
+        domain_error(
+            checked,
+            lazy"$(lazily(describe_not_of_type, checked, name, value, type, position))",
+        ),
+    )
+end
+
+"""
+    describe_not_of_type(checked, name, value, type, position)
+
+Return the message of the error that [`throw_not_of_type`](@ref) throws.
+"""
+function describe_not_of_type(checked, name::Symbol, value, type::Type, position)
 
     #Say what the domain takes: a number that isn't whole is told so, and not that it is of another type than a type of whole numbers
     whose_type = position === nothing ? "its type" : "the type of its elements"
@@ -454,13 +472,13 @@ and its element at `position` otherwise. Used by [`check_value_in_domain`](@ref)
     else
         "values of type $type", ""
     end
-    message = if position === nothing
+    return if position === nothing
         "$(uppercasefirst(describe_value(checked, name))) is $(repr(value)), of type $(typeof(value)), but its domain takes $taken$reason."
     else
         "$(uppercasefirst(describe_value(checked, name))) has $(describe_element(name, position)) = $(repr(value)), of type $(typeof(value)), but its domain takes $taken there$reason."
     end
-    return throw(domain_error(checked, message))
 end
+
 """
     throw_outside_bounds(checked, name, value, domain, position)
 
@@ -472,17 +490,26 @@ whose `value` is outside the bounds of `domain`. The value is the whole value wh
 @noinline function throw_outside_bounds(
     checked, name::Symbol, value, domain::Domain, position
 )
+    return throw(
+        domain_error(
+            checked,
+            lazy"$(lazily(describe_outside_bounds, checked, name, value, domain, position))",
+        ),
+    )
+end
+
+"""
+    describe_outside_bounds(checked, name, value, domain, position)
+
+Return the message of the error that [`throw_outside_bounds`](@ref) throws.
+"""
+function describe_outside_bounds(checked, name::Symbol, value, domain::Domain, position)
     subject = if position === nothing
         "is $value"
     else
         "has $(describe_element(name, position)) = $value"
     end
-    return throw(
-        domain_error(
-            checked,
-            "$(uppercasefirst(describe_value(checked, name))) $subject, which is outside its domain, from $(domain.lower) to $(domain.upper).",
-        ),
-    )
+    return "$(uppercasefirst(describe_value(checked, name))) $subject, which is outside its domain, from $(domain.lower) to $(domain.upper)."
 end
 
 """
@@ -496,17 +523,26 @@ when `position` is `nothing`, and its element at `position` otherwise. Used by
 @noinline function throw_not_possible_value(
     checked, name::Symbol, value, domain::Domain, position
 )
+    return throw(
+        domain_error(
+            checked,
+            lazy"$(lazily(describe_not_possible_value, checked, name, value, domain, position))",
+        ),
+    )
+end
+
+"""
+    describe_not_possible_value(checked, name, value, domain, position)
+
+Return the message of the error that [`throw_not_possible_value`](@ref) throws.
+"""
+function describe_not_possible_value(checked, name::Symbol, value, domain::Domain, position)
     subject = if position === nothing
         "is $(repr(value))"
     else
         "has $(describe_element(name, position)) = $(repr(value))"
     end
-    return throw(
-        domain_error(
-            checked,
-            "$(uppercasefirst(describe_value(checked, name))) $subject, which isn't one of its possible values, $(repr(domain.possible_values)).",
-        ),
-    )
+    return "$(uppercasefirst(describe_value(checked, name))) $subject, which isn't one of its possible values, $(repr(domain.possible_values))."
 end
 
 """
@@ -516,13 +552,24 @@ Throw the error of [`check_value_in_domain`](@ref) for `name`, as `checked` desc
 whose `value` doesn't satisfy `constraint`, the constraint of its domain. Used by
 [`check_constraint`](@ref).
 """
-@noinline function throw_constraint_not_satisfied(checked, name::Symbol, value, constraint)
+@noinline function throw_constraint_not_satisfied(
+    checked, name::Symbol, value, constraint::F
+) where {F}
     return throw(
         domain_error(
             checked,
-            "$(uppercasefirst(describe_value(checked, name))) is $(repr(value)), which doesn't satisfy $(describe_constraint(constraint)) of its domain.",
+            lazy"$(lazily(describe_constraint_not_satisfied, checked, name, value, constraint))",
         ),
     )
+end
+
+"""
+    describe_constraint_not_satisfied(checked, name, value, constraint)
+
+Return the message of the error that [`throw_constraint_not_satisfied`](@ref) throws.
+"""
+function describe_constraint_not_satisfied(checked, name::Symbol, value, constraint)
+    return "$(uppercasefirst(describe_value(checked, name))) is $(repr(value)), which doesn't satisfy $(describe_constraint(constraint)) of its domain."
 end
 
 """
@@ -533,13 +580,24 @@ Throw the `ArgumentError` for `constraint`, the constraint of the domain of `nam
 nor `false`. Used by [`check_constraint`](@ref).
 """
 @noinline function throw_constraint_not_true_or_false(
-    checked, name::Symbol, value, constraint, returned
-)
+    checked, name::Symbol, value, constraint::F, returned
+) where {F}
     return throw(
         ArgumentError(
-            "$(uppercasefirst(describe_constraint(constraint))) of the domain of $(describe_value(checked, name)) returned $(repr(returned)) for $(repr(value)), but a constraint returns true or false.",
+            lazy"$(lazily(describe_constraint_not_true_or_false, checked, name, value, constraint, returned))",
         ),
     )
+end
+
+"""
+    describe_constraint_not_true_or_false(checked, name, value, constraint, returned)
+
+Return the message of the error that [`throw_constraint_not_true_or_false`](@ref) throws.
+"""
+function describe_constraint_not_true_or_false(
+    checked, name::Symbol, value, constraint, returned
+)
+    return "$(uppercasefirst(describe_constraint(constraint))) of the domain of $(describe_value(checked, name)) returned $(repr(returned)) for $(repr(value)), but a constraint returns true or false."
 end
 
 """

@@ -380,7 +380,7 @@ function check_probability_for_each_model(probabilities, ::Val{n_models}) where 
     if length(probabilities) != n_models
         throw(
             ArgumentError(
-                "The parameter selection_probabilities of a ModelSelection has $(length(probabilities)) probabilities, but it has a probability for each of its $n_models models, in their order.",
+                lazy"The parameter selection_probabilities of a ModelSelection has $(length(probabilities)) probabilities, but it has a probability for each of its $n_models models, in their order.",
             ),
         )
     end
@@ -419,7 +419,7 @@ number of one of the `n_models` models of a [`ModelSelection`](@ref).
 @noinline function throw_not_a_model_index(selected_model, n_models)
     return throw(
         ArgumentError(
-            "The state selected_model of a ModelSelection is $(repr(selected_model)), but it must be the number of one of its $n_models models, in their order, from 1 to $n_models. A simulation draws it when the session starts, and the state of a fit which sums the selected model out has none.",
+            lazy"The state selected_model of a ModelSelection is $(lazily(repr, selected_model)), but it must be the number of one of its $n_models models, in their order, from 1 to $n_models. A simulation draws it when the session starts, and the state of a fit which sums the selected model out has none.",
         ),
     )
 end

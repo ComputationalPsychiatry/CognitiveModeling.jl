@@ -1135,7 +1135,7 @@ julia> sprint(showerror, ParameterDomainError("The parameter learning_rate is 1.
 ```
 """
 struct ParameterDomainError <: Exception
-    message::String
+    message::AbstractString
 end
 
 #Prints the message when the error isn't caught

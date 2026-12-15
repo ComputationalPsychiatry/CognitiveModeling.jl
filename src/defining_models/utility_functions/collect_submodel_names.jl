@@ -221,7 +221,7 @@ in the same way. Used by `get_attribute_names`.
 function check_submodels(model::AbstractSubmodel)
     check_submodel_fields(model, submodel_fields(model))
     submodels_of_model = submodels(model)
-    check_submodel_names(model, submodels_of_model)
+    check_submodel_names(model, attribute_names(model), submodels_of_model)
     foreach(check_submodels, values(submodels_of_model))
     check_unique_flat_parameter_names(model, model_layout(model))
     check_unique_attribute_names(collected_attribute_names(model_layout(model)))
@@ -248,49 +248,52 @@ function check_submodel_fields(model, fields::Tuple)
     return check_submodel_fields(model, Base.tail(fields))
 end
 
+#Generated, so that the check is decided when the code is compiled, and costs nothing when the names are fine
 """
-    check_submodel_names(model, submodels_of_model::NamedTuple)
+    check_submodel_names(model, attributes::ModelAttributes, submodels_of_model::NamedTuple)
 
 Throw an informative error if a submodel of `model`, in `submodels_of_model`, isn't an
 [`AbstractSubmodel`](@ref), if its name is also one of the model's own names in
-[`attribute_names`](@ref), or if its name is `environment`. Used by
-[`check_submodels`](@ref).
+`attributes`, what [`attribute_names`](@ref) gives for the model, or if its name is
+`environment`. Used by [`check_submodels`](@ref).
 """
-function check_submodel_names(model, submodels_of_model::NamedTuple{names}) where {names}
-    attributes = attribute_names(model)
-    own_names = (
-        attributes.parameters...,
-        attributes.states...,
-        attributes.inputs...,
-        attributes.outputs...,
-    )
-    for name in names
-        submodel = getfield(submodels_of_model, name)
-        if !(submodel isa AbstractSubmodel)
-            throw(
+@generated function check_submodel_names(
+    model,
+    ::ModelAttributes{Tparameters,Tstates,Tinputs,Toutputs},
+    ::NamedTuple{names,Tsubmodels},
+) where {Tparameters,Tstates,Tinputs,Toutputs,names,Tsubmodels}
+    own_names = (Tparameters..., Tstates..., Tinputs..., Toutputs...)
+    for (name, Tsubmodel) in zip(names, fieldtypes(Tsubmodels))
+        if !(Tsubmodel <: AbstractSubmodel)
+            message = " is a $Tsubmodel, which isn't an AbstractSubmodel."
+            return :(throw(
                 ArgumentError(
-                    "The submodel $(repr(name)) of $(describe_model(model)) is a $(typeof(submodel)), which isn't an AbstractSubmodel.",
+                    string(
+                        "The submodel ",
+                        $(repr(name)),
+                        " of ",
+                        describe_model(model),
+                        $message,
+                    ),
                 ),
-            )
+            ))
         end
         if name in own_names
-            throw(
-                ArgumentError(
-                    "$(uppercasefirst(describe_model(model))) has a submodel named $(repr(name)), which is also one of its own names in attribute_names. A submodel's name is the name of its parameters and its state, so it must differ from the model's own names.",
-                ),
-            )
+            message = " has a submodel named $(repr(name)), which is also one of its own names in attribute_names. A submodel's name is the name of its parameters and its state, so it must differ from the model's own names."
+            return :(throw(
+                ArgumentError(string(uppercasefirst(describe_model(model)), $message))
+            ))
         end
 
         #The parameter model of a full model names the environment's parameters with this prefix
         if name === :environment
-            throw(
-                ArgumentError(
-                    "$(uppercasefirst(describe_model(model))) has a submodel named :environment, but the parameter model of a full model names the parameters of the environment model with the prefix $ENVIRONMENT_PARAMETER_PREFIX, as in environment__reward_probability, which the names of the submodel's parameters would start with too. Give the submodel another name.",
-                ),
-            )
+            message = " has a submodel named :environment, but the parameter model of a full model names the parameters of the environment model with the prefix $ENVIRONMENT_PARAMETER_PREFIX, as in environment__reward_probability, which the names of the submodel's parameters would start with too. Give the submodel another name."
+            return :(throw(
+                ArgumentError(string(uppercasefirst(describe_model(model)), $message))
+            ))
         end
     end
-    return nothing
+    return :(nothing)
 end
 
 #Generated, so that the check is decided when the code is compiled, and costs nothing when the names are unique

@@ -2,8 +2,7 @@
 #Every model of the tests that gives outputs, or samples anything of its own, takes a kind of distributions, and calls the
 #functions below with it, such as bernoulli(model.distributions, probability). Each suite chooses the kind it needs, so
 #that the same models run with the distributions written by hand here, with their means, which makes a simulation
-#deterministic, and with those of Distributions.jl in the Turing.jl suites, whose methods the package's extension for
-#Turing.jl adds
+#deterministic, and with those of Distributions.jl, whose methods the package's extension for Distributions.jl adds
 
 #The distributions written by hand below, which need no package of distributions, for the main suite and for Reactant
 struct ByHand end
@@ -13,7 +12,8 @@ struct ByHand end
 #distribution, and the probabilities of the options of a choice of several
 struct Means end
 
-#The distributions of Distributions.jl, which Turing.jl scores, whose methods are in the package's extension for Turing.jl
+#The distributions of Distributions.jl, which Turing.jl scores, whose methods are in the package's extension for
+#Distributions.jl
 struct DistributionsJl end
 
 #A choice of true with a probability, and false otherwise
