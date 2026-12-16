@@ -1065,6 +1065,32 @@ function log_likelihood_by_hand(model::LeavesOutputsOut, parameters, timesteps, 
     return log_likelihood_by_hand(model.model, parameters, timesteps)
 end
 
+#Another cognitive model, which gives NoValue() in place of the distributions of the outputs that it leaves out with
+#no_output, to compare the two
+struct GivesNoValueInstead{Tmodel} <: AbstractCognitiveModel
+    model::Tmodel
+end
+
+#What a model gives with NoValue() for the outputs that it leaves out, which the environment below shares
+function with_no_value_instead(output::ModelOutput)
+    return ModelOutput(
+        CognitiveModeling.given_distributions(output.output_distribution, output.no_output),
+        output.new_state;
+        output.parameters_valid,
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::GivesNoValueInstead, context::InitializationContext
+)
+    return initialize_state(model.model, context)
+end
+function CognitiveModeling.timestep_model(model::GivesNoValueInstead, context::ModelContext)
+    return with_no_value_instead(timestep_model(model.model, context))
+end
+function CognitiveModeling.attribute_names(model::GivesNoValueInstead)
+    return attribute_names(model.model)
+end
+
 #The baseline, which sets parameters_valid to false once its expected reward is above 0.99, as a model does whose
 #parameters turn invalid with what it has received. With the learning rate of its pair that doesn't happen within ten
 #timesteps, and with one near 1 it happens after the first rewards. Its distributions stay valid on that timestep

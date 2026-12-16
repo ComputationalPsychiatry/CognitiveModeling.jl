@@ -533,8 +533,8 @@ Return `output_distribution`, what the model `name` of `model`, a [`ModelSelecti
 gave for its outputs on a timestep, under the names and in the order of the outputs of the
 selection, as the model's map of its outputs gives them. Outputs with other names than the
 attributes of the model say are an informative error. Used by
-[`timestep_of_each_model`](@ref), and by the models of an inference backend which run the
-models of a selection.
+[`timestep_of_each_model`](@ref) and [`no_output_in_combined_names`](@ref), and by the
+models of an inference backend which run the models of a selection.
 """
 function outputs_in_combined_names(
     model, ::Val{name}, output_distribution::NamedTuple
@@ -549,6 +549,30 @@ function outputs_in_combined_names(
         )
     end
     return NamedTuple{output_names}(outputs)
+end
+
+"""
+    no_output_in_combined_names(model, ::Val{name}, no_output, output_distribution)
+
+Return `no_output`, what the model `name` of `model`, a [`ModelSelection`](@ref), gave in
+its [`ModelOutput`](@ref) to say which outputs it leaves out on a timestep, under the names
+of the outputs of the selection: as it is when it is [`EveryOutputGiven`](@ref) or one
+`Bool`, and for a `NamedTuple` one with an entry for every output, in the order of the
+selection, which is `EveryOutputGiven()` for an output without a flag.
+`output_distribution` is what the model gave for its outputs, under its own names. Used by
+[`timestep_of_each_model`](@ref), and by the models of an inference backend which run the
+models of a selection.
+"""
+function no_output_in_combined_names(
+    model, ::Val, no_output::Union{EveryOutputGiven,Bool}, output_distribution::NamedTuple
+)
+    return no_output
+end
+function no_output_in_combined_names(
+    model, name::Val, no_output::NamedTuple, output_distribution::NamedTuple
+)
+    no_flags = map(_ -> EveryOutputGiven(), output_distribution)
+    return outputs_in_combined_names(model, name, merge(no_flags, no_output))
 end
 
 """
@@ -606,16 +630,17 @@ makes of `context`: with [`invalid_timestep`](@ref) for a model that `ruled_out`
 with whether the selection has ruled out each model before the timestep, says is ruled out,
 from the second timestep on, as [`runs_invalid_timestep`](@ref) says, and with
 [`timestep_model`](@ref) otherwise. Return a `NamedTuple` with `outputs`, a tuple with what
-each model gave for the outputs, under the names of the selection, `new_state`, the state of
-each model under its name, as [`named_state`](@ref) keeps it, and `parameters_valid`, a
-tuple with whether the parameters of each model are valid, as the model gave it. The models
-are taken one at a time off the front of the tuple. Used by the methods of `timestep_model`
-of a selection.
+each model gave for the outputs, under the names of the selection, `no_outputs`, a tuple
+with which of them each leaves out, as [`no_output_in_combined_names`](@ref) gives it,
+`new_state`, the state of each model under its name, as [`named_state`](@ref) keeps it, and
+`parameters_valid`, a tuple with whether the parameters of each model are valid, as the
+model gave it. The models are taken one at a time off the front of the tuple. Used by the
+methods of `timestep_model` of a selection.
 """
 function timestep_of_each_model(
     ::Val{()}, ::Tuple{}, model, context::ModelContext, ::Tuple{}
 )
-    return (; outputs=(), new_state=(;), parameters_valid=())
+    return (; outputs=(), no_outputs=(), new_state=(;), parameters_valid=())
 end
 function timestep_of_each_model(
     ::Val{names}, models::Tuple, model, context::ModelContext, ruled_out::Tuple
@@ -640,6 +665,12 @@ function timestep_of_each_model(
         outputs=(
             outputs_in_combined_names(model, Val(name), output.output_distribution),
             others.outputs...,
+        ),
+        no_outputs=(
+            no_output_in_combined_names(
+                model, Val(name), output.no_output, output.output_distribution
+            ),
+            others.no_outputs...,
         ),
         new_state=merge(named_state(Val(name), output.new_state), others.new_state),
         parameters_valid=(output.parameters_valid, others.parameters_valid...),
@@ -690,6 +721,117 @@ function outputs_of_selected_model(outputs::Tuple, index)
             map(values, outputs)...,
         ),
     )
+end
+
+"""
+    no_output_of_selected_model(no_outputs, index, names)
+
+Return what a [`ModelSelection`](@ref) gives for `no_output` in its [`ModelOutput`](@ref) on
+a timestep, from `no_outputs`, a tuple with what each of its models gave for it, as
+[`no_output_in_combined_names`](@ref) gives it, `index`, the number of the selected model,
+and `names`, the names of the outputs of the selection in a `Val`: that of the selected
+model, in the form that [`combine_no_output`](@ref) gives, so that its type is the same
+whichever model is selected. Used by the methods of [`timestep_model`](@ref) of a selection,
+and by those of an inference backend which sample the selected model.
+"""
+function no_output_of_selected_model(no_outputs::Tuple, index, names::Val)
+    return combine_no_output(
+        flags -> flag_of_selected_model(flags, index), names, no_outputs
+    )
+end
+
+"""
+    flag_of_selected_model(flags, index)
+
+Return the flag at `index` in `flags`, a tuple with whether each model of a
+[`ModelSelection`](@ref) leaves an output out on a timestep. Nothing can branch on an
+`index` that a compiler traces, so the models must then agree, and it is an informative
+error when they don't. Used by [`no_output_of_selected_model`](@ref).
+"""
+flag_of_selected_model(flags::Tuple, index::Integer) = select_by_index(flags, index)
+function flag_of_selected_model(flags::Tuple, index)
+    all(flag -> flag === first(flags), flags) || throw_traced_selection_leaves_output_out()
+    return first(flags)
+end
+
+"""
+    throw_traced_selection_leaves_output_out()
+
+Throw the `ArgumentError` of [`flag_of_selected_model`](@ref) for models which don't agree
+on whether an output is left out.
+"""
+@noinline function throw_traced_selection_leaves_output_out()
+    return throw(
+        ArgumentError(
+            "On a timestep, some models of a ModelSelection left an output out, with no_output in their ModelOutput, and others gave it. Under a compiler like Reactant.jl, which traces the number of the selected model, every model must leave it out on the same timesteps, since an output that is left out is another type of value than one that is given.",
+        ),
+    )
+end
+
+"""
+    combine_no_output(combine, names, no_outputs)
+
+Return what a [`ModelSelection`](@ref) gives for `no_output` in its [`ModelOutput`](@ref) on
+a timestep, from `no_outputs`, a tuple with what each of its models gave for it, as
+[`no_output_in_combined_names`](@ref) gives it, and `names`, the names of the outputs of the
+selection in a `Val`. `combine` takes a tuple with whether each model leaves an output out,
+and returns whether the selection does. The result is [`EveryOutputGiven`](@ref) when no
+model gave a flag, one `Bool` for every output when none gave a flag for single outputs, and
+otherwise a `NamedTuple` with a `Bool` for each output that some model gave a flag for. A
+model without a flag for an output gives it. Used by
+[`no_output_of_selected_model`](@ref), and by an inference backend for a selection whose
+selected model it sums out.
+"""
+function combine_no_output(
+    combine::F, ::Val, no_outputs::Tuple{Vararg{EveryOutputGiven}}
+) where {F}
+    return EveryOutputGiven()
+end
+function combine_no_output(
+    combine::F, ::Val, no_outputs::Tuple{Vararg{Union{EveryOutputGiven,Bool}}}
+) where {F}
+    return combine(map(no_output_as_flag, no_outputs))
+end
+function combine_no_output(
+    combine::F, names::Val{output_names}, no_outputs::Tuple
+) where {F,output_names}
+
+    #The flag of each model for each output, in the order of the outputs
+    flags_of_models = map(no_output -> flags_of_each_output(no_output, names), no_outputs)
+
+    #Combine the flags of the models for each output on its own, and leave out the outputs that no model gave a flag for
+    combined = map(
+        (flags_of_output...) -> combine_no_output(combine, names, flags_of_output),
+        flags_of_models...,
+    )
+    return without_outputs_always_given(NamedTuple{output_names}(combined))
+end
+
+"""
+    no_output_as_flag(no_output)
+
+Return whether a model leaves an output out on a timestep as a `Bool`, from `no_output`, its
+flag, or [`EveryOutputGiven`](@ref) for one without a flag. Used by
+[`combine_no_output`](@ref).
+"""
+no_output_as_flag(no_output::Bool) = no_output
+no_output_as_flag(::EveryOutputGiven) = false
+
+"""
+    flags_of_each_output(no_output, ::Val{names})
+
+Return a tuple with the flag of a model of a [`ModelSelection`](@ref) for each of the
+outputs `names` of the selection on a timestep, or [`EveryOutputGiven`](@ref) for one
+without a flag, from `no_output`, what the model gave for all of them, or for each. Used by
+[`combine_no_output`](@ref).
+"""
+function flags_of_each_output(
+    no_output::Union{EveryOutputGiven,Bool}, ::Val{names}
+) where {names}
+    return map(_ -> no_output, names)
+end
+function flags_of_each_output(no_output::NamedTuple{names}, ::Val{names}) where {names}
+    return Tuple(no_output)
 end
 
 ## The models that are ruled out ##

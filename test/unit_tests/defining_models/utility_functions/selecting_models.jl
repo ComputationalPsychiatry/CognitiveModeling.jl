@@ -1,6 +1,22 @@
 #The checks of the models and of their domains are tested through the constructor, in model_selection.jl
 using Random: Xoshiro
 
+#Gives two outputs, with the names in its type
+struct GivesOutputsNamed{names} <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::GivesOutputsNamed{names}) where {names}
+    return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=names)
+end
+function CognitiveModeling.initialize_state(
+    model::GivesOutputsNamed, context::InitializationContext
+)
+    return (;)
+end
+function CognitiveModeling.timestep_model(
+    model::GivesOutputsNamed{names}, context::ModelContext
+) where {names}
+    return ModelOutput(NamedTuple{names}((Deterministic(1), Deterministic(2))))
+end
+
 @testset "Selecting between models" begin
     @testset "The names that a model receives and gives are its own, or those of its map" begin
         @test CognitiveModeling.names_received_by_model(
@@ -172,6 +188,56 @@ using Random: Xoshiro
         @test @inferred(
             CognitiveModeling.outputs_of_selected_model(outputs, TracedIndexStandIn(1))
         ) isa NamedTuple{(:choice, :rating)}
+    end
+
+    @testset "What the models of a selection leave out is read under the names of the selection, and is that of its selected model" begin
+        no_output_of(model, name, no_output, outputs) =
+            CognitiveModeling.no_output_in_combined_names(
+                model, Val(name), no_output, outputs
+            )
+        selected(no_outputs, index) = CognitiveModeling.no_output_of_selected_model(
+            no_outputs, index, Val((:choice, :rating))
+        )
+
+        #One flag for every output and no flag are as the model gave them, and a flag for an output is under the name and at the place that the output has in the selection, with EveryOutputGiven for one without a flag
+        selection = ModelSelection(
+            (;
+                learner=GivesOutputsNamed{(:choice, :rating)}(),
+                other=GivesOutputsNamed{(:grade, :response)}(),
+            );
+            output_maps=(; other=NameMap(:grade => :rating, :response => :choice)),
+        )
+        for no_output in (EveryOutputGiven(), true, false)
+            @test no_output_of(
+                selection, :other, no_output, (; grade=0.2, response=0.1)
+            ) === no_output
+        end
+        @test no_output_of(
+            selection, :other, (; grade=true), (; grade=0.2, response=0.1)
+        ) === (; choice=EveryOutputGiven(), rating=true)
+        @test no_output_of(
+            selection, :learner, (; choice=false), (; choice=0.1, rating=0.2)
+        ) === (; choice=false, rating=EveryOutputGiven())
+
+        #The flag of the selected model, in one form whichever is selected: none when no model has one, one for every output, or one for each output that some model has one for
+        @test selected((EveryOutputGiven(), EveryOutputGiven()), 2) === EveryOutputGiven()
+        @test selected((EveryOutputGiven(), true), 1) === false
+        @test selected((EveryOutputGiven(), true), 2) === true
+        no_outputs = (
+            (; choice=EveryOutputGiven(), rating=true),
+            EveryOutputGiven(),
+            (; choice=EveryOutputGiven(), rating=false),
+        )
+        @test [selected(no_outputs, index) for index in 1:3] == [(; rating=true), (; rating=false), (; rating=false)]
+        @test @inferred(selected(no_outputs, 1)) === (; rating=true)
+        with_one_flag = ((; choice=false, rating=EveryOutputGiven()), true)
+        @test [selected(with_one_flag, index) for index in 1:2] == [(; choice=false, rating=false), (; choice=true, rating=true)]
+
+        #With a traced number, the models must agree
+        @test selected((true, true), TracedIndexStandIn(2)) === true
+        @test_throws "Under a compiler like Reactant.jl, which traces the number of the selected model, every model must leave it out on the same timesteps" selected(
+            (true, EveryOutputGiven()), TracedIndexStandIn(2)
+        )
     end
 
     @testset "The map and the state of a model are read by its name, and a model without one has none" begin

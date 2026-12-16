@@ -296,6 +296,25 @@ function log_likelihood_by_hand(
     return log_likelihood_by_hand(environment.model, parameters, timesteps)
 end
 
+#Another environment, which gives NoValue() in place of the distributions of the outputs that it leaves out with
+#no_output, as GivesNoValueInstead does for a cognitive model
+struct GivesNoValueInsteadEnvironment{Tmodel} <: AbstractEnvironmentModel
+    model::Tmodel
+end
+function CognitiveModeling.initialize_state(
+    environment::GivesNoValueInsteadEnvironment, context::InitializationContext
+)
+    return initialize_state(environment.model, context)
+end
+function CognitiveModeling.timestep_model(
+    environment::GivesNoValueInsteadEnvironment, context::ModelContext
+)
+    return with_no_value_instead(timestep_model(environment.model, context))
+end
+function CognitiveModeling.attribute_names(environment::GivesNoValueInsteadEnvironment)
+    return attribute_names(environment.model)
+end
+
 #The baseline, which signals for a simulation to stop after the timestep that is its last, a parameter
 struct WithStoppingCriterionEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions

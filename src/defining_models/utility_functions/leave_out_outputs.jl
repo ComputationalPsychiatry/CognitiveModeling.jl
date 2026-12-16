@@ -56,6 +56,26 @@ function leaves_out(no_output::NamedTuple, name::Symbol)
     return haskey(no_output, name) && getproperty(no_output, name)
 end
 
+"""
+    without_outputs_always_given(flags)
+
+Return what a model gives for `no_output` in its [`ModelOutput`](@ref), from `flags`, a
+`NamedTuple` with whether it leaves out each of its outputs on a timestep, a `Bool`, or
+[`EveryOutputGiven`](@ref) for an output that it always gives: the `NamedTuple` of the
+`Bool`s, or `EveryOutputGiven()` when there are none. Which they are is in its type. Used by
+[`combine_no_output`](@ref).
+"""
+@generated function without_outputs_always_given(
+    flags::NamedTuple{names,Tflags}
+) where {names,Tflags}
+    names_with_flag = Tuple(
+        name for
+        (name, Tflag) in zip(names, fieldtypes(Tflags)) if Tflag !== EveryOutputGiven
+    )
+    isempty(names_with_flag) && return :(EveryOutputGiven())
+    return :(NamedTuple{$names_with_flag}(flags))
+end
+
 #One flag for every output is read once for the whole row, so that the compiler doesn't count a row for each combination of outputs that are left out, which never differ
 """
     leaves_out_every_output(no_output)

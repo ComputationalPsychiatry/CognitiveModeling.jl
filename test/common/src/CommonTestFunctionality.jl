@@ -33,7 +33,8 @@ export ManyAttributes,
 export WithSymbolParameter, WithDiscreteParameter, WithDefaultParameters, WithDomains
 export WithStoppingCriterion, DependsOnPreviousOutput, UsesTimestepSize
 export InitialStateFromParameter, SampledInitialState, SamplingWithinTimestep
-export OutputNotEveryTimestep, LeavesOutputsOut, WithInvalidParameters
+export OutputNotEveryTimestep, LeavesOutputsOut, GivesNoValueInstead
+export WithInvalidParameters
 export StateChangedInPlace, StateChangedInPlaceSavedWithDeepcopy, StateChangesType
 export StateWithoutInitialValue
 export WithSubmodels, WithNestedSubmodels, WithSubmodelChangedInPlace
@@ -45,6 +46,7 @@ export EveryFeatureFamily, EveryFeature, EveryFeatureWithoutSampling
 export BaselineEnvironment, WithoutStatesEnvironment, WithoutParametersEnvironment
 export WithoutInputsEnvironment, WithoutOutputsEnvironment
 export OutputNotEveryTimestepEnvironment, LeavesOutputsOutEnvironment
+export GivesNoValueInsteadEnvironment
 export WithStoppingCriterionEnvironment
 export WithSubmodelsEnvironment, RewardSchedule
 export NoOutputBeforeFirstInputEnvironment, SamplingWithinTimestepEnvironment

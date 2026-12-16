@@ -107,8 +107,8 @@ traced when it comes from a generator that the compiler traces, such as a
 `Reactant.ReactantRNG`, and so is `selected_model`. Nothing can branch on it, so a
 simulation samples the outputs of every model, and keeps those of the drawn model, number by
 number. The samples that the models give for an output must then have one layout: numbers,
-or `NamedTuple`s, tuples and arrays of numbers of one size, and the same value where they
-give a marker such as `NoValue()`. A saved output distribution is then a
+or `NamedTuple`s, tuples and arrays of numbers of one size, and the models must leave an
+output out on the same timesteps. A saved output distribution is then a
 [`CognitiveModeling.SelectedModelOutput`](@ref), which holds what each model gave, with
 the number of the drawn model.
 
@@ -126,6 +126,11 @@ timestep for a selection per timestep. A state that doesn't apply, such as
 `log_model_selection_posterior` in a simulation, is [`NoValue`](@ref).
 [`model_selection_posterior`](@ref) gives the posterior probability of each model from a
 fit.
+
+An output that the selected model leaves out on a timestep, with `no_output` in its
+[`ModelOutput`](@ref), is left out by the selection. A fit which sums the selected model out
+has no selected model, so every model that can give the outputs of a timestep must leave the
+same ones out, or an informative error is thrown.
 
 A selection can be one of the models of another, such as a selection between families of
 models, each a selection between its members. The posterior probabilities in the state of
@@ -415,6 +420,9 @@ function timestep_model(model::SelectionWith{SelectedPerSession}, context::Model
         parameters_valid=parameters_valid_of_selected_model(
             each_model.parameters_valid, index
         ),
+        no_output=no_output_of_selected_model(
+            each_model.no_outputs, index, Val(attribute_names(model).outputs)
+        ),
     )
 end
 
@@ -470,6 +478,9 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
                 criteria,
             ),
             index,
+        ),
+        no_output=no_output_of_selected_model(
+            each_model.no_outputs, index, Val(attribute_names(model).outputs)
         ),
     )
 end

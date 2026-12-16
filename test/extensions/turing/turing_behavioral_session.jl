@@ -495,35 +495,6 @@ function CognitiveModeling.attribute_names(environment::RewardsAfterFirstChoice)
     return ModelAttributes(; parameters=(), states=(), inputs=:choice, outputs=:reward)
 end
 
-#Another model, cognitive or an environment, with NoValue() for the outputs that it leaves out with no_output, to compare the two ways of leaving an output out
-function with_no_value_for_outputs_left_out(output::ModelOutput)
-    return ModelOutput(
-        CognitiveModeling.given_distributions(output.output_distribution, output.no_output),
-        output.new_state,
-    )
-end
-struct GivesNoValueInstead{Tmodel} <: AbstractCognitiveModel
-    model::Tmodel
-end
-struct GivesNoValueInsteadEnvironment{Tmodel} <: AbstractEnvironmentModel
-    model::Tmodel
-end
-for type in (:GivesNoValueInstead, :GivesNoValueInsteadEnvironment)
-    @eval begin
-        function CognitiveModeling.initialize_state(
-            model::$type, context::InitializationContext
-        )
-            return initialize_state(model.model, context)
-        end
-        function CognitiveModeling.timestep_model(model::$type, context::ModelContext)
-            return with_no_value_for_outputs_left_out(timestep_model(model.model, context))
-        end
-        function CognitiveModeling.attribute_names(model::$type)
-            return CognitiveModeling.attribute_names(model.model)
-        end
-    end
-end
-
 #Gives as many ratings as its parameter n_ratings says in its type, around a parameter, and leaves some of them out on every second timestep, with a flag for each of those
 struct ManyRatings{N} <: AbstractCognitiveModel end
 rating_names(::ManyRatings{N}) where {N} = ntuple(index -> Symbol(:rating_, index), Val(N))
