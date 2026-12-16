@@ -194,3 +194,38 @@ Return `output_distribution`, what a model gave for its outputs on a timestep, w
 @inline function given_distributions(output_distribution::NamedTuple, no_output)
     return map_given_outputs(identity, output_distribution, no_output)
 end
+
+#The distributions are read from the types of the outputs that were sampled, and not from the flags, so that a NamedTuple of outputs comes with one type of NamedTuple of distributions, where a second branch over the flags would give the compiler every combination of the two
+"""
+    distributions_of_outputs(model_output, output)
+
+Return what a model gave for its outputs on a timestep in `model_output`, its
+[`ModelOutput`](@ref), with [`NoValue`](@ref) for each output that it left out, read from
+`output`, the outputs that [`sample_output`](@ref) sampled from it, which have `NoValue`
+there. Used where a simulation saves output distributions.
+"""
+function distributions_of_outputs(model_output::ModelOutput, output::NamedTuple)
+    return distributions_of_outputs(
+        model_output.output_distribution, model_output.no_output, output
+    )
+end
+function distributions_of_outputs(
+    output_distribution::NamedTuple, ::EveryOutputGiven, output::NamedTuple
+)
+    return output_distribution
+end
+function distributions_of_outputs(
+    output_distribution::NamedTuple, no_output, output::NamedTuple
+)
+    return map(distribution_of_output, output_distribution, output)
+end
+
+"""
+    distribution_of_output(output_distribution, output)
+
+Return `output_distribution`, what a model that can leave outputs out gave for one of them
+on a timestep, or [`NoValue`](@ref) when that is the `output`. Used by
+[`distributions_of_outputs`](@ref).
+"""
+distribution_of_output(output_distribution, output) = output_distribution
+distribution_of_output(output_distribution, no_value::NoValue) = no_value

@@ -33,8 +33,7 @@ end
 Return what a [`SaveTrajectories`](@ref) selects of `output_distribution`, what a model gave
 for its outputs on a timestep, as [`select_names`](@ref) does, with [`NoValue`](@ref) for an
 output that the model leaves out, as `no_output` of its [`ModelOutput`](@ref) says. Used
-wherever output distributions are saved, by simulations, instantiated models
-and fitted sessions.
+wherever a fitted session saves output distributions.
 """
 select_distributions_to_save(output_distribution, no_output, ::Val{()}) = (;)
 function select_distributions_to_save(output_distribution, no_output, selection::Val)

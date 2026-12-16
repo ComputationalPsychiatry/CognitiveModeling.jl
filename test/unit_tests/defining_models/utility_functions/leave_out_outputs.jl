@@ -101,6 +101,37 @@ using CognitiveModeling:
         ) === (; choice=NoValue(), rating=0.2, bet=0.4)
     end
 
+    @testset "The distributions that a simulation saves have NoValue where the outputs that were sampled do, with one type for each type of the outputs" begin
+        distributions_of_outputs = CognitiveModeling.distributions_of_outputs
+        sampled(model_output) = map_given_outputs(
+            x -> 10x, model_output.output_distribution, model_output.no_output
+        )
+        for no_output in
+            (EveryOutputGiven(), true, false, (; bet=true), (; choice=false, bet=true))
+            model_output = ModelOutput(outputs; no_output)
+            @test distributions_of_outputs(model_output, sampled(model_output)) ===
+                given_distributions(outputs, no_output)
+        end
+
+        #Both together have one of two types when every output is left out with one flag
+        save_both(model_output, output) =
+            (; output, distributions=distributions_of_outputs(model_output, output))
+        sample_and_save(model_output) = save_both(model_output, sampled(model_output))
+        types = Base.uniontypes(
+            only(
+                Base.return_types(
+                    sample_and_save, (typeof(ModelOutput(outputs; no_output=true)),)
+                ),
+            ),
+        )
+        @test length(types) == 2 && all(isconcretetype, types)
+
+        #What a model without the flag gives is kept as it is, also where the output is NoValue
+        @test distributions_of_outputs(
+            ModelOutput((; choice=Deterministic(NoValue()))), (; choice=NoValue())
+        ) === (; choice=Deterministic(NoValue()))
+    end
+
     @testset "Whether a single output is left out, and what a missing value of one that is left out becomes" begin
         leaves_out = CognitiveModeling.leaves_out
         @test !leaves_out(EveryOutputGiven(), :choice)
