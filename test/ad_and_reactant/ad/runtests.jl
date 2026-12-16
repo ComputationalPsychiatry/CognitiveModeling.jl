@@ -135,7 +135,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, when the cognitive model's action is NoValue on some timesteps and the environment starts. It is right when the agent starts",
+        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, when the cognitive model's action is NoValue on some timesteps and the environment starts. It is right when the agent starts. Enzyme.jl issue 4295 reports a smaller case, which is right with runtime activity",
         backends=["Enzyme forward", "Enzyme forward, runtime activity"],
         cases=["OutputNotEveryTimestep, environment starts"],
     ),
@@ -158,18 +158,8 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme without runtime activity, in forward and in reverse mode, throws an EnzymeRuntimeActivityError with Enzyme 0.13.223 when the differentiated function holds a vector among the values it was made with, such as a parameter that is a vector: it reports that constant memory, the vector, is stored with what it differentiates, where it keeps the function's values for the garbage collector. With runtime activity the gradients are right, and Enzyme 0.13.221 was right without it. Not reported yet",
-        backends=["Enzyme forward", "Enzyme reverse"],
-        cases=[
-            "VectorAttributes, environment starts",
-            "VectorAttributes, agent starts",
-            "EveryFeatureWithoutSampling saving the states only, environment starts",
-            "EveryFeatureWithoutSampling saving the states only, agent starts",
-        ],
-    ),
-    (;
-        bug="Enzyme reverse with runtime activity throws an EnzymeRuntimeException with Enzyme 0.13.223 on the model with every feature when only its states are saved: Enzyme reports that it could not determine how to keep a pointer rooted for the garbage collector, in the function that simulates the timesteps after the first. Forward mode with runtime activity is right, and Enzyme 0.13.221 was right in reverse mode too. Not reported yet",
-        backends=["Enzyme reverse, runtime activity"],
+        bug="Enzyme reverse, with and without runtime activity, throws an EnzymeRuntimeException on the model with every feature when only its states are saved: Enzyme reports that it could not determine how to keep a pointer rooted for the garbage collector, in the function that simulates the timesteps after the first. Forward mode is right, and Enzyme 0.13.221 was right in reverse mode too. Not reported yet",
+        backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=[
             "EveryFeatureWithoutSampling saving the states only, environment starts",
             "EveryFeatureWithoutSampling saving the states only, agent starts",
