@@ -151,7 +151,7 @@ const KNOWN_FAILURES = [
         cases=["WithStoppingCriterion with its environment, environment starts"],
     ),
     (;
-        bug="ReverseDiff, also with a compiled tape, throws an InexactError on sessions of a model whose actions are numbers from a normal distribution, when the agent starts: the first action of a session, before any reward, has a mean that is a constant, so that its distribution has another type of tracked numbers than the later ones, and Distributions.jl's product_distribution makes their means a TrackedReal{Real}, whose log ReverseDiff can't take. Not reported yet",
+        bug="ReverseDiff, also with a compiled tape, throws an InexactError on sessions of a model whose actions are numbers from a normal distribution, when the agent starts: the first action of a session, before any reward, has a mean that is a constant, so that its distribution has another type of tracked numbers than the later ones, and Distributions.jl's product_distribution makes their means a TrackedReal{Real}, whose log ReverseDiff can't take. ReverseDiff.jl issue 345 reports it",
         backends=["ReverseDiff", "ReverseDiff, compiled tape"],
         cases=["ContinuousOutput, sessions, agent starts"],
     ),
