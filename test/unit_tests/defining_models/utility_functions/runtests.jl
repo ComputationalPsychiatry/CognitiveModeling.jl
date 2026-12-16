@@ -21,6 +21,7 @@ end
     include("read_stopping_criterion.jl")
     include("compare_names.jl")
     include("lazy_messages.jl")
+    include("leave_out_outputs.jl")
     include("map_names.jl")
     include("selecting_models.jl")
     include("check_attributes_against_names.jl")

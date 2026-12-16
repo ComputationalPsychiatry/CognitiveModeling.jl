@@ -26,6 +26,21 @@ function select_names(x, ::Val{names}) where {names}
     end
 end
 
+#Nothing is made when nothing is selected, so that outputs that are left out on some timesteps, which give what is made here several types, cost nothing
+"""
+    select_distributions_to_save(output_distribution, no_output, selection::Val)
+
+Return what a [`SaveTrajectories`](@ref) selects of `output_distribution`, what a model gave
+for its outputs on a timestep, as [`select_names`](@ref) does, with [`NoValue`](@ref) for an
+output that the model leaves out, as `no_output` of its [`ModelOutput`](@ref) says. Used
+wherever output distributions are saved, by simulations, instantiated models
+and fitted sessions.
+"""
+select_distributions_to_save(output_distribution, no_output, ::Val{()}) = (;)
+function select_distributions_to_save(output_distribution, no_output, selection::Val)
+    return select_names(given_distributions(output_distribution, no_output), selection)
+end
+
 #Generated, so that each state is read by a name that is known when the code is compiled, as NamedTuple{names} reads them
 """
     select_states_of_submodels(state::NamedTuple, ::Val{selection})

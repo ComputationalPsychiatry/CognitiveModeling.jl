@@ -1,0 +1,137 @@
+## The outputs that a model leaves out on a timestep ##
+
+"""
+    check_no_output(no_output, output_distribution)
+
+Return `no_output`, what a model gives in its [`ModelOutput`](@ref) to say which of its
+outputs it leaves out on a timestep, if it is [`EveryOutputGiven`](@ref), a `Bool` for every
+output, or a `NamedTuple` with a `Bool` under the names of outputs in `output_distribution`,
+and throw an informative error otherwise. Used by the constructor of `ModelOutput`.
+"""
+check_no_output(no_output::Union{EveryOutputGiven,Bool}, ::NamedTuple) = no_output
+function check_no_output(
+    no_output::NamedTuple{flagged_names,<:Tuple{Vararg{Bool}}}, ::NamedTuple{output_names}
+) where {flagged_names,output_names}
+    has_every_name(flagged_names, output_names) ||
+        throw_no_output_names_no_output(flagged_names, output_names)
+    return no_output
+end
+function check_no_output(no_output, ::NamedTuple)
+    return throw_no_output_of_another_type(no_output)
+end
+
+#The errors are functions of their own, so that the code of a model which gives the flag right holds no message
+"""
+    throw_no_output_names_no_output(flagged_names, output_names)
+    throw_no_output_of_another_type(no_output)
+
+Throw the `ArgumentError` for a `no_output` in a [`ModelOutput`](@ref) which names something
+that isn't among the outputs of the model, `output_names`, and for one that is neither a
+`Bool` nor a `NamedTuple` of them. Used by [`check_no_output`](@ref).
+"""
+@noinline function throw_no_output_names_no_output(flagged_names, output_names)
+    return throw(
+        ArgumentError(
+            lazy"no_output of a ModelOutput has a Bool for $flagged_names, but the outputs of the model are $output_names. It can only name outputs.",
+        ),
+    )
+end
+@noinline function throw_no_output_of_another_type(no_output)
+    return throw(
+        ArgumentError(
+            lazy"no_output of a ModelOutput must be a Bool for every output, as in no_output = !is_asked, or a NamedTuple with a Bool for each output that can be left out, as in no_output = (; choice = !is_asked), but it has the type $(typeof(no_output)). A Bool that a compiler like Reactant.jl traces can't be one, since an output that is left out is another type of value than one that is given.",
+        ),
+    )
+end
+
+"""
+    MOST_OUTPUTS_BRANCHED_OVER
+
+The largest number of outputs with a flag of their own for which
+[`map_given_outputs`](@ref) has a branch for each combination of the flags.
+"""
+const MOST_OUTPUTS_BRANCHED_OVER = 4
+
+#Each branch returns a NamedTuple of one known type, so that the compiler knows the types that the outputs of a timestep can have, and splits what uses them over them. The entry of a NamedTuple isn't typed as a Union of the two instead, since Mooncake.jl can't differentiate code which makes such a NamedTuple
+"""
+    map_given_outputs(f, output_distribution, no_output)
+
+Return a `NamedTuple` with what `f` returns for each entry of `output_distribution`, what a
+model gave for its outputs on a timestep, and [`NoValue`](@ref) for each output that it
+leaves out, as `no_output` of its [`ModelOutput`](@ref) says: none with
+[`EveryOutputGiven`](@ref), every one when it is `true`, and when it is a `NamedTuple` those
+whose flag is `true`. `f` isn't called for an output that is left out. Used by
+[`sample_output`](@ref) and [`given_distributions`](@ref).
+"""
+@inline function map_given_outputs(
+    f::F, output_distribution::NamedTuple, ::EveryOutputGiven
+) where {F}
+    return map(f, output_distribution)
+end
+@inline function map_given_outputs(
+    f::F, output_distribution::NamedTuple{names}, no_output::Bool
+) where {F,names}
+    if no_output
+        return NamedTuple{names}(map(_ -> NoValue(), names))
+    else
+        return map(f, output_distribution)
+    end
+end
+@generated function map_given_outputs(
+    f, output_distribution::NamedTuple{names}, no_output::NamedTuple{flagged_names}
+) where {names,flagged_names}
+
+    #More flags than have a branch for each combination: each output is left out or not in a statement of its own
+    if length(flagged_names) > MOST_OUTPUTS_BRANCHED_OVER
+        entries = map(names) do name
+            given = :(f(output_distribution.$name))
+            name in flagged_names ? :(no_output.$name ? NoValue() : $given) : given
+        end
+        return :(NamedTuple{$names}(($(entries...),)))
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(branch_over_flags(names, flagged_names, ()))
+    end
+end
+
+"""
+    branch_over_flags(names, flagged_names, names_left_out)
+
+Return the expression which branches over the flags in `flagged_names`, a tuple of names,
+one after another, and in each branch returns the `NamedTuple` of the outputs `names`, with
+[`NoValue`](@ref) for those that are in `names_left_out` by then. Used while the code of
+[`map_given_outputs`](@ref) is generated.
+"""
+function branch_over_flags(names::Tuple, flagged_names::Tuple, names_left_out::Tuple)
+
+    #With every flag branched over, the outputs that are left out are known
+    if isempty(flagged_names)
+        entries = map(
+            name -> name in names_left_out ? :(NoValue()) : :(f(output_distribution.$name)),
+            names,
+        )
+        return :(return NamedTuple{$names}(($(entries...),)))
+    end
+
+    #Branch over the first flag, and over the others in each branch
+    name = first(flagged_names)
+    others = Base.tail(flagged_names)
+    return Expr(
+        :if,
+        :(no_output.$name),
+        branch_over_flags(names, others, (names_left_out..., name)),
+        branch_over_flags(names, others, names_left_out),
+    )
+end
+
+"""
+    given_distributions(output_distribution, no_output)
+
+Return `output_distribution`, what a model gave for its outputs on a timestep, with
+[`NoValue`](@ref) for each output that it leaves out, as `no_output` of its
+[`ModelOutput`](@ref) says. Used by [`select_distributions_to_save`](@ref).
+"""
+@inline function given_distributions(output_distribution::NamedTuple, no_output)
+    return map_given_outputs(identity, output_distribution, no_output)
+end

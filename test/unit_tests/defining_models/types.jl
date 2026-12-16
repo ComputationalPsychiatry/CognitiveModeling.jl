@@ -189,6 +189,19 @@ using Random: Xoshiro, default_rng
         @test CognitiveModeling.parameters_are_valid(false) === false
     end
 
+    @testset "ModelOutput says that every output is given by default, and takes whether they are left out" begin
+        @test ModelOutput((; choice=0.7)).no_output === EveryOutputGiven()
+        @test ModelOutput((; choice=0.7), state; no_output=true).no_output === true
+        @test ModelOutput((; choice=0.7, bet=0.2); no_output=(; bet=true)).no_output ===
+            (; bet=true)
+        #The flag's type is part of the type, so that the default is known when the code is compiled, and its value isn't, so that a model has one type on every timestep
+        @test typeof(ModelOutput((; choice=0.7))).parameters[4] === EveryOutputGiven
+        @test typeof(ModelOutput((; choice=0.7); no_output=true)) ===
+            typeof(ModelOutput((; choice=0.7); no_output=false))
+        @test_throws ArgumentError ModelOutput((; choice=0.7); no_output=(; bet=true))
+        @test_throws ArgumentError ModelOutput((; choice=0.7); no_output=nothing)
+    end
+
     @testset "ModelOutput for an environment model only takes named observation distributions" begin
         @test ModelOutput((; reward=Deterministic(1.0))).output_distribution ===
             (; reward=Deterministic(1.0))

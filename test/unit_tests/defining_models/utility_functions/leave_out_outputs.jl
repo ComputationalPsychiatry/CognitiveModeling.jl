@@ -1,0 +1,103 @@
+using CognitiveModeling:
+    check_no_output, map_given_outputs, given_distributions, select_distributions_to_save
+
+@testset "Outputs that a model leaves out on a timestep" begin
+    outputs = (; choice=0.7, rating=0.2, bet=0.4)
+
+    @testset "The flag is a Bool for every output, or a Bool for outputs that the model gives" begin
+        for no_output in (EveryOutputGiven(), true, false, (;), (; bet=true, choice=false))
+            @test check_no_output(no_output, outputs) === no_output
+            @test ModelOutput(outputs; no_output).no_output === no_output
+        end
+
+        #A name that isn't an output is an error which says both
+        message = try
+            ModelOutput(outputs; no_output=(; confidence=true))
+        catch error
+            sprint(showerror, error)
+        end
+        @test occursin("(:confidence,)", message) &&
+            occursin("(:choice, :rating, :bet)", message)
+
+        #So is anything that isn't a Bool, such as a number, which says the type that it has
+        for no_output in (1, nothing, (; choice=1), (true, false), [true])
+            message = try
+                ModelOutput(outputs; no_output)
+            catch error
+                sprint(showerror, error)
+            end
+            @test occursin("no_output of a ModelOutput must be a Bool", message)
+            @test occursin(string(typeof(no_output)), message)
+        end
+    end
+
+    @testset "What an output is made into is only made for those that are given" begin
+        made = Symbol[]
+        function make_and_record(value)
+            push!(made, value)
+            return value
+        end
+        names = (; choice=:choice, rating=:rating, bet=:bet)
+        for (no_output, left_out) in (
+            EveryOutputGiven() => (),
+            false => (),
+            true => (:choice, :rating, :bet),
+            (;) => (),
+            (; rating=false) => (),
+            (; rating=true) => (:rating,),
+            (; bet=true, choice=true) => (:choice, :bet),
+            (; bet=true, choice=false) => (:bet,),
+            (; choice=true, rating=true, bet=true) => (:choice, :rating, :bet),
+        )
+            empty!(made)
+            given = map_given_outputs(make_and_record, names, no_output)
+            @test keys(given) === keys(names)
+            for name in keys(names)
+                @test given[name] === (name in left_out ? NoValue() : name)
+            end
+            #In the order of the outputs, so that a simulation samples them in it
+            @test made == [name for name in keys(names) if !(name in left_out)]
+        end
+    end
+
+    @testset "The compiler knows the types it can have, up to one flag for each of two outputs" begin
+        types_of(no_output) = Base.uniontypes(
+            only(
+                Base.return_types(
+                    given_distributions, (typeof(outputs), typeof(no_output))
+                ),
+            ),
+        )
+        @test types_of(EveryOutputGiven()) == [typeof(outputs)]
+        @test length(types_of(true)) == 2
+        @test all(isconcretetype, types_of(true))
+        @test length(types_of((; bet=true))) == 2
+        @test all(isconcretetype, types_of((; bet=true)))
+        #And it costs nothing when no output is left out
+        @test @inferred(given_distributions(outputs, EveryOutputGiven())) === outputs
+    end
+
+    @testset "More flags than have a branch for each combination give the same" begin
+        many = NamedTuple{Tuple(Symbol.(:output_, 1:7))}(ntuple(identity, 7))
+        flags = NamedTuple{keys(many)[2:7]}((true, false, true, false, false, true))
+        @test length(flags) > CognitiveModeling.MOST_OUTPUTS_BRANCHED_OVER
+        given = given_distributions(many, flags)
+        @test Tuple(given) === (1, NoValue(), 3, NoValue(), 5, 6, NoValue())
+        @test keys(given) === keys(many)
+    end
+
+    @testset "A model without outputs can give the flag too" begin
+        for no_output in (EveryOutputGiven(), true, false, (;))
+            @test given_distributions((;), no_output) === (;)
+        end
+    end
+
+    @testset "What is saved of the distributions has NoValue for an output that is left out" begin
+        @test select_distributions_to_save(outputs, true, Val(())) === (;)
+        @test select_distributions_to_save(outputs, true, Val((:bet,))) ===
+            (; bet=NoValue())
+        @test select_distributions_to_save(
+            outputs, (; choice=true), Val(SaveEverything())
+        ) === (; choice=NoValue(), rating=0.2, bet=0.4)
+    end
+end
