@@ -158,7 +158,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme without runtime activity, in forward and in reverse mode, throws an EnzymeRuntimeActivityError with Enzyme 0.13.223 when the differentiated function holds a vector among the values it was made with, such as a parameter that is a vector: it reports that constant memory, the vector, is stored with what it differentiates, where it keeps the function's values for the garbage collector. With runtime activity the gradients are right, and Enzyme 0.13.221 was right without it. Not reported yet",
+        bug="Enzyme without runtime activity, in forward and in reverse mode, throws an EnzymeRuntimeActivityError with Enzyme 0.13.223 when the differentiated function holds a vector among the values it was made with, such as a parameter that is a vector: it reports that constant memory, the vector, is stored with what it differentiates, where it keeps the function's values for the garbage collector. With runtime activity the gradients are right, and Enzyme 0.13.221 was right without it. Enzyme.jl issue 4256 reports a regression since Enzyme 0.13.222 that may be the same",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "VectorAttributes, environment starts",

@@ -137,7 +137,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme reverse with runtime activity throws a FieldError with Enzyme 0.13.223, that Nothing has no field saved_trajectories, on a full model of a selection per timestep: it is thrown within Enzyme, in the reverse pass of the full model's read of the trajectories from what the model of its sessions returned, whose type isn't known there. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Enzyme 0.13.221 was right. Not reported yet",
+        bug="Enzyme reverse with runtime activity throws a FieldError with Enzyme 0.13.223, that Nothing has no field saved_trajectories, on a full model of a selection per timestep: it is thrown within Enzyme, in the reverse pass of the full model's read of the trajectories from what the model of its sessions returned, whose type isn't known there. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Enzyme 0.13.221 was right. Enzyme.jl issue 4266 reports the same error",
         backends=["Enzyme reverse, runtime activity"],
         cases=[
             "A selection per timestep of two models, without missing values",
@@ -163,7 +163,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward with runtime activity throws an EnzymeNoDerivativeError on the full model of a regression with correlated varying effects, since it has no forward rule for BLAS's product of a triangular matrix and a matrix, trmm, with which the Cholesky factor of the correlation matrix, sampled from an LKJCholesky, multiplies the standard normal values of the coefficients. Reverse mode with runtime activity is right. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Not reported yet",
+        bug="Enzyme forward with runtime activity throws an EnzymeNoDerivativeError on the full model of a regression with correlated varying effects, since it has no forward rule for BLAS's product of a triangular matrix and a matrix, trmm, with which the Cholesky factor of the correlation matrix, sampled from an LKJCholesky, multiplies the standard normal values of the coefficients. Reverse mode with runtime activity is right. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Enzyme.jl issue 3905 reports it",
         backends=["Enzyme forward, runtime activity"],
         cases=["A regression with every kind of term, without missing values"],
     ),
