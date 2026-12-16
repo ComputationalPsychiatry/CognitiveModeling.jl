@@ -139,9 +139,13 @@ These aren't failures of the package's own code, but a model can run into them.
   evaluate, with or without latent variables, as long as every type is known when it is
   compiled. Earlier versions of the package built a `NamedTuple` from names only known at run
   time, which made every timestep about a hundred times slower, and that cost was taken for
-  one of DynamicPPL.jl's. The rows of the data get the element types of their columns for the
-  same reason, so a column which holds two types costs nothing extra. A model's own code can
-  lose the same factor in the same way, so check a slow model with JET's `@report_opt`.
+  one of DynamicPPL.jl's. For the same reason, a session keeps the values of each column of
+  the data in one type, with a status for each timestep which says whether the value is
+  missing, so the log density of a session costs nothing extra when values that it imputes
+  are missing in several columns. A missing value that isn't imputed reaches the model as a
+  marker of another type, so a session whose rows have more than three combinations of
+  values and such markers loses the same factor. A model's own code can lose it in the same
+  way, so check a slow model with JET's `@report_opt`.
 - **Reactant:** the constructors of Distributions.jl don't accept traced numbers, so a model
   built on them can't be compiled, and sets `reactant = false` in its test case. An `if` on a
   traced value throws, where `ifelse` works. A `Xoshiro` can't run in a compiled function,

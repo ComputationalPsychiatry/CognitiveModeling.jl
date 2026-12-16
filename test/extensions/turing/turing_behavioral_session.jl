@@ -1204,7 +1204,8 @@ end
                     [0.6, filler, 0.7, filler], statuses
                 ),
                 report=[1.0, 0.0, 1.0, 1.0],
-            ),
+            );
+            save_cognitive_trajectories=SaveTrajectories(; outputs=:confidence),
         )
         session = session_with_filler(0.6)
         with_other_filler = session_with_filler(-123.0)
@@ -1214,18 +1215,18 @@ end
             [0.6, ImputedMissingValue(), 0.7, ImputedMissingValue()] ==
             with_other_filler.args.session_info.actions.confidence
 
-        #The log density at the same imputed values, and what the session returns
+        #The log density at the same imputed values, and the actions that the session returns, which have those values and no filler
         given = Dict{DynamicPPL.VarName,Any}(
             @varname(timesteps[2].confidence.imputed) => 0.3,
             @varname(timesteps[4].confidence.imputed) => 0.8,
         )
         @test (@test_logs match_mode = :any logjoint(session, given)) ==
             (@test_logs match_mode = :any logjoint(with_other_filler, given))
-        @test with_initial_timestep(
-            (@test_logs match_mode = :any returned(session, given)).saved_trajectories
-        ).actions == with_initial_timestep(
-            (@test_logs match_mode = :any returned(with_other_filler, given)).saved_trajectories,
-        ).actions
+        for model in (session, with_other_filler)
+            actions =
+                (@test_logs match_mode = :any returned(model, given)).saved_trajectories.actions
+            @test [action.confidence for action in actions] == [0.6, 0.3, 0.7, 0.8]
+        end
 
         #The log density and its gradient as a sampler evaluates them
         function log_density_and_gradient_of(model)

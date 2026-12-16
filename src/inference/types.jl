@@ -124,10 +124,11 @@ can hold, of [`ImputedMissingValue`](@ref), [`SimulatedMissingValue`](@ref),
 `values` is a `Vector{T}` with the value of each timestep, and `statuses` a vector with the
 [`CognitiveModeling.ValueStatus`](@ref) of each timestep, which says whether the value is
 in the data or which marker stands in its place. On a timestep with a marker, `values` has a
-filler, a copy of the first value in the data, which is never read. A column without any
-value in the data has no `values`. Indexing with several timesteps, as in `column[2:3]`,
-gives a `DataColumn` of them. A column can't be changed in place: give a session other
-data with [`condition_sessions`](@ref), or make it again.
+filler, a copy of the first value in the data, which keeps the vector of one type and is
+never taken for a value. A column without any value in the data has no `values`. Indexing
+with several timesteps, as in `column[2:3]`, gives a `DataColumn` of them. A column can't be
+changed in place: give a session other data with [`condition_sessions`](@ref), or make it
+again.
 
 # Examples
 ```jldoctest
@@ -317,8 +318,11 @@ table.
 
 Each argument is kept in a field of the same name, except the values that stand for a
 missing one and whether they are imputed, whose work is done in the data here. A column of
-the data that can hold a marker is kept as a [`CognitiveModeling.DataColumn`](@ref), which
-reads as the column it was made from. The other fields are `includes_environment`, whether the session includes the environment, as
+the data that can hold a marker, such as `ImputedMissingValue()` or `NoValue()`, is kept as
+a [`CognitiveModeling.DataColumn`](@ref), which reads as the column it was made from, and
+has its values without the markers beside a status for each timestep, which says whether the
+value is in the data or which marker the data has for it. The other fields are
+`includes_environment`, whether the session includes the environment, as
 `include_environment` decides it, `environment_observations`, the data of the environment's
 outputs in its own names, `row_type_of_observations`, `row_type_of_actions` and
 `row_type_of_environment_observations`, the types of the rows of each timestep of the data
@@ -554,7 +558,7 @@ function prepare_session(
         previous_observation, environment, observation_map, NoInitialValue()
     )
 
-    #The types of the rows of each timestep that occur in the data, which a fitted session reads its rows as, so that it doesn't look up what to call on every timestep when several columns can hold a marker
+    #The types of the rows of each timestep that occur in the data, which a fitted session reads its rows as, so that it doesn't look up what to call on every timestep when several columns can hold a marker that the model receives
     row_type_of_observations = RowType{row_types_that_occur(observations, n_timesteps)}()
     row_type_of_actions = RowType{row_types_that_occur(actions, n_timesteps)}()
     row_type_of_environment_observations = RowType{
