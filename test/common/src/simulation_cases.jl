@@ -416,12 +416,15 @@ const SAVE_BOTH = (;
 #models with them are compiled
 const NOT_COMPILED_BY_REACTANT = ("EveryFeature", "EveryFeatureWithoutSampling")
 
-#The pairs whose simulation the compiler can't infer the type of, because an output is NoValue on some timesteps, or a
+#The pairs whose simulation the compiler can't infer the type of, because an output isn't given on some timesteps, or a
 #state changes type, which widens the vectors of saved values within the loop
 const NOT_INFERRED = (
     "StateChangesType",
     "OutputNotEveryTimestep",
+    "LeavesOutputsOut, one flag",
+    "LeavesOutputsOut, separate flags",
     "Baseline with OutputNotEveryTimestepEnvironment",
+    "Baseline with LeavesOutputsOutEnvironment",
     "Baseline with NoOutputBeforeFirstInputEnvironment",
     "EveryFeature",
     "EveryFeatureWithoutSampling",
@@ -686,6 +689,18 @@ function simulation_cases(distributions)
                     inferred=false,
                     baseline_with(;
                         environment=OutputNotEveryTimestepEnvironment(distributions)
+                    )...,
+                    who_starts,
+                    n_steps=10,
+                    save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+                ),
+                simulate_case(
+                    "Baseline with LeavesOutputsOutEnvironment saving the states only, $starts",
+                    distributions;
+                    baseline_with(;
+                        environment=LeavesOutputsOutEnvironment(
+                            BaselineEnvironment(distributions), 2
+                        ),
                     )...,
                     who_starts,
                     n_steps=10,

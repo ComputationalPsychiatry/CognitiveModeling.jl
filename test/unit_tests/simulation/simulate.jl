@@ -34,17 +34,19 @@ end
 #Learns from a reward, and leaves out its two outputs on some timesteps in the way that form says: both with one flag, or
 #each with a flag of its own, or with NoValue() in place of their distributions on the same timesteps. With a flag, what
 #stands for an output that is left out can be anything, which is what stand_in is
-struct LeavesOutputsOut{form,Tstand_in} <: AbstractCognitiveModel
+struct ChoosesAndRatesSometimes{form,Tstand_in} <: AbstractCognitiveModel
     stand_in::Tstand_in
 end
-LeavesOutputsOut{form}() where {form} = LeavesOutputsOut{form,Nothing}(nothing)
+function ChoosesAndRatesSometimes{form}() where {form}
+    return ChoosesAndRatesSometimes{form,Nothing}(nothing)
+end
 function CognitiveModeling.initialize_state(
-    model::LeavesOutputsOut, context::InitializationContext
+    model::ChoosesAndRatesSometimes, context::InitializationContext
 )
     return (; expected_reward=0.5, n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
-    model::LeavesOutputsOut{form}, context::ModelContext
+    model::ChoosesAndRatesSometimes{form}, context::ModelContext
 ) where {form}
     (; expected_reward, n_timesteps) = context.previous_state
     reward = context.input.reward
@@ -77,7 +79,7 @@ function CognitiveModeling.timestep_model(
     )
     return ModelOutput(outputs, state)
 end
-function CognitiveModeling.attribute_names(model::LeavesOutputsOut)
+function CognitiveModeling.attribute_names(model::ChoosesAndRatesSometimes)
     return ModelAttributes(;
         parameters=:learning_rate,
         states=(:expected_reward, :n_timesteps),
@@ -1289,10 +1291,10 @@ end
                 :separate_flags => :each_no_value,
             )
                 simulation = simulate_leaving_out(
-                    LeavesOutputsOut{form}(); who_starts, everything...
+                    ChoosesAndRatesSometimes{form}(); who_starts, everything...
                 )
                 expected = simulate_leaving_out(
-                    LeavesOutputsOut{with_no_value}(); who_starts, everything...
+                    ChoosesAndRatesSometimes{with_no_value}(); who_starts, everything...
                 )
                 for name in (:states, :observations, :actions, :action_distributions)
                     @test getproperty(simulation, name) == getproperty(expected, name)
@@ -1305,7 +1307,7 @@ end
 
             #The outputs are left out on the timesteps that the flags say, and their distributions aren't saved there
             (; actions, action_distributions, environment) = simulate_leaving_out(
-                LeavesOutputsOut{:separate_flags}(); who_starts, everything...
+                ChoosesAndRatesSometimes{:separate_flags}(); who_starts, everything...
             )
             for (t, (action, distribution)) in enumerate(zip(actions, action_distributions))
                 @test (action.first_choice === NoValue()) == iseven(t)
@@ -1319,7 +1321,7 @@ end
             #With one flag for both outputs, and an environment that gives every observation, the types are known and the loop doesn't allocate
             function simulate_on_rewards(rewards)
                 return simulate_session(
-                    LeavesOutputsOut{:one_flag}(),
+                    ChoosesAndRatesSometimes{:one_flag}(),
                     FixedObservationsEnvironment((; reward=rewards));
                     n_steps=length(rewards),
                     cognitive_parameters=(; learning_rate=0.3),
@@ -3252,7 +3254,7 @@ end
 
     @testset "An output that the model leaves out is NoValue, which the next timestep receives" begin
         agent = InstantiatedModel(
-            LeavesOutputsOut{:separate_flags}(),
+            ChoosesAndRatesSometimes{:separate_flags}(),
             (; learning_rate=0.3);
             save_trajectories=SaveTrajectories(SaveEverything()),
         )
@@ -3267,7 +3269,7 @@ end
 
         #On a timestep of its own too
         output, state, parameters_valid = simulate_timestep(
-            LeavesOutputsOut{:one_flag}(),
+            ChoosesAndRatesSometimes{:one_flag}(),
             (; reward=1.0);
             parameters=(; learning_rate=0.3),
             previous_state=(; expected_reward=0.5, n_timesteps=1),

@@ -8,11 +8,13 @@ Turing.jl model which runs timestep `t` of a session from `previous`, the values
 timestep before, and returns the values of this one: what the next one starts from, together
 with what the session saves and scores. They are arranged as a simulation arranges them. The
 cognitive model's are at the top: its `state`, the `observation` it received, its `action`,
-the `action_distribution` it gave, and `actions_to_condition_on_at_timestep`, together with
+the `action_distribution` it gave, with `no_action`, the `no_output` of its
+[`ModelOutput`](@ref), and `actions_to_condition_on_at_timestep`, together with
 `parameters_valid`, whether the parameters of both models are valid on this timestep, as
 [`combine_parameters_valid`](@ref) combines them. The environment's are under
 `environment`, in its own names: its `state`, its `observation`, the `action` it received,
-the `observation_distribution` it gave, and `observations_to_condition_on_at_timestep`.
+the `observation_distribution` it gave, with `no_observation`, the `no_output` of its
+`ModelOutput`, and `observations_to_condition_on_at_timestep`.
 Without an environment, `environment` only has a `state`, which is `nothing`.
 
 Each model runs as [`turing_run_timestep_one_model`](@ref), the environment's under the
@@ -68,6 +70,7 @@ Turing.@model function turing_run_timestep_both_models(
         build_named_entry(Val(:action), cognitive.output),
         (;
             action_distribution=cognitive.output_distribution,
+            no_action=cognitive.no_output,
             actions_to_condition_on_at_timestep=cognitive.outputs_to_condition_on,
             parameters_valid=cognitive.parameters_valid,
             environment=(; state=nothing),
@@ -108,8 +111,7 @@ Turing.@model function turing_run_timestep_both_models(
             ),
             false,
         )
-        environment_observation = environment.output
-        observation = map_names(environment_observation, session_info.observation_map)
+        observation = map_names(environment.output, session_info.observation_map)
     else
         observation = previous.observation
     end
@@ -133,9 +135,6 @@ Turing.@model function turing_run_timestep_both_models(
         ),
         false,
     )
-    action = cognitive.output
-    environment_action = map_names(action, session_info.action_map)
-
     #When the agent starts, the environment responds to the action, as the action map passes it on, with the next observation in its own names
     if who_starts isa AgentStarts
         environment ~ to_submodel(
@@ -143,7 +142,7 @@ Turing.@model function turing_run_timestep_both_models(
                 turing_run_timestep_one_model(
                     session_info.environment,
                     ModelContext(
-                        environment_action,
+                        map_names(cognitive.output, session_info.action_map),
                         previous.environment.state,
                         previous.environment.observation,
                         environment_parameters,
@@ -159,35 +158,10 @@ Turing.@model function turing_run_timestep_both_models(
             ),
             false,
         )
-        environment_observation = environment.output
-        observation = map_names(environment_observation, session_info.observation_map)
     end
 
-    #Collect the environment's values, in its own names. The observations and the actions can have one of two types, so they go in through build_named_entry
-    environment_timestep_values = merge(
-        (; state=environment.new_state),
-        build_named_entry(Val(:observation), environment_observation),
-        build_named_entry(Val(:action), environment_action),
-        (;
-            observation_distribution=environment.output_distribution,
-            observations_to_condition_on_at_timestep=environment.outputs_to_condition_on,
-        ),
-    )
-
-    #Collect the cognitive model's values at the top, with the environment's under environment
-    return merge(
-        (; state=cognitive.new_state),
-        build_named_entry(Val(:observation), observation),
-        build_named_entry(Val(:action), action),
-        (;
-            action_distribution=cognitive.output_distribution,
-            actions_to_condition_on_at_timestep=cognitive.outputs_to_condition_on,
-            parameters_valid=combine_parameters_valid(
-                cognitive.parameters_valid, environment.parameters_valid
-            ),
-        ),
-        build_named_entry(Val(:environment), environment_timestep_values),
-    )
+    #Collect the cognitive model's values at the top, with the environment's under environment, in its own names
+    return collect_fitted_timestep_values(session_info, cognitive, environment)
 end
 
 #The row is read here, since it can have one of several types when the data holds a marker, which the compiler splits within a function but not across a model's arguments
@@ -202,10 +176,11 @@ rows in `row_type`, the [`RowType`](@ref) from the session's [`SessionInfo`](@re
 has values, imputed from what the model gave where they are [`ImputedMissingValue`](@ref),
 as [`turing_impute_missing_values`](@ref) does, and are the marker that the data has for
 them otherwise, such as `UnimputedMissingValue()` or `NoValue()`. It returns the output, the
-model's new state, the distribution it gave for the output and which outputs to condition on
-at the timestep, as [`find_outputs_to_condition_on`](@ref) gives it, so that their values
-can be scored against the distributions at the end of the session, and whether the model's
-parameters are valid, as it gave it in its [`ModelOutput`](@ref). The new state is what
+model's new state, the distribution it gave for the output, with the `no_output` of its
+[`ModelOutput`](@ref), and which outputs to condition on at the timestep, as
+[`find_outputs_to_condition_on`](@ref) gives it, so that their values can be scored against
+the distributions at the end of the session, and whether the model's parameters are valid,
+as it gave it in its `ModelOutput`. The new state is what
 [`state_after_outputs`](@ref) gives once the outputs are known. When the model is a
 selection of models whose selected model the fit sums out, the logarithm of the probability
 in the [`LogProbabilityOfValidModels`](@ref) that it gives for `parameters_valid` is added
@@ -233,7 +208,10 @@ Turing.@model function turing_run_timestep_one_model(
     if has_missing_value(statuses, data_output)
         output ~ to_submodel(
             turing_impute_missing_values(
-                statuses, data_output, model_output.output_distribution
+                statuses,
+                data_output,
+                model_output.output_distribution,
+                model_output.no_output,
             ),
             false,
         )
@@ -243,7 +221,11 @@ Turing.@model function turing_run_timestep_one_model(
 
     #Find which outputs have values in the data to condition on, which the session scores against the distributions the model gave, all at once at its end
     outputs_to_condition_on = find_outputs_to_condition_on(
-        statuses, data_output, model_output.output_distribution, model
+        statuses,
+        data_output,
+        model_output.output_distribution,
+        model_output.no_output,
+        model,
     )
 
     #A state which depends on the outputs once they are known, as the posterior probability of each model of a selection whose selected model the fit sums out, is updated with them
@@ -257,6 +239,7 @@ Turing.@model function turing_run_timestep_one_model(
         (;
             new_state=new_state,
             output_distribution=model_output.output_distribution,
+            no_output=model_output.no_output,
             outputs_to_condition_on=outputs_to_condition_on,
             parameters_valid=model_output.parameters_valid,
         ),

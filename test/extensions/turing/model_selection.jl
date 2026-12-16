@@ -1638,7 +1638,7 @@ end
                 ),
             )
             model = extension.turing_impute_missing_values(
-                statuses_of_values(data), data, outputs
+                statuses_of_values(data), data, outputs, EveryOutputGiven()
             )
             variables = collect(keys(rand(Xoshiro(1), model)))
             variable_named(name) =

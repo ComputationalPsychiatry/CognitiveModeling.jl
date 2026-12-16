@@ -100,4 +100,30 @@ using CognitiveModeling:
             outputs, (; choice=true), Val(SaveEverything())
         ) === (; choice=NoValue(), rating=0.2, bet=0.4)
     end
+
+    @testset "Whether a single output is left out, and what a missing value of one that is left out becomes" begin
+        leaves_out = CognitiveModeling.leaves_out
+        @test !leaves_out(EveryOutputGiven(), :choice)
+        @test leaves_out(true, :choice) && !leaves_out(false, :choice)
+        @test leaves_out((; choice=true, bet=false), :choice)
+        @test !leaves_out((; choice=true, bet=false), :bet)
+        @test !leaves_out((; choice=true, bet=false), :rating)
+
+        #One flag for every output is read first, and then no single output is left out
+        @test CognitiveModeling.leaves_out_every_output(true)
+        for no_output in (false, EveryOutputGiven(), (; choice=true))
+            @test !CognitiveModeling.leaves_out_every_output(no_output)
+        end
+        @test CognitiveModeling.flags_of_single_outputs(false) === EveryOutputGiven()
+        for no_output in (EveryOutputGiven(), (; choice=true))
+            @test CognitiveModeling.flags_of_single_outputs(no_output) === no_output
+        end
+
+        #A value that would be sampled becomes NoValue, and a marker that a model receives stays
+        value_left_out = CognitiveModeling.value_left_out
+        for value in (0.5, ImputedMissingValue(), SimulatedMissingValue(), NoValue())
+            @test value_left_out(value) === NoValue()
+        end
+        @test value_left_out(UnimputedMissingValue()) === UnimputedMissingValue()
+    end
 end

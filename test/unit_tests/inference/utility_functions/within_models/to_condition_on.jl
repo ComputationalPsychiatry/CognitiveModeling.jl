@@ -59,7 +59,7 @@
         )
         find_outputs(data, distributions, model) =
             CognitiveModeling.find_outputs_to_condition_on(
-                statuses_of(data), data, distributions, model
+                statuses_of(data), data, distributions, EveryOutputGiven(), model
             )
         @test find_outputs((; choice=0.5, bet=NoValue()), distributions, ScoringModel()) ===
             (; choice=true, bet=false)
@@ -69,11 +69,29 @@
             ScoringModel(),
         ) === (; choice=false, bet=false)
         @test CognitiveModeling.find_outputs_to_condition_on(
-            (), (;), (;), ScoringModel()
+            (), (;), (;), EveryOutputGiven(), ScoringModel()
         ) === (;)
         @test_throws "A cognitive model of type ScoringModel gave no output bet on a timestep where the data has 2.0 for it." find_outputs(
             (; choice=0.5, bet=2.0), distributions, ScoringModel()
         )
+
+        #The same error for an output that the model leaves out, with one flag or with one of its own, and none without a value in the data for it
+        both_given = (; choice=NormalByHand(0.0, 1.0), bet=NormalByHand(0.0, 1.0))
+        find_outputs_left_out(data, no_output) =
+            CognitiveModeling.find_outputs_to_condition_on(
+                statuses_of(data), data, both_given, no_output, ScoringModel()
+            )
+        for no_output in (true, (; bet=true))
+            @test_throws "gave no output bet on a timestep where the data has 2.0 for it." find_outputs_left_out(
+                (; choice=NoValue(), bet=2.0), no_output
+            )
+            @test find_outputs_left_out((; choice=NoValue(), bet=NoValue()), no_output) ===
+                (; choice=false, bet=false)
+        end
+        @test find_outputs_left_out((; choice=0.5, bet=2.0), false) ===
+            (; choice=true, bet=true)
+        @test find_outputs_left_out((; choice=0.5, bet=NoValue()), (; bet=true)) ===
+            (; choice=true, bet=false)
 
         #A value that is imputed or simulated has a filler in the row, which isn't a value to condition on, also where the model gave nothing
         to_impute = RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE)
@@ -82,10 +100,18 @@
         )
         in_data = RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_IN_DATA)
         @test CognitiveModeling.find_outputs_to_condition_on(
-            (to_impute, to_simulate), (; choice=0.5, bet=2.0), distributions, ScoringModel()
+            (to_impute, to_simulate),
+            (; choice=0.5, bet=2.0),
+            distributions,
+            EveryOutputGiven(),
+            ScoringModel(),
         ) === (; choice=false, bet=false)
         @test CognitiveModeling.find_outputs_to_condition_on(
-            (in_data, to_impute), (; choice=0.5, bet=2.0), distributions, ScoringModel()
+            (in_data, to_impute),
+            (; choice=0.5, bet=2.0),
+            distributions,
+            EveryOutputGiven(),
+            ScoringModel(),
         ) === (; choice=true, bet=false)
 
         #A value with a status is one to condition on only when it is in the data, and isn't a marker of another kind

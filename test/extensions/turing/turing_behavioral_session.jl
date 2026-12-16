@@ -495,6 +495,64 @@ function CognitiveModeling.attribute_names(environment::RewardsAfterFirstChoice)
     return ModelAttributes(; parameters=(), states=(), inputs=:choice, outputs=:reward)
 end
 
+#Another model, cognitive or an environment, with NoValue() for the outputs that it leaves out with no_output, to compare the two ways of leaving an output out
+function with_no_value_for_outputs_left_out(output::ModelOutput)
+    return ModelOutput(
+        CognitiveModeling.given_distributions(output.output_distribution, output.no_output),
+        output.new_state,
+    )
+end
+struct GivesNoValueInstead{Tmodel} <: AbstractCognitiveModel
+    model::Tmodel
+end
+struct GivesNoValueInsteadEnvironment{Tmodel} <: AbstractEnvironmentModel
+    model::Tmodel
+end
+for type in (:GivesNoValueInstead, :GivesNoValueInsteadEnvironment)
+    @eval begin
+        function CognitiveModeling.initialize_state(
+            model::$type, context::InitializationContext
+        )
+            return initialize_state(model.model, context)
+        end
+        function CognitiveModeling.timestep_model(model::$type, context::ModelContext)
+            return with_no_value_for_outputs_left_out(timestep_model(model.model, context))
+        end
+        function CognitiveModeling.attribute_names(model::$type)
+            return CognitiveModeling.attribute_names(model.model)
+        end
+    end
+end
+
+#Gives as many ratings as its parameter n_ratings says in its type, around a parameter, and leaves some of them out on every second timestep, with a flag for each of those
+struct ManyRatings{N} <: AbstractCognitiveModel end
+rating_names(::ManyRatings{N}) where {N} = ntuple(index -> Symbol(:rating_, index), Val(N))
+function CognitiveModeling.initialize_state(
+    model::ManyRatings, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(
+    model::ManyRatings{N}, context::ModelContext
+) where {N}
+    n_timesteps = context.previous_state.n_timesteps + 1
+    names = rating_names(model)
+    return ModelOutput(
+        NamedTuple{names}(
+            ntuple(index -> Normal(context.parameters.mean_rating + index, 1.0), Val(N))
+        ),
+        (; n_timesteps);
+        no_output=NamedTuple{(first(names), last(names))}((
+            iseven(n_timesteps), iseven(n_timesteps)
+        )),
+    )
+end
+function CognitiveModeling.attribute_names(model::ManyRatings)
+    return ModelAttributes(;
+        parameters=:mean_rating, states=:n_timesteps, inputs=(), outputs=rating_names(model)
+    )
+end
+
 #The log density of the choices in the data of a Rescorla-Wagner session, and the saved states, by hand
 function session_by_hand(rewards, choices, learning_rate, inverse_temperature, who_starts)
     V = 0.5
@@ -991,7 +1049,7 @@ end
             choice=Bernoulli(0.5), confidence=Normal(0.5, 1.0), report=Normal(1.0, 0.5)
         )
         values_of_timestep = extension.turing_impute_missing_values(
-            statuses_of_values(data), data, distributions
+            statuses_of_values(data), data, distributions, EveryOutputGiven()
         )
         result = JET.report_opt(
             rand,
@@ -1112,14 +1170,14 @@ end
 
         #Nothing is sampled when every value is in the data, which is returned with its values
         all_in_data = extension.turing_impute_missing_values(
-            (in_data, in_data, in_data), data, distributions
+            (in_data, in_data, in_data), data, distributions, EveryOutputGiven()
         )
         @test isempty(keys(rand(Xoshiro(1), all_in_data)))
         @test all_in_data() === data
 
         #A value to impute and a value to simulate are latent variables under their names, whatever the data has in their place
         model = extension.turing_impute_missing_values(
-            (in_data, to_impute, to_simulate), data, distributions
+            (in_data, to_impute, to_simulate), data, distributions, EveryOutputGiven()
         )
         @test collect(keys(rand(Xoshiro(1), model))) ==
             [@varname(confidence.imputed), @varname(report.simulated)]
@@ -1133,6 +1191,7 @@ end
             (in_data, to_impute, to_simulate),
             (; choice=true, confidence=-9.0, report=77.0),
             distributions,
+            EveryOutputGiven(),
         )
         @test logjoint(other_fillers, given) == logjoint(model, given)
         @test returned(other_fillers, given) === returned(model, given)
@@ -1146,6 +1205,7 @@ end
             ),
             data,
             distributions,
+            EveryOutputGiven(),
         )
         @test collect(keys(rand(Xoshiro(1), one_imputed))) == [@varname(confidence.imputed)]
         result = JET.report_opt(
@@ -1164,6 +1224,7 @@ end
             ),
             (; choice=true, confidence=0.1, report=UnimputedMissingValue()),
             (; choice=Deterministic(false), confidence=NoValue(), report=Normal(1.0, 0.5)),
+            EveryOutputGiven(),
         )
         @test isempty(keys(rand(Xoshiro(1), without_randomness)))
         @test without_randomness() ===
@@ -1174,6 +1235,7 @@ end
             (in_data, in_data),
             (; choice=true, confidence=0.1),
             (; choice=Deterministic(false), confidence=NoValue()),
+            EveryOutputGiven(),
         )
         @test kept() === (; choice=true, confidence=0.1)
     end
@@ -1262,7 +1324,7 @@ end
         )
         distributions = NamedTuple{names}(ntuple(index -> Normal(index, 1.0), n_values))
         model = extension.turing_impute_missing_values(
-            statuses_of_values(data), data, distributions
+            statuses_of_values(data), data, distributions, EveryOutputGiven()
         )
 
         #A latent variable for each of the two, named after its value
@@ -1996,6 +2058,216 @@ end
                 ).saved_trajectories,
             ).states[2:end]
         ] == fill(0.25, 4)
+    end
+
+    @testset "A session whose models leave outputs out with no_output is the same as one whose models give NoValue for them: its log density and gradient, its variables and what it saves" begin
+        DynamicPPL = Turing.DynamicPPL
+        cognitive_parameters = (; learning_rate=0.3, inverse_temperature=2.0, noise=0.5)
+        environment_parameters = (; reward_probability=0.8, noise=0.2, bonus_size=0.5)
+
+        #The log density and its gradient at given values of the variables, as a sampler evaluates them
+        function log_density_and_gradient_of(model, x)
+            log_density_function = DynamicPPL.LogDensityFunction(
+                model, DynamicPPL.getlogjoint_internal; adtype=AutoForwardDiff()
+            )
+            return DynamicPPL.LogDensityProblems.logdensity_and_gradient(
+                log_density_function, x
+            )
+        end
+
+        for (cognitive_left_out, environment_left_out) in (
+            (2, 3),
+            ((; choice=2, confidence=3), (; bonus=3)),
+            ((; choice=2, confidence=3, report=2), (; reward=2, cue=3, bonus=2)),
+        )
+            model = LeavesOutputsOut(ManyAttributes(DistributionsJl()), cognitive_left_out)
+            environment = LeavesOutputsOutEnvironment(
+                ManyAttributesEnvironment(DistributionsJl()), environment_left_out
+            )
+
+            #Six timesteps, with NoValue in the data where an output is left out
+            simulation = simulate_session(
+                model,
+                environment;
+                n_steps=6,
+                cognitive_parameters,
+                environment_parameters,
+                who_starts=EnvironmentStarts(),
+                rng=Xoshiro(3),
+                save_cognitive_trajectories=SaveTrajectories(;
+                    inputs=SaveEverything(), outputs=SaveEverything()
+                ),
+            )
+            columns(rows, names) =
+                NamedTuple{names}(map(name -> Any[row[name] for row in rows], names))
+            observations = columns(simulation.observations, (:reward, :cue, :bonus))
+            actions = columns(simulation.actions, (:choice, :confidence, :report))
+
+            #A confidence that is missing where it is given, and all that can be imputed missing on the timesteps where it is left out
+            for with_missing in ((;), (; confidence=(1, 3, 6), report=(4, 5, 6)))
+                for (name, timesteps) in pairs(with_missing), t in timesteps
+                    actions[name][t] = missing
+                end
+
+                #The session with each way of leaving an output out
+                sessions = map((
+                    (model, environment),
+                    (
+                        GivesNoValueInstead(model),
+                        GivesNoValueInsteadEnvironment(environment),
+                    ),
+                )) do (cognitive_model, environment_model)
+                    session_for_test(
+                        cognitive_model,
+                        cognitive_parameters,
+                        observations,
+                        actions;
+                        environment=environment_model,
+                        include_environment=true,
+                        environment_parameters,
+                        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+                        save_environment_trajectories=SaveTrajectories(SaveEverything()),
+                    )
+                end
+                values = map(session -> rand(Xoshiro(1), session), sessions)
+                @test keys(first(values)) == keys(last(values))
+                @test isequal(first(values), last(values))
+                @test isempty(keys(first(values))) == isempty(with_missing)
+
+                #The log density and its gradient
+                x = collect(range(0.1, 0.9; length=length(keys(first(values)))))
+                @test isfinite(logjoint(first(sessions), first(values)))
+                @test logjoint(first(sessions), first(values)) ==
+                    logjoint(last(sessions), first(values))
+                if !isempty(x)
+                    @test log_density_and_gradient_of(first(sessions), x) ==
+                        log_density_and_gradient_of(last(sessions), x)
+                end
+
+                #What is saved, with NoValue for the outputs that are left out, and for their distributions
+                saved, saved_of_other = map(
+                    session -> returned(session, first(values)).saved_trajectories, sessions
+                )
+                for trajectory in (:states, :observations, :actions, :action_distributions)
+                    @test isequal(
+                        collect(getproperty(saved, trajectory)),
+                        collect(getproperty(saved_of_other, trajectory)),
+                    )
+                end
+                for trajectory in
+                    (:states, :observations, :actions, :observation_distributions)
+                    @test isequal(
+                        collect(getproperty(saved.environment, trajectory)),
+                        collect(getproperty(saved_of_other.environment, trajectory)),
+                    )
+                end
+                @test saved.actions[6].confidence === NoValue()
+                @test saved.action_distributions[6].confidence === NoValue()
+            end
+        end
+    end
+
+    @testset "A missing value of an output that is left out with no_output has no variable, also with more outputs than have a method with a statement for each" begin
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+        for n_ratings in (2, extension.MOST_VALUES_WRITTEN_OUT + 1)
+            model = ManyRatings{n_ratings}()
+            names = rating_names(model)
+
+            #Every rating is missing on both timesteps, and the model leaves out the first and the last on the second
+            actions = NamedTuple{names}(ntuple(_ -> [missing, missing], n_ratings))
+            for (impute_missing_actions, marker) in
+                ((true, NoValue()), (false, UnimputedMissingValue()))
+                session = session_for_test(
+                    model,
+                    (; mean_rating=0.5),
+                    (;),
+                    actions;
+                    impute_missing_actions,
+                    save_cognitive_trajectories=SaveTrajectories(;
+                        outputs=SaveEverything()
+                    ),
+                )
+                values = rand(Xoshiro(1), session)
+                expected_variables = if impute_missing_actions
+                    vcat(
+                        ["timesteps[1].$name.imputed" for name in names],
+                        ["timesteps[2].$name.imputed" for name in names[2:(end - 1)]],
+                    )
+                else
+                    String[]
+                end
+                @test Set(string.(keys(values))) == Set(expected_variables)
+                last_actions = returned(session, values).saved_trajectories.actions[2]
+                @test first(last_actions) === last(last_actions) === marker
+                @test n_ratings == 2 ||
+                    (last_actions[2] isa Float64) == impute_missing_actions
+            end
+        end
+    end
+
+    @testset "A value in the data for an output that is left out with no_output is an error" begin
+        rewards = (; reward=[true, false, true, true])
+        for left_out in (2, (; choice=2))
+            model = LeavesOutputsOut(Baseline(DistributionsJl()), left_out)
+            session(choice) =
+                session_for_test(model, SESSION_PARAMETERS, rewards, (; choice))
+            @test isfinite(logjoint(session([true, NoValue(), false, NoValue()]), (;)))
+            @test_throws "gave no output choice on a timestep where the data has true for it." logjoint(
+                session([true, true, false, NoValue()]), (;)
+            )
+        end
+        environment = LeavesOutputsOutEnvironment(BaselineEnvironment(DistributionsJl()), 2)
+        @test_throws "gave no output reward on a timestep where the data has false for it." logjoint(
+            session_for_test(
+                Baseline(DistributionsJl()),
+                SESSION_PARAMETERS,
+                rewards,
+                (; choice=[true, true, false, true]);
+                environment,
+                include_environment=true,
+                environment_parameters=(; reward_probability=0.8),
+            ),
+            (;),
+        )
+    end
+
+    @testset "A session whose model leaves out every output together, with one flag, calls nothing whose type the compiler doesn't know in its log density" begin
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+        DynamicPPL = Turing.DynamicPPL
+
+        #Three outputs, left out on every second timestep, which is missing or NoValue in the data, with the environment in the session, and a confidence that is imputed
+        function session_with(n_timesteps, value_left_out)
+            column(value) = Any[isodd(t) ? value : value_left_out for t in 1:n_timesteps]
+            confidence = column(0.6)
+            confidence[3] = missing
+            return session_for_test(
+                LeavesOutputsOut(ManyAttributes(DistributionsJl()), 2),
+                (; learning_rate=0.3, inverse_temperature=2.0, noise=0.5),
+                (;
+                    reward=fill(true, n_timesteps),
+                    cue=fill(0.2, n_timesteps),
+                    bonus=fill(0.1, n_timesteps),
+                ),
+                (; choice=column(true), confidence, report=column(1.0));
+                environment=ManyAttributesEnvironment(DistributionsJl()),
+                include_environment=true,
+                environment_parameters=(;
+                    reward_probability=0.8, noise=0.2, bonus_size=0.5
+                ),
+            )
+        end
+        for value_left_out in (NoValue(), missing)
+            session = session_with(4, value_left_out)
+            log_density_function = DynamicPPL.LogDensityFunction(
+                session, DynamicPPL.getlogjoint_internal
+            )
+            result = JET.report_opt(
+                DynamicPPL.LogDensityProblems.logdensity,
+                (typeof(log_density_function), Vector{Float64});
+                target_modules=(CognitiveModeling, extension),
+            )
+            @test isempty(JET.get_reports(result))
+        end
     end
 
     @testset "A session whose parameters turn invalid gives a log density of -Inf, ends before that timestep, and scores nothing" begin

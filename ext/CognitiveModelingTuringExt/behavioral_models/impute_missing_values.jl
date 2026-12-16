@@ -2,7 +2,7 @@
 
 #Which values are missing is read from their statuses while the model runs, and not from the types of the data, so that the outputs of a timestep have one type whichever of them are sampled, and a session with values missing in several columns has timesteps of one type. Only a value that is sampled has a model of its own: an evaluation at given values of the variables, such as returned, goes through all of those values for each argument of every model that is called
 """
-    turing_impute_missing_values(statuses, data, distributions)
+    turing_impute_missing_values(statuses, data, distributions, no_output)
 
 Turing.jl model which fills in the outputs of one model on one timestep where a value is
 missing: each value of `data`, the row of the timestep from [`select_row_values`](@ref),
@@ -10,11 +10,13 @@ which is to be sampled by its status in `statuses`, from [`statuses_of_row`](@re
 [`is_value_to_sample`](@ref) says, is sampled with [`turing_impute_value`](@ref), from the
 distribution the model gives for it in `distributions`, under its name, so that it is a
 latent variable such as `choice.imputed` or `choice.simulated`, and the rest are taken from
-the data. Each value is filled in by a statement of its own, in a method for each number of
-values up to [`MOST_VALUES_WRITTEN_OUT`](@ref), and with more values by
-[`turing_impute_values_in_turn`](@ref). For an environment it runs under the prefix
-`environment`, so that an observation and an action with the same name get a latent variable
-each.
+the data. An output that the model leaves out on the timestep, as `no_output` of its
+[`ModelOutput`](@ref) says, is [`NoValue`](@ref) instead, without a variable, as
+[`value_left_out`](@ref) gives it. Each value is filled in by a statement of its own, in a
+method for each number of values up to [`MOST_VALUES_WRITTEN_OUT`](@ref), and with more
+values by [`turing_impute_values_in_turn`](@ref). For an environment it runs under the
+prefix `environment`, so that an observation and an action with the same name get a latent
+variable each.
 
 The outputs of a [`ModelSelection`](@ref) whose selected model a fit sums out, and whose
 models give more than one output, are from the same model on a timestep, so each of those
@@ -28,8 +30,13 @@ as [`log_weights_given_data`](@ref) and [`add_known_value`](@ref) give them, whi
 [`turing_run_timestep_one_model`](@ref), on the timesteps where a value is missing.
 """
 Turing.@model function turing_impute_missing_values(
-    statuses::Tuple, data::NamedTuple{names}, distributions
+    statuses::Tuple, data::NamedTuple{names}, distributions, no_output
 ) where {names}
+
+    #Nothing is sampled for a model that leaves out every output
+    if leaves_out_every_output(no_output)
+        return map(value_left_out, data)
+    end
 
     #More values than have a method with a statement for each are filled in one after another
     output ~ to_submodel(
@@ -37,6 +44,7 @@ Turing.@model function turing_impute_missing_values(
             statuses,
             data,
             distributions,
+            flags_of_single_outputs(no_output),
             log_weights_given_data(statuses, data, distributions),
         ),
         false,
@@ -57,11 +65,15 @@ for n_values_written_out in 1:MOST_VALUES_WRITTEN_OUT
     indices = 1:n_values_written_out
     filled_in_values = [Symbol(:value_, index) for index in indices]
 
-    #A value is sampled under its name when it is missing, from its distribution with the weights, which the values after it are then given too, and taken from the data otherwise
+    #A value is sampled under its name when it is missing, from its distribution with the weights, which the values after it are then given too, unless the model leaves the output out, and taken from the data otherwise
     statements = map(indices) do index
         value = filled_in_values[index]
         return quote
-            if is_value_to_sample(statuses[$index], data[$index])
+            if !is_value_to_sample(statuses[$index], data[$index])
+                $value = data[$index]
+            elseif leaves_out(single_flags, names[$index])
+                $value = value_left_out(data[$index])
+            else
                 $value ~ to_submodel(
                     prefix(
                         turing_impute_value(
@@ -80,8 +92,6 @@ for n_values_written_out in 1:MOST_VALUES_WRITTEN_OUT
                     $value,
                     getproperty(distributions, names[$index]),
                 )
-            else
-                $value = data[$index]
             end
         end
     end
@@ -90,7 +100,14 @@ for n_values_written_out in 1:MOST_VALUES_WRITTEN_OUT
         statuses::NTuple{$n_values_written_out,RowValueStatus},
         data::NamedTuple{names,<:NTuple{$n_values_written_out,Any}},
         distributions,
+        no_output,
     ) where {names}
+
+        #Nothing is sampled for a model that leaves out every output, and otherwise only the flags of single outputs are left to read
+        if leaves_out_every_output(no_output)
+            return map(value_left_out, data)
+        end
+        single_flags = flags_of_single_outputs(no_output)
 
         #The weights of the models of a mixture given the values of the timestep that are in the data
         log_weights = log_weights_given_data(statuses, data, distributions)
@@ -104,25 +121,31 @@ for n_values_written_out in 1:MOST_VALUES_WRITTEN_OUT
 end
 
 """
-    turing_impute_values_in_turn(statuses, data, distributions, log_weights)
+    turing_impute_values_in_turn(statuses, data, distributions, single_flags,
+                                 log_weights)
 
 Turing.jl model which fills in the outputs of one model on one timestep as
 [`turing_impute_missing_values`](@ref) does, for more values than have a method with a
 statement for each there. It fills in the first value, from its distribution with
 `log_weights`, the weights of the models of a [`ModelSelection`](@ref) as
-[`log_weights_given_data`](@ref) gives them, when it is missing, and calls itself for the
-values after the first, which are given the first too when it was sampled. The compiler
+[`log_weights_given_data`](@ref) gives them, when it is missing and the model gives the
+output, as `single_flags` from [`flags_of_single_outputs`](@ref) says, and calls itself for
+the values after the first, which are given the first too when it was sampled. The compiler
 doesn't follow a model which calls itself, so a session with that many outputs looks up what
 to call on every timestep while it runs. Used by `turing_impute_missing_values`.
 """
 Turing.@model function turing_impute_values_in_turn(
-    statuses::Tuple, data::NamedTuple{names}, distributions, log_weights
+    statuses::Tuple, data::NamedTuple{names}, distributions, single_flags, log_weights
 ) where {names}
     name = first(names)
     output = getproperty(distributions, name)
 
-    #The first value, sampled under its name when it is missing, from its distribution with the weights, which the values after it are then given too
-    if is_value_to_sample(first(statuses), first(data))
+    #The first value, sampled under its name when it is missing, from its distribution with the weights, which the values after it are then given too, unless the model leaves the output out
+    if !is_value_to_sample(first(statuses), first(data))
+        value = first(data)
+    elseif leaves_out(single_flags, name)
+        value = value_left_out(first(data))
+    else
         value ~ to_submodel(
             prefix(
                 turing_impute_value(
@@ -135,14 +158,12 @@ Turing.@model function turing_impute_values_in_turn(
         log_weights = add_known_value(
             log_weights, is_value_to_condition_on(value), value, output
         )
-    else
-        value = first(data)
     end
 
     #The rest of the data
     rest ~ to_submodel(
         turing_impute_values_in_turn(
-            Base.tail(statuses), Base.tail(data), distributions, log_weights
+            Base.tail(statuses), Base.tail(data), distributions, single_flags, log_weights
         ),
         false,
     )
@@ -150,7 +171,7 @@ Turing.@model function turing_impute_values_in_turn(
 end
 
 Turing.@model function turing_impute_values_in_turn(
-    statuses::Tuple{}, data::NamedTuple{()}, distributions, log_weights
+    statuses::Tuple{}, data::NamedTuple{()}, distributions, single_flags, log_weights
 )
     return (;)
 end

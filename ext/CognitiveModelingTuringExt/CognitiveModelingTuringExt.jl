@@ -58,6 +58,7 @@ using CognitiveModeling:
     statuses_of_row,
     build_named_entry,
     build_named_values,
+    collect_fitted_timestep_values,
     has_missing_value
 using CognitiveModeling:
     select_timestep_values_to_save,
@@ -101,6 +102,8 @@ using CognitiveModeling: complete_initial_state, submodels, submodel_state_names
 using CognitiveModeling: with_selection_states_saved
 using CognitiveModeling: push_value!, is_value_to_condition_on
 using CognitiveModeling: RowValueStatus, is_value_to_sample, is_value_to_simulate
+using CognitiveModeling:
+    leaves_out, leaves_out_every_output, flags_of_single_outputs, value_left_out
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
 using CognitiveModeling:

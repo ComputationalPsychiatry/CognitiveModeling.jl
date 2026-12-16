@@ -19,7 +19,6 @@ using CognitiveModeling:
     check_parameters_in_domains,
     check_model_output,
     parameters_are_valid,
-    combine_parameters_valid,
     masks_flag,
     masks_bool,
     map_names,
@@ -34,7 +33,12 @@ using CognitiveModeling:
     statuses_of_row,
     is_value_to_sample,
     build_named_entry,
+    collect_fitted_timestep_values,
     has_missing_value,
+    leaves_out,
+    leaves_out_every_output,
+    flags_of_single_outputs,
+    value_left_out,
     action_names_to_condition_on,
     observation_names_to_condition_on,
     find_outputs_to_condition_on,
@@ -868,6 +872,7 @@ function run_timestep_both_models_by_hand(
         build_named_entry(Val(:action), cognitive.output),
         (;
             action_distribution=cognitive.output_distribution,
+            no_action=cognitive.no_output,
             actions_to_condition_on_at_timestep=cognitive.outputs_to_condition_on,
             parameters_valid=cognitive.parameters_valid,
             environment=(; state=nothing),
@@ -898,7 +903,6 @@ function run_timestep_both_models_by_hand(
         cognitive = cognitive_timestep_by_hand(
             session_info, t, cognitive_parameters, observation, previous, evaluation
         )
-        environment_action = map_names(cognitive.output, session_info.action_map)
     else
         cognitive = cognitive_timestep_by_hand(
             session_info,
@@ -917,32 +921,10 @@ function run_timestep_both_models_by_hand(
             previous,
             evaluation,
         )
-        observation = map_names(environment.output, session_info.observation_map)
     end
 
-    #Collect the environment's values, in its own names, and the cognitive model's at the top
-    environment_timestep_values = merge(
-        (; state=environment.new_state),
-        build_named_entry(Val(:observation), environment.output),
-        build_named_entry(Val(:action), environment_action),
-        (;
-            observation_distribution=environment.output_distribution,
-            observations_to_condition_on_at_timestep=environment.outputs_to_condition_on,
-        ),
-    )
-    return merge(
-        (; state=cognitive.new_state),
-        build_named_entry(Val(:observation), observation),
-        build_named_entry(Val(:action), cognitive.output),
-        (;
-            action_distribution=cognitive.output_distribution,
-            actions_to_condition_on_at_timestep=cognitive.outputs_to_condition_on,
-            parameters_valid=combine_parameters_valid(
-                cognitive.parameters_valid, environment.parameters_valid
-            ),
-        ),
-        build_named_entry(Val(:environment), environment_timestep_values),
-    )
+    #Collect the cognitive model's values at the top, and the environment's under environment, in its own names
+    return collect_fitted_timestep_values(session_info, cognitive, environment)
 end
 
 function cognitive_timestep_by_hand(
@@ -996,16 +978,25 @@ function run_timestep_one_model_by_hand(
     data_output = select_row_values(data_columns, statuses, t, row_type)
     model_output = check_model_output(timestep_model(model, context), model)
     output = impute_by_hand(
-        statuses, data_output, model_output.output_distribution, evaluation
+        statuses,
+        data_output,
+        model_output.output_distribution,
+        model_output.no_output,
+        evaluation,
     )
     outputs_to_condition_on = find_outputs_to_condition_on(
-        statuses, data_output, model_output.output_distribution, model
+        statuses,
+        data_output,
+        model_output.output_distribution,
+        model_output.no_output,
+        model,
     )
     return merge(
         build_named_entry(Val(:output), output),
         (;
             new_state=model_output.new_state,
             output_distribution=model_output.output_distribution,
+            no_output=model_output.no_output,
             outputs_to_condition_on,
             parameters_valid=model_output.parameters_valid,
         ),
@@ -1014,22 +1005,35 @@ end
 
 ## Imputing the values that are missing in the data ##
 
-function impute_by_hand(statuses, data, distributions, evaluation)
+function impute_by_hand(statuses, data, distributions, no_output, evaluation)
     has_missing_value(statuses, data) || return data
-    return impute_each_by_hand(statuses, data, distributions, evaluation)
+    leaves_out_every_output(no_output) && return map(value_left_out, data)
+    return impute_each_by_hand(
+        statuses, data, distributions, flags_of_single_outputs(no_output), evaluation
+    )
 end
-impute_each_by_hand(::Tuple{}, data::NamedTuple{()}, distributions, evaluation) = (;)
 function impute_each_by_hand(
-    statuses::Tuple, data::NamedTuple{names}, distributions, evaluation
+    ::Tuple{}, data::NamedTuple{()}, distributions, single_flags, evaluation
+)
+    return (;)
+end
+function impute_each_by_hand(
+    statuses::Tuple, data::NamedTuple{names}, distributions, single_flags, evaluation
 ) where {names}
     name = first(names)
-    value = impute_value_by_hand(
-        first(statuses), first(data), getproperty(distributions, name), evaluation
-    )
+    value =
+        if is_value_to_sample(first(statuses), first(data)) &&
+            leaves_out(single_flags, name)
+            value_left_out(first(data))
+        else
+            impute_value_by_hand(
+                first(statuses), first(data), getproperty(distributions, name), evaluation
+            )
+        end
     return merge(
         build_named_entry(Val(name), value),
         impute_each_by_hand(
-            Base.tail(statuses), Base.tail(data), distributions, evaluation
+            Base.tail(statuses), Base.tail(data), distributions, single_flags, evaluation
         ),
     )
 end

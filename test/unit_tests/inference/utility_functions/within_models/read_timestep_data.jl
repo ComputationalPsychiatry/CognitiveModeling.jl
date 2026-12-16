@@ -259,6 +259,9 @@
             is_value_to_sample, RowValueStatus{ImputedMissingValue}, Float64
         ) == Union{Float64,Int}
         @test answer_known(
+            is_value_to_sample, RowValueStatus{ImputedMissingValue}, NoValue
+        ) == Float64
+        @test answer_known(
             CognitiveModeling.is_value_to_simulate, RowValueStatus{ImputedMissingValue}
         ) == Float64
         @test answer_known(
@@ -337,5 +340,62 @@
             Tuple{RowValueStatus{Union{}},RowValueStatus{ImputedMissingValue}},
             typeof((; choice=true, report=1.0)),
         ) == Union{Float64,Int}
+    end
+
+    @testset "The values of a timestep are collected with the names of each model, and an action with two types gives them two types" begin
+        session_info = SessionInfo(
+            ScoringModel(),
+            (; reward=[1.0, 0.0]),
+            (; choice=[0.5, 1.0]);
+            who_starts=EnvironmentStarts(),
+        )
+
+        #What the timestep of each model gave, where the cognitive model can leave its action out
+        cognitive_with(no_output) = (;
+            new_state=(; n_timesteps=1),
+            output=(; choice=no_output ? NoValue() : 0.5),
+            output_distribution=(; choice=:normal),
+            no_output,
+            outputs_to_condition_on=(; choice=true),
+            parameters_valid=true,
+        )
+        environment = (;
+            new_state=(; level=2),
+            output=(; reward=0.0),
+            output_distribution=(; reward=:fixed),
+            no_output=EveryOutputGiven(),
+            outputs_to_condition_on=(; reward=false),
+            parameters_valid=false,
+        )
+
+        #The session passes the observation and the actions on under their own names
+        collect_values = CognitiveModeling.collect_fitted_timestep_values
+        @test collect_values(session_info, cognitive_with(true), environment) === (;
+            state=(; n_timesteps=1),
+            observation=(; reward=0.0),
+            action=(; choice=NoValue()),
+            action_distribution=(; choice=:normal),
+            no_action=true,
+            actions_to_condition_on_at_timestep=(; choice=true),
+            parameters_valid=false,
+            environment=(;
+                state=(; level=2),
+                observation=(; reward=0.0),
+                action=(; choice=NoValue()),
+                observation_distribution=(; reward=:fixed),
+                no_observation=EveryOutputGiven(),
+                observations_to_condition_on_at_timestep=(; reward=false),
+            ),
+        )
+
+        #One of two types for a caller whose action can have one of two
+        collect_with(cognitive) = collect_values(session_info, cognitive, environment)
+        types_of_cognitive = Union{
+            typeof(cognitive_with(true)),typeof(cognitive_with(false))
+        }
+        types = Base.uniontypes(
+            only(Base.return_types(collect_with, (types_of_cognitive,)))
+        )
+        @test length(types) == 2 && all(isconcretetype, types)
     end
 end

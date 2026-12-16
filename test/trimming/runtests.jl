@@ -99,9 +99,12 @@ const KNOWN_FAILURES = [
     ),
     (;
         name="Values that change type between timesteps",
-        reason="A model whose output is NoValue on some timesteps, or an environment that doesn't give every observation on every timestep, gives values of different types from one timestep to the next. The compiler then doesn't know the types of what the loop over the timesteps carries, and the calls with them are decided when the code runs",
+        reason="A model that gives NoValue in place of a distribution on some timesteps, or that leaves its outputs out with a no_output flag for each of several, gives values of different types from one timestep to the next, in more ways than the compiler follows. A simulation that saves outputs that are left out on some timesteps, also with one flag for every output, makes the vectors of what it saves of another type once one is left out. The compiler then doesn't know the types of what the loop over the timesteps carries, and the calls with them are decided when the code runs. A simulation of models that leave every output out together, with one flag, and that saves no outputs, can be trimmed",
         runs=in_both_orders(
             "OutputNotEveryTimestep",
+            "LeavesOutputsOut, one flag",
+            "LeavesOutputsOut, separate flags",
+            "Baseline with LeavesOutputsOutEnvironment",
             "Baseline with OutputNotEveryTimestepEnvironment",
             "Baseline with OutputNotEveryTimestepEnvironment saving the states only",
             "Baseline with fixed observations that aren't always given",

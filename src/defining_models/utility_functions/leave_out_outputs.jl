@@ -45,6 +45,45 @@ end
 end
 
 """
+    leaves_out(no_output, name)
+
+Return whether a model leaves out its output `name` on a timestep, as `no_output` of its
+[`ModelOutput`](@ref) says. Used by the timesteps of fitted sessions.
+"""
+leaves_out(::EveryOutputGiven, name::Symbol) = false
+leaves_out(no_output::Bool, name::Symbol) = no_output
+function leaves_out(no_output::NamedTuple, name::Symbol)
+    return haskey(no_output, name) && getproperty(no_output, name)
+end
+
+#One flag for every output is read once for the whole row, so that the compiler doesn't count a row for each combination of outputs that are left out, which never differ
+"""
+    leaves_out_every_output(no_output)
+    flags_of_single_outputs(no_output)
+
+Return whether a model leaves out every output on a timestep with one flag for all of them,
+and the flags that are then left to read, when it doesn't: those of a `NamedTuple`, and
+[`EveryOutputGiven`](@ref) otherwise. `no_output` is what the model gave in its
+[`ModelOutput`](@ref). Used by the timesteps of fitted sessions, for the values that are
+missing in the data.
+"""
+leaves_out_every_output(no_output) = false
+leaves_out_every_output(no_output::Bool) = no_output
+flags_of_single_outputs(no_output) = no_output
+flags_of_single_outputs(::Bool) = EveryOutputGiven()
+
+"""
+    value_left_out(data_value)
+
+Return the value of an output that a model leaves out on a timestep of a fitted session,
+where the data has `data_value` for it, as the session reads it: [`NoValue`](@ref), also for
+a value that the session would impute or simulate, and a marker for no value as it is. Used
+by the timesteps of fitted sessions, for the values that are missing in the data.
+"""
+value_left_out(data_value) = NoValue()
+value_left_out(no_value::AbstractNoValue) = no_value
+
+"""
     MOST_OUTPUTS_BRANCHED_OVER
 
 The largest number of outputs with a flag of their own for which

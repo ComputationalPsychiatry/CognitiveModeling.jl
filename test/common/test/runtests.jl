@@ -26,8 +26,10 @@ function log_likelihood_by_running(
             timestep_size=timestep_sizes[t],
             rng=Xoshiro(0),
         )
-        output_distribution =
-            timestep_model_with_latents(model, context, latents, t).output_distribution
+        output = timestep_model_with_latents(model, context, latents, t)
+        output_distribution = CognitiveModeling.given_distributions(
+            output.output_distribution, output.no_output
+        )
         for name in keys(output_distribution)
             distribution = output_distribution[name]
             distribution isa AbstractNoValue && continue

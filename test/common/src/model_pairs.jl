@@ -177,6 +177,23 @@ const MODEL_PAIRS = [
         environment_parameters=(; reward_probability=0.8),
     ),
     (;
+        name="LeavesOutputsOut, one flag",
+        model=distributions -> LeavesOutputsOut(Baseline(distributions), 2),
+        environment=BaselineEnvironment,
+        cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0),
+        environment_parameters=(; reward_probability=0.8),
+    ),
+    (;
+        name="LeavesOutputsOut, separate flags",
+        model=distributions ->
+            LeavesOutputsOut(ManyAttributes(distributions), (; choice=2, confidence=3)),
+        environment=distributions -> LeavesOutputsOutEnvironment(
+            ManyAttributesEnvironment(distributions), (; bonus=3)
+        ),
+        cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0, noise=0.2),
+        environment_parameters=(; reward_probability=0.8, noise=0.2, bonus_size=0.5),
+    ),
+    (;
         name="WithInvalidParameters",
         model=WithInvalidParameters,
         environment=BaselineEnvironment,
@@ -266,6 +283,14 @@ const MODEL_PAIRS = [
         name="Baseline with OutputNotEveryTimestepEnvironment",
         model=Baseline,
         environment=OutputNotEveryTimestepEnvironment,
+        cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0),
+        environment_parameters=(; reward_probability=0.8),
+    ),
+    (;
+        name="Baseline with LeavesOutputsOutEnvironment",
+        model=Baseline,
+        environment=distributions ->
+            LeavesOutputsOutEnvironment(BaselineEnvironment(distributions), 2),
         cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0),
         environment_parameters=(; reward_probability=0.8),
     ),
