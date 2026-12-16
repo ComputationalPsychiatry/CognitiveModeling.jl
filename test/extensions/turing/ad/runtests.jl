@@ -136,15 +136,6 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme reverse with runtime activity throws a FieldError with Enzyme 0.13.223, that Nothing has no field saved_trajectories, on a full model of a selection per timestep: it is thrown within Enzyme, in the reverse pass of the full model's read of the trajectories from what the model of its sessions returned, whose type isn't known there. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Enzyme 0.13.221 was right. Enzyme.jl issue 4266 reports the same error",
-        backends=["Enzyme reverse, runtime activity"],
-        cases=[
-            "A selection per timestep of two models, without missing values",
-            "A selection per timestep of two models with several outputs, without missing values",
-            "A selection per timestep of two models with several outputs",
-        ],
-    ),
-    (;
         bug="Enzyme reverse, with and without runtime activity, throws a TypeError, that a RefValue was given where a value was expected, when an output of a model is NoValue on some timesteps, so that it has two types in the loop over the timesteps. Enzyme.jl issue 4044 reports it",
         backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=[
@@ -152,19 +143,6 @@ const KNOWN_FAILURES = [
             "Baseline with OutputNotEveryTimestepEnvironment with its environment, environment starts",
             "Baseline with OutputNotEveryTimestepEnvironment with its environment, agent starts",
         ],
-    ),
-    (;
-        bug="Enzyme forward with runtime activity throws an EnzymeNoDerivativeError for the log density of a normal distribution over vectors whose covariance depends on what is differentiated, since it has no forward rule for LAPACK's triangular solve, trtrs, which Enzyme.jl issue 1991 reports. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Reverse mode is right",
-        backends=["Enzyme forward, runtime activity"],
-        cases=[
-            "VectorAttributes with its environment, environment starts",
-            "A parameter that is a vector, without missing values",
-        ],
-    ),
-    (;
-        bug="Enzyme forward with runtime activity throws an EnzymeNoDerivativeError on the full model of a regression with correlated varying effects, since it has no forward rule for BLAS's product of a triangular matrix and a matrix, trmm, with which the Cholesky factor of the correlation matrix, sampled from an LKJCholesky, multiplies the standard normal values of the coefficients. Reverse mode with runtime activity is right. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Enzyme.jl issue 3905 reports it",
-        backends=["Enzyme forward, runtime activity"],
-        cases=["A regression with every kind of term, without missing values"],
     ),
     (;
         bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a session whose stopping criterion is met once a value passes a threshold, which the session checks on every timestep, ends on another timestep, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
