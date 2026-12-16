@@ -16,6 +16,14 @@ Public = false
 Pages = ["inference/utility_functions/preparing_models/prepare_session_data.jl"]
 ```
 
+## Columns of data with a status for each timestep
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/utility_functions/preparing_models/data_columns.jl"]
+```
+
 ## The types of the rows of the data of a session
 
 ```@autodocs

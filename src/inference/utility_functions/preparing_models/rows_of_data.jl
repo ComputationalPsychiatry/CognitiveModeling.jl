@@ -8,8 +8,9 @@ The type of the row of each timestep of one kind of data of a session, the actio
 observations or the environment's observations, as a type parameter: `T` is the union of the
 `NamedTuple` types of the rows that occur, as [`row_types_that_occur`](@ref) gives it. A
 [`SessionInfo`](@ref) keeps one for each kind of data, and a fitted session reads the row of
-each timestep as one of those types, with [`select_row`](@ref). It has no fields, so that it
-costs nothing to keep and an inference backend that compiles the session sees only its type.
+each timestep as one of those types, with [`select_row_values`](@ref). It has no fields, so
+that it costs nothing to keep and an inference backend that compiles the session sees only
+its type.
 """
 struct RowType{T} end
 
@@ -17,43 +18,51 @@ struct RowType{T} end
     row_types_that_occur(columns, n_timesteps)
 
 Return the union of the types of the rows of `columns`, a `NamedTuple` with one vector for
-each name, on each of `n_timesteps` timesteps, as [`select_row`](@ref) gives them, which is
-`Union{}` without timesteps. A row of columns which hold a marker on some timesteps can have
-one type for each combination of the markers, and only those that occur are kept. Used by
-[`prepare_session`](@ref), for the fields `row_type_of_observations`, `row_type_of_actions`
-and `row_type_of_environment_observations` of a [`SessionInfo`](@ref).
+each name, on each of `n_timesteps` timesteps, as [`select_row_values`](@ref) gives them,
+which is `Union{}` without timesteps. A row of columns which hold a marker that a model
+receives on some timesteps, [`UnimputedMissingValue`](@ref) or [`NoValue`](@ref), can have
+one type for each combination of the markers, and only those that occur are kept. A value
+that is imputed or simulated has the type of the values of its [`DataColumn`](@ref) in the
+row, so it adds no type. Used by [`prepare_session`](@ref), for the fields
+`row_type_of_observations`, `row_type_of_actions` and
+`row_type_of_environment_observations` of a [`SessionInfo`](@ref).
 """
 function row_types_that_occur(columns::NamedTuple, n_timesteps::Integer)
     #Each type that occurs is kept once, and a new one is added to the union only when it is new
     types = Type[]
     for t in 1:n_timesteps
-        row_type = typeof(select_row(columns, t))
+        row_type = typeof(select_row_values(columns, statuses_of_row(columns, t), t))
         any(known_type -> known_type === row_type, types) || push!(types, row_type)
     end
     return Union{types...}
 end
 
 """
-    select_row(columns, t, ::RowType{T})
+    select_row_values(columns, statuses, t, ::RowType{T})
 
-Return the row of timestep `t` of `columns` as one of the types in `T`, the union of the
-types of its rows that occur, from a [`RowType`](@ref): the `NamedTuple` type whose fields
-have the types of the values of the timestep, which is built with each value of the known
-type of its field. A row built from columns which hold a marker on some timesteps can have
-one type for each combination of the markers, and the compiler keeps no more than three
-types apart, so the row that the two-argument method builds has no type that the compiler
-knows from two such columns on, and a session which reads it looks up what to call on every
-timestep, where this one has only the types that occur, which the compiler splits a timestep
-over while there are no more than three. Used by the timesteps of fitted sessions.
+Return the row of timestep `t` of `columns`, with the [`row_value`](@ref) of each column by
+its status in the tuple `statuses`, from [`statuses_of_row`](@ref), as one of the types in
+`T`, the union of the types of its rows that occur, from a [`RowType`](@ref): the
+`NamedTuple` type whose fields have the types of the values of the timestep, which is built
+with each value of the known type of its field. A row built from columns which hold a marker
+that a model receives on some timesteps can have one type for each combination of the
+markers, and the compiler keeps no more than three types apart, so the row that the method
+without the types builds has no type that the compiler knows from two such columns on, and a
+session which reads it looks up what to call on every timestep, where this one has only the
+types that occur, which the compiler splits a timestep over while there are no more than
+three. Used by the timesteps of fitted sessions.
 """
-@generated function select_row(columns::NamedTuple{names}, t, ::RowType{T}) where {names,T}
+@generated function select_row_values(
+    columns::NamedTuple{names}, statuses::Tuple, t, ::RowType{T}
+) where {names,T}
     #Data without names has an empty row on each timestep
     isempty(names) && return :((;))
 
-    #The value of each column on the timestep, each read in a statement of its own
+    #What the session reads from each column on the timestep, each read in a statement of its own
     values = [Symbol(:value_, index) for index in eachindex(names)]
     reads = [
-        :($(values[index]) = getfield(columns, $index)[t]) for index in eachindex(names)
+        :($(values[index]) = row_value(getfield(columns, $index), statuses[$index], t)) for
+        index in eachindex(names)
     ]
 
     #The row is the type in the union whose fields have the types of the values, built with each value as that type
@@ -83,7 +92,7 @@ end
 
 Throw an error for a row of timestep `t` whose type isn't among `row_types`, the types of
 the rows that a session found in its data, which happens only when the data changed after
-the session was prepared. Used by [`select_row`](@ref).
+the session was prepared. Used by [`select_row_values`](@ref).
 """
 @noinline function throw_row_of_another_type(t, row_types)
     return error(

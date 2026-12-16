@@ -54,7 +54,10 @@ using CognitiveModeling:
     initialize_output_distributions_for_conditioning,
     store_output_distributions_for_conditioning,
     select_row,
+    select_row_values,
+    statuses_of_row,
     build_named_entry,
+    build_named_values,
     has_missing_value
 using CognitiveModeling:
     select_timestep_values_to_save,
@@ -97,6 +100,7 @@ using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling: complete_initial_state, submodels, submodel_state_names
 using CognitiveModeling: with_selection_states_saved
 using CognitiveModeling: push_value!, is_value_to_condition_on
+using CognitiveModeling: RowValueStatus, is_value_to_sample, is_value_to_simulate
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
 using CognitiveModeling:

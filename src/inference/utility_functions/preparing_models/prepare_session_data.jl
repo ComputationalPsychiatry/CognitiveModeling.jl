@@ -154,10 +154,12 @@ A column gets the type of the marker in its element type when its element type a
 of the values, whether it holds one or not, so that sessions whose columns have the same
 types keep them, or when it holds a value equal to one of them of another type, such as
 `-1.0` for `-1`, or a value that one of them, a function, returns `true` for. Any other
-column is kept as it is, after [`narrow_element_type`](@ref). Anything that isn't a
-`NamedTuple` of vectors is returned as it is, for [`check_data_fits`](@ref) to report. Used
-by [`SessionInfo`](@ref) on the observations and the actions, and by
-[`build_column`](@ref).
+column is kept as it is, after [`narrow_element_type`](@ref). A column whose element type
+has a marker is returned as a [`DataColumn`](@ref), as [`as_data_column`](@ref) makes it,
+and one that is a `DataColumn` already is returned as it is when nothing in it is replaced.
+Anything that isn't a `NamedTuple` of vectors is returned as it is, for
+[`check_data_fits`](@ref) to report. Used by [`SessionInfo`](@ref) on the observations and
+the actions, and by [`build_column`](@ref).
 """
 function mark_missing_values(columns::NamedTuple, missing_values::Tuple, impute::Bool)
     return map(column -> mark_missing_values(column, missing_values, impute), columns)
@@ -172,7 +174,7 @@ function mark_missing_values(column::AbstractVector, missing_values::Tuple, impu
 
     #Only the values that the column can hold are replaced in it
     replaced_values = filter(value -> column_can_hold(column, value), values)
-    isempty(replaced_values) && return narrow_arrays_in_values(column)
+    isempty(replaced_values) && return as_data_column(narrow_arrays_in_values(column))
 
     #The element type loses a replaced value which is the only one of its type, such as Missing, and gets the type of the marker
     T = eltype(column)
@@ -186,8 +188,8 @@ function mark_missing_values(column::AbstractVector, missing_values::Tuple, impu
         marked[i] = is_replaced ? marker : column[i]
     end
 
-    #The arrays of the values that are kept, such as vectors which a function didn't find missing, hold only their own types
-    return narrow_arrays_in_values(marked)
+    #The arrays of the values that are kept, such as vectors which a function didn't find missing, hold only their own types, and the column keeps its markers as the status of each timestep
+    return as_data_column(narrow_arrays_in_values(marked))
 end
 
 mark_missing_values(x, missing_values::Tuple, impute::Bool) = x

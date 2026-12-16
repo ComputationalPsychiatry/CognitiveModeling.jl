@@ -29,8 +29,11 @@ Turing.@model function turing_run_timestep_both_models(
     environment_parameters,
     previous,
 )
-    data_observation = select_row(
-        session_info.observations, t, session_info.row_type_of_observations
+    data_observation = select_row_values(
+        session_info.observations,
+        statuses_of_row(session_info.observations, t),
+        t,
+        session_info.row_type_of_observations,
     )
 
     #The model acts on this timestep's observation when the environment starts, and on the previous one when the agent starts
@@ -193,27 +196,28 @@ end
 
 Turing.jl model for one model's part of timestep `t`, the same for a cognitive model and an
 environment model: `model` runs on `context` with [`turing_timestep_model`](@ref), and its
-outputs are then taken from row `t` of `data_columns`, the data for them, read as one of the
-types of its rows in `row_type`, the [`RowType`](@ref) from the session's
-[`SessionInfo`](@ref), where it has values, imputed from what the model gave where they are
-[`ImputedMissingValue`](@ref), as [`turing_impute_missing_values`](@ref) does, and are the
-marker that the data has for them otherwise, such as `UnimputedMissingValue()` or
-`NoValue()`. It returns the output, the model's new state, the distribution it gave for the
-output and which outputs to condition on at the timestep, as
-[`find_outputs_to_condition_on`](@ref) gives it, so that their values can be scored against
-the distributions at the end of the session, and whether the model's parameters are valid,
-as it gave it in its [`ModelOutput`](@ref). The new state is what
+outputs are then taken from row `t` of `data_columns`, the data for them, read with the
+status of each of its values, from [`statuses_of_row`](@ref), as one of the types of its
+rows in `row_type`, the [`RowType`](@ref) from the session's [`SessionInfo`](@ref), where it
+has values, imputed from what the model gave where they are [`ImputedMissingValue`](@ref),
+as [`turing_impute_missing_values`](@ref) does, and are the marker that the data has for
+them otherwise, such as `UnimputedMissingValue()` or `NoValue()`. It returns the output, the
+model's new state, the distribution it gave for the output and which outputs to condition on
+at the timestep, as [`find_outputs_to_condition_on`](@ref) gives it, so that their values
+can be scored against the distributions at the end of the session, and whether the model's
+parameters are valid, as it gave it in its [`ModelOutput`](@ref). The new state is what
 [`state_after_outputs`](@ref) gives once the outputs are known. When the model is a
 selection of models whose selected model the fit sums out, the logarithm of the probability
 in the [`LogProbabilityOfValidModels`](@ref) that it gives for `parameters_valid` is added
-to the log density. The row is read here and not
-given. Used by [`turing_run_timestep_both_models`](@ref).
+to the log density. The row is read here and not given. Used by
+[`turing_run_timestep_both_models`](@ref).
 """
 Turing.@model function turing_run_timestep_one_model(
     model, context, data_columns, row_type, t
 )
-    #Read this timestep's row of the data for the model's outputs, as one of the types of its rows
-    data_output = select_row(data_columns, t, row_type)
+    #Read the status of each value of this timestep's row of the data for the model's outputs, which says whether it is in the data, sampled, or a marker that the models receive, and the row by them, as one of the types of its rows
+    statuses = statuses_of_row(data_columns, t)
+    data_output = select_row_values(data_columns, statuses, t, row_type)
 
     #Run the model's timestep with the Turing version, so that a model can sample within it, and check that it returned a ModelOutput
     model_output ~ to_submodel(turing_timestep_model(model, context), false)
@@ -226,13 +230,20 @@ Turing.@model function turing_run_timestep_one_model(
     end
 
     #Take the outputs from the data where it has them, and impute those that are missing from the distributions the model gave
-    output ~ to_submodel(
-        turing_impute_missing_values(data_output, model_output.output_distribution), false
-    )
+    if has_missing_value(statuses, data_output)
+        output ~ to_submodel(
+            turing_impute_missing_values(
+                statuses, data_output, model_output.output_distribution
+            ),
+            false,
+        )
+    else
+        output = data_output
+    end
 
     #Find which outputs have values in the data to condition on, which the session scores against the distributions the model gave, all at once at its end
     outputs_to_condition_on = find_outputs_to_condition_on(
-        data_output, model_output.output_distribution, model
+        statuses, data_output, model_output.output_distribution, model
     )
 
     #A state which depends on the outputs once they are known, as the posterior probability of each model of a selection whose selected model the fit sums out, is updated with them
