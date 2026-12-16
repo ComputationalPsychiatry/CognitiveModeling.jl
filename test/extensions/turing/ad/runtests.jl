@@ -53,12 +53,10 @@ isempty(SELECTED_BACKENDS) && throw(
 
 # Gradients that are wrong or throw because of a bug or a limitation in a backend, which the
 # package doesn't work around. Their tests are marked broken, so that the suite passes while the
-# bug is there, and a fix shows up as an unexpected pass. A bug that kills the process, which no
-# test can catch, says kills_the_process = true, and its tests are skipped, so that a fix doesn't
-# show up, and the bug must be checked by hand. A gradient that is only wrong when it is prepared
-# at another point says only_when_prepared_elsewhere = true. Each entry has the bug, the backends
-# and the test cases it hits. The documentation page on automatic differentiation lists the same
-# bugs, so update both together.
+# bug is there, and a fix shows up as an unexpected pass. A gradient that is only wrong when it is
+# prepared at another point says only_when_prepared_elsewhere = true. Each entry has the bug, the
+# backends and the test cases it hits. The documentation page on automatic differentiation lists
+# the same bugs, so update both together.
 
 const KNOWN_FAILURES = [
     (;
@@ -138,15 +136,6 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme reverse with runtime activity throws a FieldError with Enzyme 0.13.223, that Nothing has no field saved_trajectories, on a full model of a selection per timestep: it is thrown within Enzyme, in the reverse pass of the full model's read of the trajectories from what the model of its sessions returned, whose type isn't known there. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Enzyme 0.13.221 was right. Not reported yet",
-        backends=["Enzyme reverse, runtime activity"],
-        cases=[
-            "A selection per timestep of two models, without missing values",
-            "A selection per timestep of two models with several outputs, without missing values",
-            "A selection per timestep of two models with several outputs",
-        ],
-    ),
-    (;
         bug="Enzyme reverse, with and without runtime activity, throws a TypeError, that a RefValue was given where a value was expected, when an output of a model is NoValue on some timesteps, so that it has two types in the loop over the timesteps. Enzyme.jl issue 4044 reports it",
         backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=[
@@ -156,26 +145,13 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward with runtime activity throws an EnzymeNoDerivativeError for the log density of a normal distribution over vectors whose covariance depends on what is differentiated, since it has no forward rule for LAPACK's triangular solve, trtrs, which Enzyme.jl issue 1991 reports. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Reverse mode is right",
-        backends=["Enzyme forward, runtime activity"],
-        cases=[
-            "VectorAttributes with its environment, environment starts",
-            "A parameter that is a vector, without missing values",
-        ],
-    ),
-    (;
-        bug="Enzyme forward with runtime activity throws an EnzymeNoDerivativeError on the full model of a regression with correlated varying effects, since it has no forward rule for BLAS's product of a triangular matrix and a matrix, trmm, with which the Cholesky factor of the correlation matrix, sampled from an LKJCholesky, multiplies the standard normal values of the coefficients. Reverse mode with runtime activity is right. Without runtime activity, the EnzymeRuntimeActivityError above comes first. Not reported yet",
-        backends=["Enzyme forward, runtime activity"],
-        cases=["A regression with every kind of term, without missing values"],
-    ),
-    (;
         bug="ReverseDiff's compiled tape records the path through the code at the point where it is compiled, and the tests compile it at another point too, where a session whose stopping criterion is met once a value passes a threshold, which the session checks on every timestep, ends on another timestep, so the tape gives the gradient of that path, with no error. This is a limitation of compiled tapes, which the page on automatic differentiation describes among its pitfalls",
         backends=["ReverseDiff, compiled tape"],
         only_when_prepared_elsewhere=true,
         cases=["WithStoppingCriterion with its environment, environment starts"],
     ),
     (;
-        bug="ReverseDiff, also with a compiled tape, throws an InexactError on sessions of a model whose actions are numbers from a normal distribution, when the agent starts: the first action of a session, before any reward, has a mean that is a constant, so that its distribution has another type of tracked numbers than the later ones, and Distributions.jl's product_distribution makes their means a TrackedReal{Real}, whose log ReverseDiff can't take. Not reported yet",
+        bug="ReverseDiff, also with a compiled tape, throws an InexactError on sessions of a model whose actions are numbers from a normal distribution, when the agent starts: the first action of a session, before any reward, has a mean that is a constant, so that its distribution has another type of tracked numbers than the later ones, and Distributions.jl's product_distribution makes their means a TrackedReal{Real}, whose log ReverseDiff can't take. ReverseDiff.jl issue 345 reports it",
         backends=["ReverseDiff", "ReverseDiff, compiled tape"],
         cases=["ContinuousOutput, sessions, agent starts"],
     ),
@@ -189,15 +165,10 @@ const KNOWN_FAILURES = [
     ),
 ]
 
-#The known failure of a case and a backend, or nothing. One that kills the process is looked for first, so that it is
-#never run
+#The known failure of a case and a backend, or nothing
 function known_failure(case_name, backend_name)
     matches(failure) = backend_name in failure.backends && case_name in failure.cases
-    index = findfirst(
-        failure -> matches(failure) && get(failure, :kills_the_process, false),
-        KNOWN_FAILURES,
-    )
-    index === nothing && (index = findfirst(matches, KNOWN_FAILURES))
+    index = findfirst(matches, KNOWN_FAILURES)
     return index === nothing ? nothing : KNOWN_FAILURES[index]
 end
 
@@ -228,12 +199,6 @@ end
                 preparation = DI.prepare_gradient(f, backend, x .+ 0.25)
                 @test DI.gradient(f, preparation, backend, x) ≈ reference rtol = 1.0e-6 atol =
                     1.0e-10
-            elseif get(failure, :kills_the_process, false)
-                # Not run, since the backend would end the suite
-                @test_skip DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6
-                @test_skip DI.gradient(
-                    f, DI.prepare_gradient(f, backend, x .+ 0.25), backend, x
-                ) ≈ reference rtol = 1.0e-6
             elseif get(failure, :only_when_prepared_elsewhere, false)
                 # Right when prepared at the point itself, and broken when prepared at another
                 @test DI.gradient(f, backend, x) ≈ reference rtol = 1.0e-6 atol = 1.0e-10
