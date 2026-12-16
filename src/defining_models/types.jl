@@ -166,7 +166,8 @@ abstract type AbstractNoValue end
 Stand-in for an observation that isn't made, or an action that isn't taken, on a timestep,
 as one entry of the observations or the actions `NamedTuple`, such as
 `(; reward = NoValue())` or `(; choice = NoValue())`. Whether it is an observation or an
-action is given by where it is. Before the first timestep, an observation or an action is
+action is given by where it is. A model leaves an output out on a timestep with `no_output`
+in its [`ModelOutput`](@ref). Before the first timestep, an observation or an action is
 [`NoInitialValue`](@ref) instead.
 """
 struct NoValue <: AbstractNoValue end

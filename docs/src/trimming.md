@@ -42,7 +42,8 @@ holds, and a fix shows up as an unexpected pass.
 | What | Why | Instead |
 |---|---|---|
 | An [`InstantiatedModel`](@ref), with [`simulate_session!`](@ref), [`simulate_timestep!`](@ref) and [`reset!`](@ref) | it keeps its state, its previous output and its trajectories in fields without a type, so that it can hold any model, and the calls with what is read from them are chosen when the code runs | `simulate_session` and `simulate_timestep`, which take and return the state |
-| A model whose output is [`NoValue`](@ref) on some timesteps, an environment that doesn't give every observation on every timestep, and a [`FixedObservationsEnvironment`](@ref) whose observations aren't always given | the values have different types from one timestep to the next, so the compiler doesn't know the types of what the loop over the timesteps carries | a model that gives every output on every timestep |
+| A simulation that saves outputs which a model leaves out on some timesteps, with `no_output` in its [`ModelOutput`](@ref) | the vectors of what is saved change their type at the first timestep where an output is left out, so the compiler doesn't know the types of what the loop over the timesteps carries | a [`SaveTrajectories`](@ref) without the outputs that are left out, or a model that gives every output on every timestep |
+| A model that leaves outputs out with a `no_output` flag for each of several, both models leaving outputs out, and a [`FixedObservationsEnvironment`](@ref) whose observations aren't always given | the values have different types from one timestep to the next, in more ways than the compiler follows | one flag in one of the models, or a model that gives every output on every timestep |
 | A model with a submodel that has a submodel of its own | the function that completes the initial state calls itself for the submodels of a submodel, and the compiler doesn't follow it to the end | submodels without submodels of their own |
 | `deepcopy` in a model's method of [`CognitiveModeling.prepare_state_for_saving`](@ref) | `deepcopy` copies an object through calls that are chosen when the code runs | `copy`, or a new object with the values |
 | A [`ModelSelection`](@ref) that is made within the code that the executable runs | its constructor puts names that it reads from its models in its type, looks up which methods its models have, and can warn, each with calls that are chosen when the code runs | a selection that is made at the top level of the program, as a constant, which `juliac` runs while it builds |
@@ -60,8 +61,9 @@ sentence.
 
 ## Writing a model that can be trimmed
 
-- Give every output on every timestep, and keep the type of each output and each state
-  from one timestep to the next.
+- Keep the type of each output and each state from one timestep to the next. Give every
+  output on every timestep, or leave them out together, with one `Bool` as the `no_output`
+  of the [`ModelOutput`](@ref), and don't save them.
 - Simulate with `simulate_session` and `simulate_timestep`.
 - Make a `ModelSelection` at the top level of the program, as a constant.
 - Copy a state that is changed in place with `copy`, not with `deepcopy`.

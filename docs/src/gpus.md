@@ -39,9 +39,12 @@ not known.
   numbers, tuples and `NamedTuple`s of them, and static arrays, such as those of
   StaticArrays.jl. A `Vector` can't be made in a kernel, and a `Symbol` can't be given to
   one, so a parameter that is a vector is given as a static vector.
-- **Types that are known when it is compiled.** An output that is [`NoValue`](@ref) on some
-  timesteps and a value on others changes the types of the values in the loop over the
-  timesteps, which a kernel can't run.
+- **Types that are known when it is compiled.** An output that is there on some timesteps
+  only is [`NoValue`](@ref) on the others, which changes the types of the values in the loop
+  over the timesteps. A kernel runs a simulation where one of the two models leaves outputs
+  out with one flag, the `no_output` of its [`ModelOutput`](@ref): one `Bool` for every
+  output, or one for a single output. With more flags, the types are more than the compiler
+  follows.
 - **No warnings.** `simulate_timestep` warns when the parameters turn invalid, which a
   kernel can't do. For a model whose parameters can turn invalid, write
   `warn_on_invalid_parameters = false` out in the call, which leaves the warning out of
@@ -67,4 +70,4 @@ limit that depends on the system are skipped. Last checked with Julia
 | A parameter that is a `Symbol` | can't be given to a kernel, which takes plain data |
 | A model with vectors among its states and outputs, which makes a `Vector` on every timestep | doesn't compile, also with the multivariate normal distribution of Distributions.jl |
 | A state that is a `Vector` which the model changes in place | only runs when the compiler can do without the `Vector`, which depends on the system and on who starts, so it isn't tested either way |
-| An output of either model that is `NoValue` on some timesteps | doesn't compile, since the types of a timestep's values change while the simulation runs |
+| A model that leaves outputs out with a `no_output` flag for each of several, and both models leaving outputs out | doesn't compile, since the types of a timestep's values change while the simulation runs, in more ways than the compiler follows. One flag in one of the models runs |

@@ -201,7 +201,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        limit="A model that gives NoValue in place of a distribution on some timesteps, or that leaves its outputs out with a no_output flag for each of several, changes the types of the values of a timestep while the simulation runs in more ways than the compiler follows, and a kernel only runs code whose types are known when it is compiled. A model that leaves every output out together, with one flag, runs in one",
+        limit="A model that gives NoValue in place of a distribution on some timesteps, or that leaves its outputs out with a no_output flag for each of several, and two models that both leave outputs out, change the types of the values of a timestep while the simulation runs, in more ways than the compiler follows, and a kernel only runs code whose types are known when it is compiled. One model that leaves outputs out with one flag runs in one",
         cases=[
             "$name, $starts" for name in (
                 "OutputNotEveryTimestep",

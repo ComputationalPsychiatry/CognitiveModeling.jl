@@ -125,6 +125,15 @@ end
 
 model = PerceivesAndResponds(Perception(), Response())
 
+# A submodel can also be a model with a timestep of its own, which the model that holds it
+# runs with [`CognitiveModeling.timestep_model`](@ref). What the submodel then says in its
+# [`ModelOutput`](@ref) only counts when the model hands it on in its own. A model which
+# gives the outputs of such a submodel as its own gives its `no_output` with them, so that an
+# output which the submodel leaves out on a timestep is left out by the model too, and its
+# `parameters_valid`, as in
+# `ModelOutput(output.output_distribution, new_state; output.no_output, output.parameters_valid)`
+# where `output` is what the submodel gave.
+
 # ## The names of the parameters
 #
 # Everywhere outside the model, its parameters are flat: those of the model and of its

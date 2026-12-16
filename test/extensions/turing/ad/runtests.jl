@@ -60,7 +60,7 @@ isempty(SELECTED_BACKENDS) && throw(
 
 const KNOWN_FAILURES = [
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on every full model, and on many sessions: those with imputed values, of models whose outputs are numbers from a normal distribution, vectors or NamedTuples, of a model which uses the sizes of the timesteps, and with an environment which samples within a timestep. Turing.jl's own tests run Enzyme only with runtime activity. The sessions of the baseline and of most models whose outputs are choices pass",
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on every full model, and on many sessions: those with missing values, imputed or not, of models whose outputs are numbers from a normal distribution, vectors or NamedTuples, of a model which uses the sizes of the timesteps, with an environment which samples within a timestep, and of models that leave outputs out on some timesteps with no_output. Turing.jl's own tests run Enzyme only with runtime activity. The sessions of the baseline and of most models whose outputs are choices pass",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "ManyAttributes with its environment, environment starts",
@@ -74,7 +74,12 @@ const KNOWN_FAILURES = [
             "UsesTimestepSize with its environment, environment starts",
             "Baseline with SamplingWithinTimestepEnvironment with its environment, environment starts",
             "Baseline with SamplingWithinTimestepEnvironment with a missing reward observed, environment starts",
+            "LeavesOutputsOut, one flag with its environment, environment starts",
+            "LeavesOutputsOut, separate flags with its environment, environment starts",
+            "Baseline with LeavesOutputsOutEnvironment with its environment, environment starts",
             "ManyAttributes with a missing confidence and a missing report, environment starts",
+            "ManyAttributes with a missing confidence not imputed, environment starts",
+            "Baseline with a missing choice not imputed, environment starts",
             "ContinuousOutput, sessions, environment starts",
             "ContinuousOutput, sessions, agent starts",
             "Independent parameters, without missing values",
@@ -118,7 +123,7 @@ const KNOWN_FAILURES = [
         cases=["A parameter that is a vector"],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException, in every form, when a value of one of two types goes from one timestep to the next: on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds, and on a session whose confidence, among outputs of other kinds, isn't imputed where it is missing, so that it is a number on some timesteps and UnimputedMissingValue on others. A choice that isn't imputed, as the only output of its model, is right. Without runtime activity, the full models throw the EnzymeRuntimeActivityError above instead. It is related to Enzyme.jl issue 4031, on a value that is one of two NamedTuples",
+        bug="Enzyme throws an IllegalTypeAnalysisException, in every form, when a value of one of two types goes from one timestep to the next: on the model with every feature, whose choice is left out on some timesteps among outputs of other kinds. Without runtime activity, the full models throw the EnzymeRuntimeActivityError above instead. It is related to Enzyme.jl issue 4031, on a value that is one of two NamedTuples",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
@@ -130,10 +135,19 @@ const KNOWN_FAILURES = [
             "EveryFeature with a missing rating, environment starts",
             "EveryFeature with its environment, agent starts",
             "EveryFeatureWithoutSampling with its environment, environment starts",
-            "ManyAttributes with a missing confidence not imputed, environment starts",
             "Every feature with a regression, without missing values",
             "Every feature with a regression",
         ],
+    ),
+    (;
+        bug="Enzyme with runtime activity throws an IllegalTypeAnalysisException in forward mode, and an EnzymeNoShadowError in reverse mode, on a session of a model that leaves outputs out on some timesteps with a no_output flag for each of several, so that the values of a timestep have more types than the compiler keeps apart. Without runtime activity, the EnzymeRuntimeActivityError above comes first. A session of a model that leaves every output out together, with one flag, is right. Not reported yet",
+        backends=["Enzyme forward, runtime activity", "Enzyme reverse, runtime activity"],
+        cases=["LeavesOutputsOut, separate flags with its environment, environment starts"],
+    ),
+    (;
+        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, on a session whose model gives NoValue in place of the distribution of its action on some timesteps, when the environment starts, as on the simulations of that model. Enzyme.jl issue 4295 reports a smaller case. A session of a model that leaves the action out with no_output is right with runtime activity",
+        backends=["Enzyme forward", "Enzyme forward, runtime activity"],
+        cases=["OutputNotEveryTimestep with its environment, environment starts"],
     ),
     (;
         bug="Enzyme reverse, with and without runtime activity, throws a TypeError, that a RefValue was given where a value was expected, when an output of a model is NoValue on some timesteps, so that it has two types in the loop over the timesteps. Enzyme.jl issue 4044 reports it",
