@@ -47,24 +47,67 @@
     end
 
     @testset "An output is conditioned on at a timestep when the data has a value, and such a value where the model gave nothing is an error" begin
-        @test CognitiveModeling.find_outputs_to_condition_on(
-            (; choice=0.5, bet=NoValue()), distributions, ScoringModel()
-        ) === (; choice=true, bet=false)
-        @test CognitiveModeling.find_outputs_to_condition_on(
+        RowValueStatus = CognitiveModeling.RowValueStatus
+
+        #The status of each value of a row, as that of a column which holds the entry
+        statuses_of(data) = map(
+            value ->
+                RowValueStatus{CognitiveModeling.latent_markers_in(typeof(value))}(
+                    CognitiveModeling.status_of_value(value)
+                ),
+            Tuple(data),
+        )
+        find_outputs(data, distributions, model) =
+            CognitiveModeling.find_outputs_to_condition_on(
+                statuses_of(data), data, distributions, model
+            )
+        @test find_outputs((; choice=0.5, bet=NoValue()), distributions, ScoringModel()) ===
+            (; choice=true, bet=false)
+        @test find_outputs(
             (; choice=ImputedMissingValue(), bet=ImputedMissingValue()),
             distributions,
             ScoringModel(),
         ) === (; choice=false, bet=false)
-        @test CognitiveModeling.find_outputs_to_condition_on((;), (;), ScoringModel()) ===
-            (;)
-        @test_throws "A cognitive model of type ScoringModel gave no output bet on a timestep where the data has 2.0 for it." CognitiveModeling.find_outputs_to_condition_on(
+        @test CognitiveModeling.find_outputs_to_condition_on(
+            (), (;), (;), ScoringModel()
+        ) === (;)
+        @test_throws "A cognitive model of type ScoringModel gave no output bet on a timestep where the data has 2.0 for it." find_outputs(
             (; choice=0.5, bet=2.0), distributions, ScoringModel()
         )
-        #The same for the observations an environment gives
+
+        #A value that is imputed or simulated has a filler in the row, which isn't a value to condition on, also where the model gave nothing
+        to_impute = RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE)
+        to_simulate = RowValueStatus{SimulatedMissingValue}(
+            CognitiveModeling.VALUE_TO_SIMULATE
+        )
+        in_data = RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_IN_DATA)
         @test CognitiveModeling.find_outputs_to_condition_on(
+            (to_impute, to_simulate), (; choice=0.5, bet=2.0), distributions, ScoringModel()
+        ) === (; choice=false, bet=false)
+        @test CognitiveModeling.find_outputs_to_condition_on(
+            (in_data, to_impute), (; choice=0.5, bet=2.0), distributions, ScoringModel()
+        ) === (; choice=true, bet=false)
+
+        #A value with a status is one to condition on only when it is in the data, and isn't a marker of another kind
+        @test CognitiveModeling.is_value_to_condition_on(in_data, 0.5)
+        @test !CognitiveModeling.is_value_to_condition_on(to_impute, 0.5) &&
+            !CognitiveModeling.is_value_to_condition_on(to_simulate, 0.5) &&
+            !CognitiveModeling.is_value_to_condition_on(
+                RowValueStatus{Union{}}(CognitiveModeling.VALUE_NOT_IMPUTED),
+                UnimputedMissingValue(),
+            ) &&
+            !CognitiveModeling.is_value_to_condition_on(
+                RowValueStatus{Union{}}(CognitiveModeling.VALUE_NOT_GIVEN), NoValue()
+            ) &&
+            !CognitiveModeling.is_value_to_condition_on(
+                RowValueStatus{Union{}}(CognitiveModeling.VALUE_IN_DATA), NoInitialValue()
+            )
+
+        #The same for the observations an environment gives
+        @test find_outputs(
             (; reward=1.0), (; reward=NormalByHand(0.0, 1.0)), ScoringEnvironment()
         ) === (; reward=true)
-        @test_throws "An environment model of type ScoringEnvironment gave no output reward on a timestep where the data has 1.0 for it." CognitiveModeling.find_outputs_to_condition_on(
+        @test_throws "An environment model of type ScoringEnvironment gave no output reward on a timestep where the data has 1.0 for it." find_outputs(
             (; reward=1.0), (; reward=NoValue()), ScoringEnvironment()
         )
     end

@@ -93,6 +93,21 @@ What a column of the data of a session has for one timestep, in a [`DataColumn`]
     VALUE_NOT_GIVEN
 end
 
+#A model whose statements depend on a status that is only known while it runs has variables that the compiler can't tell beforehand, and an evaluation that collects them, such as a draw from the prior, then looks up what to call. So the status that a session reads has in its type which values its column can hold that are sampled: a column that can hold none samples nothing, and one that can only hold values to impute has no variable for a simulated value, which the compiler then knows
+"""
+    RowValueStatus{L}(value_status)
+
+The status of what a fitted session reads from a column of data on one timestep, from
+[`row_value_status`](@ref): `value_status`, the [`ValueStatus`](@ref) of the timestep, with
+`L`, the union of the markers of a value to sample that the column can hold, of
+[`ImputedMissingValue`](@ref) and [`SimulatedMissingValue`](@ref), as
+[`latent_markers_in`](@ref) gives it, which is `Union{}` for a column whose values are never
+sampled.
+"""
+struct RowValueStatus{L}
+    value_status::ValueStatus
+end
+
 #The values are kept apart from the markers, so that the vector of values has one type, where a vector with the markers among its values has a Union of them as its element type, and a row of several such columns one type for each combination of markers
 """
     DataColumn{T,M}(values, statuses)
@@ -136,12 +151,24 @@ struct DataColumn{T,M} <: AbstractVector{Union{T,M}}
     values::Vector{T}
     statuses::Vector{ValueStatus}
 
-    #Only takes values for every timestep, or none at all
+    #Only takes values for every timestep, or none at all, and statuses that fit the column: that of a value in the data only when there are values, and those of the markers it can hold, so that a filler is never taken for a value, and a value that isn't there is never read
     function DataColumn{T,M}(values::Vector{T}, statuses::Vector{ValueStatus}) where {T,M}
         if !isempty(values) && length(values) != length(statuses)
             throw(
                 DimensionMismatch(
                     "A DataColumn has a value and a status for each timestep, or no values at all, but it was given $(length(values)) values and $(length(statuses)) statuses.",
+                ),
+            )
+        end
+        for (t, status) in enumerate(statuses)
+            fits = if status === VALUE_IN_DATA
+                !isempty(values)
+            else
+                marker_of_status(status) isa M
+            end
+            fits || throw(
+                ArgumentError(
+                    "Timestep $t of the column has the status $status, but the column has $(isempty(values) ? "no values" : "values of type $T") and can hold the markers $M.",
                 ),
             )
         end
@@ -154,10 +181,12 @@ Base.size(column::DataColumn) = size(column.statuses)
 Base.IndexStyle(::Type{<:DataColumn}) = IndexLinear()
 
 #The entry of a timestep is its value when the data has one, and otherwise the marker that its status stands for
-Base.@propagate_inbounds function Base.getindex(column::DataColumn, t::Integer)
+Base.@propagate_inbounds function Base.getindex(
+    column::DataColumn{T,M}, t::Integer
+) where {T,M}
     status = column.statuses[t]
     status === VALUE_IN_DATA && return column.values[t]
-    return marker_of_status(status)
+    return marker_of_status(status)::M
 end
 
 #Several timesteps of a column are a column of the same type, with the fillers they had, so that the sessions of a table, which are its rows, keep one type and have a filler also where a session has no value of its own

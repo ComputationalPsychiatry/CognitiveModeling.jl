@@ -990,7 +990,9 @@ end
         distributions = (;
             choice=Bernoulli(0.5), confidence=Normal(0.5, 1.0), report=Normal(1.0, 0.5)
         )
-        values_of_timestep = extension.turing_impute_missing_values(data, distributions)
+        values_of_timestep = extension.turing_impute_missing_values(
+            statuses_of_values(data), data, distributions
+        )
         result = JET.report_opt(
             rand,
             (Xoshiro, typeof(values_of_timestep));
@@ -1021,7 +1023,7 @@ end
         @test isempty(JET.get_reports(result))
     end
 
-    @testset "A session where two outputs of one model can be missing calls nothing whose type the compiler doesn't know in its log density, since it reads each row as one of the types of its rows" begin
+    @testset "A session where several outputs of one model can be missing calls nothing whose type the compiler doesn't know in its log density: its rows have one type when the values are imputed, and the types that occur when the model receives their markers" begin
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
         DynamicPPL = Turing.DynamicPPL
         observations = (;
@@ -1049,26 +1051,25 @@ end
             )
         end
 
-        #A confidence and a report imputed on different timesteps, so that a row has one of three types
+        #A confidence and a report imputed, each alone and both on one timestep. The rows have one type, since a value that is imputed has the type of the values of its column, where a marker in its place gave them four types, which the compiler doesn't keep apart
         imputed = session_for_test(
             ManyAttributes(DistributionsJl()),
             parameters,
             observations,
             (;
                 choice=[true, false, true, true],
-                confidence=[0.6, ImputedMissingValue(), 0.7, 0.5],
-                report=[1.0, 0.0, ImputedMissingValue(), 1.0],
+                confidence=[0.6, ImputedMissingValue(), 0.7, ImputedMissingValue()],
+                report=[1.0, 0.0, ImputedMissingValue(), ImputedMissingValue()],
             ),
         )
-        @test length(
-            Base.uniontypes(
-                CognitiveModeling.type_of_rows(
-                    imputed.args.session_info.row_type_of_actions
-                ),
-            ),
-        ) == 3
+        @test CognitiveModeling.type_of_rows(
+            imputed.args.session_info.row_type_of_actions
+        ) == @NamedTuple{choice::Bool, confidence::Float64, report::Float64}
         @test collect(keys(@test_logs match_mode = :any rand(Xoshiro(1), imputed))) == [
-            @varname(timesteps[2].confidence.imputed), @varname(timesteps[3].report.imputed)
+            @varname(timesteps[2].confidence.imputed),
+            @varname(timesteps[3].report.imputed),
+            @varname(timesteps[4].confidence.imputed),
+            @varname(timesteps[4].report.imputed),
         ]
         @test isempty(reports_of_log_density(imputed))
 
@@ -1094,6 +1095,158 @@ end
         @test isempty(reports_of_log_density(not_imputed))
     end
 
+    @testset "The values of a timestep are filled in by their statuses, with a filler in the data where a value is sampled" begin
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+        RowValueStatus = CognitiveModeling.RowValueStatus
+        LatentValueMarker = CognitiveModeling.LatentValueMarker
+
+        #The statuses of values whose column can hold a value to impute and one to simulate, and of one whose column can hold neither
+        in_data = RowValueStatus{LatentValueMarker}(CognitiveModeling.VALUE_IN_DATA)
+        to_impute = RowValueStatus{LatentValueMarker}(CognitiveModeling.VALUE_TO_IMPUTE)
+        to_simulate = RowValueStatus{LatentValueMarker}(CognitiveModeling.VALUE_TO_SIMULATE)
+        never_sampled = RowValueStatus{Union{}}(CognitiveModeling.VALUE_IN_DATA)
+        distributions = (;
+            choice=Bernoulli(0.5), confidence=Normal(0.5, 1.0), report=Normal(1.0, 0.5)
+        )
+        data = (; choice=true, confidence=0.1, report=1.0)
+
+        #Nothing is sampled when every value is in the data, which is returned with its values
+        all_in_data = extension.turing_impute_missing_values(
+            (in_data, in_data, in_data), data, distributions
+        )
+        @test isempty(keys(rand(Xoshiro(1), all_in_data)))
+        @test all_in_data() === data
+
+        #A value to impute and a value to simulate are latent variables under their names, whatever the data has in their place
+        model = extension.turing_impute_missing_values(
+            (in_data, to_impute, to_simulate), data, distributions
+        )
+        @test collect(keys(rand(Xoshiro(1), model))) ==
+            [@varname(confidence.imputed), @varname(report.simulated)]
+        given = Dict{Turing.DynamicPPL.VarName,Any}(
+            @varname(confidence.imputed) => 0.7, @varname(report.simulated) => 0.2
+        )
+        @test logjoint(model, given) ≈
+            logpdf(Normal(0.5, 1.0), 0.7) + logpdf(Normal(1.0, 0.5), 0.2)
+        @test returned(model, given) === (; choice=true, confidence=0.7, report=0.2)
+        other_fillers = extension.turing_impute_missing_values(
+            (in_data, to_impute, to_simulate),
+            (; choice=true, confidence=-9.0, report=77.0),
+            distributions,
+        )
+        @test logjoint(other_fillers, given) == logjoint(model, given)
+        @test returned(other_fillers, given) === returned(model, given)
+
+        #With the statuses of a column that can only hold values to impute, between two that can hold no value to sample, the model has one variable or none, and a value of one type either way, so the compiler knows what is called in a draw from it
+        one_imputed = extension.turing_impute_missing_values(
+            (
+                never_sampled,
+                RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE),
+                never_sampled,
+            ),
+            data,
+            distributions,
+        )
+        @test collect(keys(rand(Xoshiro(1), one_imputed))) == [@varname(confidence.imputed)]
+        result = JET.report_opt(
+            rand,
+            (Xoshiro, typeof(one_imputed));
+            target_modules=(CognitiveModeling, extension),
+        )
+        @test isempty(JET.get_reports(result))
+
+        #A value that the model gives without randomness is that value, one where the model gives nothing is its marker, and a marker that the models receive is kept, with nothing sampled
+        without_randomness = extension.turing_impute_missing_values(
+            (
+                to_impute,
+                to_simulate,
+                RowValueStatus{Union{}}(CognitiveModeling.VALUE_NOT_IMPUTED),
+            ),
+            (; choice=true, confidence=0.1, report=UnimputedMissingValue()),
+            (; choice=Deterministic(false), confidence=NoValue(), report=Normal(1.0, 0.5)),
+        )
+        @test isempty(keys(rand(Xoshiro(1), without_randomness)))
+        @test without_randomness() ===
+            (; choice=false, confidence=NoValue(), report=UnimputedMissingValue())
+
+        #With a value in the data, what the model gives without randomness or doesn't give leaves the value as it is
+        kept = extension.turing_impute_missing_values(
+            (in_data, in_data),
+            (; choice=true, confidence=0.1),
+            (; choice=Deterministic(false), confidence=NoValue()),
+        )
+        @test kept() === (; choice=true, confidence=0.1)
+    end
+
+    @testset "The log density of a session and its gradient don't depend on the fillers of the values that are imputed" begin
+        DynamicPPL = Turing.DynamicPPL
+        observations = (;
+            reward=[true, false, true, true],
+            cue=[0.2, 0.4, 0.6, 0.8],
+            bonus=[0.0, 0.1, 0.0, 0.1],
+        )
+        parameters = (; learning_rate=0.3, inverse_temperature=2.0, noise=0.5)
+        statuses = [
+            CognitiveModeling.VALUE_IN_DATA,
+            CognitiveModeling.VALUE_TO_IMPUTE,
+            CognitiveModeling.VALUE_IN_DATA,
+            CognitiveModeling.VALUE_TO_IMPUTE,
+        ]
+
+        #The same session with another filler in place of the two confidences that are imputed
+        session_with_filler(filler) = session_for_test(
+            ManyAttributes(DistributionsJl()),
+            parameters,
+            observations,
+            (;
+                choice=[true, false, true, true],
+                confidence=CognitiveModeling.DataColumn{Float64,ImputedMissingValue}(
+                    [0.6, filler, 0.7, filler], statuses
+                ),
+                report=[1.0, 0.0, 1.0, 1.0],
+            ),
+        )
+        session = session_with_filler(0.6)
+        with_other_filler = session_with_filler(-123.0)
+        @test session.args.session_info.actions.confidence.values !=
+            with_other_filler.args.session_info.actions.confidence.values
+        @test session.args.session_info.actions.confidence ==
+            [0.6, ImputedMissingValue(), 0.7, ImputedMissingValue()] ==
+            with_other_filler.args.session_info.actions.confidence
+
+        #The log density at the same imputed values, and what the session returns
+        given = Dict{DynamicPPL.VarName,Any}(
+            @varname(timesteps[2].confidence.imputed) => 0.3,
+            @varname(timesteps[4].confidence.imputed) => 0.8,
+        )
+        @test (@test_logs match_mode = :any logjoint(session, given)) ==
+            (@test_logs match_mode = :any logjoint(with_other_filler, given))
+        @test with_initial_timestep(
+            (@test_logs match_mode = :any returned(session, given)).saved_trajectories
+        ).actions == with_initial_timestep(
+            (@test_logs match_mode = :any returned(with_other_filler, given)).saved_trajectories,
+        ).actions
+
+        #The log density and its gradient as a sampler evaluates them
+        function log_density_and_gradient_of(model)
+            varinfo = DynamicPPL.VarInfo(
+                Xoshiro(2), model, DynamicPPL.InitFromPrior(), DynamicPPL.LinkAll()
+            )
+            log_density_function = DynamicPPL.LogDensityFunction(
+                model, DynamicPPL.getlogjoint_internal, varinfo; adtype=AutoForwardDiff()
+            )
+            return DynamicPPL.LogDensityProblems.logdensity_and_gradient(
+                log_density_function, [0.3, 0.8]
+            )
+        end
+        log_density, gradient = @test_logs match_mode = :any log_density_and_gradient_of(
+            session
+        )
+        @test (log_density, gradient) ==
+            @test_logs match_mode = :any log_density_and_gradient_of(with_other_filler)
+        @test all(!iszero, gradient)
+    end
+
     @testset "More values than have a method with a statement for each are filled in too, one after another" begin
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
 
@@ -1107,7 +1260,9 @@ end
             ),
         )
         distributions = NamedTuple{names}(ntuple(index -> Normal(index, 1.0), n_values))
-        model = extension.turing_impute_missing_values(data, distributions)
+        model = extension.turing_impute_missing_values(
+            statuses_of_values(data), data, distributions
+        )
 
         #A latent variable for each of the two, named after its value
         variables = collect(keys(rand(Xoshiro(1), model)))

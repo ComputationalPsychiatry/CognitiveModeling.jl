@@ -34,6 +34,14 @@
         @test filter(entry -> entry isa Float64, column) == [0.2, 0.4]
         @test_throws BoundsError column[7]
 
+        #An entry is known to have the column's element type, no other marker
+        @test Base.return_types(getindex, (typeof(column), Int)) == [eltype(entries)]
+        of_one_marker = as_data_column(
+            Union{ImputedMissingValue,Float64}[0.5, ImputedMissingValue()]
+        )
+        @test Base.return_types(getindex, (typeof(of_one_marker), Int)) ==
+            [Union{ImputedMissingValue,Float64}]
+
         #The values have one type, with the first value in the data as the filler on the timesteps with a marker
         @test column.values isa Vector{Float64}
         @test column.values == [0.2, 0.2, 0.2, 0.4, 0.2, 0.2]
@@ -121,9 +129,19 @@
             isempty(typed[1:1].values) &&
             length(typed[1:1]) == 1
 
-        #Values for only some of the timesteps are an error
+        #Values for only some of the timesteps are an error, and so are a value in the data that the column has none of, and a marker that it can't hold
         @test_throws DimensionMismatch DataColumn{Float64,ImputedMissingValue}(
             [0.1], [CognitiveModeling.VALUE_IN_DATA, CognitiveModeling.VALUE_TO_IMPUTE]
+        )
+        @test_throws "Timestep 2 of the column has the status VALUE_IN_DATA, but the column has no values" DataColumn{
+            Float64,ImputedMissingValue
+        }(
+            Float64[], [CognitiveModeling.VALUE_TO_IMPUTE, CognitiveModeling.VALUE_IN_DATA]
+        )
+        @test_throws "Timestep 1 of the column has the status VALUE_NOT_GIVEN" DataColumn{
+            Float64,ImputedMissingValue
+        }(
+            [0.1], [CognitiveModeling.VALUE_NOT_GIVEN]
         )
     end
 

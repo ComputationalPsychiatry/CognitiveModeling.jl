@@ -30,6 +30,9 @@ using CognitiveModeling:
     last_timestep_with_data,
     remake_session_without_environment,
     select_row,
+    select_row_values,
+    statuses_of_row,
+    is_value_to_sample,
     build_named_entry,
     has_missing_value,
     action_names_to_condition_on,
@@ -830,8 +833,11 @@ function run_timestep_both_models_by_hand(
     previous,
     evaluation,
 )
-    data_observation = select_row(
-        session_info.observations, t, session_info.row_type_of_observations
+    data_observation = select_row_values(
+        session_info.observations,
+        statuses_of_row(session_info.observations, t),
+        t,
+        session_info.row_type_of_observations,
     )
     observation = if session_info.who_starts isa EnvironmentStarts
         data_observation
@@ -981,16 +987,19 @@ function environment_timestep_by_hand(
 end
 
 # One model's part of a timestep, the same for a cognitive model and an environment model: the model runs, and its
-# outputs are then taken from the data, read as one of the types of its rows, where it has values, and imputed from what
-# the model gave where they are missing
+# outputs are then taken from the data, read as one of the types of its rows with the status of each of its values,
+# where it has values, and imputed from what the model gave where they are missing
 function run_timestep_one_model_by_hand(
     model, context, data_columns, row_type, t, evaluation
 )
-    data_output = select_row(data_columns, t, row_type)
+    statuses = statuses_of_row(data_columns, t)
+    data_output = select_row_values(data_columns, statuses, t, row_type)
     model_output = check_model_output(timestep_model(model, context), model)
-    output = impute_by_hand(data_output, model_output.output_distribution, evaluation)
+    output = impute_by_hand(
+        statuses, data_output, model_output.output_distribution, evaluation
+    )
     outputs_to_condition_on = find_outputs_to_condition_on(
-        data_output, model_output.output_distribution, model
+        statuses, data_output, model_output.output_distribution, model
     )
     return merge(
         build_named_entry(Val(:output), output),
@@ -1005,40 +1014,46 @@ end
 
 ## Imputing the values that are missing in the data ##
 
-function impute_by_hand(data, distributions, evaluation)
-    has_missing_value(data) || return data
-    return impute_each_by_hand(data, distributions, evaluation)
+function impute_by_hand(statuses, data, distributions, evaluation)
+    has_missing_value(statuses, data) || return data
+    return impute_each_by_hand(statuses, data, distributions, evaluation)
 end
-impute_each_by_hand(data::NamedTuple{()}, distributions, evaluation) = (;)
+impute_each_by_hand(::Tuple{}, data::NamedTuple{()}, distributions, evaluation) = (;)
 function impute_each_by_hand(
-    data::NamedTuple{names}, distributions, evaluation
+    statuses::Tuple, data::NamedTuple{names}, distributions, evaluation
 ) where {names}
     name = first(names)
-    value = impute_value_by_hand(first(data), getproperty(distributions, name), evaluation)
+    value = impute_value_by_hand(
+        first(statuses), first(data), getproperty(distributions, name), evaluation
+    )
     return merge(
         build_named_entry(Val(name), value),
-        impute_each_by_hand(Base.tail(data), distributions, evaluation),
+        impute_each_by_hand(
+            Base.tail(statuses), Base.tail(data), distributions, evaluation
+        ),
     )
 end
 
-# A value that is there is taken as it is, and so is any marker but ImputedMissingValue
-impute_value_by_hand(data_value, distribution, evaluation) = data_value
-
-# A missing value is a latent, with the distribution the model gives for it
-function impute_value_by_hand(::ImputedMissingValue, distribution, evaluation)
-    value = take_latent!(evaluation)
-    evaluation.log_density += log_density(distribution, value)
-    return value
+# A missing value, by its status or by the marker in its place, is a latent, with the distribution the model gives for
+# it. A value that is there is taken as it is, and so is a marker that the models receive
+function impute_value_by_hand(status, data_value, distribution, evaluation)
+    is_value_to_sample(status, data_value) || return data_value
+    return latent_value_by_hand(distribution, evaluation)
 end
 
 # A missing value that the model gives without randomness is that value, and one where the model gives nothing stays as the model gives it
-function impute_value_by_hand(
-    ::ImputedMissingValue, deterministic::Deterministic, evaluation
-)
-    return deterministic.value
+function impute_value_by_hand(status, data_value, deterministic::Deterministic, evaluation)
+    return is_value_to_sample(status, data_value) ? deterministic.value : data_value
 end
-function impute_value_by_hand(::ImputedMissingValue, no_value::AbstractNoValue, evaluation)
-    return no_value
+function impute_value_by_hand(status, data_value, no_value::AbstractNoValue, evaluation)
+    return is_value_to_sample(status, data_value) ? no_value : data_value
+end
+
+# The next latent, with its log density under the distribution added
+function latent_value_by_hand(distribution, evaluation)
+    value = take_latent!(evaluation)
+    evaluation.log_density += log_density(distribution, value)
+    return value
 end
 
 ## The cases ##

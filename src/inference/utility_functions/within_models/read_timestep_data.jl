@@ -10,6 +10,18 @@ timesteps of fitted sessions.
 """
 build_named_entry(::Val{name}, value) where {name} = NamedTuple{(name,)}((value,))
 
+#A call of its own for the same reason: several values of which one can have two types, such as an action that is recorded on some timesteps and sampled as a number of another type on others, give one of two NamedTuples with concrete fields
+"""
+    build_named_values(::Val{names}, values...)
+
+Return the `NamedTuple` of `values` under `names`, in their order. Used by the timesteps of
+fitted sessions, for the outputs of a model once those that are missing in the data are
+filled in, which can have two types, as for [`build_named_entry`](@ref).
+"""
+function build_named_values(::Val{names}, values::Vararg{Any,N}) where {names,N}
+    return NamedTuple{names}(values)
+end
+
 """
     select_row(columns, t)
 
@@ -17,11 +29,10 @@ Return the `NamedTuple` of the values at timestep `t` of `columns`, a `NamedTupl
 vectors with one entry for each timestep. The values are read as a tuple with
 [`read_row_values`](@ref), so that a column which holds two types, such as an action that is
 [`ImputedMissingValue`](@ref) on some timesteps, gives one of two `NamedTuple`s with
-concrete fields rather than one without a definite type. Used by
-[`row_types_that_occur`](@ref), which gives a session the types of its rows, by the models
-of several sessions, which read the parameters of one session with it, and by a
+concrete fields rather than one without a definite type. Used by the models of several
+sessions, which read the parameters of one session with it, and by a
 [`FixedObservationsEnvironment`](@ref), which reads the observations of a timestep. A
-fitted session reads its rows with the method that takes their types.
+fitted session reads the rows of its data with [`select_row_values`](@ref).
 """
 function select_row(columns::NamedTuple{names}, t) where {names}
 
@@ -46,15 +57,206 @@ end
 """
     prepend_value(value, values)
 
-Return the tuple `values` with `value` in front. Used by [`read_row_values`](@ref).
+Return the tuple `values` with `value` in front. Used by [`read_row_values`](@ref) and
+[`read_values_of_row`](@ref).
 """
 prepend_value(value, values::Tuple) = (value, values...)
 
+#Written with a branch for each case, so that the compiler works the type out beforehand from the element type
 """
-    has_missing_value(data)
+    latent_markers_in(element_type)
 
-Return whether any entry of `data`, the `NamedTuple` of the actions or the observations of
-one timestep, is [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref). Used by
-the timesteps of fitted sessions, to skip imputing when nothing is missing.
+Return the union of the markers of a value that a fitted session samples,
+[`ImputedMissingValue`](@ref) and [`SimulatedMissingValue`](@ref), which a column of data
+whose entries are of `element_type` can hold, and `Union{}` when it can hold neither. Used
+by [`row_value_status`](@ref).
 """
-has_missing_value(data::NamedTuple) = any(value -> value isa LatentValueMarker, Tuple(data))
+function latent_markers_in(element_type::Type)
+    can_be_imputed = ImputedMissingValue <: element_type
+    can_be_simulated = SimulatedMissingValue <: element_type
+    if can_be_imputed && can_be_simulated
+        return LatentValueMarker
+    elseif can_be_imputed
+        return ImputedMissingValue
+    elseif can_be_simulated
+        return SimulatedMissingValue
+    else
+        return Union{}
+    end
+end
+
+#Reading a status costs little, but a timestep that reads more is compiled as a call of its own, which copies the values of the timestep, so nothing is read where the type of the column says the status
+"""
+    row_value_status(column, t)
+
+Return the [`RowValueStatus`](@ref) of timestep `t` of `column`, the observations or the
+actions of one name: the [`ValueStatus`](@ref) that a [`DataColumn`](@ref) keeps for the
+timestep, and for any other vector that of its entry, as [`status_of_value`](@ref) gives
+it, with the markers of a value to sample that the column can hold by its element type, from
+[`latent_markers_in`](@ref). A column whose element type can hold no marker of
+[`MarkerInData`](@ref), and one whose entries are all the same marker by their type, have
+one status on every timestep, which is returned without reading the column. Used by
+[`statuses_of_row`](@ref).
+"""
+Base.@propagate_inbounds function row_value_status(column::AbstractVector, t)
+    latent_markers = latent_markers_in(eltype(column))
+
+    #A status that the type of the column says
+    if typeintersect(eltype(column), MarkerInData) === Union{}
+        return RowValueStatus{latent_markers}(VALUE_IN_DATA)
+    elseif Base.issingletontype(eltype(column))
+        return RowValueStatus{latent_markers}(status_of_value(eltype(column).instance))
+    end
+
+    #The status of the timestep
+    return RowValueStatus{latent_markers}(status_at(column, t))
+end
+
+"""
+    status_at(column, t)
+
+Return the [`ValueStatus`](@ref) that timestep `t` of `column` has: the one that a
+[`DataColumn`](@ref) keeps, and for any other vector that of its entry, as
+[`status_of_value`](@ref) gives it. Used by [`row_value_status`](@ref).
+"""
+Base.@propagate_inbounds status_at(column::DataColumn, t) = column.statuses[t]
+Base.@propagate_inbounds status_at(column::AbstractVector, t) = status_of_value(column[t])
+
+"""
+    statuses_of_row(columns, t)
+
+Return the [`RowValueStatus`](@ref) on timestep `t` of each of `columns`, a `NamedTuple` of
+vectors with one entry for each timestep, as a tuple in the order of the columns, as
+[`row_value_status`](@ref) gives them. Used by the timesteps of fitted sessions, which read
+the row with them, with [`select_row_values`](@ref).
+"""
+function statuses_of_row(columns::NamedTuple, t)
+    return map(column -> row_value_status(column, t), Tuple(columns))
+end
+
+#The value of a timestep that is imputed or simulated has the type of the values of its column, so that the rows of a session have one type whichever of their values are sampled, where a marker in its place gave a row type for each combination of them. The markers that a model receives stay markers, since the model takes them as its input
+"""
+    row_value(column, status, t)
+
+Return what a fitted session reads from `column`, the observations or the actions of one
+name, on timestep `t`, whose [`RowValueStatus`](@ref) is `status`: the value in the data, or
+the marker that a model receives in place of one, [`UnimputedMissingValue`](@ref) or
+[`NoValue`](@ref). For a value that the session imputes or simulates, it is the filler of a
+[`DataColumn`](@ref), which stands in for the sampled value and isn't used, or the marker
+itself when the column has no values. The entry of any other vector is returned as it is.
+Used by [`select_row_values`](@ref).
+"""
+Base.@propagate_inbounds row_value(column::AbstractVector, status, t) = column[t]
+Base.@propagate_inbounds function row_value(
+    column::DataColumn{T,M}, status::RowValueStatus, t
+) where {T,M}
+    value_status = status.value_status
+
+    #The markers that a model receives, where the column can hold them, which its type says
+    if UnimputedMissingValue <: M && value_status === VALUE_NOT_IMPUTED
+        return UnimputedMissingValue()
+    end
+    if NoValue <: M && value_status === VALUE_NOT_GIVEN
+        return NoValue()
+    end
+
+    #A column without values, as its type can say, has only its markers to give for the values that are sampled
+    if T === Union{} || isempty(column.values)
+        if ImputedMissingValue <: M && value_status === VALUE_TO_IMPUTE
+            return ImputedMissingValue()
+        end
+        if SimulatedMissingValue <: M && value_status === VALUE_TO_SIMULATE
+            return SimulatedMissingValue()
+        end
+    end
+
+    #The value in the data, or the filler in place of a value that is sampled
+    return column.values[t]
+end
+
+"""
+    select_row_values(columns, statuses, t)
+
+Return the `NamedTuple` of what a fitted session reads on timestep `t` from `columns`, a
+`NamedTuple` of vectors with one entry for each timestep: the [`row_value`](@ref) of each,
+with its status in the tuple `statuses`, from [`statuses_of_row`](@ref). The values are read
+as a tuple with [`read_values_of_row`](@ref), as [`select_row`](@ref) reads the entries.
+Used by [`row_types_that_occur`](@ref), which gives a session the types of its rows. A
+fitted session reads its rows with the method that takes their types.
+"""
+function select_row_values(columns::NamedTuple{names}, statuses::Tuple, t) where {names}
+    return NamedTuple{names}(read_values_of_row(Tuple(columns), statuses, t))
+end
+
+"""
+    read_values_of_row(columns, statuses, t)
+
+Return the [`row_value`](@ref) on timestep `t` of each of `columns`, a tuple of vectors,
+with its status in the tuple `statuses`, as a tuple, built as [`read_row_values`](@ref)
+builds the tuple of the entries. Used by [`select_row_values`](@ref).
+"""
+read_values_of_row(columns::Tuple{}, statuses::Tuple{}, t) = ()
+function read_values_of_row(columns::Tuple, statuses::Tuple, t)
+    return prepend_value(
+        row_value(first(columns), first(statuses), t),
+        read_values_of_row(Base.tail(columns), Base.tail(statuses), t),
+    )
+end
+
+#What a session reads for a value of a column without values is the marker itself, which then says by its type that the value is sampled, and a column that can hold no value to sample says by the type of its status that it isn't
+"""
+    is_value_to_sample(status, value)
+
+Return whether a fitted session imputes or simulates a value of one timestep, from `status`,
+its [`RowValueStatus`](@ref), and `value`, what the session read for it, from
+[`row_value`](@ref): whether `value` is the marker itself, [`ImputedMissingValue`](@ref) or
+[`SimulatedMissingValue`](@ref), or the status is that of such a value, in a column that can
+hold one. Used by the timesteps of fitted sessions and by [`has_missing_value`](@ref).
+"""
+function is_value_to_sample(status::RowValueStatus{L}, value) where {L}
+    value isa LatentValueMarker && return true
+    L === Union{} && return false
+    return status.value_status === VALUE_TO_IMPUTE ||
+           status.value_status === VALUE_TO_SIMULATE
+end
+
+#A column that can only hold one of the two says by the type of its status which of them a value that is sampled is
+"""
+    is_value_to_simulate(status)
+
+Return whether a value that a fitted session samples, whose [`RowValueStatus`](@ref) is
+`status`, is simulated and not imputed. Used by the timesteps of fitted sessions, which name
+the variable of the value after it.
+"""
+is_value_to_simulate(::RowValueStatus{ImputedMissingValue}) = false
+is_value_to_simulate(::RowValueStatus{SimulatedMissingValue}) = true
+function is_value_to_simulate(status::RowValueStatus{LatentValueMarker})
+    return status.value_status === VALUE_TO_SIMULATE
+end
+
+#The values are taken one at a time, which the compiler follows through the types, so that it knows beforehand when nothing of a row can be sampled, and when something always is
+"""
+    has_missing_value(statuses, data)
+
+Return whether any value of one timestep is to be imputed or simulated, as
+[`is_value_to_sample`](@ref) says of each: of `data`, the `NamedTuple` of the actions or the
+observations of the timestep, from [`select_row_values`](@ref), with `statuses`, the
+[`RowValueStatus`](@ref) of each in a tuple, from [`statuses_of_row`](@ref). Used by the
+timesteps of fitted sessions, which take the data as it is when nothing is missing.
+"""
+function has_missing_value(statuses::Tuple, data::NamedTuple)
+    return any_value_to_sample(statuses, Tuple(data))
+end
+
+"""
+    any_value_to_sample(statuses, values)
+
+Return whether any of `values`, a tuple with what a fitted session read on one timestep, is
+to be imputed or simulated, as [`is_value_to_sample`](@ref) says of each with its status in
+the tuple `statuses`. Used by [`has_missing_value`](@ref).
+"""
+any_value_to_sample(statuses::Tuple{}, values::Tuple{}) = false
+function any_value_to_sample(statuses::Tuple, values::Tuple)
+    return is_value_to_sample(first(statuses), first(values)) ||
+           any_value_to_sample(Base.tail(statuses), Base.tail(values))
+end

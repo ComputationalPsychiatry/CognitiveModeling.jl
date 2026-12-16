@@ -14,3 +14,16 @@
         @test length(simulation.actions) == simulation.n_timesteps + 1
     end
 end
+
+#The status of each value of a row of data, as that of a column which holds the value, or the marker in its place, which
+#the imputation of a timestep takes beside the row
+function statuses_of_values(data::NamedTuple)
+    return map(
+        value -> CognitiveModeling.RowValueStatus{
+            CognitiveModeling.latent_markers_in(typeof(value))
+        }(
+            CognitiveModeling.status_of_value(value)
+        ),
+        Tuple(data),
+    )
+end
