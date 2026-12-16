@@ -1657,9 +1657,7 @@ end
                 name for (index, name) in enumerate(names) if !is_missing_output(index)
             )
             joint = extension.JointMixtureOfOutputs(log.(weights), distributions_of_models)
-            of_those_in_data = CognitiveModeling.marginal_distribution(
-                joint, Val(names_in_data)
-            )
+            of_those_in_data = extension.marginal_distribution(joint, Val(names_in_data))
             @test logjoint(model, given) ≈
                 logpdf(joint, completed) -
                   logpdf(of_those_in_data, NamedTuple{names_in_data}(completed))
@@ -2052,7 +2050,7 @@ end
         )
         @test two_outputs isa extension.JointlyMixedOutputs
         @test !(two_outputs.choice isa Distribution)
-        @test_throws "An output of a ModelSelection which a fit sums out, and whose models give more than one output, can't be scored on its own: every output of a timestep is from the same model, so the outputs of a timestep are scored together, as a fitted session does. A JointMixtureOfOutputs is their distribution together, and CognitiveModeling.marginal_distribution and CognitiveModeling.conditional_distribution give that of some of them." logpdf(
+        @test_throws "An output of a ModelSelection which a fit sums out, and whose models give more than one output, can't be scored on its own: every output of a timestep is from the same model, so the outputs of a timestep are scored together, as a fitted session does." logpdf(
             two_outputs.choice, true
         )
         @test_throws "An output of a ModelSelection which a fit sums out, and whose models give more than one output, can't be sampled on its own: every output of a timestep is from the same model, so the outputs of a timestep are sampled together, as a fitted session does." rand(
@@ -2117,16 +2115,14 @@ end
         @test sampled == expected
 
         #Some of the outputs together, with the others marginalized
-        marginal = @inferred CognitiveModeling.marginal_distribution(
-            joint, Val((:time, :choice))
-        )
+        marginal = @inferred extension.marginal_distribution(joint, Val((:time, :choice)))
         @test marginal isa extension.JointMixtureOfOutputs
         @test logpdf(marginal, (; time=1.2, choice=true)) ≈
             log(density((; time=1.2, choice=true)))
         @test keys(rand(Xoshiro(1), marginal)) === (:time, :choice)
 
         #One output given the values of others: the mixture of the distributions that the models gave for it, with the probability of each model given the values as its weight
-        conditional = @inferred CognitiveModeling.conditional_distribution(
+        conditional = @inferred extension.conditional_distribution(
             joint, Val(:rating), (; choice=true)
         )
         @test conditional isa extension.MixtureOfOutputs
@@ -2140,19 +2136,18 @@ end
 
         #The density of all the values is that of the first, times that of each of the others given those before it
         @test logpdf(
-                  CognitiveModeling.marginal_distribution(joint, Val((:choice,))),
-                  (; choice=true),
+                  extension.marginal_distribution(joint, Val((:choice,))), (; choice=true)
               ) +
               logpdf(conditional, 0.4) +
               logpdf(
-                  CognitiveModeling.conditional_distribution(
+                  extension.conditional_distribution(
                       joint, Val(:time), (; choice=true, rating=0.4)
                   ),
                   1.2,
               ) ≈ logpdf(joint, values)
 
         #Given no values, an output has the weights of the mixture
-        @test CognitiveModeling.conditional_distribution(joint, Val(:time), (;)) ===
+        @test extension.conditional_distribution(joint, Val(:time), (;)) ===
             extension.MixtureOfOutputs(log.(weights), distributions_of_models.time)
 
         #A value that only one model gives leaves all the weight on that model, and one that no model gives leaves the weights as they are, where its log density is -Inf
@@ -2160,34 +2155,24 @@ end
             log.(weights),
             (; side=(Dirac(1.0), Dirac(2.0)), rating=(Normal(-0.5, 1.0), Normal(1.0, 1.0))),
         )
-        @test CognitiveModeling.conditional_distribution(
-            points, Val(:rating), (; side=2.0)
-        ).log_weights == (-Inf, 0.0)
-        @test CognitiveModeling.conditional_distribution(
-            points, Val(:rating), (; side=3.0)
-        ).log_weights === log.(weights)
+        @test extension.conditional_distribution(points, Val(:rating), (; side=2.0)).log_weights ==
+            (-Inf, 0.0)
+        @test extension.conditional_distribution(points, Val(:rating), (; side=3.0)).log_weights ===
+            log.(weights)
         @test logpdf(points, (; side=3.0, rating=0.4)) == -Inf
 
-        #Components that aren't outputs, a name that isn't in a tuple, and an output given itself are errors
-        @test_throws "The components (:choice, :speed) of a JointMixtureOfOutputs were asked for, but its components are its outputs, (:choice, :rating, :time). Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple." CognitiveModeling.marginal_distribution(
+        #Names that aren't outputs, a name that isn't in a tuple, and an output given itself are errors
+        @test_throws "The outputs (:choice, :speed) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time). Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple." extension.marginal_distribution(
             joint, Val((:choice, :speed))
         )
-        @test_throws "The components :choice of a JointMixtureOfOutputs were asked for, but its components are its outputs, (:choice, :rating, :time)." CognitiveModeling.marginal_distribution(
+        @test_throws "The outputs :choice of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." extension.marginal_distribution(
             joint, Val(:choice)
         )
-        @test_throws "The components (:speed, :choice) of a JointMixtureOfOutputs were asked for, but its components are its outputs, (:choice, :rating, :time)." CognitiveModeling.conditional_distribution(
+        @test_throws "The outputs (:speed, :choice) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." extension.conditional_distribution(
             joint, Val(:speed), (; choice=true)
         )
-        @test_throws "The distribution of the component choice of a JointMixtureOfOutputs was asked for given the components (:choice,), which it is among: a component is given others than itself." CognitiveModeling.conditional_distribution(
+        @test_throws "The distribution of the output choice of a JointMixtureOfOutputs was asked for given the outputs (:choice,), which it is among: an output is given others than itself." extension.conditional_distribution(
             joint, Val(:choice), (; choice=true)
-        )
-
-        #Its components have names, so there is no method for their numbers
-        @test_throws "There is no marginal_distribution method for a distribution of type" CognitiveModeling.marginal_distribution(
-            joint, [1, 3]
-        )
-        @test_throws "There is no conditional_distribution method for a distribution of type" CognitiveModeling.conditional_distribution(
-            joint, 2, [1] => [true]
         )
     end
 
