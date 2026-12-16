@@ -1218,7 +1218,7 @@ its own, as `scored_or_sampled` says.
 @noinline function throw_jointly_mixed_output_on_its_own(scored_or_sampled)
     return throw(
         ArgumentError(
-            "An output of a ModelSelection which a fit sums out, and whose models give more than one output, can't be $scored_or_sampled on its own: every output of a timestep is from the same model, so the outputs of a timestep are $scored_or_sampled together, as a fitted session does. A JointMixtureOfOutputs is their distribution together, and CognitiveModeling.marginal_distribution and CognitiveModeling.conditional_distribution give that of some of them.",
+            "An output of a ModelSelection which a fit sums out, and whose models give more than one output, can't be $scored_or_sampled on its own: every output of a timestep is from the same model, so the outputs of a timestep are $scored_or_sampled together, as a fitted session does.",
         ),
     )
 end
@@ -1233,13 +1233,11 @@ with the distribution that each model gave for it, and `log_weights` a tuple wit
 logarithm of the weight of each model. Every value is from the same model: the density of
 the values is the sum over the models of the weight of the model times the densities of the
 values under its distributions, and a sample draws one model with the weights, and every
-value from its distributions. It has a method of
-[`CognitiveModeling.marginal_distribution`](@ref), for the outputs named in a `Val`, and one
-of [`CognitiveModeling.conditional_distribution`](@ref), for an output named in a `Val`
-given the values of others in a `NamedTuple`. A fitted session doesn't make one: it scores
-the outputs of its timesteps together in a [`ProductOfJointlyMixedOutputs`](@ref), and
-imputes those that are missing in [`turing_impute_missing_values`](@ref), with the same
-sums.
+value from its distributions. [`marginal_distribution`](@ref) gives the distribution of
+some of its outputs, and [`conditional_distribution`](@ref) that of one of them given the
+values of others. A fitted session doesn't make one: it scores the outputs of its timesteps
+together in a [`ProductOfJointlyMixedOutputs`](@ref), and imputes those that are missing in
+[`turing_impute_missing_values`](@ref), with the same sums.
 """
 struct JointMixtureOfOutputs{names,Tlog_weights<:Tuple,Tdistributions<:NamedTuple{names}} <:
        Distribution{Distributions.NamedTupleVariate{names},ValueSupport}
@@ -1253,24 +1251,20 @@ end
 
 Return `log_weights`, a tuple with a number for each model of a [`ModelSelection`](@ref),
 with the log density of `value` under the model's distribution in the tuple
-`distributions_of_models` added to each, as [`log_density_of_value_to_condition_on`](@ref)
-gives it, which for a value whose other components are missing is that of the components in
-the data, and as [`add_log_density`](@ref) adds it, so that a model without weight adds
-nothing. From the logarithms of the weights, the outputs of a timestep are added one after
-another, which gives the logarithm of the weight of each
-model times the densities of the values under it: the terms of the density of the values
-together, and the weights of the models given the values, before they are made to sum to
-one. The second form adds each of `values`, a tuple with the values of several outputs,
-under the distributions of its output in the tuple `distributions_of_outputs`, going through
-the outputs one at a time. Used to score and to split the outputs of a timestep, to impute
-those that are missing, by [`add_known_value`](@ref), and by the method of
-[`CognitiveModeling.conditional_distribution`](@ref) of a [`JointMixtureOfOutputs`](@ref).
+`distributions_of_models` added to each, as [`add_log_density`](@ref) adds it, so that a
+model without weight adds nothing. From the logarithms of the weights, the outputs of a
+timestep are added one after another, which gives the logarithm of the weight of each model
+times the densities of the values under it: the terms of the density of the values together,
+and the weights of the models given the values, before they are made to sum to one. The
+second form adds each of `values`, a tuple with the values of several outputs, under the
+distributions of its output in the tuple `distributions_of_outputs`, going through the
+outputs one at a time. Used to score and to split the outputs of a timestep, to impute those
+that are missing, by [`add_known_value`](@ref), and by [`conditional_distribution`](@ref).
 """
 function add_log_densities(log_weights::Tuple, distributions_of_models::Tuple, value)
     return map(
-        (log_weight, distribution) -> add_log_density(
-            log_weight, log_density_of_value_to_condition_on(distribution, value)
-        ),
+        (log_weight, distribution) ->
+            add_log_density(log_weight, logpdf(distribution, value)),
         log_weights,
         distributions_of_models,
     )
@@ -1300,9 +1294,8 @@ the logarithm of each weight before them plus the log density of the values unde
 as [`add_log_densities`](@ref) gives them, made to sum to 1 in the logarithm. Values that no
 model gives leave `log_weights_before`, the logarithms of the weights before them, as they
 are, where the probabilities would be zero divided by zero: the log density of such values
-is `-Inf` where they are scored. Used by [`distribution_to_impute_from`](@ref) and by the
-methods of [`CognitiveModeling.conditional_distribution`](@ref) of a
-[`MixtureOfOutputs`](@ref) and of a [`JointMixtureOfOutputs`](@ref).
+is `-Inf` where they are scored. Used by [`distribution_to_impute_from`](@ref) and by
+[`conditional_distribution`](@ref).
 """
 function log_weights_given_values(log_weights_before::Tuple, log_weights::Tuple)
     log_density_of_values = logsumexp(log_weights)
@@ -1355,35 +1348,57 @@ function Base.rand(rng::AbstractRNG, joint::JointMixtureOfOutputs)
     )
 end
 
-#The outputs named in the Val together, with the others marginalized: under each model the outputs are independent, so the distributions of the others are left out
-function CognitiveModeling.marginal_distribution(
-    joint::JointMixtureOfOutputs, ::Val{component_names}
-) where {component_names}
-    check_components_are_outputs(joint, component_names)
+"""
+    marginal_distribution(joint, ::Val{output_names})
+
+Return the distribution of the outputs of `joint`, a [`JointMixtureOfOutputs`](@ref), that
+are named in the `Val`, in a tuple, as in `Val((:choice, :rating))`, with its other outputs
+marginalized: the `JointMixtureOfOutputs` of those outputs, with the same weights. The
+outputs are independent under each model, so the distributions of the others are left out.
+It is what a fitted session scores the outputs of a timestep that are in the data against,
+when others are missing.
+
+See also [`conditional_distribution`](@ref).
+"""
+function marginal_distribution(
+    joint::JointMixtureOfOutputs, ::Val{output_names}
+) where {output_names}
+    check_names_are_outputs(joint, output_names)
     return JointMixtureOfOutputs(
-        joint.log_weights, NamedTuple{component_names}(joint.distributions_of_models)
+        joint.log_weights, NamedTuple{output_names}(joint.distributions_of_models)
     )
 end
 
-#The output named in the Val given the values of others, with the rest marginalized: the mixture of the distributions that the models gave for it, with the weights of the models given the known values, and with the weights of the mixture as they are when no values are known
-function CognitiveModeling.conditional_distribution(
-    joint::JointMixtureOfOutputs, ::Val{component_name}, known_components::NamedTuple{()}
-) where {component_name}
-    check_components_are_outputs(joint, (component_name,))
+"""
+    conditional_distribution(joint, ::Val{output_name}, known_values)
+
+Return the distribution of the output of `joint`, a [`JointMixtureOfOutputs`](@ref), that is
+named in the `Val`, as in `Val(:rating)`, given the values of others in the `NamedTuple`
+`known_values`, as in `(; choice = 1)`, with the rest marginalized: the
+[`MixtureOfOutputs`](@ref) of the distributions that the models gave for it, with the
+weights of the models given the known values, as [`log_weights_given_values`](@ref) gives
+them, and with the weights of `joint` as they are when no values are known. It is what a
+fitted session imputes a missing output of a timestep from, given the outputs in the data
+and those imputed before it.
+
+See also [`marginal_distribution`](@ref).
+"""
+function conditional_distribution(
+    joint::JointMixtureOfOutputs, ::Val{output_name}, known_values::NamedTuple{()}
+) where {output_name}
+    check_names_are_outputs(joint, (output_name,))
     return MixtureOfOutputs(
-        joint.log_weights, getfield(joint.distributions_of_models, component_name)
+        joint.log_weights, getfield(joint.distributions_of_models, output_name)
     )
 end
-function CognitiveModeling.conditional_distribution(
-    joint::JointMixtureOfOutputs,
-    ::Val{component_name},
-    known_components::NamedTuple{known_names},
-) where {component_name,known_names}
-    check_components_are_outputs(joint, (component_name, known_names...))
-    if component_name in known_names
+function conditional_distribution(
+    joint::JointMixtureOfOutputs, ::Val{output_name}, known_values::NamedTuple{known_names}
+) where {output_name,known_names}
+    check_names_are_outputs(joint, (output_name, known_names...))
+    if output_name in known_names
         throw(
             ArgumentError(
-                "The distribution of the component $component_name of a JointMixtureOfOutputs was asked for given the components $known_names, which it is among: a component is given others than itself.",
+                "The distribution of the output $output_name of a JointMixtureOfOutputs was asked for given the outputs $known_names, which it is among: an output is given others than itself.",
             ),
         )
     end
@@ -1392,90 +1407,32 @@ function CognitiveModeling.conditional_distribution(
     log_weights = add_log_densities_of_each(
         joint.log_weights,
         Tuple(NamedTuple{known_names}(joint.distributions_of_models)),
-        Tuple(known_components),
+        Tuple(known_values),
     )
     return MixtureOfOutputs(
         log_weights_given_values(joint.log_weights, log_weights),
-        getfield(joint.distributions_of_models, component_name),
+        getfield(joint.distributions_of_models, output_name),
     )
 end
 
 """
-    check_components_are_outputs(joint, component_names)
+    check_names_are_outputs(joint, output_names)
 
-Throw an informative error if `component_names` isn't a tuple with names of outputs of
-`joint`, a [`JointMixtureOfOutputs`](@ref), whose components are its outputs. Used by its
-methods of [`CognitiveModeling.marginal_distribution`](@ref) and
-[`CognitiveModeling.conditional_distribution`](@ref).
+Throw an informative error if `output_names` isn't a tuple with names of outputs of `joint`,
+a [`JointMixtureOfOutputs`](@ref). Used by [`marginal_distribution`](@ref) and
+[`conditional_distribution`](@ref).
 """
-function check_components_are_outputs(
-    joint::JointMixtureOfOutputs{names}, component_names
+function check_names_are_outputs(
+    joint::JointMixtureOfOutputs{names}, output_names
 ) where {names}
-    if !(component_names isa Tuple{Vararg{Symbol}}) || !all(in(names), component_names)
+    if !(output_names isa Tuple{Vararg{Symbol}}) || !all(in(names), output_names)
         throw(
             ArgumentError(
-                "The components $(repr(component_names)) of a JointMixtureOfOutputs were asked for, but its components are its outputs, $names. Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple.",
+                "The outputs $(repr(output_names)) of a JointMixtureOfOutputs were asked for, but its outputs are $names. Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple.",
             ),
         )
     end
     return nothing
-end
-
-## The components of the values of an output of a mixture or a selection ##
-
-#The components of the values of an output of a mixture, such as the choice of a response with a choice and a response time: the mixture of what each model's distribution gives for them, with the weights as they are
-function CognitiveModeling.marginal_distribution(mixture::MixtureOfOutputs, components)
-    return MixtureOfOutputs(
-        mixture.log_weights,
-        map(
-            distribution -> marginal_distribution(distribution, components),
-            mixture.distributions_of_models,
-        ),
-    )
-end
-
-#One component of a value of an output of a mixture given others: the mixture of what each model's distribution gives for it, with the weights of the models given the known components
-function CognitiveModeling.conditional_distribution(
-    mixture::MixtureOfOutputs, component, known_components
-)
-    log_weights = map(
-        (log_weight, distribution) -> add_log_density(
-            log_weight, log_density_of_known_components(distribution, known_components)
-        ),
-        mixture.log_weights,
-        mixture.distributions_of_models,
-    )
-    return MixtureOfOutputs(
-        log_weights_given_values(mixture.log_weights, log_weights),
-        map(
-            distribution ->
-                conditional_distribution(distribution, component, known_components),
-            mixture.distributions_of_models,
-        ),
-    )
-end
-
-#The components of the values of an output of a selection: what the distribution of the selected model gives for them, with that of every model, so that the type doesn't depend on which is selected
-function CognitiveModeling.marginal_distribution(selected::SelectedOutput, components)
-    return SelectedOutput(
-        selected.index,
-        map(
-            distribution -> marginal_distribution(distribution, components),
-            selected.distributions_of_models,
-        ),
-    )
-end
-function CognitiveModeling.conditional_distribution(
-    selected::SelectedOutput, component, known_components
-)
-    return SelectedOutput(
-        selected.index,
-        map(
-            distribution ->
-                conditional_distribution(distribution, component, known_components),
-            selected.distributions_of_models,
-        ),
-    )
 end
 
 ## The posterior probability of each model once the outputs of a timestep are known ##
@@ -1671,10 +1628,9 @@ with the log density of each value in the tuple `values` under the distribution 
 model gave for its output added, from what the selection gave for the output in the tuple
 `output_distributions`: a [`MixtureOfOutputs`](@ref) or a [`JointlyMixedOutput`](@ref),
 whose distributions of the models are used, as [`add_log_densities`](@ref) adds them. A
-value whose other components are missing adds the log density of the components in the data,
-as [`value_to_condition_on`](@ref) gives them. A marker isn't a value, and an output that no
-model gave on the timestep leaves them as they are. It goes through the outputs one at a
-time. Used by [`log_posterior_given_outputs`](@ref).
+marker isn't a value, and an output that no model gave on the timestep leaves them as they
+are. It goes through the outputs one at a time. Used by
+[`log_posterior_given_outputs`](@ref).
 """
 function add_log_densities_of_outputs(
     log_weights::Tuple, output_distributions::Tuple{}, values::Tuple{}
@@ -1709,8 +1665,6 @@ function add_log_densities_of_output(
 )
     is_value_to_condition_on(value) || return log_weights
     return add_log_densities(
-        log_weights,
-        output_distribution.distributions_of_models,
-        value_to_condition_on(value),
+        log_weights, output_distribution.distributions_of_models, value
     )
 end

@@ -49,7 +49,6 @@ include("inference/parameter_models/hierarchical_grouped_parameters.jl")
 include("inference/parameter_models/hierarchical_regression_parameters.jl")
 include("inference/parameter_models/composite_parameters.jl")
 include("inference/parameter_models/functions_to_extend.jl")
-include("inference/functions_to_extend.jl")
 include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_full_model.jl")
@@ -62,7 +61,6 @@ include("inference/utility_functions/preparing_models/read_session_columns.jl")
 include("inference/utility_functions/preparing_models/display_sessions.jl")
 include("inference/utility_functions/within_models/read_session_setup.jl")
 include("inference/utility_functions/within_models/read_timestep_data.jl")
-include("inference/utility_functions/within_models/components_of_values.jl")
 include("inference/utility_functions/within_models/to_condition_on.jl")
 include("inference/utility_functions/within_models/save_fitted_session_trajectories.jl")
 include("inference/utility_functions/within_models/mask_fitted_timesteps.jl")
@@ -151,6 +149,5 @@ public turing_behavioral_session, turing_multiple_behavioral_sessions, turing_fu
 public TrajectoryHistory,
     n_sessions, session_index, session_id_to_symbol, session_column_values
 public parameter_names, estimates_parameters, prepare_parameters_model, prepare_full_model
-public marginal_distribution, conditional_distribution
 
 end

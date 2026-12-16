@@ -15,6 +15,15 @@ Pages = ["fitting.md"]
 
 ## Sessions and settings
 
+A value in the data is missing as a whole. The missing parts of a value with several parts,
+such as a vector or a `NamedTuple`, can't be imputed at present, because the inference
+backends don't allow it: they condition on a variable or sample it as a whole. So a value
+that is built from several columns is missing when one of its columns is, and a value with
+`missing` inside it that is given in one column is data like any other, which the
+distribution that scores it must take. The tutorial
+[Models from SequentialSamplingModels.jl as cognitive models](../generated/interfacing_with_sequential_sampling_models.md)
+writes a distribution which scores a response by the part of it that is there.
+
 ```@autodocs
 Modules = [CognitiveModeling]
 Private = false
@@ -58,19 +67,6 @@ CognitiveModeling.n_sessions
 CognitiveModeling.session_index
 CognitiveModeling.session_id_to_symbol
 CognitiveModeling.session_column_values
-```
-
-## Functions that the distribution of an output can implement
-
-A fitted session scores the components of a value that are in the data when others are
-missing, such as the choice of a response whose response time is missing, and can impute
-the missing ones. The distribution of the output gives the distributions of its components
-with methods of these functions. They are public, but not exported.
-
-```@autodocs
-Modules = [CognitiveModeling]
-Private = false
-Pages = ["inference/functions_to_extend.jl"]
 ```
 
 ## Workflow and postprocessing
