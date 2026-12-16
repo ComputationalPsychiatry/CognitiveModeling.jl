@@ -277,23 +277,36 @@ Used by the timesteps of fitted sessions.
 function collect_fitted_timestep_values(
     session_info::SessionInfo, cognitive::NamedTuple, environment::NamedTuple
 )
-    return (;
-        state=cognitive.new_state,
-        observation=map_names(environment.output, session_info.observation_map),
-        action=cognitive.output,
-        action_distribution=cognitive.output_distribution,
-        no_action=cognitive.no_output,
-        actions_to_condition_on_at_timestep=cognitive.outputs_to_condition_on,
-        parameters_valid=combine_parameters_valid(
-            cognitive.parameters_valid, environment.parameters_valid
+
+    #Collect the environment's values, in its own names. The observations and the actions can have one of two types, so they go in through build_named_entry
+    environment_timestep_values = merge(
+        (; state=environment.new_state),
+        build_named_entry(Val(:observation), environment.output),
+        build_named_entry(
+            Val(:action), map_names(cognitive.output, session_info.action_map)
         ),
-        environment=(;
-            state=environment.new_state,
-            observation=environment.output,
-            action=map_names(cognitive.output, session_info.action_map),
+        (;
             observation_distribution=environment.output_distribution,
             no_observation=environment.no_output,
             observations_to_condition_on_at_timestep=environment.outputs_to_condition_on,
         ),
+    )
+
+    #Collect the cognitive model's values at the top, with the environment's under environment
+    return merge(
+        (; state=cognitive.new_state),
+        build_named_entry(
+            Val(:observation), map_names(environment.output, session_info.observation_map)
+        ),
+        build_named_entry(Val(:action), cognitive.output),
+        (;
+            action_distribution=cognitive.output_distribution,
+            no_action=cognitive.no_output,
+            actions_to_condition_on_at_timestep=cognitive.outputs_to_condition_on,
+            parameters_valid=combine_parameters_valid(
+                cognitive.parameters_valid, environment.parameters_valid
+            ),
+        ),
+        build_named_entry(Val(:environment), environment_timestep_values),
     )
 end

@@ -135,6 +135,7 @@ Turing.@model function turing_run_timestep_both_models(
         ),
         false,
     )
+
     #When the agent starts, the environment responds to the action, as the action map passes it on, with the next observation in its own names
     if who_starts isa AgentStarts
         environment ~ to_submodel(

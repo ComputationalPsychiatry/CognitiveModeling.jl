@@ -145,11 +145,6 @@ const KNOWN_FAILURES = [
         cases=["LeavesOutputsOut, separate flags with its environment, environment starts"],
     ),
     (;
-        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, on a session whose model gives NoValue in place of the distribution of its action on some timesteps, when the environment starts, as on the simulations of that model. Enzyme.jl issue 4295 reports a smaller case. A session of a model that leaves the action out with no_output is right with runtime activity",
-        backends=["Enzyme forward", "Enzyme forward, runtime activity"],
-        cases=["OutputNotEveryTimestep with its environment, environment starts"],
-    ),
-    (;
         bug="Enzyme reverse, with and without runtime activity, throws a TypeError, that a RefValue was given where a value was expected, when an output of a model is NoValue on some timesteps, so that it has two types in the loop over the timesteps. Enzyme.jl issue 4044 reports it",
         backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=[
