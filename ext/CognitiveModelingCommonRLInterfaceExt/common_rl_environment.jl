@@ -35,7 +35,7 @@ function CognitiveModeling.timestep_model(
 
     #Before the first action, and when the model takes none, the environment stays where it is
     if action isa AbstractNoValue
-        return ModelOutput(observation_without_action(rl_env), (; rl_env))
+        return ModelOutput(observation_without_action(rl_env, action), (; rl_env))
     end
 
     #An episode that has ended can't take another action, and isn't started again here
@@ -71,13 +71,17 @@ function CognitiveModeling.stopping_criterion(
 end
 
 #The observation when no action is taken, where there is no reward, and whether the episode has ended, as after an action
-function observation_without_action(rl_env)
+function observation_without_action(rl_env, action::AbstractNoValue)
     return (;
         observation=Deterministic(copied_observation(rl_env)),
-        reward=NoValue(),
+        reward=reward_without_action(action),
         terminated=Deterministic(terminated(rl_env)),
     )
 end
+
+#There can't be a reward before the first action, and there is none on a timestep where the model takes no action
+reward_without_action(::NoInitialValue) = NoInitialValue()
+reward_without_action(::AbstractNoValue) = NoValue()
 
 #What observe gives, copied unless it is plain data, such as a number, since an environment can give an object of its
 #own, which it changes in place when it acts again

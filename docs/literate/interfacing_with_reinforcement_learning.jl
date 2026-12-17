@@ -28,8 +28,9 @@ using ReinforcementLearningTrajectories: DummySampler, InsertSampleRatioControll
 #
 # Both also need the environment to move first on each timestep, with
 # [`EnvironmentStarts`](@ref), so that there is an observation to act on. On the first
-# timestep of an episode there is no reward yet: the reward is then [`NoValue`](@ref),
-# and the models check for [`AbstractNoValue`](@ref), which covers that.
+# timestep of an episode there is no reward yet: the reward is then
+# [`NoInitialValue`](@ref), and the models check for [`AbstractNoValue`](@ref), which covers
+# that.
 
 # ## A whole agent
 #
