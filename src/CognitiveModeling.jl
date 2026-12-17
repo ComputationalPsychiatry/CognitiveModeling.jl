@@ -17,6 +17,7 @@ include("defining_models/utility_functions/collect_submodel_names.jl")
 include("defining_models/utility_functions/collect_submodel_parameters.jl")
 include("defining_models/utility_functions/compare_names.jl")
 include("defining_models/utility_functions/lazy_messages.jl")
+include("defining_models/utility_functions/leave_out_outputs.jl")
 include("defining_models/utility_functions/map_names.jl")
 include("defining_models/utility_functions/selecting_models.jl")
 include("defining_models/utility_functions/check_attributes_against_names.jl")
@@ -90,7 +91,7 @@ export AbstractCognitiveModel, AbstractEnvironmentModel, AbstractSubmodel
 export AbstractNoValue, NoValue, NoInitialValue
 export ImputedMissingValue, UnimputedMissingValue, SimulatedMissingValue
 export ModelContext, InitializationContext, ModelOutput, ModelAttributes, Deterministic
-export ValidByDefault, NoStoppingCriterion
+export ValidByDefault, EveryOutputGiven, NoStoppingCriterion
 export Domain, ParameterDomainError
 export ModelSelection, SelectedPerSession, SelectedPerTimestep
 export MarginalizedFitting, SampledFitting

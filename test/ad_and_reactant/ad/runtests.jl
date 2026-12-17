@@ -112,8 +112,8 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward without runtime activity throws an EnzymeRuntimeActivityError when the observations of a FixedObservationsEnvironment have two types, such as a reward that is NoValue on some timesteps. Observations of one type are right",
-        backends=["Enzyme forward"],
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError when the observations of a FixedObservationsEnvironment have two types, such as a reward that is NoValue on some timesteps. Observations of one type are right",
+        backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "Baseline with fixed observations that aren't always given, environment starts",
             "Baseline with fixed observations that aren't always given, agent starts",
@@ -130,8 +130,6 @@ const KNOWN_FAILURES = [
             "Baseline with OutputNotEveryTimestepEnvironment saving the states only, environment starts",
             "Baseline with OutputNotEveryTimestepEnvironment saving the states only, agent starts",
             "Baseline with NoOutputBeforeFirstInputEnvironment, environment starts",
-            "Baseline with fixed observations that aren't always given, environment starts",
-            "Baseline with fixed observations that aren't always given, agent starts",
         ],
     ),
     (;
@@ -140,7 +138,15 @@ const KNOWN_FAILURES = [
         cases=["OutputNotEveryTimestep, environment starts"],
     ),
     (;
-        bug="Enzyme throws an IllegalTypeAnalysisException in every form when a state changes type after the first timestep of a simulation, as an integer that is a number from the first reward on, which comes after the first timestep when the agent starts, and on the model with every feature, whose choice is NoValue on some timesteps among outputs of other kinds. A state that has another type only before the first timestep, as that integer when the environment starts, is right, since the initial timestep is kept apart from the states after it",
+        bug="Enzyme reverse, with and without runtime activity, gives wrong gradients, with no error, when a model leaves outputs out on some timesteps with a flag for each of several, and they are saved. It is right when only the states are saved, and wrong in the same way when the model gives NoValue for them instead. Not reported yet",
+        backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
+        cases=[
+            "LeavesOutputsOut, separate flags, environment starts",
+            "LeavesOutputsOut, separate flags, agent starts",
+        ],
+    ),
+    (;
+        bug="Enzyme throws an IllegalTypeAnalysisException in every form when a state changes type after the first timestep of a simulation, as an integer that is a number from the first reward on, which comes after the first timestep when the agent starts, and when a model leaves its outputs out on some timesteps with one flag, and they are saved, so that the values of a timestep have one of two types, as it does on the model with every feature, whose choice is left out among outputs of other kinds, also when only its states are saved. A state that has another type only before the first timestep, as that integer when the environment starts, is right, since the initial timestep is kept apart from the states after it",
         backends=[
             "Enzyme forward",
             "Enzyme reverse",
@@ -155,14 +161,12 @@ const KNOWN_FAILURES = [
             "EveryFeatureWithoutSampling as an agent with an environment, agent starts",
             "EveryFeatureWithoutSampling continuing from a given state and action, environment starts",
             "EveryFeatureWithoutSampling continuing from a given state and action, agent starts",
-        ],
-    ),
-    (;
-        bug="Enzyme reverse, with and without runtime activity, throws an EnzymeRuntimeException on the model with every feature when only its states are saved: Enzyme reports that it could not determine how to keep a pointer rooted for the garbage collector, in the function that simulates the timesteps after the first. Forward mode is right, and Enzyme 0.13.221 was right in reverse mode too. Not reported yet",
-        backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
-        cases=[
             "EveryFeatureWithoutSampling saving the states only, environment starts",
             "EveryFeatureWithoutSampling saving the states only, agent starts",
+            "LeavesOutputsOut, one flag, environment starts",
+            "LeavesOutputsOut, one flag, agent starts",
+            "Baseline with LeavesOutputsOutEnvironment, environment starts",
+            "Baseline with LeavesOutputsOutEnvironment, agent starts",
         ],
     ),
     (;

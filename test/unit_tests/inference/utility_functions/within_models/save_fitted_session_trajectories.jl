@@ -6,6 +6,7 @@
             observation=(; reward=1.0),
             action=(; choice=true),
             action_distribution=(; choice=BernoulliByHand(0.7)),
+            no_action=EveryOutputGiven(),
             environment=(; state=nothing),
         )
         #The SaveTrajectories is in the cognitive model's own names, so the action distributions are its output distributions
@@ -97,6 +98,7 @@
                     observation=timestep_values.observation,
                     action=timestep_values.action,
                     observation_distribution=(; reward=NormalByHand(0.0, 1.0)),
+                    no_observation=EveryOutputGiven(),
                 ),
             ),
         )

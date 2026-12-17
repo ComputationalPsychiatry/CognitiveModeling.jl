@@ -270,6 +270,51 @@ function log_likelihood_by_hand(
     return log_likelihood_by_hand(BaselineEnvironment(ByHand()), parameters, timesteps)
 end
 
+#Another environment, which leaves its outputs out on some timesteps with no_output, as LeavesOutputsOut does for a
+#cognitive model
+struct LeavesOutputsOutEnvironment{Tmodel,Tleft_out} <: AbstractEnvironmentModel
+    model::Tmodel
+    left_out::Tleft_out
+end
+function CognitiveModeling.initialize_state(
+    environment::LeavesOutputsOutEnvironment, context::InitializationContext
+)
+    return initial_state_leaving_out(environment, context)
+end
+function CognitiveModeling.timestep_model(
+    environment::LeavesOutputsOutEnvironment, context::ModelContext
+)
+    return timestep_leaving_out(environment, context)
+end
+function CognitiveModeling.attribute_names(environment::LeavesOutputsOutEnvironment)
+    return attribute_names_leaving_out(environment)
+end
+function log_likelihood_by_hand(
+    environment::LeavesOutputsOutEnvironment, parameters, timesteps, latents=(;)
+)
+    #The outputs that are left out are NoValue, which add nothing
+    return log_likelihood_by_hand(environment.model, parameters, timesteps)
+end
+
+#Another environment, which gives NoValue() in place of the distributions of the outputs that it leaves out with
+#no_output, as GivesNoValueInstead does for a cognitive model
+struct GivesNoValueInsteadEnvironment{Tmodel} <: AbstractEnvironmentModel
+    model::Tmodel
+end
+function CognitiveModeling.initialize_state(
+    environment::GivesNoValueInsteadEnvironment, context::InitializationContext
+)
+    return initialize_state(environment.model, context)
+end
+function CognitiveModeling.timestep_model(
+    environment::GivesNoValueInsteadEnvironment, context::ModelContext
+)
+    return with_no_value_instead(timestep_model(environment.model, context))
+end
+function CognitiveModeling.attribute_names(environment::GivesNoValueInsteadEnvironment)
+    return attribute_names(environment.model)
+end
+
 #The baseline, which signals for a simulation to stop after the timestep that is its last, a parameter
 struct WithStoppingCriterionEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
@@ -749,18 +794,13 @@ function update_with_drift(
     (; choice, option) = context.input
     n_timesteps = context.previous_state.n_timesteps + 1
     level = context.previous_state.level + drift
-    reward = if iszero(mod(n_timesteps, 4))
-        NoValue()
-    else
-        bernoulli(
-            environment.distributions,
-            reward_probability(choice, parameters.reward_probability),
-        )
-    end
     means = parameters.payoffs .+ 0.1 .* chosen_shares(option)
     return ModelOutput(
         (;
-            reward,
+            reward=bernoulli(
+                environment.distributions,
+                reward_probability(choice, parameters.reward_probability),
+            ),
             rewards=independent_normals(environment.distributions, means, parameters.noise),
             feedback=reward_and_cue(
                 environment.distributions,
@@ -769,7 +809,8 @@ function update_with_drift(
                 parameters.noise,
             ),
         ),
-        (; n_timesteps, level, drift),
+        (; n_timesteps, level, drift);
+        no_output=(; reward=iszero(mod(n_timesteps, 4))),
     )
 end
 function CognitiveModeling.timestep_model(

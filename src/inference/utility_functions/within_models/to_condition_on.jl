@@ -40,38 +40,52 @@ function observation_names_to_condition_on(
 end
 
 """
-    find_outputs_to_condition_on(statuses, data_output, output_distribution, model)
+    find_outputs_to_condition_on(statuses, data_output, output_distribution, no_output,
+                                 model)
 
 Return whether each output of `model` on one timestep has a value to condition on in the
 data, as a `NamedTuple` of `Bool`s with the names of `data_output`: the actions of a
 cognitive model, or the observations an environment model gives, as a fitted session reads
 them on the timestep, with `statuses`, the [`RowValueStatus`](@ref) of each in a tuple, from
 [`statuses_of_row`](@ref). Such a value is scored against the distribution the model gave
-for it in `output_distribution`, so it is an error when the model gave nothing for it,
-[`NoValue`](@ref). Used by the timesteps of fitted sessions.
+for it in `output_distribution`, so it is an error when the model left it out, as
+`no_output` of its [`ModelOutput`](@ref) says, or gave nothing for it, [`NoValue`](@ref).
+Used by the timesteps of fitted sessions.
 """
 function find_outputs_to_condition_on(
-    statuses::Tuple, data_output::NamedTuple{names}, output_distribution::NamedTuple, model
+    statuses::Tuple,
+    data_output::NamedTuple{names},
+    output_distribution::NamedTuple,
+    no_output,
+    model,
 ) where {names}
     return NamedTuple{names}(
         find_outputs_to_condition_on(
-            names, statuses, Tuple(data_output), output_distribution, model
+            names, statuses, Tuple(data_output), output_distribution, no_output, model
         ),
     )
 end
 
 function find_outputs_to_condition_on(
-    names::Tuple{}, statuses::Tuple{}, data_values::Tuple{}, output_distribution, model
+    names::Tuple{},
+    statuses::Tuple{},
+    data_values::Tuple{},
+    output_distribution,
+    no_output,
+    model,
 )
     return ()
 end
 function find_outputs_to_condition_on(
-    names::Tuple, statuses::Tuple, data_values::Tuple, output_distribution, model
+    names::Tuple, statuses::Tuple, data_values::Tuple, output_distribution, no_output, model
 )
     name = first(names)
     value = first(data_values)
     to_condition_on = is_value_to_condition_on(first(statuses), value)
-    if to_condition_on && getproperty(output_distribution, name) isa AbstractNoValue
+    gives_no_output =
+        leaves_out(no_output, name) ||
+        getproperty(output_distribution, name) isa AbstractNoValue
+    if to_condition_on && gives_no_output
         throw(
             ArgumentError(
                 "$(uppercasefirst(describe_model(model))) gave no output $name on a timestep where the data has $value for it.",
@@ -85,6 +99,7 @@ function find_outputs_to_condition_on(
             Base.tail(statuses),
             Base.tail(data_values),
             output_distribution,
+            no_output,
             model,
         )...,
     )

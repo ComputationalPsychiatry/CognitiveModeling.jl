@@ -203,7 +203,7 @@ function read_values_of_row(columns::Tuple, statuses::Tuple, t)
     )
 end
 
-#What a session reads for a value of a column without values is the marker itself, which then says by its type that the value is sampled, and a column that can hold no value to sample says by the type of its status that it isn't
+#What a session reads for a value of a column without values is the marker itself, which then says by its type that the value is sampled, and a column that can hold no value to sample says by the type of its status that it isn't, as a marker that a model receives does by its own type
 """
     is_value_to_sample(status, value)
 
@@ -211,11 +211,12 @@ Return whether a fitted session imputes or simulates a value of one timestep, fr
 its [`RowValueStatus`](@ref), and `value`, what the session read for it, from
 [`row_value`](@ref): whether `value` is the marker itself, [`ImputedMissingValue`](@ref) or
 [`SimulatedMissingValue`](@ref), or the status is that of such a value, in a column that can
-hold one. Used by the timesteps of fitted sessions and by [`has_missing_value`](@ref).
+hold one. A marker that a model receives, such as [`NoValue`](@ref), isn't sampled. Used by
+the timesteps of fitted sessions and by [`has_missing_value`](@ref).
 """
 function is_value_to_sample(status::RowValueStatus{L}, value) where {L}
     value isa LatentValueMarker && return true
-    L === Union{} && return false
+    (L === Union{} || value isa AbstractNoValue) && return false
     return status.value_status === VALUE_TO_IMPUTE ||
            status.value_status === VALUE_TO_SIMULATE
 end
@@ -259,4 +260,53 @@ any_value_to_sample(statuses::Tuple{}, values::Tuple{}) = false
 function any_value_to_sample(statuses::Tuple, values::Tuple)
     return is_value_to_sample(first(statuses), first(values)) ||
            any_value_to_sample(Base.tail(statuses), Base.tail(values))
+end
+
+#The action that the environment received is made here from the action, and not handed in beside it. When an action can have one of two types, the compiler would otherwise count the types of the two as if they could differ, which gives more types of these values than it keeps apart
+"""
+    collect_fitted_timestep_values(session_info, cognitive, environment)
+
+Return the values of a timestep of a fitted session with an environment, from `cognitive`
+and `environment`, what the timestep of each model gave: its `new_state`, its `output`, its
+`output_distribution` with `no_output`, its `outputs_to_condition_on` and its
+`parameters_valid`. They are arranged as those of a simulation, with the values of the
+cognitive model at the top, and those of the environment under `environment`, in its own
+names, where the observation and the action are passed on as the maps of `session_info` do.
+Used by the timesteps of fitted sessions.
+"""
+function collect_fitted_timestep_values(
+    session_info::SessionInfo, cognitive::NamedTuple, environment::NamedTuple
+)
+
+    #Collect the environment's values, in its own names. The observations and the actions can have one of two types, so they go in through build_named_entry
+    environment_timestep_values = merge(
+        (; state=environment.new_state),
+        build_named_entry(Val(:observation), environment.output),
+        build_named_entry(
+            Val(:action), map_names(cognitive.output, session_info.action_map)
+        ),
+        (;
+            observation_distribution=environment.output_distribution,
+            no_observation=environment.no_output,
+            observations_to_condition_on_at_timestep=environment.outputs_to_condition_on,
+        ),
+    )
+
+    #Collect the cognitive model's values at the top, with the environment's under environment
+    return merge(
+        (; state=cognitive.new_state),
+        build_named_entry(
+            Val(:observation), map_names(environment.output, session_info.observation_map)
+        ),
+        build_named_entry(Val(:action), cognitive.output),
+        (;
+            action_distribution=cognitive.output_distribution,
+            no_action=cognitive.no_output,
+            actions_to_condition_on_at_timestep=cognitive.outputs_to_condition_on,
+            parameters_valid=combine_parameters_valid(
+                cognitive.parameters_valid, environment.parameters_valid
+            ),
+        ),
+        build_named_entry(Val(:environment), environment_timestep_values),
+    )
 end

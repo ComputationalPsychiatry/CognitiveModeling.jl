@@ -675,6 +675,85 @@ end
         @test [state.selected_model for state in simulation.states[2:end]] == [action.choice for action in simulation.actions[2:end]]
     end
 
+    @testset "A simulated ModelSelection $form leaves out the outputs that its selected model leaves out, as a selection of models which give NoValue for them" for (
+        form, timing
+    ) in (
+        ("per session", SelectedPerSession()), ("per timestep", SelectedPerTimestep())
+    )
+
+        #A model which leaves out both its choice and its other outputs with one flag, one with a flag for two of its outputs, and one that always gives them
+        many_attributes = ManyAttributes(ByHand())
+        models = (;
+            together=LeavesOutputsOut(many_attributes, 2),
+            separately=LeavesOutputsOut(many_attributes, (; choice=3, confidence=2)),
+            never=many_attributes,
+        )
+        parameters = merge(
+            (; selection_probabilities=[0.4, 0.4, 0.2]),
+            NamedTuple(
+                Symbol(name, :__, parameter) => value for name in keys(models) for
+                (parameter, value) in
+                pairs((; learning_rate=0.3, inverse_temperature=2.0, noise=0.2))
+            ),
+        )
+        simulate_selection(models; keywords...) = simulate_session(
+            ModelSelection(models, timing),
+            ManyAttributesEnvironment(ByHand());
+            n_steps=12,
+            cognitive_parameters=parameters,
+            environment_parameters=(; reward_probability=0.8, noise=0.2, bonus_size=0.5),
+            who_starts=EnvironmentStarts(),
+            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+            keywords...,
+        )
+        selected_models = Set{Int}()
+        for seed in 1:10
+            simulation = simulate_selection(models; rng=Xoshiro(seed))
+            with_no_value = simulate_selection(
+                map(GivesNoValueInstead, models); rng=Xoshiro(seed)
+            )
+            for trajectory in (:observations, :actions, :action_distributions)
+                @test isequal(
+                    collect(getproperty(simulation, trajectory)),
+                    collect(getproperty(with_no_value, trajectory)),
+                )
+            end
+
+            #What the model that was selected leaves out is NoValue, and everything else is given
+            for (t, state) in enumerate(simulation.states)
+                push!(selected_models, state.selected_model)
+                left_out = (
+                    iseven(t) ? (:choice, :confidence, :report) : (),
+                    (
+                        (iszero(t % 3) ? (:choice,) : ())...,
+                        (iseven(t) ? (:confidence,) : ())...,
+                    ),
+                    (),
+                )[state.selected_model]
+                @test all(
+                    ((name, value),) -> (value === NoValue()) == (name in left_out),
+                    pairs(simulation.actions[t]),
+                )
+            end
+        end
+        @test selected_models == Set(1:3)
+
+        #A timestep gives flags of one type whichever model is selected
+        selection = ModelSelection(models, timing)
+        context = first_context(selection, parameters)
+        with_every_input = ModelContext(
+            (; reward=1.0, cue=0.2, bonus=0.0),
+            context.previous_state,
+            context.previous_output,
+            context.parameters,
+            context.timestep_size,
+            context.rng,
+            context.who_starts,
+        )
+        @test CognitiveModeling.timestep_model(selection, with_every_input).no_output ===
+            (; choice=false, confidence=false, report=false)
+    end
+
     @testset "A ModelSelection per session gives the outputs of the model in its state" begin
         three_models = ModelSelection((;
             first=GivesTheSame(1), second=GivesTheSame(2), third=GivesTheSame(3)

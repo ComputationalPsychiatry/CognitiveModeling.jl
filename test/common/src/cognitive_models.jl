@@ -999,6 +999,98 @@ function log_likelihood_by_hand(
     return log_likelihood_by_hand(Baseline(ByHand()), parameters, timesteps)
 end
 
+#Another cognitive model, which leaves its outputs out on some timesteps with no_output: every one of them on each
+#timestep whose number left_out divides, with one flag, when left_out is a number, or each output that it names on the
+#timesteps of its own number, with a flag for each, when it is a NamedTuple. Its state has the number of the timestep too
+struct LeavesOutputsOut{Tmodel,Tleft_out} <: AbstractCognitiveModel
+    model::Tmodel
+    left_out::Tleft_out
+end
+
+#What a model gives for no_output on timestep t, which the environment below shares
+no_output_on_timestep(left_out::Integer, t) = iszero(mod(t, left_out))
+no_output_on_timestep(left_out::NamedTuple, t) = map(n -> iszero(mod(t, n)), left_out)
+
+#The state of the other model, which the environment below shares
+state_of_other_model(state::NamedTuple) = Base.structdiff(state, NamedTuple{(:timestep,)})
+
+#The context of the other model, with its own state
+function context_of_other_model(context::ModelContext)
+    return ModelContext(
+        context.input,
+        state_of_other_model(context.previous_state),
+        context.previous_output,
+        context.parameters,
+        context.timestep_size,
+        context.rng,
+        context.who_starts,
+    )
+end
+
+#The initial state and the timestep of a model which leaves outputs out, which the environment below shares
+function initial_state_leaving_out(model, context)
+    return merge(initialize_state(model.model, context), (; timestep=0))
+end
+function timestep_leaving_out(model, context)
+    output = timestep_model(model.model, context_of_other_model(context))
+    timestep = context.previous_state.timestep + 1
+    return ModelOutput(
+        output.output_distribution,
+        merge(output.new_state, (; timestep));
+        no_output=no_output_on_timestep(model.left_out, timestep),
+    )
+end
+function attribute_names_leaving_out(model)
+    attributes = attribute_names(model.model)
+    return ModelAttributes(;
+        attributes.parameters,
+        states=(attributes.states..., :timestep),
+        attributes.inputs,
+        attributes.outputs,
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::LeavesOutputsOut, context::InitializationContext
+)
+    return initial_state_leaving_out(model, context)
+end
+function CognitiveModeling.timestep_model(model::LeavesOutputsOut, context::ModelContext)
+    return timestep_leaving_out(model, context)
+end
+function CognitiveModeling.attribute_names(model::LeavesOutputsOut)
+    return attribute_names_leaving_out(model)
+end
+function log_likelihood_by_hand(model::LeavesOutputsOut, parameters, timesteps, latents=(;))
+    #The outputs that are left out are NoValue, which add nothing
+    return log_likelihood_by_hand(model.model, parameters, timesteps)
+end
+
+#Another cognitive model, which gives NoValue() in place of the distributions of the outputs that it leaves out with
+#no_output, to compare the two
+struct GivesNoValueInstead{Tmodel} <: AbstractCognitiveModel
+    model::Tmodel
+end
+
+#What a model gives with NoValue() for the outputs that it leaves out, which the environment below shares
+function with_no_value_instead(output::ModelOutput)
+    return ModelOutput(
+        CognitiveModeling.given_distributions(output.output_distribution, output.no_output),
+        output.new_state;
+        output.parameters_valid,
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::GivesNoValueInstead, context::InitializationContext
+)
+    return initialize_state(model.model, context)
+end
+function CognitiveModeling.timestep_model(model::GivesNoValueInstead, context::ModelContext)
+    return with_no_value_instead(timestep_model(model.model, context))
+end
+function CognitiveModeling.attribute_names(model::GivesNoValueInstead)
+    return attribute_names(model.model)
+end
+
 #The baseline, which sets parameters_valid to false once its expected reward is above 0.99, as a model does whose
 #parameters turn invalid with what it has received. With the learning rate of its pair that doesn't happen within ten
 #timesteps, and with one near 1 it happens after the first rewards. Its distributions stay valid on that timestep
@@ -1440,13 +1532,8 @@ function update_with_noise(model::EveryFeatureFamily, context::ModelContext, noi
         0.0
     end
     probability = inv(1 + exp(-logit))
-    choice = if iszero(mod(n_timesteps, 3))
-        NoValue()
-    else
-        bernoulli_logit(model.distributions, logit)
-    end
     outputs = (;
-        choice,
+        choice=bernoulli_logit(model.distributions, logit),
         rating=normal(model.distributions, expected_reward, parameters.rating_noise),
         option=categorical(model.distributions, expected_rewards ./ sum(expected_rewards)),
     )
@@ -1454,6 +1541,7 @@ function update_with_noise(model::EveryFeatureFamily, context::ModelContext, noi
         merge(outputs, outputs_with_sampling(model, probability, parameters)),
         (; expected_reward, noise, n_timesteps, expected_rewards, beliefs);
         parameters_valid=parameters.learning_rate <= 0.9,
+        no_output=(; choice=iszero(mod(n_timesteps, 3))),
     )
 end
 #The outputs that only EveryFeature gives

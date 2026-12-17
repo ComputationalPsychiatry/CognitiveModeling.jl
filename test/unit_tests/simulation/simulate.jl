@@ -31,6 +31,90 @@ function CognitiveModeling.attribute_names(model::TwoChoices)
     )
 end
 
+#Learns from a reward, and leaves out its two outputs on some timesteps in the way that form says: both with one flag, or
+#each with a flag of its own, or with NoValue() in place of their distributions on the same timesteps. With a flag, what
+#stands for an output that is left out can be anything, which is what stand_in is
+struct ChoosesAndRatesSometimes{form,Tstand_in} <: AbstractCognitiveModel
+    stand_in::Tstand_in
+end
+function ChoosesAndRatesSometimes{form}() where {form}
+    return ChoosesAndRatesSometimes{form,Nothing}(nothing)
+end
+function CognitiveModeling.initialize_state(
+    model::ChoosesAndRatesSometimes, context::InitializationContext
+)
+    return (; expected_reward=0.5, n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(
+    model::ChoosesAndRatesSometimes{form}, context::ModelContext
+) where {form}
+    (; expected_reward, n_timesteps) = context.previous_state
+    reward = context.input.reward
+    if !(reward isa AbstractNoValue)
+        expected_reward += context.parameters.learning_rate * (reward - expected_reward)
+    end
+    n_timesteps += 1
+    outputs = (;
+        first_choice=ChooseWithProbability(expected_reward),
+        second_choice=ChooseWithProbability(1 - expected_reward),
+    )
+    state = (; expected_reward, n_timesteps)
+    if form === :one_flag
+        return ModelOutput(outputs, state; no_output=iseven(n_timesteps))
+    elseif form === :separate_flags
+        no_output = (; first_choice=iseven(n_timesteps), second_choice=n_timesteps % 3 == 0)
+        return ModelOutput(outputs, state; no_output)
+    elseif form === :one_flag_with_stand_ins
+        outputs = iseven(n_timesteps) ? map(_ -> model.stand_in, outputs) : outputs
+        return ModelOutput(outputs, state; no_output=iseven(n_timesteps))
+    end
+    left_out = if form === :both_no_value
+        (iseven(n_timesteps), iseven(n_timesteps))
+    else
+        (iseven(n_timesteps), n_timesteps % 3 == 0)
+    end
+    outputs = (;
+        first_choice=left_out[1] ? NoValue() : outputs.first_choice,
+        second_choice=left_out[2] ? NoValue() : outputs.second_choice,
+    )
+    return ModelOutput(outputs, state)
+end
+function CognitiveModeling.attribute_names(model::ChoosesAndRatesSometimes)
+    return ModelAttributes(;
+        parameters=:learning_rate,
+        states=(:expected_reward, :n_timesteps),
+        inputs=:reward,
+        outputs=(:first_choice, :second_choice),
+    )
+end
+
+#Pays for the two choices of the model above, and leaves its reward out on every fourth timestep, with a flag
+struct PaysForTwoChoices <: AbstractEnvironmentModel end
+function CognitiveModeling.initialize_state(
+    environment::PaysForTwoChoices, context::InitializationContext
+)
+    return (; n_timesteps=0)
+end
+function CognitiveModeling.timestep_model(
+    environment::PaysForTwoChoices, context::ModelContext
+)
+    n_timesteps = context.previous_state.n_timesteps + 1
+    probability = sum(Tuple(context.input)) do choice
+        return choice isa AbstractNoValue ? 0.1 : 0.2 + 0.3 * choice
+    end
+    return ModelOutput(
+        (; reward=ZeroOrOne(probability)), (; n_timesteps); no_output=n_timesteps % 4 == 0
+    )
+end
+function CognitiveModeling.attribute_names(environment::PaysForTwoChoices)
+    return ModelAttributes(;
+        parameters=(),
+        states=:n_timesteps,
+        inputs=(:first_choice, :second_choice),
+        outputs=:reward,
+    )
+end
+
 #Changes a Vector in its state in place, and prepares its state for saving with the function it is given
 struct LearnsInPlace{Tprepare_state} <: AbstractCognitiveModel
     prepare_state::Tprepare_state
@@ -1179,6 +1263,80 @@ end
         @test [state.prediction_error for state in simulation.states] == [0.5, -0.75, 0.625]
         @test with_initial_timestep(simulation).states[1].prediction_error ===
             NoInitialValue()
+    end
+
+    @testset "An output that a model leaves out with no_output is NoValue for both models and in the trajectories" begin
+        function simulate_leaving_out(model; who_starts, n_steps=60, keywords...)
+            return simulate_session(
+                model,
+                PaysForTwoChoices();
+                n_steps,
+                cognitive_parameters=(; learning_rate=0.3),
+                environment_parameters=(;),
+                who_starts,
+                rng=Xoshiro(2),
+                keywords...,
+            )
+        end
+        everything = (;
+            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
+            save_environment_trajectories=SaveTrajectories(SaveEverything()),
+        )
+        for who_starts in (EnvironmentStarts(), AgentStarts())
+
+            #A flag gives the same simulation as NoValue() in place of the distributions, with the same draws
+            for (form, with_no_value) in (
+                :one_flag => :both_no_value,
+                :one_flag_with_stand_ins => :both_no_value,
+                :separate_flags => :each_no_value,
+            )
+                simulation = simulate_leaving_out(
+                    ChoosesAndRatesSometimes{form}(); who_starts, everything...
+                )
+                expected = simulate_leaving_out(
+                    ChoosesAndRatesSometimes{with_no_value}(); who_starts, everything...
+                )
+                for name in (:states, :observations, :actions, :action_distributions)
+                    @test getproperty(simulation, name) == getproperty(expected, name)
+                end
+                for name in (:states, :observations, :actions, :observation_distributions)
+                    @test getproperty(simulation.environment, name) ==
+                        getproperty(expected.environment, name)
+                end
+            end
+
+            #The outputs are left out on the timesteps that the flags say, and their distributions aren't saved there
+            (; actions, action_distributions, environment) = simulate_leaving_out(
+                ChoosesAndRatesSometimes{:separate_flags}(); who_starts, everything...
+            )
+            for (t, (action, distribution)) in enumerate(zip(actions, action_distributions))
+                @test (action.first_choice === NoValue()) == iseven(t)
+                @test (action.second_choice === NoValue()) == (t % 3 == 0)
+                @test (distribution.first_choice === NoValue()) == iseven(t)
+                @test (environment.observations[t].reward === NoValue()) == (t % 4 == 0)
+                @test (environment.observation_distributions[t].reward === NoValue()) ==
+                    (t % 4 == 0)
+            end
+
+            #With one flag for both outputs, and an environment that gives every observation, the types are known and the loop doesn't allocate
+            function simulate_on_rewards(rewards)
+                return simulate_session(
+                    ChoosesAndRatesSometimes{:one_flag}(),
+                    FixedObservationsEnvironment((; reward=rewards));
+                    n_steps=length(rewards),
+                    cognitive_parameters=(; learning_rate=0.3),
+                    environment_parameters=(;),
+                    action_map=NameMap(),
+                    who_starts,
+                    rng=Xoshiro(2),
+                )
+            end
+            few, many = fill(0.4, 10), fill(0.4, 2_000)
+            @test @inferred(simulate_on_rewards(few)) isa SessionTrajectories
+            simulate_on_rewards(many)
+            @test @allocated(simulate_on_rewards(many)) <=
+                @allocated(simulate_on_rewards(few))
+        end
     end
 
     @testset "Models and environments can leave things out" begin
@@ -3092,6 +3250,32 @@ end
         ]
         @test action_with_seed(3) == action_with_seed(3)
         @test action_with_seed(3) != action_with_seed(4)
+    end
+
+    @testset "An output that the model leaves out is NoValue, which the next timestep receives" begin
+        agent = InstantiatedModel(
+            ChoosesAndRatesSometimes{:separate_flags}(),
+            (; learning_rate=0.3);
+            save_trajectories=SaveTrajectories(SaveEverything()),
+        )
+        outputs = [simulate_timestep!(agent, (; reward=1.0)) for _ in 1:6]
+        for (t, output) in enumerate(outputs)
+            @test (output.first_choice === NoValue()) == iseven(t)
+            @test (output.second_choice === NoValue()) == (t % 3 == 0)
+        end
+        @test agent.trajectories.outputs == outputs
+        @test agent.trajectories.output_distributions[6] ===
+            (; first_choice=NoValue(), second_choice=NoValue())
+
+        #On a timestep of its own too
+        output, state, parameters_valid = simulate_timestep(
+            ChoosesAndRatesSometimes{:one_flag}(),
+            (; reward=1.0);
+            parameters=(; learning_rate=0.3),
+            previous_state=(; expected_reward=0.5, n_timesteps=1),
+        )
+        @test output === (; first_choice=NoValue(), second_choice=NoValue())
+        @test state.n_timesteps == 2 && parameters_valid
     end
 
     @testset "An observation can be NoValue" begin

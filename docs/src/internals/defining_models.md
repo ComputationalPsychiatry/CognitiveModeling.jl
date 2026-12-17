@@ -46,6 +46,14 @@ Public = false
 Pages = ["defining_models/utility_functions/compare_names.jl"]
 ```
 
+### Outputs that are left out on a timestep
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["defining_models/utility_functions/leave_out_outputs.jl"]
+```
+
 ### Error messages made when they are shown
 
 ```@autodocs

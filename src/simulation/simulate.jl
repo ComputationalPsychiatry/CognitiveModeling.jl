@@ -1,14 +1,17 @@
 ## Sampling outputs ##
 """
     sample_output(rng, output_distribution)
+    sample_output(rng, model_output::ModelOutput)
 
 Sample an output from what a model returned, using `rand`. Each output in a `NamedTuple` is
 sampled on its own, so a `NamedTuple` inside it gives a `NamedTuple` of samples, and an
-entry that is [`NoValue`](@ref) is kept. A number, a string or a symbol is a value and not
-something to sample from, and throws an `ArgumentError` which names [`Deterministic`](@ref).
-A [`SelectedModelOutput`](@ref) is sampled from what each model of the selection gave,
-and the sample of its selected model is kept, without branching. Used on each timestep of a
-simulation, by [`simulate_timestep_both_models`](@ref) and
+entry that is [`NoValue`](@ref) is kept. From a [`ModelOutput`](@ref), every output that the
+model gives is sampled, and one that it leaves out, as `no_output` says, is
+[`NoValue`](@ref), without sampling anything. A number, a string or a symbol is a value and
+not something to sample from, and throws an `ArgumentError` which names
+[`Deterministic`](@ref). A [`SelectedModelOutput`](@ref) is sampled from what each model of
+the selection gave, and the sample of its selected model is kept, without branching. Used on
+each timestep of a simulation, by [`simulate_timestep_both_models`](@ref) and
 [`simulate_timestep_one_model`](@ref).
 """
 function sample_output(rng, output_distribution)
@@ -19,6 +22,15 @@ end
 function sample_output(rng, output_distributions::NamedTuple)
     return map(
         output_distribution -> sample_output(rng, output_distribution), output_distributions
+    )
+end
+
+#Samples the outputs that the model gives on the timestep
+@inline function sample_output(rng, model_output::ModelOutput)
+    return map_given_outputs(
+        output_distribution -> sample_output(rng, output_distribution),
+        model_output.output_distribution,
+        model_output.no_output,
     )
 end
 
@@ -267,10 +279,10 @@ function get_timestep_size(timestep_size, t)
     return timestep_size
 end
 
-#Its own function, so that the compiler can split the call when an output can have two types, like an observation with an entry that is sometimes NoValue
+#Its own function, so that the compiler can split the call when an output can have two types, like an observation with an entry that is sometimes NoValue. What follows from an output, its values as the other model has them and the distributions to save, is made here from it, since the compiler would otherwise count their types as if they could differ from those of the output
 """
     collect_timestep_values(environment_output, cognitive_output, environment_observation,
-                            observation, action, environment_action, cognitive_model,
+                            action, observation_map, action_map, cognitive_model,
                             environment, save_cognitive_trajectories,
                             save_environment_trajectories)
 
@@ -282,19 +294,19 @@ which the next timestep starts from, whether the parameters of both models are v
 `save_cognitive_trajectories` and `save_environment_trajectories` select, as
 [`map_saved`](@ref) arranges them.
 
-Each side has the values in its own names: `observation` is the observation as the cognitive
-model receives it and `environment_observation` as the environment gave it, and `action` is
-the action as the cognitive model gave it and `environment_action` as the environment
-receives it. The two of a pair differ when a [`NameMap`](@ref) selects or renames them. Used
-by [`simulate_timestep_both_models`](@ref).
+Each side has the values in its own names: `environment_observation` is the observation as
+the environment gave it, which the cognitive model receives as `observation_map` passes it
+on, and `action` is the action as the cognitive model gave it, which the environment
+receives as `action_map` passes it on. The two differ when a [`NameMap`](@ref) selects or
+renames them. Used by [`simulate_timestep_both_models`](@ref).
 """
 function collect_timestep_values(
     environment_output,
     cognitive_output,
     environment_observation,
-    observation,
     action,
-    environment_action,
+    observation_map,
+    action_map,
     cognitive_model,
     environment,
     save_cognitive_trajectories,
@@ -322,11 +334,12 @@ function collect_timestep_values(
                 state_selection(save_cognitive_trajectories),
             ),
             observations=select_names(
-                observation, input_selection(save_cognitive_trajectories)
+                map_names(environment_observation, observation_map),
+                input_selection(save_cognitive_trajectories),
             ),
             actions=select_names(action, output_selection(save_cognitive_trajectories)),
             action_distributions=select_names(
-                cognitive_output.output_distribution,
+                distributions_of_outputs(cognitive_output, action),
                 output_distribution_selection(save_cognitive_trajectories),
             ),
             environment=(;
@@ -339,10 +352,11 @@ function collect_timestep_values(
                     environment_observation, output_selection(save_environment_trajectories)
                 ),
                 actions=select_names(
-                    environment_action, input_selection(save_environment_trajectories)
+                    map_names(action, action_map),
+                    input_selection(save_environment_trajectories),
                 ),
                 observation_distributions=select_names(
-                    environment_output.output_distribution,
+                    distributions_of_outputs(environment_output, environment_observation),
                     output_distribution_selection(save_environment_trajectories),
                 ),
             ),
@@ -674,7 +688,7 @@ by [`simulate_all_timesteps`](@ref) and [`simulate_remaining_timesteps`](@ref).
     )
 
     #Sample observation
-    environment_observation = sample_output(rng, environment_output.output_distribution)
+    environment_observation = sample_output(rng, environment_output)
 
     #The cognitive model receives the observation as observation_map passes it on
     observation = map_names(environment_observation, observation_map)
@@ -699,18 +713,15 @@ by [`simulate_all_timesteps`](@ref) and [`simulate_remaining_timesteps`](@ref).
     )
 
     #Sample action
-    action = sample_output(rng, cognitive_output.output_distribution)
-
-    #The environment's trajectories have the action as action_map passes it on
-    environment_action = map_names(action, action_map)
+    action = sample_output(rng, cognitive_output)
 
     return collect_timestep_values(
         environment_output,
         cognitive_output,
         environment_observation,
-        observation,
         action,
-        environment_action,
+        observation_map,
+        action_map,
         cognitive_model,
         environment,
         save_cognitive_trajectories,
@@ -767,7 +778,7 @@ timestep before, and return its values, from [`collect_timestep_values`](@ref). 
     )
 
     #Sample action
-    action = sample_output(rng, cognitive_output.output_distribution)
+    action = sample_output(rng, cognitive_output)
 
     #The environment receives the action as action_map passes it on
     environment_action = map_names(action, action_map)
@@ -792,18 +803,15 @@ timestep before, and return its values, from [`collect_timestep_values`](@ref). 
     )
 
     #Sample observation
-    environment_observation = sample_output(rng, environment_output.output_distribution)
-
-    #The cognitive model's trajectories have the observation as observation_map passes it on
-    observation = map_names(environment_observation, observation_map)
+    environment_observation = sample_output(rng, environment_output)
 
     return collect_timestep_values(
         environment_output,
         cognitive_output,
         environment_observation,
-        observation,
         action,
-        environment_action,
+        observation_map,
+        action_map,
         cognitive_model,
         environment,
         save_cognitive_trajectories,
@@ -1880,8 +1888,23 @@ function simulate_timestep_one_model(
     )
 
     #Sample the output
-    output = sample_output(rng, model_output.output_distribution)
+    output = sample_output(rng, model_output)
 
+    return collect_values_of_one_model(
+        model, input, model_output, output, save_trajectories
+    )
+end
+
+#Its own function, as collect_timestep_values is for both models
+"""
+    collect_values_of_one_model(model, input, model_output, output, save_trajectories)
+
+Collect the values of a timestep of `model` without the other side of a simulation in a
+`NamedTuple`, as [`simulate_timestep_one_model`](@ref) returns them, from the `input` it
+received, the [`ModelOutput`](@ref) it gave, `model_output`, and the `output` that was
+sampled from it. Used by `simulate_timestep_one_model`.
+"""
+function collect_values_of_one_model(model, input, model_output, output, save_trajectories)
     return (;
         output,
         state=model_output.new_state,
@@ -1893,7 +1916,7 @@ function simulate_timestep_one_model(
             inputs=select_names(input, input_selection(save_trajectories)),
             outputs=select_names(output, output_selection(save_trajectories)),
             output_distributions=select_names(
-                model_output.output_distribution,
+                distributions_of_outputs(model_output, output),
                 output_distribution_selection(save_trajectories),
             ),
         ),

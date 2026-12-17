@@ -8,9 +8,10 @@ Return what a session saves of the values of one timestep, or of where it starts
 cognitive model's `states`, `observations`, `actions` and `action_distributions`, and with
 an environment its `states`, `observations`, `actions` and `observation_distributions` under
 `environment`, as [`map_saved`](@ref) arranges them. `timestep_values` has the cognitive
-model's `state`, `observation`, `action` and `action_distribution`, and under `environment`
-the environment's `state`, `observation`, `action` and `observation_distribution`, each in
-its own names. Used by fitted sessions, on every timestep.
+model's `state`, `observation`, `action` and `action_distribution`, with the `no_output` it
+gave under `no_action`, and under `environment` the environment's `state`, `observation`,
+`action` and `observation_distribution`, with the `no_output` it gave under
+`no_observation`, each in its own names. Used by fitted sessions, on every timestep.
 """
 function select_timestep_values_to_save(
     session_info::SessionInfo{<:Any,NoEnvironment}, timestep_values
@@ -73,8 +74,9 @@ function select_cognitive_timestep_values_to_save(
             select_names(timestep_values.action, output_selection(save_trajectories)),
         ),
         (;
-            action_distributions=select_names(
+            action_distributions=select_distributions_to_save(
                 timestep_values.action_distribution,
+                timestep_values.no_action,
                 output_distribution_selection(save_trajectories),
             ),
         ),
@@ -105,8 +107,9 @@ function select_environment_timestep_values_to_save(
             ),
         ),
         (;
-            observation_distributions=select_names(
+            observation_distributions=select_distributions_to_save(
                 environment_timestep_values.observation_distribution,
+                environment_timestep_values.no_observation,
                 output_distribution_selection(save_trajectories),
             ),
         ),
@@ -132,7 +135,11 @@ function select_initial_timestep_values_to_save(
     return select_timestep_values_to_save(
         session_info,
         merge(
-            previous, (; action_distribution=output_before_first_timestep(cognitive_model))
+            previous,
+            (;
+                action_distribution=output_before_first_timestep(cognitive_model),
+                no_action=EveryOutputGiven(),
+            ),
         ),
     )
 end
@@ -147,6 +154,7 @@ function select_initial_timestep_values_to_save(
         previous.environment,
         (;
             observation_distribution=output_before_first_timestep(session_info.environment),
+            no_observation=EveryOutputGiven(),
         ),
     )
 
@@ -157,6 +165,7 @@ function select_initial_timestep_values_to_save(
             previous,
             (;
                 action_distribution=output_before_first_timestep(cognitive_model),
+                no_action=EveryOutputGiven(),
                 environment=environment_timestep_values,
             ),
         ),

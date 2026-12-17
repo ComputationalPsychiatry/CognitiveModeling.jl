@@ -7,16 +7,19 @@
 
 Return the values of a timestep of a fitted session that the next one starts from:
 everything in `timestep_values` but what is scored or checked of the timestep itself, its
-`action_distribution`, `actions_to_condition_on_at_timestep` and `parameters_valid`, and
-under `environment` its `observation_distribution` and
-`observations_to_condition_on_at_timestep`. Used by the masking of fitted sessions, which
-selects them with [`select_values`](@ref).
+`action_distribution`, `no_action`, `actions_to_condition_on_at_timestep` and
+`parameters_valid`, and under `environment` its `observation_distribution`,
+`no_observation` and `observations_to_condition_on_at_timestep`. Used by the masking of
+fitted sessions, which selects them with [`select_values`](@ref).
 """
 function values_to_continue_fitted_session_from(timestep_values::NamedTuple)
     kept = Base.structdiff(
         timestep_values,
         NamedTuple{(
-            :action_distribution, :actions_to_condition_on_at_timestep, :parameters_valid
+            :action_distribution,
+            :no_action,
+            :actions_to_condition_on_at_timestep,
+            :parameters_valid,
         )},
     )
     return merge(
@@ -25,7 +28,9 @@ function values_to_continue_fitted_session_from(timestep_values::NamedTuple)
             environment=Base.structdiff(
                 timestep_values.environment,
                 NamedTuple{(
-                    :observation_distribution, :observations_to_condition_on_at_timestep
+                    :observation_distribution,
+                    :no_observation,
+                    :observations_to_condition_on_at_timestep,
                 )},
             ),
         ),

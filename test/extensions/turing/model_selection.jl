@@ -143,6 +143,31 @@ function CognitiveModeling.timestep_model(model::RatesAfterReward, context::Mode
     return ModelOutput((; choice=BernoulliLogit(model.value), rating))
 end
 
+#The same with no_output for the rating, and what it gives in place of its distribution then: the distribution itself, or nothing, which no mixture takes
+struct RatesAfterRewardWithFlag{Tstand_in} <: AbstractCognitiveModel
+    value::Float64
+    stand_in::Tstand_in
+end
+function CognitiveModeling.attribute_names(model::RatesAfterRewardWithFlag)
+    return ModelAttributes(;
+        parameters=(), states=(), inputs=:reward, outputs=(:choice, :rating)
+    )
+end
+function CognitiveModeling.initialize_state(
+    model::RatesAfterRewardWithFlag, context::InitializationContext
+)
+    return (;)
+end
+function CognitiveModeling.timestep_model(
+    model::RatesAfterRewardWithFlag, context::ModelContext
+)
+    rates = context.input.reward > 0
+    rating = rates ? Normal(model.value, 1.0) : model.stand_in
+    return ModelOutput(
+        (; choice=BernoulliLogit(model.value), rating); no_output=(; rating=(!rates))
+    )
+end
+
 #Always chooses true, without randomness
 struct AlwaysChoosesTrue <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(model::AlwaysChoosesTrue)
@@ -1258,6 +1283,25 @@ end
             @test isempty(JET.get_reports(result))
         end
 
+        #Models which leave every output out together on some timesteps, with one flag: what a selection mixes or selects has the same types on those timesteps
+        leaving_out = map(model -> LeavesOutputsOut(model, 2), raters)
+        left_out_in(values) =
+            [isodd(t) ? value : NoValue() for (t, value) in enumerate(values)]
+        for markers in ((SelectedPerTimestep(),), (SelectedPerSession(),))
+            session = turing_session_of_raters(
+                ModelSelection(leaving_out, markers...),
+                (; selection_probabilities=[0.3, 0.7]);
+                choices=left_out_in(CHOICES_OF_COMBINED_MODELS),
+                ratings=left_out_in(RATINGS_OF_COMBINED_MODELS),
+            )
+            result = JET.report_opt(
+                logjoint,
+                (typeof(session), typeof((;)));
+                target_modules=(CognitiveModeling, extension),
+            )
+            @test isempty(JET.get_reports(result))
+        end
+
         #A missing value among three outputs of a selection per timestep, which is imputed with the weights of the models given the other outputs of its timestep: the weights have one type whichever outputs are in the data
         session = session_model(
             TuringBackend(),
@@ -1530,6 +1574,116 @@ end
         )
     end
 
+    @testset "A session of a ModelSelection whose models leave an output out with no_output is the same as one of models which give NoValue for it: its log density, its variables and what it saves" begin
+        low, high = -0.5, 1.0
+        with_no_value = (; low=RatesAfterReward(low), high=RatesAfterReward(high))
+        models_with_flag = (
+            #A distribution in place of the rating that is left out, which is mixed, and is never scored
+            (;
+                low=RatesAfterRewardWithFlag(low, Normal(low, 1.0)),
+                high=RatesAfterRewardWithFlag(high, Normal(high, 1.0)),
+            ),
+
+            #What no mixture takes, from one model or from both
+            (;
+                low=RatesAfterRewardWithFlag(low, nothing),
+                high=RatesAfterRewardWithFlag(high, Normal(high, 1.0)),
+            ),
+            (;
+                low=RatesAfterRewardWithFlag(low, nothing),
+                high=RatesAfterRewardWithFlag(high, NoValue()),
+            ),
+        )
+        ratings = [0.2, NoValue(), 1.1, 0.7, NoValue(), -0.1]
+        missing_where_left_out = [0.2, missing, 1.1, missing, NoValue(), -0.1]
+        for markers in (
+                (SelectedPerTimestep(),),
+                (SelectedPerSession(),),
+                (SelectedPerTimestep(), SampledFitting()),
+                (SelectedPerSession(), SampledFitting()),
+            ),
+            ratings_in_data in (ratings, missing_where_left_out)
+
+            session_of(models) = session_model(
+                TuringBackend(),
+                SessionInfo(
+                    ModelSelection(models, markers...),
+                    (; reward=REWARDS_OF_COMBINED_MODELS),
+                    (; choice=CHOICES_OF_COMBINED_MODELS, rating=ratings_in_data);
+                    who_starts=EnvironmentStarts(),
+                    save_cognitive_trajectories=SaveTrajectories(;
+                        states=SaveEverything(), outputs=SaveEverything()
+                    ),
+                ),
+                (; selection_probabilities=[0.3, 0.7]),
+            )
+            expected = session_of(with_no_value)
+            given = rand(Xoshiro(2), expected)
+            for models in models_with_flag
+                session = session_of(models)
+                values = rand(Xoshiro(2), session)
+                @test isequal(values, given)
+                @test isfinite(logjoint(session, given))
+                @test logjoint(session, given) ≈ logjoint(expected, given)
+                saved = returned(session, given).saved_trajectories
+                saved_of_other = returned(expected, given).saved_trajectories
+                @test isequal(collect(saved.actions), collect(saved_of_other.actions))
+                @test isequal(
+                    map(
+                        state -> state.log_model_selection_posterior, collect(saved.states)
+                    ),
+                    map(
+                        state -> state.log_model_selection_posterior,
+                        collect(saved_of_other.states),
+                    ),
+                )
+                @test saved.actions[2].rating === NoValue()
+            end
+        end
+    end
+
+    @testset "The models of a ModelSelection which a fit sums out must leave an output out on the same timesteps, apart from a model that can't give the outputs, and the selected model decides in a fit which samples it" begin
+        always = ChoiceAndRatingFromValue(-0.5)
+        sometimes = LeavesOutputsOut(ChoiceAndRatingFromValue(1.0), 2)
+        parameters(probability) = (; selection_probabilities=[probability, 1 - probability])
+        every_second(values) =
+            [isodd(t) ? value : NoValue() for (t, value) in enumerate(values)]
+        session_of(model, probability) = turing_session_of_raters(
+            model,
+            parameters(probability);
+            choices=every_second(CHOICES_OF_COMBINED_MODELS),
+            ratings=every_second(RATINGS_OF_COMBINED_MODELS),
+        )
+        by_hand(value) = sum(
+            logpdf(BernoulliLogit(value), CHOICES_OF_COMBINED_MODELS[t]) +
+            logpdf(Normal(value, 1.0), RATINGS_OF_COMBINED_MODELS[t]) for t in 1:2:5
+        )
+        for timing in (SelectedPerTimestep(), SelectedPerSession())
+            mixture = ModelSelection((; always, sometimes), timing)
+            @test_throws "On a timestep, some models of a ModelSelection left an output out, with no_output in their ModelOutput, and others gave it, but a fit which sums the selected model out mixes the output from what every model gives for it, or leaves it out when all of them do." logjoint(
+                session_of(mixture, 0.4), (;)
+            )
+
+            #A model with a probability of zero can't give the outputs, so the other one decides
+            @test logjoint(session_of(mixture, 0.0), (;)) ≈ by_hand(1.0)
+            @test logjoint(session_of(mixture, 1.0), (;)) ≈ by_hand(-0.5)
+        end
+
+        #The selected model decides, so there is a value in the data that it left out, or none
+        sampled = session_of(ModelSelection((; always, sometimes), SampledFitting()), 0.4)
+        @test logjoint(sampled, Dict(selected_variable => 1)) ≈ log(0.4) + by_hand(-0.5)
+        @test logjoint(sampled, Dict(selected_variable => 2)) ≈ log(0.6) + by_hand(1.0)
+
+        #Which flag the models agree on, where the weights of the models are theirs, and where no model has one
+        agreed_flag = extension.agreed_flag
+        @test agreed_flag(log.((0.5, 0.5)), (true, true)) === true
+        @test agreed_flag(log.((0.5, 0.5)), (false, false)) === false
+        @test agreed_flag((0.0, -Inf), (true, false)) === true
+        @test agreed_flag((-Inf, 0.0), (true, false)) === false
+        @test agreed_flag((-Inf, -Inf), (true, false)) === true
+        @test agreed_flag((-Inf, -Inf), (false, true)) === false
+    end
+
     @testset "A missing output of a ModelSelection per timestep whose models give more than one output is a latent variable with the distribution of the output given the other outputs of its timestep" begin
         mixture = per_timestep(raters)
         weights = (0.3, 0.7)
@@ -1638,7 +1792,7 @@ end
                 ),
             )
             model = extension.turing_impute_missing_values(
-                statuses_of_values(data), data, outputs
+                statuses_of_values(data), data, outputs, EveryOutputGiven()
             )
             variables = collect(keys(rand(Xoshiro(1), model)))
             variable_named(name) =
@@ -2029,7 +2183,9 @@ end
     @testset "A ModelSelection which a fit sums out gives the mixture of its one output on a timestep, and with more outputs what the models gave for each, which isn't scored or sampled on its own" begin
         weights = (0.3, 0.7)
         one_output = @inferred extension.mix_each_output(
-            log.(weights), ((; choice=BernoulliLogit(-0.5)), (; choice=BernoulliLogit(1.0)))
+            log.(weights),
+            ((; choice=BernoulliLogit(-0.5)), (; choice=BernoulliLogit(1.0))),
+            EveryOutputGiven(),
         )
         @test one_output.choice === extension.MixtureOfOutputs(
             log.(weights), (BernoulliLogit(-0.5), BernoulliLogit(1.0))
@@ -2042,6 +2198,7 @@ end
                 (; choice=BernoulliLogit(-0.5), rating=Normal(-0.5, 1.0)),
                 (; choice=BernoulliLogit(1.0), rating=Normal(1.0, 1.0)),
             ),
+            EveryOutputGiven(),
         )
         @test keys(two_outputs) === (:choice, :rating)
         @test two_outputs.choice === extension.JointlyMixedOutput(
@@ -2073,6 +2230,26 @@ end
         )
         @test_throws "The models of a ModelSelection gave distributions of different forms for one output on a timestep, Univariate and Multivariate, such as a number from one model and a vector from another, which can't be one output." extension.jointly_mixed_output(
             log.(weights), (Normal(0, 1), MvNormal([0.0, 0.0], [1.0 0.0; 0.0 1.0]))
+        )
+
+        #An output that is left out is mixed like any other when it can be, and is NoValue otherwise, also when the others are given
+        given = ((; choice=Normal(0.0, 1.0)), (; choice=Normal(1.0, 1.0)))
+        @test (@inferred extension.mix_each_output(log.(weights), given, true)) ===
+            extension.mix_each_output(log.(weights), given, EveryOutputGiven())
+        @test (@inferred extension.mix_each_output(
+            log.(weights), ((; choice=nothing), (; choice=Normal(1.0, 1.0))), true
+        )) === (; choice=NoValue())
+        mixed = @inferred extension.mix_each_output(
+            log.(weights),
+            (
+                (; choice=BernoulliLogit(-0.5), rating=:none),
+                (; choice=BernoulliLogit(1.0), rating=Normal(1.0, 1.0)),
+            ),
+            (; rating=true),
+        )
+        @test mixed === (; two_outputs.choice, rating=NoValue())
+        @test_throws "A model of a ModelSelection gave nothing, of type Nothing, for an output" extension.mix_each_output(
+            log.(weights), ((; choice=nothing), (; choice=Normal(1.0, 1.0))), false
         )
 
         #A model which is itself a selection of models with more than one output, which a fit sums out, isn't mixed with others
@@ -2186,6 +2363,7 @@ end
                 (; choice=BernoulliLogit(low), rating=Normal(low, 1.0)),
                 (; choice=BernoulliLogit(high), rating=Normal(high, 1.0)),
             ),
+            EveryOutputGiven(),
         )
         initialize = CognitiveModeling.initialize_output_distributions_for_conditioning
         store = CognitiveModeling.store_output_distributions_for_conditioning
@@ -2292,6 +2470,7 @@ end
                 (; side=Dirac(1.0), rating=Normal(-0.5, 1.0)),
                 (; side=Dirac(2.0), rating=Normal(1.0, 1.0)),
             ),
+            EveryOutputGiven(),
         )
         kept = store(initialize(points), points, (; side=true, rating=true))
         values = (; side=[3.0], rating=[0.2])

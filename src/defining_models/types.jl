@@ -166,7 +166,8 @@ abstract type AbstractNoValue end
 Stand-in for an observation that isn't made, or an action that isn't taken, on a timestep,
 as one entry of the observations or the actions `NamedTuple`, such as
 `(; reward = NoValue())` or `(; choice = NoValue())`. Whether it is an observation or an
-action is given by where it is. Before the first timestep, an observation or an action is
+action is given by where it is. A model leaves an output out on a timestep with `no_output`
+in its [`ModelOutput`](@ref). Before the first timestep, an observation or an action is
 [`NoInitialValue`](@ref) instead.
 """
 struct NoValue <: AbstractNoValue end
@@ -483,6 +484,16 @@ gives this checks nothing.
 struct ValidByDefault end
 
 """
+    EveryOutputGiven()
+
+The default of `no_output` in [`ModelOutput`](@ref), for a model that gives every one of its
+outputs on every timestep. A model that leaves outputs out on some timesteps gives a `Bool`,
+or a `NamedTuple` of them, instead. Since the type says that no output is left out, a
+simulation or a fit of a model that gives this checks nothing.
+"""
+struct EveryOutputGiven end
+
+"""
     NoStoppingCriterion()
 
 What [`CognitiveModeling.stopping_criterion`](@ref) returns by default, for a model that
@@ -493,7 +504,8 @@ simulation or a fit of models that give this checks nothing.
 struct NoStoppingCriterion end
 
 """
-    ModelOutput(output_distribution, new_state=(;); parameters_valid=ValidByDefault())
+    ModelOutput(output_distribution, new_state=(;); parameters_valid=ValidByDefault(),
+                no_output=EveryOutputGiven())
 
 The outputs of a model for a single timestep, which [`timestep_model`](@ref) returns.
 
@@ -506,8 +518,7 @@ Each argument is kept in a field of the same name, such as `output.new_state`.
   `(; reward = Bernoulli(0.8))` for the observation an environment model gives. Each entry
   can be anything that works with `rand`, such as a distribution from Distributions.jl, or a
   [`Deterministic`](@ref) for an output that isn't random, and the sampled outputs keep the
-  names. An output that isn't given on this timestep is [`NoValue`](@ref), and a model
-  without outputs gives an empty `NamedTuple`, `(;)`.
+  names. A model without outputs gives an empty `NamedTuple`, `(;)`.
 - `new_state::NamedTuple=(;)`: the state of the model after this timestep, which is the
   `previous_state` of the next one, with one entry for each state in the model's
   attributes, also when the state is a single object, as in `(; rl_env)`. A model without a
@@ -525,6 +536,18 @@ Each argument is kept in a field of the same name, such as `output.new_state`.
   that outputs can be sampled from, with finite parameters. A traced Bool masks the
   simulation instead of stopping it, as [`simulate_session`](@ref) describes. A model whose
   parameters are always valid leaves the default, [`ValidByDefault`](@ref).
+- `no_output=EveryOutputGiven()`: whether the model leaves outputs out on this timestep, for
+  a model that gives them on some timesteps only, such as a choice on go trials. Such a
+  model gives a `Bool` for all of its outputs, as in `no_output = !is_go_trial`, or a
+  `NamedTuple` with a `Bool` for each output that can be left out, as in
+  `no_output = (; confidence = !is_asked)`, whose other outputs are always given. It gives
+  it in the same form on every timestep. Where it is `true`, the output is
+  [`NoValue`](@ref) for what receives it, the model itself on the next timestep and the
+  other model, and in the trajectories, nothing is sampled for it, and a fit scores nothing
+  for it. What `output_distribution` has for it then isn't used, but keep it of the same
+  type as on the other timesteps, such as the distribution that the output would have had. A
+  model that gives every output on every timestep leaves the default,
+  [`EveryOutputGiven`](@ref).
 
 # Examples
 ```jldoctest
@@ -536,23 +559,33 @@ julia> ModelOutput((; choice = Bernoulli(0.7)), (; expected_reward = 0.5)).new_s
 julia> ModelOutput((; choice = Bernoulli(0.7))).new_state
 NamedTuple()
 
-julia> ModelOutput((; choice = NoValue(), bet = Bernoulli(0.2))).output_distribution.choice
-NoValue()
+julia> is_go_trial = false;
+
+julia> ModelOutput((; choice = Bernoulli(0.7)); no_output = !is_go_trial).no_output
+true
 ```
 """
-struct ModelOutput{Toutput,Tstate,Tparameters_valid}
+struct ModelOutput{Toutput,Tstate,Tparameters_valid,Tno_output}
     output_distribution::Toutput
     new_state::Tstate
     parameters_valid::Tparameters_valid
+    no_output::Tno_output
 
     #Only takes named output distributions and a named state, so that the model names every output and state. The flag is untyped, since a compiler like Reactant.jl gives the comparison that makes it a type of its own
     function ModelOutput(
         output_distribution::NamedTuple,
         new_state::NamedTuple=(;);
         parameters_valid=ValidByDefault(),
+        no_output=EveryOutputGiven(),
     )
-        return new{typeof(output_distribution),typeof(new_state),typeof(parameters_valid)}(
-            output_distribution, new_state, parameters_valid
+        check_no_output(no_output, output_distribution)
+        return new{
+            typeof(output_distribution),
+            typeof(new_state),
+            typeof(parameters_valid),
+            typeof(no_output),
+        }(
+            output_distribution, new_state, parameters_valid, no_output
         )
     end
 end
