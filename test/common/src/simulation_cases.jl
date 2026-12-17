@@ -426,6 +426,7 @@ const NOT_INFERRED = (
     "Baseline with OutputNotEveryTimestepEnvironment",
     "Baseline with LeavesOutputsOutEnvironment",
     "Baseline with NoOutputBeforeFirstInputEnvironment",
+    "Baseline with fixed observations, some missing",
     "EveryFeature",
     "EveryFeatureWithoutSampling",
 )
@@ -611,6 +612,21 @@ function simulation_cases(distributions)
                     n_steps=20,
                     action_map=NameMap(),
                     SAVE_BOTH...,
+                ),
+                simulate_case(
+                    "Baseline with fixed observations that aren't always given saving the cognitive model only, $starts",
+                    distributions;
+                    inferred=false,
+                    baseline_with(;
+                        environment=FixedObservationsEnvironment((;
+                            reward=Union{NoValue,Float64}[1.0, NoValue(), 0.0, 1.0]
+                        )),
+                        environment_parameters=(;),
+                    )...,
+                    who_starts,
+                    n_steps=20,
+                    action_map=NameMap(),
+                    save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
                 ),
                 simulate_case(
                     "WithDomains without checking the parameter domains, $starts",

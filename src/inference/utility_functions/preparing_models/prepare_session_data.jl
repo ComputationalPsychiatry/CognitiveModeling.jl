@@ -35,7 +35,8 @@ Return `column` with the types it holds as its element type, when its element ty
 or another abstract type that isn't a `Union`, and `column` itself otherwise. A vector
 written as `[true, ImputedMissingValue(), true]` has the element type `Any`, since only
 `missing` is promoted to a `Union`, and an `Any` in the data makes every timestep run with
-its types unknown. Used by [`mark_missing_values`](@ref) and [`build_column`](@ref).
+its types unknown. Used by [`mark_missing_values`](@ref), [`build_column`](@ref) and
+[`mark_missing_entries`](@ref).
 """
 function narrow_element_type(column::AbstractVector)
     T = eltype(column)
@@ -78,7 +79,8 @@ matches_missing_value(missing_value::Function, value) = missing_value(value) ===
 
 Return the marker which the missing values in the data of a session become:
 [`ImputedMissingValue`](@ref) when they are imputed, and [`UnimputedMissingValue`](@ref)
-when `impute` is `false`. Used by [`mark_missing_values`](@ref) and [`build_column`](@ref).
+when `impute` is `false`. Used by [`mark_missing_values`](@ref), [`build_column`](@ref) and
+[`mark_missing_entries`](@ref).
 """
 function missing_value_marker(impute::Bool)
     return impute ? ImputedMissingValue() : UnimputedMissingValue()
@@ -89,7 +91,8 @@ end
 
 Return whether `value` is missing in the data: [`ImputedMissingValue`](@ref) itself, or
 matched by one of `missing_values`, as [`matches_missing_value`](@ref) says. Used by
-[`build_column`](@ref), for a value which is built from several columns.
+[`build_column`](@ref), for a value which is built from several columns, and by
+[`mark_missing_entries`](@ref).
 """
 function is_missing_data_value(value, missing_values::Tuple)
     return value isa ImputedMissingValue ||

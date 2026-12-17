@@ -1586,6 +1586,35 @@ end
         @test logjoint(model, (;)) ≈ logjoint(nothing_imputed, (;))
     end
 
+    @testset "A missing observation is imputed from the prior of a FixedObservationsEnvironment" begin
+        #The environment has the rewards of the data, so those that were recorded are given as they are
+        rewards = (; reward=[1.0, missing, 0.0])
+        choices = (; choice=[true, false, true])
+        model = session_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            SESSION_PARAMETERS,
+            rewards,
+            choices;
+            environment=FixedObservationsEnvironment(
+                rewards; observation_priors=(; reward=Normal(0.5, 1.0))
+            ),
+            action_map=NameMap(),
+        )
+        imputed = @varname(timesteps[2].environment.reward.imputed)
+        @test Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), model))) ==
+            Set([imputed])
+
+        #Only the missing reward counts in the log density with its prior, beside the choices given it
+        nothing_imputed = session_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            SESSION_PARAMETERS,
+            (; reward=[1.0, 0.3, 0.0]),
+            choices,
+        )
+        @test (@test_logs match_mode = :any logjoint(model, Dict(imputed => 0.3))) ≈
+            logjoint(nothing_imputed, (;)) + logpdf(Normal(0.5, 1.0), 0.3)
+    end
+
     @testset "An observation is imputed also when the data starts with a marker that it has no value yet" begin
         #The first reward isn't given yet, which the two markers say, and the last one is missing
         session_starting_with(marker) = session_for_test(

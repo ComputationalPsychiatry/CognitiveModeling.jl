@@ -120,6 +120,19 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
+        bug="Enzyme, with and without runtime activity, throws an IllegalTypeAnalysisException when the observations of a FixedObservationsEnvironment have two types, and the trajectories of the cognitive model are saved without those of the environment. Saving those of both, or the states only, is right with runtime activity",
+        backends=[
+            "Enzyme forward",
+            "Enzyme reverse",
+            "Enzyme forward, runtime activity",
+            "Enzyme reverse, runtime activity",
+        ],
+        cases=[
+            "Baseline with fixed observations that aren't always given saving the cognitive model only, environment starts",
+            "Baseline with fixed observations that aren't always given saving the cognitive model only, agent starts",
+        ],
+    ),
+    (;
         bug="Enzyme reverse, with and without runtime activity, throws a TypeError, that a RefValue was given where a value was expected, or an EnzymeNoTypeError, when an output of a model is NoValue on some timesteps, so that it has two types in the loop over the timesteps",
         backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=[

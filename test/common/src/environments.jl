@@ -270,6 +270,23 @@ function log_likelihood_by_hand(
     return log_likelihood_by_hand(BaselineEnvironment(ByHand()), parameters, timesteps)
 end
 
+#The environment of the package that gives fixed rewards, two of which are missing and have a prior, with the log
+#likelihood of the rewards it gave: those that are fixed add nothing
+function environment_with_missing_rewards(distributions)
+    return FixedObservationsEnvironment(
+        (; reward=[1.0, missing, 0.0, 1.0, missing, 0.0, 1.0, 1.0, 0.0, 1.0]);
+        observation_priors=(; reward=normal(distributions, 0.5, 0.5)),
+    )
+end
+function log_likelihood_by_hand(
+    environment::FixedObservationsEnvironment, parameters, timesteps, latents=(;)
+)
+    return sum(eachindex(timesteps)) do t
+        environment.observations.reward[t] isa ImputedMissingValue || return 0.0
+        return log_density_if_given(NormalByHand(0.5, 0.5), timesteps[t].output.reward)
+    end
+end
+
 #Another environment, which leaves its outputs out on some timesteps with no_output, as LeavesOutputsOut does for a
 #cognitive model
 struct LeavesOutputsOutEnvironment{Tmodel,Tleft_out} <: AbstractEnvironmentModel
