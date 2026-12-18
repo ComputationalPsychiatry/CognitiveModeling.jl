@@ -91,12 +91,12 @@ for any other, and only a number, a `Bool`, an array of them, or a `NamedTuple` 
 be, so a value in the data that the model gives as another kind of `Deterministic` is an
 error, and so is one where the model gave nothing, [`NoValue`](@ref). When the session
 doesn't include its environment, as the `include_environment` of `session_info` decides,
-which by default is when nothing in the data is `ImputedMissingValue()` or
-`SimulatedMissingValue()` and the environment's trajectories aren't saved, the session is
-the same as one without an environment, with the same variables. The
-[`stopping_criterion`](@ref) of the models is checked before every timestep, as
-[`SessionInfo`](@ref) describes, so that a session from [`decondition_sessions`](@ref) can
-end early, as a simulation does.
+which by default is when no observation in the data, and no action that the environment
+receives, is `ImputedMissingValue()` or `SimulatedMissingValue()`, and the environment's
+trajectories aren't saved, the session is the same as one without an environment, with the
+same variables. The [`stopping_criterion`](@ref) of the models is checked before every
+timestep, as [`SessionInfo`](@ref) describes, so that a session from
+[`decondition_sessions`](@ref) can end early, as a simulation does.
 
 # What it returns
 A `NamedTuple` with `cognitive_parameters` and `environment_parameters`, the parameters as

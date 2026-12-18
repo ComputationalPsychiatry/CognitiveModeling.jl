@@ -1615,6 +1615,52 @@ end
             logjoint(nothing_imputed, (;)) + logpdf(Normal(0.5, 1.0), 0.3)
     end
 
+    @testset "A missing action that the environment doesn't receive is imputed without the environment, which gives the same log density" begin
+        rewards = (; reward=[1.0, 0.3, 0.0])
+        choices = (; choice=[true, ImputedMissingValue(), true])
+        session_with(; keywords...) = session_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            SESSION_PARAMETERS,
+            rewards,
+            choices;
+            keywords...,
+        )
+        fixed_rewards = (;
+            environment=FixedObservationsEnvironment(rewards), action_map=NameMap()
+        )
+        imputed = @varname(timesteps[2].choice.imputed)
+        left_out = session_with(; fixed_rewards...)
+        included = session_with(; fixed_rewards..., include_environment=true)
+        for imputed_choice in (true, false)
+            values = Dict(imputed => imputed_choice)
+            expected = @test_logs match_mode = :any logjoint(session_with(), values)
+            @test (@test_logs match_mode = :any logjoint(left_out, values)) == expected
+            @test (@test_logs match_mode = :any logjoint(included, values)) ≈ expected
+        end
+        @test Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), left_out))) ==
+            Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), included))) ==
+            Set([imputed])
+
+        #An environment whose rewards are random scores them the same for each choice, so the scores that are left out don't change how likely a choice is
+        random_rewards = (;
+            environment=FixedObservationsEnvironment(
+                (; reward=fill(ImputedMissingValue(), 3));
+                observation_priors=(; reward=Normal(0.5, 1.0)),
+            ),
+            action_map=NameMap(),
+        )
+        of_rewards = sum(reward -> logpdf(Normal(0.5, 1.0), reward), rewards.reward)
+        for imputed_choice in (true, false)
+            values = Dict(imputed => imputed_choice)
+            @test (@test_logs match_mode = :any logjoint(
+                session_with(; random_rewards..., include_environment=true), values
+            )) ≈
+                (@test_logs match_mode = :any logjoint(
+                session_with(; random_rewards...), values
+            )) + of_rewards
+        end
+    end
+
     @testset "An observation is imputed also when the data starts with a marker that it has no value yet" begin
         #The first reward isn't given yet, which the two markers say, and the last one is missing
         session_starting_with(marker) = session_for_test(
