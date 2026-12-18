@@ -154,8 +154,8 @@ abstract type AbstractEnvironmentModel <: AbstractTimestepModel end
 
 Supertype for what stands in for a value that isn't there: [`NoValue`](@ref) for an
 observation or an action on a timestep, [`NoInitialValue`](@ref) for a state, an observation
-or an action that has no value before the first timestep, and in the data of a fitted
-session [`UnimputedMissingValue`](@ref). A model which treats them all the same can check for
+or an action that has no value yet, and in the data of a fitted session
+[`UnimputedMissingValue`](@ref). A model which treats them all the same can check for
 it, as in `context.input.reward isa AbstractNoValue`.
 """
 abstract type AbstractNoValue end
@@ -183,9 +183,11 @@ before the first timestep.
 A model starts with it for every state in its attributes that its
 [`initialize_state`](@ref) leaves out. It receives it for every previous output on its
 first timestep, and for every input too when the other side hasn't moved yet: a cognitive
-model when the agent starts, and an environment model when the environment starts.
-[`NoValue`](@ref) is different: it says that nothing was observed or done on a timestep that
-did run.
+model when the agent starts, and an environment model when the environment starts. An
+environment model can also give it for an observation that follows from an action, such as a
+reward, as long as there has been no action, as a [`CommonRLEnvironment`](@ref) does on the
+first timestep. [`NoValue`](@ref) is different: it says that nothing was observed or done on
+a timestep where there could have been something.
 
 Before the first timestep is the initial timestep, timestep 0, which the trajectories of a
 simulation, of an instantiated model and of a fitted session keep apart, under

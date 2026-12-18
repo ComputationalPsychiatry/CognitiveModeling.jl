@@ -295,6 +295,14 @@ const MODEL_PAIRS = [
         environment_parameters=(; reward_probability=0.8),
     ),
     (;
+        name="Baseline with fixed observations, some missing",
+        model=Baseline,
+        environment=environment_with_missing_rewards,
+        cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0),
+        environment_parameters=(;),
+        keywords=(; action_map=NameMap()),
+    ),
+    (;
         name="Baseline with WithStoppingCriterionEnvironment",
         model=Baseline,
         environment=WithStoppingCriterionEnvironment,

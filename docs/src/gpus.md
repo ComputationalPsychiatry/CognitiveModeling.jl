@@ -68,6 +68,7 @@ limit that depends on the system are skipped. Last checked with Julia
 | What | In a kernel |
 |---|---|
 | A parameter that is a `Symbol` | can't be given to a kernel, which takes plain data |
+| A [`FixedObservationsEnvironment`](@ref) | can't be given to a kernel, since its observations are vectors |
 | A model with vectors among its states and outputs, which makes a `Vector` on every timestep | doesn't compile, also with the multivariate normal distribution of Distributions.jl |
 | A state that is a `Vector` which the model changes in place | only runs when the compiler can do without the `Vector`, which depends on the system and on who starts, so it isn't tested either way |
 | A model that leaves outputs out with a `no_output` flag for each of several, and both models leaving outputs out | doesn't compile, since the types of a timestep's values change while the simulation runs, in more ways than the compiler follows. One flag in one of the models runs |

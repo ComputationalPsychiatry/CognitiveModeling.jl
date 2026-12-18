@@ -70,7 +70,8 @@ end
         @test CognitiveModeling.attribute_names(several) === ModelAttributes(;
             parameters=(), states=:n_observations_given, inputs=(), outputs=(:reward, :cue)
         )
-        @test environment isa FixedObservationsEnvironment{typeof(rewards)}
+        @test environment isa FixedObservationsEnvironment{typeof(rewards),typeof((;))}
+        @test environment.observation_priors === (;)
         @test CognitiveModeling.initialize_state(
             environment, InitializationContext((;))
         ) === (; n_observations_given=0)
@@ -160,9 +161,128 @@ end
         @test simulation.states == [
             (; expected_reward=0.75), (; expected_reward=0.75), (; expected_reward=0.875)
         ]
-        @test CognitiveModeling.fixed_observation(1.0) === Deterministic(1.0)
-        @test CognitiveModeling.fixed_observation(NoValue()) === NoValue()
-        @test CognitiveModeling.fixed_observation(missing) === Deterministic(missing)
+        @test CognitiveModeling.fixed_observation(1.0, nothing) === Deterministic(1.0)
+        @test CognitiveModeling.fixed_observation(NoValue(), nothing) === NoValue()
+        @test CognitiveModeling.fixed_observation(missing, nothing) ===
+            Deterministic(missing)
+        #A prior is only for an entry that is missing, and not for a timestep without the observation
+        @test FixedObservationsEnvironment(
+            (; reward=[1.0, NoValue()]);
+            observation_priors=(; reward=normal(ByHand(), 0.5, 1.0)),
+        ).observations.reward == [1.0, NoValue()]
+        @test CognitiveModeling.fixed_observation(NoValue(), normal(ByHand(), 0.5, 1.0)) ===
+            NoValue()
+    end
+
+    @testset "Its vectors have only the types that occur, and one without missing entries is kept" begin
+        #A vector written with a marker has the element type Any
+        written_with_no_value = [1.0, NoValue(), 0.0]
+        @test eltype(written_with_no_value) == Any
+        environment = FixedObservationsEnvironment((; reward=written_with_no_value))
+        @test environment.observations.reward == written_with_no_value
+        @test eltype(environment.observations.reward) == Union{Float64,NoValue}
+
+        #The markers of the missing entries are among the entries
+        kept_type(entries; keywords...) = eltype(
+            FixedObservationsEnvironment((; reward=entries); keywords...).observations.reward,
+        )
+        prior = (; reward=normal(ByHand(), 0.5, 1.0))
+        @test kept_type([1.0, ImputedMissingValue()]; observation_priors=prior) ==
+            Union{Float64,ImputedMissingValue}
+        @test kept_type([1.0, ImputedMissingValue()]; impute_missing_observations=false) ==
+            Union{Float64,UnimputedMissingValue}
+        @test kept_type(
+            [1.0, ImputedMissingValue(), NoValue()]; observation_priors=prior
+        ) == Union{Float64,ImputedMissingValue,NoValue}
+        #A vector that could have missing entries, and has none, needs no prior
+        @test kept_type(Union{ImputedMissingValue,Float64}[1.0, 0.0]) == Float64
+
+        #A vector that can't hold a missing entry is the one that it was given, also one with missing, which is a value like any other here
+        for entries in ([1.0, 0.0], Union{NoValue,Float64}[1.0, NoValue()], [1.0, missing])
+            environment = FixedObservationsEnvironment((; reward=entries))
+            @test environment.observations.reward === entries
+        end
+    end
+
+    @testset "A missing entry is sampled from the prior of its observation" begin
+        prior = normal(ByHand(), 0.5, 1.0)
+        environment = FixedObservationsEnvironment(
+            (; reward=[1.0, ImputedMissingValue(), 1.0]);
+            observation_priors=(; reward=prior),
+        )
+        @test environment.observation_priors === (; reward=prior)
+        @test environment.observations.reward == [1.0, ImputedMissingValue(), 1.0]
+        simulation = simulate_fixed_observations(environment; rng=Xoshiro(1))
+        @test simulation.environment.observation_distributions == [
+            (; reward=Deterministic(1.0)), (; reward=prior), (; reward=Deterministic(1.0))
+        ]
+        #The cognitive model receives what was sampled, after the choice of the first timestep, which is another value in another simulation, and the other observations as they are
+        rng = Xoshiro(1)
+        rand(rng)
+        rewards_received = [observation.reward for observation in simulation.observations]
+        @test rewards_received == [1.0, rand(rng, prior), 1.0]
+        @test simulate_fixed_observations(environment; rng=Xoshiro(2)).observations[2] !=
+            simulation.observations[2]
+    end
+
+    @testset "Only an observation with missing entries needs a prior" begin
+        environment = FixedObservationsEnvironment(
+            (; reward=[1.0, ImputedMissingValue()], cue=[1.0, 0.5]);
+            observation_priors=(; reward=normal(ByHand(), 0.5, 1.0)),
+        )
+        @test CognitiveModeling.timestep_model(
+            environment,
+            ModelContext((;), (; n_observations_given=1), (; reward=1.0, cue=1.0), (;)),
+        ) === ModelOutput(
+            (; reward=normal(ByHand(), 0.5, 1.0), cue=Deterministic(0.5)),
+            (; n_observations_given=2),
+        )
+        #Each prior goes to the observation with its name, whatever their order, and one whose observation is never missing isn't used
+        environment = FixedObservationsEnvironment(
+            (; reward=[ImputedMissingValue()], cue=[ImputedMissingValue()], noise=[0.1]);
+            observation_priors=(;
+                noise=normal(ByHand(), 3.0, 1.0),
+                cue=normal(ByHand(), 2.0, 1.0),
+                reward=normal(ByHand(), 1.0, 1.0),
+            ),
+        )
+        @test CognitiveModeling.timestep_model(
+            environment, ModelContext((;), (; n_observations_given=0), (;), (;))
+        ).output_distribution === (;
+            reward=normal(ByHand(), 1.0, 1.0),
+            cue=normal(ByHand(), 2.0, 1.0),
+            noise=Deterministic(0.1),
+        )
+        @test CognitiveModeling.priors_of_observations(
+            (; cue=normal(ByHand(), 2.0, 1.0)), (; reward=1.0, cue=1.0)
+        ) === (; reward=nothing, cue=normal(ByHand(), 2.0, 1.0))
+    end
+
+    @testset "A missing entry is UnimputedMissingValue without imputation, and needs no prior" begin
+        environment = FixedObservationsEnvironment(
+            (; reward=[1.0, ImputedMissingValue(), 1.0]); impute_missing_observations=false
+        )
+        simulation = simulate_fixed_observations(environment)
+        @test simulation.observations ==
+            [(; reward=1.0), (; reward=UnimputedMissingValue()), (; reward=1.0)]
+        @test simulation.states == [
+            (; expected_reward=0.75), (; expected_reward=0.75), (; expected_reward=0.875)
+        ]
+    end
+
+    @testset "A missing entry without a prior, and a prior for something else, are errors" begin
+        @test_throws ArgumentError(
+            "The observation reward of a FixedObservationsEnvironment is missing on timestep 2, but has no prior to be sampled from. Give one, such as observation_priors = (; reward = Normal(0, 1)), or let the cognitive model receive UnimputedMissingValue() in its place, with impute_missing_observations = false.",
+        ) FixedObservationsEnvironment((; reward=[1.0, ImputedMissingValue()]))
+        @test_throws "The observation cue of a FixedObservationsEnvironment is missing on timestep 1" FixedObservationsEnvironment(
+            (; reward=[ImputedMissingValue()], cue=[ImputedMissingValue()]);
+            observation_priors=(; reward=normal(ByHand(), 0.5, 1.0)),
+        )
+        @test_throws ArgumentError(
+            "The observation_priors of a FixedObservationsEnvironment have (:rewards,), but its observations are (:reward,).",
+        ) FixedObservationsEnvironment(
+            (; reward=[1.0]); observation_priors=(; rewards=normal(ByHand(), 0.5, 1.0))
+        )
     end
 
     @testset "Several observations are given together" begin
@@ -248,7 +368,7 @@ end
         @test repr("text/plain", FixedObservationsEnvironment(rewards)) == """
             -- Environment model --
             Type: FixedObservationsEnvironment
-            Fields: observations = (reward = [1.0, 0.0, 1.0],)
+            Fields: observations = (reward = [1.0, 0.0, 1.0],), observation_priors = NamedTuple()
             Parameters: none
             States: n_observations_given
             Inputs: none

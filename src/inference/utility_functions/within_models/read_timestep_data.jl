@@ -203,7 +203,7 @@ function read_values_of_row(columns::Tuple, statuses::Tuple, t)
     )
 end
 
-#What a session reads for a value of a column without values is the marker itself, which then says by its type that the value is sampled, and a column that can hold no value to sample says by the type of its status that it isn't, as a marker that a model receives does by its own type
+#What a session reads for a value of a column without values is the marker itself, which then says by its type that the value is sampled, and a column that can hold no value to sample says by the type of its status that it isn't, as a marker that a status stands for does by its own type. Any other marker, such as NoInitialValue, is among the values of its column, and can be the filler of a value that is sampled, so its type says nothing
 """
     is_value_to_sample(status, value)
 
@@ -211,12 +211,13 @@ Return whether a fitted session imputes or simulates a value of one timestep, fr
 its [`RowValueStatus`](@ref), and `value`, what the session read for it, from
 [`row_value`](@ref): whether `value` is the marker itself, [`ImputedMissingValue`](@ref) or
 [`SimulatedMissingValue`](@ref), or the status is that of such a value, in a column that can
-hold one. A marker that a model receives, such as [`NoValue`](@ref), isn't sampled. Used by
-the timesteps of fitted sessions and by [`has_missing_value`](@ref).
+hold one. [`NoValue`](@ref) and [`UnimputedMissingValue`](@ref), which a model receives,
+aren't sampled. Used by the timesteps of fitted sessions and by
+[`has_missing_value`](@ref).
 """
 function is_value_to_sample(status::RowValueStatus{L}, value) where {L}
     value isa LatentValueMarker && return true
-    (L === Union{} || value isa AbstractNoValue) && return false
+    (L === Union{} || value isa Union{NoValue,UnimputedMissingValue}) && return false
     return status.value_status === VALUE_TO_IMPUTE ||
            status.value_status === VALUE_TO_SIMULATE
 end

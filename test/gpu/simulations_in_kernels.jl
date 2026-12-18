@@ -185,6 +185,13 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
+        limit="A kernel takes plain data, and the observations of a FixedObservationsEnvironment are vectors, so one can't be given to a kernel",
+        cases=[
+            "Baseline with fixed observations, some missing, $starts" for
+            (_, starts) in WHO_STARTS
+        ],
+    ),
+    (;
         limit="A kernel can't make a Vector, which the models with vectors among their states and outputs make on every timestep",
         cases=["VectorAttributes, $starts" for (_, starts) in WHO_STARTS],
     ),

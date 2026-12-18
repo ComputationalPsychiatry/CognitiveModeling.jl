@@ -29,11 +29,12 @@ Each observation is a `NamedTuple` `(; observation, reward, terminated)`: what `
 gives, copied unless it is plain data such as a number, the reward that `act!` returned, and
 whether the episode has ended. Each is given in a [`Deterministic`](@ref), so nothing more
 is sampled. Before the first action, when the action is [`NoInitialValue`](@ref), the
-environment is at its initial observation, so the reward is [`NoValue`](@ref) and nothing
-is done with the action. The same goes for a timestep where the model takes no action,
-[`NoValue`](@ref): the environment stays where it is. Its [`attribute_names`](@ref) are
-these three observations, the one action, no parameters and the state `rl_env`. Use
-[`EnvironmentStarts`](@ref), so that the model observes before it acts.
+environment is at its initial observation, and the reward is `NoInitialValue()` too, since
+there is none yet. On a timestep where the model takes no action, [`NoValue`](@ref), the
+environment stays where it is, and the reward is `NoValue()`. A model can check for both
+with [`AbstractNoValue`](@ref). Its [`attribute_names`](@ref) are these three observations,
+the one action, no parameters and the state `rl_env`. Use [`EnvironmentStarts`](@ref), so
+that the model observes before it acts.
 
 A simulation stops by itself when the episode ends, since the [`stopping_criterion`](@ref)
 of the environment is `terminated` of `rl_env`, so `n_steps` is the most timesteps it can
@@ -80,7 +81,7 @@ foreach(println, with_initial_timestep(simulation).observations)
 # output
 
 (observation = NoInitialValue(), reward = NoInitialValue(), terminated = NoInitialValue())
-(observation = 0, reward = NoValue(), terminated = false)
+(observation = 0, reward = NoInitialValue(), terminated = false)
 (observation = 1, reward = 1.0, terminated = false)
 (observation = 2, reward = 1.0, terminated = true)
 ```

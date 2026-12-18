@@ -240,6 +240,10 @@
             !is_value_to_sample(never, UnimputedMissingValue()) &&
             !is_value_to_sample(not_given, NoValue())
 
+        #A NoInitialValue is among the values of its column, so it can be the filler of a value that is sampled
+        @test is_value_to_sample(to_impute, NoInitialValue()) &&
+            !is_value_to_sample(in_data, NoInitialValue())
+
         #Which of the two it is, by the markers its column can hold, and by its status when that is either
         @test !CognitiveModeling.is_value_to_simulate(to_impute) &&
             !CognitiveModeling.is_value_to_simulate(either_to_impute) &&

@@ -134,12 +134,13 @@ end
         simulation = simulate_bandit(CountingBandit(0, 0))
         observations = simulation.observations
         #The first observation has no reward, since nothing has been done yet
-        @test observations[1] === (; observation=0, reward=NoValue(), terminated=false)
+        @test observations[1] ===
+            (; observation=0, reward=NoInitialValue(), terminated=false)
         @test observations[2] == (; observation=1, reward=1.0, terminated=false)
         @test observations[4] == (; observation=3, reward=1.0, terminated=true)
         #The model gets the actions it took and the rewards
         @test all(action -> action === (; arm=1), simulation.actions)
-        @test [state.last_reward for state in simulation.states] == [NoValue(), 1.0, 1.0, 1.0]
+        @test [state.last_reward for state in simulation.states] == [NoInitialValue(), 1.0, 1.0, 1.0]
         #The environment's own trajectories have the same observations, as it gave them, and the actions it received
         @test simulation.environment.observations == observations
         @test simulation.environment.actions == simulation.actions
@@ -193,7 +194,7 @@ end
             )
             @test output.output_distribution === (;
                 observation=Deterministic(0),
-                reward=NoValue(),
+                reward=no_action,
                 terminated=Deterministic(false),
             )
             @test rl_env.pulls == 0
@@ -341,7 +342,7 @@ end
         observations =
             simulate_session!(agent, environment; who_starts=EnvironmentStarts(), n_steps=4).observations
         @test [observation.observation for observation in observations] == [0, 1, 2, 3]
-        @test observations[1].reward === NoValue()
+        @test observations[1].reward === NoInitialValue()
     end
 
     @testset "Maps of names pass on what a model with other names has in its attributes" begin

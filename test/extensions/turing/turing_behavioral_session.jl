@@ -1586,6 +1586,63 @@ end
         @test logjoint(model, (;)) ≈ logjoint(nothing_imputed, (;))
     end
 
+    @testset "A missing observation is imputed from the prior of a FixedObservationsEnvironment" begin
+        #The environment has the rewards of the data, so those that were recorded are given as they are
+        rewards = (; reward=[1.0, ImputedMissingValue(), 0.0])
+        choices = (; choice=[true, false, true])
+        model = session_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            SESSION_PARAMETERS,
+            rewards,
+            choices;
+            environment=FixedObservationsEnvironment(
+                rewards; observation_priors=(; reward=Normal(0.5, 1.0))
+            ),
+            action_map=NameMap(),
+        )
+        imputed = @varname(timesteps[2].environment.reward.imputed)
+        @test Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), model))) ==
+            Set([imputed])
+
+        #Only the missing reward counts in the log density with its prior, beside the choices given it
+        nothing_imputed = session_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            SESSION_PARAMETERS,
+            (; reward=[1.0, 0.3, 0.0]),
+            choices,
+        )
+        @test (@test_logs match_mode = :any logjoint(model, Dict(imputed => 0.3))) ≈
+            logjoint(nothing_imputed, (;)) + logpdf(Normal(0.5, 1.0), 0.3)
+    end
+
+    @testset "An observation is imputed also when the data starts with a marker that it has no value yet" begin
+        #The first reward isn't given yet, which the two markers say, and the last one is missing
+        session_starting_with(marker) = session_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            SESSION_PARAMETERS,
+            (; reward=[marker, 1.0, ImputedMissingValue()]),
+            (; choice=[true, false, true]);
+            environment=NoisyRewards(),
+            save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
+        )
+        imputed = @varname(timesteps[3].environment.reward.imputed)
+        for marker in (NoValue(), NoInitialValue())
+            model = session_starting_with(marker)
+            @test Set(keys(@test_logs match_mode = :any rand(Xoshiro(1), model))) ==
+                Set([imputed])
+            @test with_initial_timestep(
+                (@test_logs match_mode = :any returned(model, Dict(imputed => -0.4))).saved_trajectories,
+            ).observations[2:end] == [(; reward=marker), (; reward=1.0), (; reward=-0.4)]
+        end
+
+        #Neither marker is scored, so the log density is the same
+        @test (@test_logs match_mode = :any logjoint(
+            session_starting_with(NoInitialValue()), Dict(imputed => -0.4)
+        )) ≈ (@test_logs match_mode = :any logjoint(
+            session_starting_with(NoValue()), Dict(imputed => -0.4)
+        ))
+    end
+
     @testset "The observations in the data are scored against the environment, so a reward informs the missing choice before it" begin
         #The agent starts, so each reward follows the choice of its timestep
         rewards = (; reward=[1.0, 0.0, 1.0])
