@@ -12,8 +12,8 @@ each on every timestep.
   timestep, such as `(; reward = [1.0, 0.0, 1.0])`. The vectors must have the same length.
   Each entry is given in a [`Deterministic`](@ref), so nothing is sampled. An entry that is
   [`NoValue`](@ref) is given as it is, for a timestep without that observation. An entry
-  that is `missing` or [`ImputedMissingValue`](@ref) is an observation that was made but
-  isn't known. The keyword arguments say what is given in its place.
+  that is [`ImputedMissingValue`](@ref) is an observation that was made but isn't known.
+  The keyword arguments say what is given in its place.
 
 # Keyword arguments
 - `observation_priors::NamedTuple=(;)`: the distribution of each observation that has
@@ -209,12 +209,12 @@ end
     can_hold_missing_entry(column)
 
 Return whether `column`, a vector with the entries of one observation of a
-[`FixedObservationsEnvironment`](@ref), can hold an entry that is missing, `missing` or
+[`FixedObservationsEnvironment`](@ref), can hold an entry that is missing,
 [`ImputedMissingValue`](@ref), by its element type. Used by [`mark_missing_entries`](@ref)
 and [`check_observation_priors`](@ref).
 """
 function can_hold_missing_entry(column::AbstractVector)
-    return Missing <: eltype(column) || ImputedMissingValue <: eltype(column)
+    return ImputedMissingValue <: eltype(column)
 end
 
 #The markers stay among the entries, in a vector of the types that occur, and not beside them as in the data of a session: with a status for each timestep, Enzyme without runtime activity gives wrong gradients of a simulation whose observations aren't always given, and changes the observations, without an error. A vector of Any, as [1.0, NoValue()] is, gets its types here too
@@ -231,9 +231,7 @@ hold a missing entry is returned as it is. Used by `FixedObservationsEnvironment
 function mark_missing_entries(column::AbstractVector, impute::Bool)
     can_hold_missing_entry(column) || return column
     marker = missing_value_marker(impute)
-    marked = Any[
-        is_missing_data_value(entry, (missing,)) ? marker : entry for entry in column
-    ]
+    marked = Any[entry isa ImputedMissingValue ? marker : entry for entry in column]
     return narrow_element_type(marked)
 end
 

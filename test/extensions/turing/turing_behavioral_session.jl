@@ -1588,7 +1588,7 @@ end
 
     @testset "A missing observation is imputed from the prior of a FixedObservationsEnvironment" begin
         #The environment has the rewards of the data, so those that were recorded are given as they are
-        rewards = (; reward=[1.0, missing, 0.0])
+        rewards = (; reward=[1.0, ImputedMissingValue(), 0.0])
         choices = (; choice=[true, false, true])
         model = session_for_test(
             WithDefaultParameters(DistributionsJl()),

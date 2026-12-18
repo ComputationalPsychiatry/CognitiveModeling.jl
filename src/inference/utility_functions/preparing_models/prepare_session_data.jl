@@ -91,8 +91,7 @@ end
 
 Return whether `value` is missing in the data: [`ImputedMissingValue`](@ref) itself, or
 matched by one of `missing_values`, as [`matches_missing_value`](@ref) says. Used by
-[`build_column`](@ref), for a value which is built from several columns, and by
-[`mark_missing_entries`](@ref).
+[`build_column`](@ref), for a value which is built from several columns.
 """
 function is_missing_data_value(value, missing_values::Tuple)
     return value isa ImputedMissingValue ||

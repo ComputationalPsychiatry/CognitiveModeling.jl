@@ -273,8 +273,9 @@ end
 #The environment of the package that gives fixed rewards, two of which are missing and have a prior, with the log
 #likelihood of the rewards it gave: those that are fixed add nothing
 function environment_with_missing_rewards(distributions)
+    missing_reward = ImputedMissingValue()
     return FixedObservationsEnvironment(
-        (; reward=[1.0, missing, 0.0, 1.0, missing, 0.0, 1.0, 1.0, 0.0, 1.0]);
+        (; reward=[1.0, missing_reward, 0.0, 1.0, missing_reward, 0.0, 1.0, 1.0, 0.0, 1.0]);
         observation_priors=(; reward=normal(distributions, 0.5, 0.5)),
     )
 end
