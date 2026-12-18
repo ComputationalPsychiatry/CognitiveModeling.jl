@@ -256,19 +256,20 @@ table.
   by `include_environment`, and it is kept in the session either way.
 - `include_environment::Union{Nothing, Bool}=nothing`: whether the session includes
   `environment`, so that it runs on every timestep. By default, with `nothing`, it is
-  included where an observation or an action is `ImputedMissingValue()` or
-  [`SimulatedMissingValue`](@ref), where `save_environment_trajectories` saves anything, or
-  where the environment is a [`ModelSelection`](@ref): the scored observations then inform
-  what is imputed, such as which arm of a bandit a missing choice was, from the reward that
-  followed, and which of its models the environment selected. It is also included in every
-  session of an inference backend's full model that estimates the environment's parameters,
-  so that the observations inform them. Otherwise it is left out, since the scores of its
-  observations would be the same for every value of the parameters, and the session has none
-  of its variables. With `true` it is always included, such as for a model of one's own
-  which estimates its parameters. With `false` it never is: an observation that is
-  `ImputedMissingValue()` and a selection in `save_environment_trajectories` are then
-  errors, and an action that is `ImputedMissingValue()` is imputed without the observations
-  informing it.
+  included where an observation, or an action that it receives, is `ImputedMissingValue()`
+  or [`SimulatedMissingValue`](@ref), where `save_environment_trajectories` saves anything,
+  or where the environment is a [`ModelSelection`](@ref): the scored observations then
+  inform what is imputed, such as which arm of a bandit a missing choice was, from the
+  reward that followed, and which of its models the environment selected. It is also
+  included in every session of an inference backend's full model that estimates the
+  environment's parameters, so that the observations inform them. Otherwise it is left out,
+  since the scores of its observations would be the same for every value of the parameters,
+  and the session has none of its variables, as where only actions that it doesn't receive
+  are imputed, such as with a [`FixedObservationsEnvironment`](@ref), which receives none.
+  With `true` it is always included, such as for a model of one's own which estimates its
+  parameters. With `false` it never is: an observation that is `ImputedMissingValue()` and a
+  selection in `save_environment_trajectories` are then errors, and an action that is
+  `ImputedMissingValue()` is imputed without the observations informing it.
 - `observation_map::Union{Nothing, NameMap}=nothing` and `action_map::Union{Nothing,
   NameMap}=nothing`: which observations of `environment` the cognitive model receives, and
   which of its actions the environment receives, and under which names, as
@@ -536,12 +537,13 @@ function prepare_session(
         )
     end
 
-    #Whether the session includes its environment: as it is told, and otherwise only when something is to be imputed, an observation it fills in or an action that the observations it scores inform, or when its trajectories are saved
+    #Whether the session includes its environment: as it is told, and otherwise only when something is to be imputed, an observation it fills in or an action it receives, which the observations it scores inform, or when its trajectories are saved
     includes_environment = decide_whether_environment_is_included(
         include_environment,
         environment,
         observations,
         actions,
+        action_map,
         save_environment_trajectories,
     )
 
@@ -622,14 +624,14 @@ each column, or any other table that Tables.jl can read, such as a `DataFrame` o
 CSV.jl. The values of a column that stand for a missing observation or action become
 [`ImputedMissingValue`](@ref), as for [`SessionInfo`](@ref): by default those that are
 `missing`. As for [`SessionInfo`](@ref), a session includes its environment where an
-observation or an action is `ImputedMissingValue()`, where `save_environment_trajectories`
-saves anything, and in an inference backend's full model that estimates the environment's
-parameters, unless `include_environment` says otherwise. The table is kept in the field
-`table`, without being copied, with the rows of each session in `session_rows`, so that a
-parameter model can read the columns it needs, such as those that a
-[`HierarchicalGroupedParameters`](@ref) groups the sessions by, and the predictors of a
-[`HierarchicalRegressionParameters`](@ref). The keyword arguments that say how the table is
-read, `observation_columns`, `action_columns`, `session_columns`, `timestep_sizes`,
+observation, or an action that the environment receives, is `ImputedMissingValue()`, where
+`save_environment_trajectories` saves anything, and in an inference backend's full model
+that estimates the environment's parameters, unless `include_environment` says otherwise.
+The table is kept in the field `table`, without being copied, with the rows of each session
+in `session_rows`, so that a parameter model can read the columns it needs, such as those
+that a [`HierarchicalGroupedParameters`](@ref) groups the sessions by, and the predictors of
+a [`HierarchicalRegressionParameters`](@ref). The keyword arguments that say how the table
+is read, `observation_columns`, `action_columns`, `session_columns`, `timestep_sizes`,
 `missing_observation_values`, `missing_action_values`, `impute_missing_observations` and
 `impute_missing_actions`, are kept in a `NamedTuple` in the field `column_settings`, so that
 [`condition_sessions`](@ref) reads another table with the same sessions in the same way.

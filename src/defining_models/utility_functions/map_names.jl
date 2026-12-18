@@ -5,9 +5,10 @@
 Return what the receiver gets of the outputs `x`: all of `x` without a map, and with a
 [`NameMap`](@ref) the outputs it takes, under the names it gives them. Used on each timestep
 of a simulation, by [`simulate_timestep_both_models`](@ref), for the initial timestep by
-[`collect_initial_timestep_values`](@ref), and for the inputs and the outputs of each model
-of a [`ModelSelection`](@ref), by [`context_of_model`](@ref) and
-[`outputs_in_combined_names`](@ref).
+[`collect_initial_timestep_values`](@ref), for the inputs and the outputs of each model of a
+[`ModelSelection`](@ref), by [`context_of_model`](@ref) and
+[`outputs_in_combined_names`](@ref), and for the actions in the data that the environment of
+a session receives, by [`decide_whether_environment_is_included`](@ref).
 """
 map_names(x, ::Nothing) = x
 

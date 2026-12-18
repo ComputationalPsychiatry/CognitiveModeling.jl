@@ -467,6 +467,21 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
         ).includes_environment
+        #But not an environment that doesn't receive the action, such as one with fixed observations, about whose choice they say nothing
+        with_fixed_rewards(rewards; keywords...) = SessionInfo(
+            SessionCounter(),
+            rewards,
+            (; choice=[true, ImputedMissingValue(), true]);
+            who_starts=EnvironmentStarts(),
+            environment=FixedObservationsEnvironment(
+                rewards; observation_priors=(; reward=normal(ByHand(), 0.5, 1.0))
+            ),
+            action_map=NameMap(),
+            keywords...,
+        )
+        @test !with_fixed_rewards(COUNTER_REWARDS).includes_environment
+        @test with_fixed_rewards(COUNTER_REWARDS; include_environment=true).includes_environment
+        @test with_fixed_rewards((; reward=[1.0, ImputedMissingValue(), 1.0])).includes_environment
         #A missing action that isn't imputed leaves nothing for the observations to inform, and neither does a missing observation that isn't
         @test !SessionInfo(
             SessionCounter(),

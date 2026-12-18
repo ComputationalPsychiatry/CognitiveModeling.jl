@@ -74,6 +74,43 @@
         end
     end
 
+    @testset "A missing action includes the environment by default only when the environment receives it" begin
+        #Whether the environment is included with a map of actions, with a missing choice and a rating that isn't missing, or that the data doesn't have
+        function is_included(
+            action_map;
+            include_environment=nothing,
+            rewards=[1.0, 0.0],
+            marker=ImputedMissingValue(),
+            save_environment_trajectories=SaveTrajectories(),
+        )
+            return CognitiveModeling.decide_whether_environment_is_included(
+                include_environment,
+                GivesReward(),
+                (; reward=rewards),
+                (; choice=[true, marker], rating=[0.2, 0.6]),
+                action_map,
+                save_environment_trajectories,
+            )
+        end
+
+        #It receives every action without a map, and with one those that the map passes on, also under another name
+        @test is_included(nothing)
+        @test is_included(NameMap(:choice))
+        @test is_included(NameMap(:choice => :pull, :rating => :rating))
+        @test !is_included(NameMap(:rating))
+        @test !is_included(NameMap(:rating => :choice))
+        @test !is_included(NameMap())
+        @test is_included(NameMap(:choice); marker=SimulatedMissingValue())
+        @test !is_included(NameMap(); marker=SimulatedMissingValue())
+
+        #What else includes it does so whatever it receives
+        @test is_included(NameMap(); include_environment=true)
+        @test is_included(NameMap(); rewards=[1.0, ImputedMissingValue()])
+        @test is_included(
+            NameMap(); save_environment_trajectories=SaveTrajectories(; outputs=:reward)
+        )
+    end
+
     @testset "Data has entries to impute or simulate when a value is a marker for one" begin
         @test CognitiveModeling.has_missing_entries((;
             choice=[true, ImputedMissingValue()]

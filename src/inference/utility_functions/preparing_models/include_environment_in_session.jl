@@ -14,22 +14,26 @@ end
 
 """
     decide_whether_environment_is_included(include_environment, environment, observations,
-                                           actions, save_environment_trajectories)
+                                           actions, action_map,
+                                           save_environment_trajectories)
 
 Return whether a session includes its environment, as the `include_environment` of
 [`SessionInfo`](@ref) says: always with `true`, which needs an environment, never with
-`false`, and with `nothing` only when an observation or an action is
-[`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), the environment's
-trajectories are saved, or the environment is a [`ModelSelection`](@ref), whose selected
-model the observations inform. A session without an environment never includes one. With
-`false`, it is an error when an observation is `ImputedMissingValue()` or the environment's
-trajectories are saved, since those need the environment. Used by [`prepare_session`](@ref).
+`false`, and with `nothing` only when an observation, or an action that the environment
+receives, is [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), the
+environment's trajectories are saved, or the environment is a [`ModelSelection`](@ref),
+whose selected model the observations inform. The environment receives the actions that
+`action_map` passes on, or all of them when it is `nothing`. A session without an
+environment never includes one. With `false`, it is an error when an observation is
+`ImputedMissingValue()` or the environment's trajectories are saved, since those need the
+environment. Used by [`prepare_session`](@ref).
 """
 function decide_whether_environment_is_included(
     include_environment::Union{Nothing,Bool},
     environment,
     observations,
     actions,
+    action_map::Union{Nothing,NameMap},
     save_environment_trajectories::SaveTrajectories,
 )
     #A session without an environment has none to include
@@ -60,9 +64,9 @@ function decide_whether_environment_is_included(
         return false
     end
 
-    #By default it is included when it is needed, when an action is to be imputed, or when it selects one of several models, which the observations it scores inform
+    #By default it is included when it is needed, when an action that it receives is to be imputed, or when it selects one of several models, which the observations it scores inform. The observations say nothing about an action that it doesn't receive
     return needs_environment !== nothing ||
-           has_missing_entries(actions) ||
+           has_missing_entries(map_names(actions, action_map)) ||
            environment isa ModelSelection
 end
 
