@@ -279,12 +279,50 @@ function environment_with_missing_rewards(distributions)
         observation_priors=(; reward=normal(distributions, 0.5, 0.5)),
     )
 end
+#The same with the rewards of three options in a vector, with none missing and with two missing, and with a reward and a
+#cue in a NamedTuple, with none missing
+const FIXED_REWARD_VECTORS = [
+    [1.0, 0.0, 0.5],
+    [0.5, 0.5, 1.0],
+    [0.0, 1.0, 0.5],
+    [1.0, 0.5, 0.0],
+    [0.0, 0.5, 0.5],
+    [0.5, 1.0, 1.0],
+    [0.0, 0.0, 1.0],
+    [1.0, 1.0, 0.5],
+    [0.5, 0.0, 0.0],
+    [1.0, 0.5, 1.0],
+]
+function environment_with_fixed_reward_vectors(distributions)
+    return FixedObservationsEnvironment((; rewards=FIXED_REWARD_VECTORS))
+end
+function environment_with_missing_reward_vectors(distributions)
+    return FixedObservationsEnvironment(
+        with_missing((; rewards=FIXED_REWARD_VECTORS), (; rewards=(2, 5)));
+        observation_priors=(;
+            rewards=independent_normals(distributions, [0.2, 0.5, 0.8], 0.5)
+        ),
+    )
+end
+function environment_with_fixed_feedback(distributions)
+    rewards = [true, false, true, true, false, false, true, true, false, true]
+    cues = [0.4, 0.6, 0.5, 0.3, 0.7, 0.5, 0.2, 0.6, 0.4, 0.5]
+    return FixedObservationsEnvironment((;
+        feedback=[(; reward, cue) for (reward, cue) in zip(rewards, cues)]
+    ))
+end
 function log_likelihood_by_hand(
     environment::FixedObservationsEnvironment, parameters, timesteps, latents=(;)
 )
+    #The prior of each observation that can be missing, of which an environment has one
+    priors = (;
+        reward=NormalByHand(0.5, 0.5),
+        rewards=IndependentNormalsByHand([0.2, 0.5, 0.8], 0.5),
+    )
+    name = only(keys(environment.observations))
     return sum(eachindex(timesteps)) do t
-        environment.observations.reward[t] isa ImputedMissingValue || return 0.0
-        return log_density_if_given(NormalByHand(0.5, 0.5), timesteps[t].output.reward)
+        environment.observations[name][t] isa ImputedMissingValue || return 0.0
+        return log_density_if_given(priors[name], timesteps[t].output[name])
     end
 end
 

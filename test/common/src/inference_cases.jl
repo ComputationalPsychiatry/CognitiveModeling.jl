@@ -62,6 +62,23 @@ function filled_row(
     )
 end
 
+#The observations in the data, with a missing one that the environment gives without randomness as the environment gives
+#it, since a fit takes its value and has no variable for it. One that the environment gives a prior for stays missing
+with_fixed_observations(observations::NamedTuple, environment) = observations
+function with_fixed_observations(
+    observations::NamedTuple{names}, environment::FixedObservationsEnvironment
+) where {names}
+    return NamedTuple{names}(
+        map(names) do name
+            return [
+                value isa ImputedMissingValue ? fixed_value : value for
+                (value, fixed_value) in
+                zip(observations[name], environment.observations[name])
+            ]
+        end,
+    )
+end
+
 #The log density of a session by hand at the values of its variables, which `variable` gives by their names within the
 #session: the log likelihood of its actions, with those that are imputed, and of what the cognitive model sampled of its
 #own, and of the observations and of what the environment sampled, when the session includes its environment
@@ -85,9 +102,10 @@ function session_log_density_by_hand(
             variable,
         ) for t in 1:n_timesteps
     ]
+    observations_with_fixed = with_fixed_observations(observations, environment)
     filled_observations = [
         filled_row(
-            observations,
+            observations_with_fixed,
             t,
             case.impute_missing_observations,
             name ->

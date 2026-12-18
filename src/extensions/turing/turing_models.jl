@@ -87,15 +87,16 @@ into the log-likelihood of each action, also of outputs whose values aren't numb
 observations in the data are scored the same way against the distributions the environment
 gave, so that they inform the missing values and the environment's parameters. A
 `Deterministic` is scored as a point mass, with a log density of 0 for its value and `-Inf`
-for any other, and only a number or a `Bool` can be, so a value in the data that the model
-gives as another kind of `Deterministic` is an error, and so is one where the model gave
-nothing, [`NoValue`](@ref). When the session doesn't include its environment, as the
-`include_environment` of `session_info` decides, which by default is when nothing in the
-data is `ImputedMissingValue()` or `SimulatedMissingValue()` and the environment's
-trajectories aren't saved, the session is the same as one without an environment, with the
-same variables. The [`stopping_criterion`](@ref) of the models is checked before every
-timestep, as [`SessionInfo`](@ref) describes, so that a session from
-[`decondition_sessions`](@ref) can end early, as a simulation does.
+for any other, and only a number, a `Bool`, an array of them, or a `NamedTuple` of those can
+be, so a value in the data that the model gives as another kind of `Deterministic` is an
+error, and so is one where the model gave nothing, [`NoValue`](@ref). When the session
+doesn't include its environment, as the `include_environment` of `session_info` decides,
+which by default is when nothing in the data is `ImputedMissingValue()` or
+`SimulatedMissingValue()` and the environment's trajectories aren't saved, the session is
+the same as one without an environment, with the same variables. The
+[`stopping_criterion`](@ref) of the models is checked before every timestep, as
+[`SessionInfo`](@ref) describes, so that a session from [`decondition_sessions`](@ref) can
+end early, as a simulation does.
 
 # What it returns
 A `NamedTuple` with `cognitive_parameters` and `environment_parameters`, the parameters as

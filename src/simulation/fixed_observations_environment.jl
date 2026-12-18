@@ -22,8 +22,8 @@ each on every timestep.
   session with the environment imputes it as a latent variable with that prior. The other
   observations don't inform it. Such a session scores the entries that aren't missing
   against what the environment gives, a [`Deterministic`](@ref), which it can when they are
-  numbers or `Bool`s. An observation with a missing entry must have a prior, unless
-  `impute_missing_observations` is `false`.
+  numbers, `Bool`s, arrays of them, or `NamedTuple`s of those. An observation with a missing
+  entry must have a prior, unless `impute_missing_observations` is `false`.
 - `impute_missing_observations::Bool=true`: whether the missing entries are sampled from
   their priors. With `false`, each is given as [`UnimputedMissingValue`](@ref), which the
   cognitive model receives as it is, as with the keyword argument of the same name of

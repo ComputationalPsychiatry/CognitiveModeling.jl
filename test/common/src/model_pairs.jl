@@ -303,6 +303,30 @@ const MODEL_PAIRS = [
         keywords=(; action_map=NameMap()),
     ),
     (;
+        name="VectorAttributes with fixed observations",
+        model=VectorAttributes,
+        environment=environment_with_fixed_reward_vectors,
+        cognitive_parameters=(; learning_rates=[0.2, 0.3, 0.4], noise=0.2),
+        environment_parameters=(;),
+        keywords=(; action_map=NameMap()),
+    ),
+    (;
+        name="VectorAttributes with fixed observations, some missing",
+        model=VectorAttributes,
+        environment=environment_with_missing_reward_vectors,
+        cognitive_parameters=(; learning_rates=[0.2, 0.3, 0.4], noise=0.2),
+        environment_parameters=(;),
+        keywords=(; action_map=NameMap()),
+    ),
+    (;
+        name="NamedTupleAttributes with fixed observations",
+        model=NamedTupleAttributes,
+        environment=environment_with_fixed_feedback,
+        cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0, rate=2.0),
+        environment_parameters=(;),
+        keywords=(; action_map=NameMap()),
+    ),
+    (;
         name="Baseline with WithStoppingCriterionEnvironment",
         model=Baseline,
         environment=WithStoppingCriterionEnvironment,
@@ -467,7 +491,14 @@ const SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR = (;
 
 #The pairs whose distributions all have means, which simulate without randomness with them
 const PAIRS_WITH_MEANS = filter(
-    pair -> !(pair.name in ("NamedTupleAttributes", "SymbolOutput", "EveryFeature")),
+    pair -> !(
+        pair.name in (
+            "NamedTupleAttributes",
+            "NamedTupleAttributes with fixed observations",
+            "SymbolOutput",
+            "EveryFeature",
+        )
+    ),
     MODEL_PAIRS,
 )
 

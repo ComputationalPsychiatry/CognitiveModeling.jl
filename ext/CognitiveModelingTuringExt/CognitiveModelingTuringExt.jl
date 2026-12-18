@@ -125,6 +125,8 @@ using PartitionedDistributions: PartitionedDistributions
 using LogExpFunctions: logsumexp
 
 include("extension_defaults.jl")
+#The distribution of an output that isn't random, which the selections of models and the scoring of the recorded values use
+include("utility_functions/point_mass.jl")
 #The Turing.jl models of the selections of models, and the distributions of their outputs
 include("defining_models/model_selection.jl")
 include("defining_models/initial_state.jl")

@@ -427,6 +427,7 @@ const NOT_INFERRED = (
     "Baseline with LeavesOutputsOutEnvironment",
     "Baseline with NoOutputBeforeFirstInputEnvironment",
     "Baseline with fixed observations, some missing",
+    "VectorAttributes with fixed observations, some missing",
     "EveryFeature",
     "EveryFeatureWithoutSampling",
 )

@@ -880,10 +880,10 @@ end
 
 Return whether every element of `given_by_models`, a tuple with what each model of a
 [`ModelSelection`](@ref) gave for an output on a timestep, is a distribution, or a
-[`Deterministic`](@ref) number, as a mixture takes them. Decided by their types. Used by
-[`mix_outputs_unless_left_out`](@ref).
+[`Deterministic`](@ref) with a [`PointMassValue`](@ref), as a mixture takes them. Decided by
+their types. Used by [`mix_outputs_unless_left_out`](@ref).
 """
-can_be_mixed(::Tuple{Vararg{Union{Distribution,Deterministic{<:Real}}}}) = true
+can_be_mixed(::Tuple{Vararg{Union{Distribution,Deterministic{<:PointMassValue}}}}) = true
 can_be_mixed(::Tuple) = false
 
 ## What the models give together for an output ##
@@ -1065,9 +1065,9 @@ joined_value_support(::Type{<:ValueSupport}, ::Type{<:ValueSupport}) = ValueSupp
 Return what a [`ModelSelection`](@ref) whose selected model a fit sums out gives for an
 output on a timestep, from `given_by_models`, a tuple with what each of its models gave for
 it, and `log_weights`, a tuple with the logarithm of the weight of each model: the
-[`MixtureOfOutputs`](@ref) of the distributions, with a [`Deterministic`](@ref) number as a
-point mass, or the marker itself when no model gives the output on the timestep. Anything
-else is an informative error, from [`distribution_to_mix`](@ref). Used by
+[`MixtureOfOutputs`](@ref) of the distributions, with a [`Deterministic`](@ref) as a point
+mass, or the marker itself when no model gives the output on the timestep. Anything else is
+an informative error, from [`distribution_to_mix`](@ref). Used by
 [`mix_each_output`](@ref).
 """
 function mixture_output(log_weights::Tuple, given_by_models::Tuple{Vararg{AbstractNoValue}})
@@ -1082,14 +1082,15 @@ end
 
 Return `given`, what one model of a [`ModelSelection`](@ref) whose selected model a fit sums
 out gave for an output on a timestep, as a distribution to mix: a distribution as it is, and
-the `Dirac` at the value of a [`Deterministic`](@ref) number. Anything else is an
+the [`point_mass`](@ref) at the value of a [`Deterministic`](@ref). Anything else is an
 informative error: a marker for no output, which is only mixed with other markers, a
 [`JointlyMixedOutput`](@ref), which a model that is itself such a selection with more than
-one output gives, and what isn't a distribution of Distributions.jl. Used by
-[`mixture_output`](@ref) and [`jointly_mixed_output`](@ref).
+one output gives, a `Deterministic` whose value isn't a [`PointMassValue`](@ref), and what
+isn't a distribution of Distributions.jl. Used by [`mixture_output`](@ref) and
+[`jointly_mixed_output`](@ref).
 """
 distribution_to_mix(given::Distribution) = given
-distribution_to_mix(given::Deterministic{<:Real}) = Dirac(given.value)
+distribution_to_mix(given::Deterministic{<:PointMassValue}) = point_mass(given.value)
 function distribution_to_mix(given::JointlyMixedOutput)
     return throw(
         ArgumentError(
@@ -1107,7 +1108,7 @@ end
 function distribution_to_mix(given)
     return throw(
         ArgumentError(
-            "A model of a ModelSelection gave $(repr(given)), of type $(typeof(given)), for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass.",
+            "A model of a ModelSelection gave $(repr(given)), of type $(typeof(given)), for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number, a Bool, an array of them, or a NamedTuple of those as a point mass.",
         ),
     )
 end
@@ -1119,8 +1120,8 @@ Return what a [`ModelSelection`](@ref) whose selected model a fit sums out, and 
 give more than one output, gives for one of them on a timestep, from `given_by_models`, a
 tuple with what each of its models gave for it, and `log_weights`, a tuple with the
 logarithm of the weight of each model: the [`JointlyMixedOutput`](@ref) of the
-distributions, with a [`Deterministic`](@ref) number as a point mass, or the marker itself
-when no model gives the output on the timestep, as for [`mixture_output`](@ref). Used by
+distributions, with a [`Deterministic`](@ref) as a point mass, or the marker itself when no
+model gives the output on the timestep, as for [`mixture_output`](@ref). Used by
 [`mix_each_output`](@ref).
 """
 function jointly_mixed_output(

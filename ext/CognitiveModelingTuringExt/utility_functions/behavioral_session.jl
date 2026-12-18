@@ -139,7 +139,7 @@ environment runs, in a `NamedTuple` with `actions` and `observations`, each a `N
 with a vector for each name to condition on, as
 [`initialize_output_distributions_for_conditioning`](@ref) and
 [`store_output_distributions_for_conditioning`](@ref) make them from the values of a
-timestep. A [`Deterministic`](@ref) is kept as the `Dirac` which scores it, see
+timestep. A [`Deterministic`](@ref) is kept as the point mass which scores it, see
 [`scorable_distribution`](@ref). Used by [`turing_run_all_timesteps`](@ref).
 """
 function initialize_distributions_for_conditioning(
@@ -223,19 +223,22 @@ end
     scorable_distribution_of_each(distributions)
 
 Return what a value to condition on is scored against: `distribution` as it is, or the
-`Dirac` at the value of a [`Deterministic`](@ref), which gives a log density of 0 to that
-value and `-Inf` to any other. Only a number or a `Bool` can be scored as a point mass, so a
+[`point_mass`](@ref) at the value of a [`Deterministic`](@ref), which gives a log density
+of 0 to that value and `-Inf` to any other. Only a [`PointMassValue`](@ref) can be scored
+so, which is a number, a `Bool`, an array of them, or a `NamedTuple` of those, and a
 `Deterministic` with another value is an error, which asks for a distribution. A marker for
 no output is kept, since it is only there on timesteps where the data has no value to
 condition on, which [`find_outputs_to_condition_on`](@ref) checks. The second form maps over
 a `NamedTuple` of distributions. Used by [`store_distributions_for_conditioning`](@ref).
 """
 scorable_distribution(distribution) = distribution
-scorable_distribution(deterministic::Deterministic{<:Real}) = Dirac(deterministic.value)
+function scorable_distribution(deterministic::Deterministic{<:PointMassValue})
+    return point_mass(deterministic.value)
+end
 function scorable_distribution(deterministic::Deterministic)
     return throw(
         ArgumentError(
-            "A value in the data is scored against what the model gave for it, which is Deterministic($(repr(deterministic.value))), of type $(typeof(deterministic.value)). Only a number or a Bool can be scored as a point mass. Give a distribution for an output that has values in the data, or leave it out of the data.",
+            "A value in the data is scored against what the model gave for it, which is Deterministic($(repr(deterministic.value))), of type $(typeof(deterministic.value)). Only a number, a Bool, an array of them, or a NamedTuple of those can be scored as a point mass. Give a distribution for an output that has values in the data, or leave it out of the data.",
         ),
     )
 end

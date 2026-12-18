@@ -60,7 +60,7 @@ isempty(SELECTED_BACKENDS) && throw(
 
 const KNOWN_FAILURES = [
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on every full model but those of the two entries below, and on many sessions: those with missing values, imputed or not, of models whose outputs are numbers from a normal distribution, vectors or NamedTuples, of a model which uses the sizes of the timesteps, with an environment which samples within a timestep, with fixed observations that come from their prior where they are missing, and of models that leave every output out on some timesteps with one no_output flag. Turing.jl's own tests run Enzyme only with runtime activity. The sessions of the baseline and of most models whose outputs are choices pass",
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on every full model but those of the two entries below, and on many sessions: those with missing values, imputed or not, of models whose outputs are numbers from a normal distribution, vectors or NamedTuples, of a model which uses the sizes of the timesteps, with an environment which samples within a timestep, with fixed observations that are vectors or NamedTuples, or come from their prior where they are missing, and of models that leave every output out on some timesteps with one no_output flag. Turing.jl's own tests run Enzyme only with runtime activity. The sessions of the baseline and of most models whose outputs are choices pass",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "ManyAttributes with its environment, environment starts",
@@ -76,6 +76,10 @@ const KNOWN_FAILURES = [
             "Baseline with SamplingWithinTimestepEnvironment with a missing reward observed, environment starts",
             "Baseline with fixed observations, some missing with its environment, environment starts",
             "Baseline with fixed observations, some missing with a missing reward observed, environment starts",
+            "VectorAttributes with fixed observations with its environment, environment starts",
+            "VectorAttributes with fixed observations, some missing with its environment, environment starts",
+            "VectorAttributes with fixed observations, some missing with a missing rewards observed, environment starts",
+            "NamedTupleAttributes with fixed observations with its environment, environment starts",
             "LeavesOutputsOut, one flag with its environment, environment starts",
             "Baseline with LeavesOutputsOutEnvironment with its environment, environment starts",
             "ManyAttributes with a missing confidence and a missing report, environment starts",
@@ -135,7 +139,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme reverse, with and without runtime activity, throws a TypeError, that a RefValue was given where a value was expected, when an output of a model is NoValue on some timesteps, or an observation is fixed on some and comes from its prior on the others, so that it has two types in the loop over the timesteps. With fixed observations, the EnzymeRuntimeActivityError above comes first without runtime activity. Enzyme.jl issue 4044 reports it",
+        bug="Enzyme reverse, with and without runtime activity, throws a TypeError, that a RefValue was given where a value was expected, or an EnzymeNoTypeError when the observation is a vector, when an output of a model is NoValue on some timesteps, or an observation is fixed on some and comes from its prior on the others, so that it has two types in the loop over the timesteps. With fixed observations, the EnzymeRuntimeActivityError above comes first without runtime activity. Enzyme.jl issue 4044 reports it",
         backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=[
             "OutputNotEveryTimestep with its environment, environment starts",
@@ -143,6 +147,8 @@ const KNOWN_FAILURES = [
             "Baseline with OutputNotEveryTimestepEnvironment with its environment, agent starts",
             "Baseline with fixed observations, some missing with its environment, environment starts",
             "Baseline with fixed observations, some missing with a missing reward observed, environment starts",
+            "VectorAttributes with fixed observations, some missing with its environment, environment starts",
+            "VectorAttributes with fixed observations, some missing with a missing rewards observed, environment starts",
         ],
     ),
     (;
