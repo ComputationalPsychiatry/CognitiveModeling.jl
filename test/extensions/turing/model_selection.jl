@@ -2085,10 +2085,33 @@ end
         @test extension.mixture_output(
             log.((0.5, 0.5)), (Deterministic(1.0), Normal(0, 1))
         ).distributions_of_models === (Dirac(1.0), Normal(0, 1))
+        #Also a vector and a NamedTuple without randomness, with distributions of the same form
+        identity_matrix = [1.0 0.0; 0.0 1.0]
+        mixed_vectors = extension.mixture_output(
+            log.((0.4, 0.6)),
+            (Deterministic([1.0, 2.0]), MvNormal([0.0, 0.0], identity_matrix)),
+        )
+        @test logpdf(mixed_vectors, [1.0, 2.0]) ≈
+            log(0.4 + 0.6 * pdf(MvNormal([0.0, 0.0], identity_matrix), [1.0, 2.0]))
+        @test logpdf(mixed_vectors, [1.0, 1.0]) ≈
+            log(0.6 * pdf(MvNormal([0.0, 0.0], identity_matrix), [1.0, 1.0]))
+        choice_and_rating = product_distribution((;
+            choice=Bernoulli(0.8), rating=Normal(0, 1)
+        ))
+        mixed_responses = extension.mixture_output(
+            log.((0.4, 0.6)),
+            (Deterministic((; choice=true, rating=0.5)), choice_and_rating),
+        )
+        @test logpdf(mixed_responses, (; choice=true, rating=0.5)) ≈
+            log(0.4 + 0.6 * 0.8 * pdf(Normal(0, 1), 0.5))
+        @test logpdf(mixed_responses, (; choice=true, rating=0.2)) ≈
+            log(0.6 * 0.8 * pdf(Normal(0, 1), 0.2))
+        @test extension.can_be_mixed((Deterministic([1.0, 2.0]), Normal(0, 1)))
+        @test !extension.can_be_mixed((Deterministic(:left), Normal(0, 1)))
         @test_throws "On a timestep, some models of a ModelSelection gave an output and others gave none for it, NoValue(), but a fit which sums the selected model out mixes the output from what every model gives for it, or leaves it out when none of them gives it." extension.mixture_output(
             log.((0.5, 0.5)), (NoValue(), Normal(0, 1))
         )
-        @test_throws "A model of a ModelSelection gave Deterministic{Symbol}(:left), of type Deterministic{Symbol}, for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass." extension.mixture_output(
+        @test_throws "A model of a ModelSelection gave Deterministic{Symbol}(:left), of type Deterministic{Symbol}, for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number, a Bool, an array of them, or a NamedTuple of those as a point mass." extension.mixture_output(
             log.((0.5, 0.5)), (Deterministic(:left), Normal(0, 1))
         )
         @test_throws "The models of a ModelSelection gave distributions of different forms for one output on a timestep, Univariate and Multivariate, such as a number from one model and a vector from another, which can't be one output." extension.mixture_output(
@@ -2225,7 +2248,7 @@ end
         @test_throws "On a timestep, some models of a ModelSelection gave an output and others gave none for it, NoValue(), but a fit which sums the selected model out mixes the output from what every model gives for it, or leaves it out when none of them gives it." extension.jointly_mixed_output(
             log.(weights), (NoValue(), Normal(0, 1))
         )
-        @test_throws "A model of a ModelSelection gave Deterministic{Symbol}(:left), of type Deterministic{Symbol}, for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number as a point mass." extension.jointly_mixed_output(
+        @test_throws "A model of a ModelSelection gave Deterministic{Symbol}(:left), of type Deterministic{Symbol}, for an output, but a fit which sums the selected model out mixes distributions of Distributions.jl, and a Deterministic with a number, a Bool, an array of them, or a NamedTuple of those as a point mass." extension.jointly_mixed_output(
             log.(weights), (Deterministic(:left), Normal(0, 1))
         )
         @test_throws "The models of a ModelSelection gave distributions of different forms for one output on a timestep, Univariate and Multivariate, such as a number from one model and a vector from another, which can't be one output." extension.jointly_mixed_output(

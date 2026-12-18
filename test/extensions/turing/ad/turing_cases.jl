@@ -189,6 +189,7 @@ const SESSION_CASE_NAMES = [
         "EveryFeature with a missing rating, environment starts",
         "Baseline with SamplingWithinTimestepEnvironment with a missing reward observed, environment starts",
         "Baseline with fixed observations, some missing with a missing reward observed, environment starts",
+        "VectorAttributes with fixed observations, some missing with a missing rewards observed, environment starts",
     ]
 ]
 

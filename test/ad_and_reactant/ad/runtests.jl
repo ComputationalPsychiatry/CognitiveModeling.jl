@@ -112,11 +112,15 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError when the observations of a FixedObservationsEnvironment have two types, such as a reward that is NoValue on some timesteps. Observations of one type are right",
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError when the observations of a FixedObservationsEnvironment have two types, such as a reward that is NoValue on some timesteps, or are vectors. Observations that are numbers are right",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "Baseline with fixed observations that aren't always given, environment starts",
             "Baseline with fixed observations that aren't always given, agent starts",
+            "VectorAttributes with fixed observations, environment starts",
+            "VectorAttributes with fixed observations, agent starts",
+            "VectorAttributes with fixed observations, some missing, environment starts",
+            "VectorAttributes with fixed observations, some missing, agent starts",
         ],
     ),
     (;

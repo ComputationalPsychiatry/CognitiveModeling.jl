@@ -1672,7 +1672,7 @@ end
         end
     end
 
-    @testset "A Deterministic observation in the data is scored as a point mass, so it must match, and must be a number" begin
+    @testset "A Deterministic observation in the data is scored as a point mass, so it must match, and can't be a symbol" begin
         #RewardsPreviousChoice gives the previous choice as the reward, and 0.5 before the first, so these rewards match
         matching = (; reward=[0.5, 1.0, 0.0])
         choices = (; choice=[true, false, ImputedMissingValue()])
@@ -1698,8 +1698,8 @@ end
             environment=RewardsPreviousChoice(),
         )
         @test (@test_logs match_mode = :any loglikelihood(mismatching, imputed)) == -Inf
-        #A Deterministic which isn't a number can't be scored, and a value in the data where the environment gives nothing is an error too
-        @test_throws "A value in the data is scored against what the model gave for it, which is Deterministic(:win), of type Symbol. Only a number or a Bool can be scored as a point mass." logjoint(
+        #A Deterministic with a symbol can't be scored, and a value in the data where the environment gives nothing is an error too
+        @test_throws "A value in the data is scored against what the model gave for it, which is Deterministic(:win), of type Symbol. Only a number, a Bool, an array of them, or a NamedTuple of those can be scored as a point mass." logjoint(
             session_for_test(
                 WithDefaultParameters(DistributionsJl()),
                 SESSION_PARAMETERS,
@@ -1719,6 +1719,105 @@ end
             ),
             (;),
         )
+    end
+
+    @testset "A Deterministic observation that is a vector or a NamedTuple is scored as a point mass too" begin
+        #The session of a model with observations that the environment gives as it has them, which are those of the data unless others are given
+        function session_with_fixed_observations(
+            model, parameters, observations, actions; given=observations, keywords...
+        )
+            return session_for_test(
+                model,
+                parameters,
+                observations,
+                actions;
+                environment=FixedObservationsEnvironment(given; keywords...),
+                action_map=NameMap(),
+                include_environment=true,
+            )
+        end
+
+        #Two vectors that match add nothing to the log density, also when the data has integers for the same numbers, and one that differs in an element makes it -Inf
+        vector_model = VectorAttributes(DistributionsJl())
+        vector_parameters = (; learning_rates=[0.2, 0.3, 0.4], noise=0.2)
+        rewards = (; rewards=[[1.0, 0.0, 0.5], [0.0, 1.0, 1.0]])
+        ratings = (; choice=[1, 3], ratings=[[0.6, 0.4, 0.5], [0.5, 0.6, 0.7]])
+        of_the_actions = logjoint(
+            session_for_test(vector_model, vector_parameters, rewards, ratings), (;)
+        )
+        @test logjoint(
+            session_with_fixed_observations(
+                vector_model, vector_parameters, rewards, ratings
+            ),
+            (;),
+        ) ≈ of_the_actions
+        @test logjoint(
+            session_with_fixed_observations(
+                vector_model,
+                vector_parameters,
+                (; rewards=[[1, 0, 1], [0, 1, 1]]),
+                ratings;
+                given=(; rewards=[[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]),
+            ),
+            (;),
+        ) ≈ logjoint(
+            session_for_test(
+                vector_model,
+                vector_parameters,
+                (; rewards=[[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]),
+                ratings,
+            ),
+            (;),
+        )
+        @test logjoint(
+            session_with_fixed_observations(
+                vector_model,
+                vector_parameters,
+                rewards,
+                ratings;
+                given=(; rewards=[[1.0, 0.0, 0.5], [0.0, 1.0, 0.9]]),
+            ),
+            (;),
+        ) == -Inf
+
+        #A vector that is missing is imputed from its prior, beside one that is scored as a point mass
+        with_missing_rewards = (; rewards=[[1.0, 0.0, 0.5], ImputedMissingValue()])
+        prior = MvNormal([0.5, 0.5, 0.5], 0.25 * I)
+        imputed = @varname(timesteps[2].environment.rewards.imputed)
+        model = session_with_fixed_observations(
+            vector_model,
+            vector_parameters,
+            with_missing_rewards,
+            ratings;
+            observation_priors=(; rewards=prior),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set([imputed])
+        @test logjoint(model, Dict(imputed => [0.0, 1.0, 1.0])) ≈
+            of_the_actions + logpdf(prior, [0.0, 1.0, 1.0])
+
+        #A reward and a cue together, in a NamedTuple
+        feedback_model = NamedTupleAttributes(DistributionsJl())
+        feedback_parameters = (; learning_rate=0.3, inverse_temperature=2.0, rate=2.0)
+        feedback = (; feedback=[(; reward=true, cue=0.4), (; reward=false, cue=0.6)])
+        responses = (; response=[(; choice=1, time=0.4), (; choice=2, time=0.7)])
+        @test logjoint(
+            session_with_fixed_observations(
+                feedback_model, feedback_parameters, feedback, responses
+            ),
+            (;),
+        ) ≈ logjoint(
+            session_for_test(feedback_model, feedback_parameters, feedback, responses), (;)
+        )
+        @test logjoint(
+            session_with_fixed_observations(
+                feedback_model,
+                feedback_parameters,
+                feedback,
+                responses;
+                given=(; feedback=[(; reward=true, cue=0.4), (; reward=true, cue=0.6)]),
+            ),
+            (;),
+        ) == -Inf
     end
 
     @testset "save_environment_trajectories saves the environment's record under environment, and makes it run" begin

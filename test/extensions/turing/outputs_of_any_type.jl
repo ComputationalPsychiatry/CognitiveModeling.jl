@@ -49,6 +49,28 @@ function CognitiveModeling.parameter_domains(model::RespondsWithChoiceAndTime)
     return (; choice_probability=Domain(; lower=0, upper=1), rate=Domain(; lower=0))
 end
 
+#A cognitive model without randomness, which reports the number of the trial and its half in a vector, and responds with a choice, whether the trial has an even number, and a time, a tenth of its number
+struct RespondsWithoutRandomness <: AbstractCognitiveModel end
+function CognitiveModeling.initialize_state(
+    model::RespondsWithoutRandomness, context::InitializationContext
+)
+    return (;)
+end
+function CognitiveModeling.timestep_model(
+    model::RespondsWithoutRandomness, context::ModelContext
+)
+    trial = context.input.trial
+    return ModelOutput((;
+        report=Deterministic([trial, trial / 2]),
+        response=Deterministic((; choice=iseven(trial), rt=trial / 10)),
+    ))
+end
+function CognitiveModeling.attribute_names(model::RespondsWithoutRandomness)
+    return ModelAttributes(;
+        parameters=(), states=(), inputs=:trial, outputs=(:report, :response)
+    )
+end
+
 #The responses of three sessions, with the choice and the response time in two columns, and a confidence
 const RESPONSES_TABLE = (;
     id=["S1", "S1", "S1", "S2", "S2", "S3", "S3", "S3"],
@@ -289,5 +311,90 @@ const RATES = [2.0, 3.0, 1.5]
         @test keys(draw) == (:choice, :response) &&
             length(draw.choice) == 2 &&
             only(draw.response) isa NamedTuple
+    end
+
+    @testset "An action that is a vector or a NamedTuple without randomness is scored as a point mass" begin
+        session_of(reports, responses) = turing_behavioral_session(
+            SessionInfo(
+                RespondsWithoutRandomness(),
+                (; trial=[1, 2]),
+                (; report=reports, response=responses);
+                who_starts=EnvironmentStarts(),
+            ),
+            (;),
+        )
+        reports = [[1.0, 0.5], [2.0, 1.0]]
+        responses = [(; choice=false, rt=0.1), (; choice=true, rt=0.2)]
+        @test logjoint(session_of(reports, responses), (;)) == 0
+        @test logjoint(session_of([[1.0, 0.5], [2.0, 1.5]], responses), (;)) == -Inf
+        @test logjoint(
+            session_of(reports, [(; choice=true, rt=0.1), (; choice=true, rt=0.2)]), (;)
+        ) == -Inf
+        #Vectors of another length are other values too
+        @test logjoint(session_of([[1.0, 0.5, 0.0], [2.0, 1.0, 0.0]], responses), (;)) ==
+            -Inf
+
+        #The log density of each value on its own, of which one doesn't match
+        model = session_of([[1.0, 0.5], [2.0, 1.5]], responses)
+        each_value = only(
+            values(
+                pointwise_loglikelihoods(
+                    model, Turing.DynamicPPL.InitFromPrior(); factorize=true
+                ),
+            ),
+        )
+        @test each_value == (; report=[0.0, -Inf], response=[0.0, 0.0])
+    end
+
+    @testset "point_mass gives a log density of 0 to its value and of -Inf to any other, and always gives its value" begin
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+        for (value, other) in (
+            (1.5, 2.0),
+            (true, false),
+            ([1.0, 2.0], [1.0, 3.0]),
+            ([true, false], [true, true]),
+            ([1.0, 2.0], [1.0, 2.0, 3.0]),
+            ([1.0 2.0; 3.0 4.0], [1.0 2.0; 3.0 5.0]),
+            ((; choice=1, rt=0.4), (; choice=2, rt=0.4)),
+            ((; choice=true, ratings=[0.2, 0.6]), (; choice=true, ratings=[0.2, 0.7])),
+        )
+            distribution = @inferred extension.point_mass(value)
+            @test distribution isa Distribution
+            @test value isa extension.PointMassValue
+            @test logpdf(distribution, value) == 0
+            @test logpdf(distribution, other) == -Inf
+            @test rand(Xoshiro(1), distribution) == value
+        end
+
+        #It is a distribution of the form of its value, whose size it has
+        vectors = extension.point_mass([1.0, 2.0])
+        @test vectors isa Distribution{Multivariate,Discrete}
+        @test length(vectors) == 2 && size(vectors) == (2,)
+        matrices = extension.point_mass([1.0 2.0 3.0; 4.0 5.0 6.0])
+        @test matrices isa Distribution{Matrixvariate,Discrete}
+        @test size(matrices) == (2, 3)
+
+        #The numbers are compared by their values, and the values of a NamedTuple by their names
+        @test logpdf(vectors, [1, 2]) == 0
+        responses = extension.point_mass((; choice=1, rt=0.4))
+        @test logpdf(responses, (; rt=0.4, choice=1)) == 0
+        @test logpdf(responses, (; rt=0.5, choice=1)) == -Inf
+
+        #What a fit can't score as a point mass
+        for value in (
+            :left,
+            "left",
+            [:left, :right],
+            [1.0, missing],
+            (1.0, 2.0),
+            (; side=:left, rt=0.4),
+            (; response=(; choice=1, rt=0.4)),
+            (;),
+        )
+            @test !(value isa extension.PointMassValue)
+            @test_throws "Only a number, a Bool, an array of them, or a NamedTuple of those can be scored as a point mass." extension.scorable_distribution(
+                Deterministic(value)
+            )
+        end
     end
 end
