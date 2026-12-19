@@ -76,7 +76,9 @@ end
             VaryingEffects(:id, Intercept(Exponential(1)));
             transformation=to_unit_interval,
         )
-        uses_rewards = ParameterRegression(Intercept(Normal(0, 1)); family=BernoulliLogit)
+        uses_rewards = ParameterRegression(
+            Intercept(Normal(0, 1)); transformation=DistributionFamily(BernoulliLogit)
+        )
         model = full_model(
             TuringBackend(),
             sessions_for_test(

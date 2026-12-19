@@ -458,6 +458,16 @@ function CognitiveModeling.parameter_domains(model::LearnsOrNot)
     return (; learning_rate=Domain(; lower=0, upper=1), uses_rewards=Domain(; type=Bool))
 end
 
+#Turing.jl models for a RegressionSubmodel: the values of the sessions from a normal distribution around their outcomes, sampled non-centered, and the difference of each outcome from the mean of them all, which samples nothing
+Turing.@model function normal_around_outcomes(outcomes)
+    sd ~ Exponential(1)
+    deviation_z ~ filldist(Normal(), length(outcomes))
+    return outcomes .+ sd .* deviation_z
+end
+Turing.@model function difference_from_mean(outcomes)
+    return outcomes .- sum(outcomes) / length(outcomes)
+end
+
 @testset "HierarchicalRegressionParameters" begin
     sessions_info = sessions_for_test(
         WithDefaultParameters(DistributionsJl()),
@@ -740,37 +750,41 @@ end
             [0.6, 0.4, 0.6]
     end
 
-    @testset "With a family, the value of every session is sampled from its distribution, as name.sessions" begin
-        with_family = HierarchicalRegressionParameters((;
-            #A distribution on its own, whose only parameter is the sum of the regression
+    @testset "With a DistributionFamily, the value of every session is sampled from its distribution, as name.sessions" begin
+        with_families = HierarchicalRegressionParameters((;
+            #A distribution whose only parameter is the outcome of the regression
             uses_rewards=ParameterRegression(
                 Intercept(Normal(0, 1)),
                 ContinuousPredictor(:age, Normal(0, 0.05));
-                family=BernoulliLogit,
+                transformation=DistributionFamily(BernoulliLogit),
+            ),
+            #One whose only parameter is a function of the outcome
+            planning_steps=ParameterRegression(
+                Intercept(Normal(0, 1));
+                transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
             ),
             #A distribution with another parameter after the one that the regression gives
             inverse_temperature=ParameterRegression(
                 Intercept(Normal(0, 1));
-                family=RegressionFamily(
-                    (; mean=RegressionOutcome(), sd=Exponential(1)); distribution=LogNormal
+                transformation=DistributionFamily(
+                    LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
                 ),
             ),
-            #A distribution with another parameter before the one that the regression gives
+            #A distribution with another parameter before the one that the regression gives, which is a function of the outcome
             bias=ParameterRegression(
                 Intercept(Normal(0, 1));
-                transformation=exp,
-                family=RegressionFamily(
-                    (; mean=Normal(0, 2), sd=RegressionOutcome()); distribution=Normal
+                transformation=DistributionFamily(
+                    (mean, log_sd) -> Normal(mean, exp(log_sd)),
+                    (; mean=Normal(0, 2), log_sd=RegressionOutcome()),
                 ),
             ),
         ))
-        model = CognitiveModeling.turing_parameters_model(
-            CognitiveModeling.prepare_parameters_model(with_family, sessions_info),
-            sessions_info,
-        )
+        model = prepared_turing_model(with_families, sessions_info)
         given = Dict(
             @varname(uses_rewards.coef) => (; intercept=0.5, age=-0.01),
             @varname(uses_rewards.sessions) => [true, false, true],
+            @varname(planning_steps.coef) => (; intercept=0.4),
+            @varname(planning_steps.sessions) => [0, 2, 3],
             @varname(inverse_temperature.coef) => (; intercept=0.7),
             @varname(inverse_temperature.family) => (; sd=0.4),
             @varname(inverse_temperature.sessions) => [1.5, 2.0, 2.5],
@@ -784,16 +798,19 @@ end
         parameters = returned(model, given).cognitive_parameters
         @test parameters == (;
             uses_rewards=[true, false, true],
+            planning_steps=[0, 2, 3],
             inverse_temperature=[1.5, 2.0, 2.5],
             bias=[0.2, -0.5, 0.9],
         )
         @test rand(Xoshiro(1), model)[@varname(uses_rewards.sessions)] isa Vector{Bool}
-        #Each is scored against the distribution of its transformed sum, which is in the place of RegressionOutcome: the ages of the sessions are 20, 30 and 40
+        #Each is scored against the distribution of its outcome, which is in the place of RegressionOutcome: the ages of the sessions are 20, 30 and 40
         log_odds = 0.5 .- 0.01 .* [20, 30, 40]
         @test logjoint(model, given) ≈
             logpdf(Normal(0, 1), 0.5) +
               logpdf(Normal(0, 0.05), -0.01) +
               sum(logpdf.(BernoulliLogit.(log_odds), [true, false, true])) +
+              logpdf(Normal(0, 1), 0.4) +
+              sum(logpdf.(Poisson(exp(0.4)), [0, 2, 3])) +
               logpdf(Normal(0, 1), 0.7) +
               logpdf(Exponential(1), 0.4) +
               sum(logpdf.(LogNormal(0.7, 0.4), [1.5, 2.0, 2.5])) +
@@ -802,23 +819,20 @@ end
               sum(logpdf.(Normal(-0.3, exp(0.1)), [0.2, -0.5, 0.9]))
     end
 
-    @testset "The other parameters of a family can be of any kind, such as the cutpoints between ordered levels" begin
+    @testset "The other parameters of a DistributionFamily can be of any kind, such as the cutpoints between ordered levels" begin
         ordered_levels = HierarchicalRegressionParameters((;
             planning_steps=ParameterRegression(
                 ContinuousPredictor(:age, Normal(0, 0.05));
-                family=RegressionFamily(
+                transformation=DistributionFamily(
+                    OrderedLogistic,
                     (;
                         location=RegressionOutcome(),
                         cutpoints=Turing.Bijectors.ordered(filldist(Normal(0, 2), 3)),
-                    );
-                    distribution=OrderedLogistic,
+                    ),
                 ),
             ),
         ))
-        model = CognitiveModeling.turing_parameters_model(
-            CognitiveModeling.prepare_parameters_model(ordered_levels, sessions_info),
-            sessions_info,
-        )
+        model = prepared_turing_model(ordered_levels, sessions_info)
         given = Dict(
             @varname(planning_steps.coef) => (; age=0.02),
             @varname(planning_steps.family) => (; cutpoints=[-1.0, 0.5, 1.5]),
@@ -839,6 +853,76 @@ end
               )
     end
 
+    @testset "A RegressionSubmodel gives the values of the sessions from the outcomes of them all, with its variables under submodel" begin
+        with_submodels = HierarchicalRegressionParameters((;
+            #One that samples variables of its own
+            learning_rate=ParameterRegression(
+                Intercept(Normal(0, 1)),
+                ContinuousPredictor(:age, Normal(0, 0.05));
+                transformation=RegressionSubmodel(normal_around_outcomes),
+            ),
+            #One that samples nothing, whose value of a session depends on the outcomes of the others
+            bias=ParameterRegression(
+                Intercept(Normal(0, 1)),
+                ContinuousPredictor(:age, Normal(0, 0.05));
+                transformation=RegressionSubmodel(difference_from_mean),
+            ),
+        ))
+        model = prepared_turing_model(with_submodels, sessions_info)
+        given = Dict(
+            @varname(learning_rate.coef) => (; intercept=0.5, age=0.01),
+            @varname(learning_rate.submodel.sd) => 0.4,
+            @varname(learning_rate.submodel.deviation_z) => [0.1, -0.2, 0.3],
+            @varname(bias.coef) => (; intercept=0.7, age=0.02),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        #The ages of the sessions are 20, 30 and 40, so that their mean is 30
+        parameters = returned(model, given).cognitive_parameters
+        @test parameters.learning_rate ≈
+            0.5 .+ 0.01 .* [20, 30, 40] .+ 0.4 .* [0.1, -0.2, 0.3]
+        @test parameters.bias ≈ [-0.2, 0.0, 0.2]
+        @test logjoint(model, given) ≈
+            logpdf(Normal(0, 1), 0.5) +
+              logpdf(Normal(0, 0.05), 0.01) +
+              logpdf(Exponential(1), 0.4) +
+              sum(logpdf.(Normal(), [0.1, -0.2, 0.3])) +
+              logpdf(Normal(0, 1), 0.7) +
+              logpdf(Normal(0, 0.05), 0.02)
+    end
+
+    @testset "A transformation without the object that its kind needs, and a submodel that isn't one, are errors when the model is evaluated" begin
+        evaluate(transformation) = rand(
+            Xoshiro(1),
+            full_model(
+                TuringBackend(),
+                sessions_info,
+                HierarchicalRegressionParameters((;
+                    learning_rate=ParameterRegression(
+                        Intercept(Normal(0, 1)); transformation
+                    )
+                ));
+                fixed_parameters=(; inverse_temperature=2.0),
+            ),
+        )
+        @test_throws "The transformation of a ParameterRegression gave a distribution for each session, such as" evaluate(
+            BernoulliLogit
+        )
+        @test_throws "is given in a DistributionFamily, as in transformation = DistributionFamily(BernoulliLogit)." evaluate(
+            outcome -> Normal(outcome, 1)
+        )
+        @test_throws "The transformation of a ParameterRegression gave a Turing.jl model for each session. A Turing.jl model which gives the values of the sessions is given in a RegressionSubmodel, as in transformation = RegressionSubmodel(my_model), and takes the outcomes of all sessions." evaluate(
+            normal_around_outcomes
+        )
+        @test_throws "A RegressionSubmodel takes a function which makes a Turing.jl model of the outcomes of the sessions, such as one written with @model, but its function returned a value of type Vector{Float64}. A function of the outcome of each session is given as the transformation itself, and one of the outcomes of all sessions can be written with @model without any ~." evaluate(
+            RegressionSubmodel(outcomes -> outcomes .+ 1)
+        )
+        #A submodel gives a value for every session, as every parameter model does
+        Turing.@model only_the_first(outcomes) = outcomes[1:1]
+        @test_throws "The parameter model gave 1 values of learning_rate, but there are 3 sessions." evaluate(
+            RegressionSubmodel(only_the_first)
+        )
+    end
+
     @testset "The full model fits a discrete parameter of the sessions, with a sampler for each kind of variable" begin
         discrete_sessions = sessions_for_test(
             LearnsOrNot(), REGRESSION_FULL_TABLE; impute_missing_actions=false
@@ -849,7 +933,7 @@ end
         uses_rewards = ParameterRegression(
             Intercept(Normal(0, 1)),
             ContinuousPredictor(:age, Normal(0, 0.05));
-            family=BernoulliLogit,
+            transformation=DistributionFamily(BernoulliLogit),
         )
         model = full_model(
             TuringBackend(),
@@ -904,7 +988,7 @@ end
         ]
         @test all(value -> value isa Bool, parameters_chain[@varname(S2.uses_rewards)])
 
-        #A discrete parameter needs a family distribution: without one, the value of a session isn't one that its domain takes, which stops the evaluation
+        #A discrete parameter needs a DistributionFamily: without one, the value of a session isn't one that its domain takes, which stops the evaluation
         without_family = full_model(
             TuringBackend(),
             discrete_sessions,
@@ -1392,13 +1476,24 @@ end
             HierarchicalRegressionParameters((;
                 inverse_temperature=ParameterRegression(
                     Intercept(Normal(0, 1));
-                    family=RegressionFamily(
-                        (; mean=RegressionOutcome(), sd=Exponential(1));
-                        distribution=LogNormal,
+                    transformation=DistributionFamily(
+                        LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
                     ),
                 ),
                 uses_rewards=ParameterRegression(
-                    Intercept(Normal(0, 1)); family=BernoulliLogit
+                    Intercept(Normal(0, 1));
+                    transformation=DistributionFamily(BernoulliLogit),
+                ),
+            )),
+        "HierarchicalRegressionParameters with submodels" =>
+            HierarchicalRegressionParameters((;
+                learning_rate=ParameterRegression(
+                    Intercept(Normal(0, 1));
+                    transformation=RegressionSubmodel(normal_around_outcomes),
+                ),
+                bias=ParameterRegression(
+                    Intercept(Normal(0, 1));
+                    transformation=RegressionSubmodel(difference_from_mean),
                 ),
             )),
         "HierarchicalRegressionParameters with correlated varying effects" =>

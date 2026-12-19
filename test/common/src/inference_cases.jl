@@ -749,9 +749,9 @@ function full_model_cases(distributions; missing_values=true)
                     ),
                     inverse_temperature=ParameterRegression(
                         Intercept(normal(distributions, 0, 1));
-                        family=RegressionFamily(
-                            (; mean=RegressionOutcome(), sd=exponential(distributions, 1));
-                            distribution=Base.Fix1(log_normal, distributions),
+                        transformation=DistributionFamily(
+                            Base.Fix1(log_normal, distributions),
+                            (; mean=RegressionOutcome(), sd=exponential(distributions, 1)),
                         ),
                     ),
                 );

@@ -298,18 +298,14 @@ end
             with_defaults.default_priors === own_priors
         @test ParameterRegression(Intercept(1)).transformation === identity
         @test ParameterRegression(Intercept(1); name=:probability).name === :probability
-        #Without a family, the value of a session is its transformed sum
-        @test parameter_regression.family === nothing
-        #A family is kept as it is given, and a distribution on its own as the family whose only parameter is the one that the regression gives
-        value_and_spread(value, spread) = (value, spread)
-        family = RegressionFamily(
-            (; value=RegressionOutcome(), spread=2); distribution=value_and_spread
+        #A transformation of any kind is kept as it is given, a family of distributions and a submodel as a function is
+        for transformation in (
+            DistributionFamily(Pair, (; first=RegressionOutcome(), second=2)),
+            RegressionSubmodel(identity),
         )
-        @test ParameterRegression(Intercept(1); family).family === family
-        @test ParameterRegression(Intercept(1); family=identity).family ===
-            RegressionFamily((; value=RegressionOutcome()); distribution=identity)
-        @test ParameterRegression(Intercept(1); family=Pair).family.distribution ===
-            CognitiveModeling.ConstructorOf{Pair}()
+            @test ParameterRegression(Intercept(1); transformation).transformation ===
+                transformation
+        end
         #The terms of varying effects without a prior get the default prior of the standard deviation of their kind, and keep their settings
         with_varying_defaults = regression_with_defaults(
             ParameterRegression(
@@ -490,50 +486,48 @@ end
             with_own.participant.centered === true
     end
 
-    @testset "A RegressionFamily has the parameters of its distribution in their order, with RegressionOutcome for the one that the regression gives" begin
+    @testset "A DistributionFamily has the parameters of its distribution in their order, with RegressionOutcome for the one that the regression gives" begin
         value_and_spread(value, spread) = (value, spread)
-        family = RegressionFamily(
-            (; value=RegressionOutcome(), spread=2); distribution=value_and_spread
+        family = DistributionFamily(
+            value_and_spread, (; value=RegressionOutcome(), spread=2)
         )
         @test family.distribution_parameters === (; value=RegressionOutcome(), spread=2)
         @test family.priors === (; spread=2)
         @test family.distribution === value_and_spread
         #A distribution that is given as a type is kept inside a function which makes it
-        from_type = RegressionFamily(
-            (; first=1, second=RegressionOutcome()); distribution=Pair
-        )
+        from_type = DistributionFamily(Pair, (; first=1, second=RegressionOutcome()))
         @test from_type.distribution === CognitiveModeling.ConstructorOf{Pair}()
         @test from_type.priors === (; first=1)
+        #Without parameters, the outcome of the regression is the only one
+        only_the_outcome = DistributionFamily(tuple)
+        @test only_the_outcome ===
+            DistributionFamily(tuple, (; outcome=RegressionOutcome()))
+        @test only_the_outcome.priors === (;)
 
         #The distribution of a session has the outcome of the regression in the place of RegressionOutcome, wherever it is, and the sampled values in the places of their priors, given as a NamedTuple or a tuple
         build = CognitiveModeling.build_family_distribution
         @test build(family, 0.5, (; spread=3)) === (0.5, 3)
         @test build(from_type, 0.5, (; first=3)) === (3 => 0.5)
         @test build(from_type, 0.5, (3,)) === (3 => 0.5)
-        in_the_middle = RegressionFamily(
-            (; before=1, value=RegressionOutcome(), after=2); distribution=tuple
+        in_the_middle = DistributionFamily(
+            tuple, (; before=1, value=RegressionOutcome(), after=2)
         )
         @test in_the_middle.priors === (; before=1, after=2)
         @test (@inferred build(in_the_middle, 0.5, (; before=10, after=20))) ===
             (10, 0.5, 20)
-        only_the_value = RegressionFamily((; value=RegressionOutcome()); distribution=tuple)
-        @test only_the_value.priors === (;)
-        @test build(only_the_value, 0.5, ()) === (0.5,)
+        @test build(only_the_outcome, 0.5, ()) === (0.5,)
 
-        #What it can't take: something other than a NamedTuple of parameters, none or several from the regression, and no distribution
-        @test_throws "A RegressionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with RegressionOutcome() for the one that the regression gives and a prior for each of the others, such as (; mean = RegressionOutcome(), sd = Exponential(1)), but it was given 2." RegressionFamily(
-            2; distribution=tuple
+        #What it can't take: something other than a NamedTuple of parameters, and none or several from the regression
+        @test_throws "A DistributionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with RegressionOutcome() for the one that the regression gives and a prior for each of the others, such as (; mean = RegressionOutcome(), sd = Exponential(1)), but it was given 2." DistributionFamily(
+            tuple, 2
         )
-        @test_throws "but it was given NamedTuple()." RegressionFamily(
-            (;); distribution=tuple
+        @test_throws "but it was given NamedTuple()." DistributionFamily(tuple, (;))
+        @test_throws "A DistributionFamily has RegressionOutcome() in the place of the one parameter of its distribution that the regression gives, as in (; mean = RegressionOutcome(), sd = Exponential(1)), but it has it for none of (:mean, :sd)." DistributionFamily(
+            tuple, (; mean=1, sd=2)
         )
-        @test_throws "A RegressionFamily has RegressionOutcome() in the place of the one parameter of its distribution that the regression gives, as in (; mean = RegressionOutcome(), sd = Exponential(1)), but it has it for none of (:mean, :sd)." RegressionFamily(
-            (; mean=1, sd=2); distribution=tuple
+        @test_throws "but it has it for mean and sd of (:mean, :sd)." DistributionFamily(
+            tuple, (; mean=RegressionOutcome(), sd=RegressionOutcome())
         )
-        @test_throws "but it has it for mean and sd of (:mean, :sd)." RegressionFamily(
-            (; mean=RegressionOutcome(), sd=RegressionOutcome()); distribution=tuple
-        )
-        @test_throws UndefKeywordError RegressionFamily((; mean=RegressionOutcome()))
     end
 
     @testset "A regression with a name must be given for the parameter of that name" begin
@@ -647,17 +641,29 @@ end
         @test_throws "VaryingEffects of a ParameterRegression can't be named coef, which is the name of the coefficients of the regression." ParameterRegression(
             VaryingEffects(:coef, Intercept(1))
         )
-        #With a family, the values of the sessions and its other parameters have names that varying effects can't take, while a predictor can, whose coefficient is under coef
-        @test_throws "VaryingEffects of a ParameterRegression with a family can't be named sessions, which is the name of the values of the sessions. Give them another name, as in VaryingEffects(:id, Intercept(Exponential(1)); name = :by_session)." ParameterRegression(
-            Intercept(1), VaryingEffects(:id, Intercept(2); name=:sessions); family=Pair
+        #The variables of a family and of a submodel have names that varying effects can't take, while a predictor can, whose coefficient is under coef, and so can the varying effects of a regression whose transformation doesn't use the name
+        family = DistributionFamily(Pair)
+        submodel = RegressionSubmodel(identity)
+        @test_throws "VaryingEffects of a ParameterRegression whose transformation is a DistributionFamily can't be named sessions, which is the name of the values of the sessions. Give them another name, as in VaryingEffects(:id, Intercept(Exponential(1)); name = :by_session)." ParameterRegression(
+            Intercept(1),
+            VaryingEffects(:id, Intercept(2); name=:sessions);
+            transformation=family,
         )
-        @test_throws "VaryingEffects of a ParameterRegression with a family can't be named family, which is the name of the other parameters of the family." ParameterRegression(
-            VaryingEffects(:family, Intercept(2)); family=Pair
+        @test_throws "VaryingEffects of a ParameterRegression whose transformation is a DistributionFamily can't be named family, which is the name of the other parameters of its distribution." ParameterRegression(
+            VaryingEffects(:family, Intercept(2)); transformation=family
         )
-        @test ParameterRegression(VaryingEffects(:id, Intercept(2); name=:session)) isa
-            ParameterRegression
-        @test ParameterRegression(ContinuousPredictor(:session, 1); family=Pair) isa
-            ParameterRegression
+        @test_throws "VaryingEffects of a ParameterRegression whose transformation is a RegressionSubmodel can't be named submodel, which is the name of the variables of its submodel." ParameterRegression(
+            VaryingEffects(:submodel, Intercept(2)); transformation=submodel
+        )
+        for (name, transformation) in
+            ((:sessions, exp), (:family, submodel), (:submodel, family))
+            @test ParameterRegression(
+                VaryingEffects(:id, Intercept(2); name); transformation
+            ) isa ParameterRegression
+        end
+        @test ParameterRegression(
+            ContinuousPredictor(:sessions, 1); transformation=family
+        ) isa ParameterRegression
         @test_throws "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), but for probability it was given 1." HierarchicalRegressionParameters((;
             probability=1
         ))

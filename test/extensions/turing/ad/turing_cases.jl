@@ -13,8 +13,9 @@ using LinearAlgebra: Cholesky
 
 #The code that the suites share, the package in test/common, whose extension for Turing.jl loads with Turing.jl above
 #and gives the distributions of Distributions.jl. The simulation cases give real_numbers and with_real_numbers, which make
-#the parameters of a case variables
+#the parameters of a case variables, and the full models that only this suite has are made as those of the shared cases are
 using CommonTestFunctionality
+using CommonTestFunctionality: full_model_case
 
 # Test cases for the log density of Turing.jl models of sessions and of full models, which only this suite runs, since
 # Turing.jl isn't loaded by the AD and Reactant suites of the package itself, in test/ad_and_reactant/ad and
@@ -201,6 +202,32 @@ const FULL_MODEL_CASE_NAMES_WITH_MISSING_VALUES = (
     "A selection of one of two models with several outputs",
 )
 
+#Full models whose parameter model has a Turing.jl model in it, which the shared cases can't have: a regression whose
+#submodel samples the values of the sessions from a normal distribution around their outcomes, non-centered
+Turing.@model function normal_around_outcomes(outcomes)
+    sd ~ Exponential(1)
+    deviation_z ~ filldist(Normal(), length(outcomes))
+    return to_unit_interval.(outcomes .+ sd .* deviation_z)
+end
+const TURING_FULL_MODEL_CASES = [
+    full_model_case(
+        "A regression with a submodel, without missing values",
+        DistributionsJl();
+        pair=pair_named("Baseline"),
+        missing_values=false,
+        parameters_model=HierarchicalRegressionParameters((;
+            learning_rate=ParameterRegression(
+                Intercept(Normal(0, 1)),
+                ContinuousPredictor(:age, Normal(0, 1));
+                transformation=RegressionSubmodel(normal_around_outcomes),
+            ),
+            inverse_temperature=ParameterRegression(
+                Intercept(Normal(0, 1)); transformation=exp
+            ),
+        )),
+    ),
+]
+
 #Every case whose variables are continuous, and which has variables
 function turing_cases()
     cases = []
@@ -250,7 +277,8 @@ function turing_cases()
         filter(
             case -> case.name in FULL_MODEL_CASE_NAMES_WITH_MISSING_VALUES,
             full_model_cases(DistributionsJl()),
-        )
+        );
+        TURING_FULL_MODEL_CASES
     ]
     for case in full_models
         model = full_model(

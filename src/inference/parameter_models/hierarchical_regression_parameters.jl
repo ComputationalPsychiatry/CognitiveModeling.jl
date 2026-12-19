@@ -602,60 +602,66 @@ end
 """
     RegressionOutcome()
 
-The marker for the outcome of the regression, which is the transformed sum of each session,
-among the parameters of the distribution of a [`RegressionFamily`](@ref): it stands in the
-place of the prior of the parameter that the regression gives.
+The marker for the outcome of the regression, which is the sum of the effects of its terms
+for each session, among the parameters of the distribution of a
+[`DistributionFamily`](@ref): it stands in the place of the prior of the parameter that the
+regression gives.
 """
 struct RegressionOutcome end
 
 """
-    RegressionFamily(distribution_parameters; distribution)
+    DistributionFamily(distribution,
+                       distribution_parameters=(; outcome=RegressionOutcome()))
 
-The family of a [`ParameterRegression`](@ref): the distribution that the value of each
-session is sampled from, with one of its parameters given by the regression, as in a
+The `transformation` of a [`ParameterRegression`](@ref) which samples the value of each
+session from a distribution, with one of its parameters given by the regression, as in a
 generalized linear model.
 
 # Arguments
+- `distribution`: the distribution, as a function of its parameters, such as `Normal`,
+  `OrderedLogistic` or
+  `(mean, dispersion) -> NegativeBinomial(dispersion, dispersion / (dispersion + mean))`. A
+  function that the outcome of the regression goes through first is part of it, as in
+  `outcome -> Poisson(exp(outcome))`.
 - `distribution_parameters::NamedTuple`: the parameters of the distribution, in the order
   in which it takes them, as the priors of a [`HierarchicalParameter`](@ref) are, with
   [`RegressionOutcome`](@ref) for the one that the regression gives and a prior for each of
   the others, such as `(; mean = RegressionOutcome(), sd = Exponential(1))`. Each of the
-  others is sampled once, for every session, and their names name their variables.
+  others is sampled once, for every session, and their names name their variables. When it
+  isn't given, the outcome of the regression is the only parameter of the distribution, as
+  for `BernoulliLogit`.
 
-# Keyword arguments
-- `distribution`: the distribution, as a function of its parameters, such as `Normal`,
-  `OrderedLogistic` or
-  `(mean, dispersion) -> NegativeBinomial(dispersion, dispersion / (dispersion + mean))`.
-
-The argument is kept in the field `distribution_parameters`, and the distribution in
-`distribution`, inside a function which makes it when it is given as a type. The field
-`priors` has the priors among the parameters, without the outcome of the regression.
+The distribution is kept in the field `distribution`, inside a function which makes it when
+it is given as a type, and the parameters in `distribution_parameters`. The field `priors`
+has the priors among the parameters, without the outcome of the regression.
 
 # Examples
 ```jldoctest
 julia> using Distributions: Normal, Exponential
 
-julia> family = RegressionFamily((; mean = RegressionOutcome(), sd = Exponential(1)); distribution = Normal);
+julia> family = DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1)));
 
 julia> keys(family.priors)
 (:sd,)
 ```
 """
-struct RegressionFamily{
-    Tdistribution_parameters<:NamedTuple,Tpriors<:NamedTuple,Tdistribution
+struct DistributionFamily{
+    Tdistribution,Tdistribution_parameters<:NamedTuple,Tpriors<:NamedTuple
 }
+    distribution::Tdistribution
     distribution_parameters::Tdistribution_parameters
     priors::Tpriors
-    distribution::Tdistribution
 
     #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order
-    function RegressionFamily(distribution_parameters; distribution)
+    function DistributionFamily(
+        distribution, distribution_parameters=(; outcome=RegressionOutcome())
+    )
 
-        #The parameters of the distribution must be given
+        #The parameters of the distribution must be given in a NamedTuple
         if !(distribution_parameters isa NamedTuple) || isempty(distribution_parameters)
             throw(
                 ArgumentError(
-                    "A RegressionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with RegressionOutcome() for the one that the regression gives and a prior for each of the others, such as (; mean = RegressionOutcome(), sd = Exponential(1)), but it was given $(repr(distribution_parameters)).",
+                    "A DistributionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with RegressionOutcome() for the one that the regression gives and a prior for each of the others, such as (; mean = RegressionOutcome(), sd = Exponential(1)), but it was given $(repr(distribution_parameters)).",
                 ),
             )
         end
@@ -668,7 +674,7 @@ struct RegressionFamily{
         if length(outcome_names) != 1
             throw(
                 ArgumentError(
-                    "A RegressionFamily has RegressionOutcome() in the place of the one parameter of its distribution that the regression gives, as in (; mean = RegressionOutcome(), sd = Exponential(1)), but it has it for $(isempty(outcome_names) ? "none" : join(outcome_names, " and ")) of $(keys(distribution_parameters)).",
+                    "A DistributionFamily has RegressionOutcome() in the place of the one parameter of its distribution that the regression gives, as in (; mean = RegressionOutcome(), sd = Exponential(1)), but it has it for $(isempty(outcome_names) ? "none" : join(outcome_names, " and ")) of $(keys(distribution_parameters)).",
                 ),
             )
         end
@@ -686,39 +692,62 @@ struct RegressionFamily{
         else
             distribution
         end
-        return new{typeof(distribution_parameters),typeof(priors),typeof(kept_distribution)}(
-            distribution_parameters, priors, kept_distribution
+        return new{typeof(kept_distribution),typeof(distribution_parameters),typeof(priors)}(
+            kept_distribution, distribution_parameters, priors
         )
     end
 end
 
 """
-    as_regression_family(family)
+    RegressionSubmodel(submodel)
 
-Return `family`, what the keyword argument `family` of a [`ParameterRegression`](@ref) was
-given, as a [`RegressionFamily`](@ref) or `nothing`: itself when it is one of them, and
-otherwise a `RegressionFamily` of the distribution `family`, whose only parameter is the
-outcome of the regression, such as `BernoulliLogit`. Used by the constructor of
-`ParameterRegression`.
+The `transformation` of a [`ParameterRegression`](@ref) which gives the values of all
+sessions with a model of the inference backend. `submodel` is a function which takes the
+outcomes of the regression, a vector with one for each session, and returns a model that
+returns a vector with the value of each session. Useful for values that are sampled in
+another way than from a [`DistributionFamily`](@ref), and for a function of the outcomes of
+all sessions, as a model that samples nothing.
+
+The function is kept in the field `submodel`, which the variables of the model are named
+under, as in `bias.submodel.sd`.
+
+# Examples
+```julia
+using Turing
+using Statistics: mean
+
+#The value of each session from a normal distribution around its outcome, sampled non-centered
+@model function normal_around_outcomes(outcomes)
+    sd ~ Exponential(1)
+    deviation_z ~ filldist(Normal(), length(outcomes))
+    return outcomes .+ sd .* deviation_z
+end
+RegressionSubmodel(normal_around_outcomes)
+
+#The difference between the outcome of each session and the mean of all sessions
+@model function difference_from_mean(outcomes)
+    return outcomes .- mean(outcomes)
+end
+RegressionSubmodel(difference_from_mean)
+```
 """
-as_regression_family(::Nothing) = nothing
-as_regression_family(family::RegressionFamily) = family
-function as_regression_family(distribution)
-    return RegressionFamily((; value=RegressionOutcome()); distribution)
+struct RegressionSubmodel{Tsubmodel}
+    submodel::Tsubmodel
 end
 
 """
     build_family_distribution(family, regression_outcome, sampled_values)
 
 Return the distribution that the value of one session is sampled from: the distribution of
-`family`, a [`RegressionFamily`](@ref), with `regression_outcome`, the transformed sum of
-the session, in the place of [`RegressionOutcome`](@ref), and `sampled_values`, the values
-of the other parameters in the order of their priors, as a `NamedTuple` or a tuple, in the
-places of their priors, as [`merge_family_arguments`](@ref) arranges them. Used by the
-models of the inference backends.
+`family`, a [`DistributionFamily`](@ref), with `regression_outcome`, the outcome of the
+regression for the session, in the place of [`RegressionOutcome`](@ref), and
+`sampled_values`, the values of the other parameters in the order of their priors, as a
+`NamedTuple` or a tuple, in the places of their priors, as
+[`merge_family_arguments`](@ref) arranges them. Used by the models of the inference
+backends.
 """
 function build_family_distribution(
-    family::RegressionFamily, regression_outcome, sampled_values
+    family::DistributionFamily, regression_outcome, sampled_values
 )
     return family.distribution(
         merge_family_arguments(
@@ -732,9 +761,9 @@ end
 """
     merge_family_arguments(distribution_parameters, regression_outcome, sampled_values)
 
-Return the arguments of the distribution of a [`RegressionFamily`](@ref), as a tuple in the
-order of `distribution_parameters`, a tuple of its parameters: `regression_outcome` in the
-place of [`RegressionOutcome`](@ref), and the next of `sampled_values`, a tuple, in the
+Return the arguments of the distribution of a [`DistributionFamily`](@ref), as a tuple in
+the order of `distribution_parameters`, a tuple of its parameters: `regression_outcome` in
+the place of [`RegressionOutcome`](@ref), and the next of `sampled_values`, a tuple, in the
 place of each prior. Used by [`build_family_distribution`](@ref).
 """
 merge_family_arguments(::Tuple{}, regression_outcome, ::Tuple{}) = ()
@@ -766,11 +795,11 @@ function merge_family_arguments(
 end
 
 """
-    ParameterRegression(terms...; transformation=identity, family=nothing,
+    ParameterRegression(terms...; transformation=identity,
                         default_priors=DefaultRegressionPriors(),
                         default_settings=DefaultRegressionSettings(), name=nothing)
     ParameterRegression(formula, terms...; categorical_predictors=(), priors=(;),
-                        transformation=identity, family=nothing,
+                        transformation=identity,
                         default_priors=DefaultRegressionPriors(),
                         default_settings=DefaultRegressionSettings())
 
@@ -778,38 +807,35 @@ How one parameter of a [`HierarchicalRegressionParameters`](@ref) is given to ev
 session: by a regression on columns of the table that the sessions were split from, whose
 `terms` are an [`Intercept`](@ref), [`ContinuousPredictor`](@ref)s,
 [`CategoricalPredictor`](@ref)s, [`Interaction`](@ref)s and [`VaryingEffects`](@ref). The
-value of a session is the sum of each coefficient of the intercept, the predictors and the
-interactions times its value in the session, and of the deviations of the session's levels
-of the varying effects, each times its value in the session, with `transformation` applied
-to the sum. Each session must have one value of every column that is used, which isn't
-missing. The second form writes the terms as a formula, see below.
+outcome of the regression for a session is the sum of each coefficient of the intercept, the
+predictors and the interactions times its value in the session, and of the deviations of the
+session's levels of the varying effects, each times its value in the session, and
+`transformation` gives the value of the parameter from it. Each session must have one value
+of every column that is used, which isn't missing. The second form writes the terms as a
+formula, see below.
 
 A regression commonly has varying effects whose levels are the sessions, over the column or
 columns that identify them, such as `VaryingEffects(:id, Intercept(Exponential(1)))`, which
 give each session a value of its own. Without them, sessions with the same values in every
 column that is used have the same value of the parameter.
 
-With a `family`, the value of a session is sampled from a distribution instead, one of
-whose parameters is the transformed sum of the session, as in a generalized linear model. A
-discrete parameter needs one, since a sum is never discrete: with
-`family = BernoulliLogit`, the sum is the log odds that the parameter is `true` in a
-session. The values of the sessions are then variables of their own.
-
 Every term has a name of its own, which its coefficients or its variables are named after.
 A term is named after its column or columns, and an interaction after its predictors, unless
 it is given another name.
 
 # Keyword arguments
-- `transformation=identity`: a function applied to the sum for each session, such as `exp`
-  for a parameter that must be positive or `logistic` for one between 0 and 1, as an
-  inverse link function does in a regression.
-- `family=nothing`: the distribution that the value of each session is sampled from. A
-  distribution whose only parameter is the transformed sum of the session is given as it
-  is, as a function of that sum, such as `BernoulliLogit`, `LogPoisson` or
-  `logit -> BinomialLogit(7, logit)`. One with other parameters is given as a
-  [`RegressionFamily`](@ref), which has the priors of the others, such as
-  `RegressionFamily((; mean = RegressionOutcome(), sd = Exponential(1)); distribution = Normal)`.
-  With `nothing`, the value of a session is its transformed sum.
+- `transformation=identity`: how the values of the sessions are given from the outcomes of
+  the regression. It is one of three kinds:
+  - A function, which is applied to the outcome of each session on its own, such as `exp`
+    for a parameter that must be positive or `logistic` for one between 0 and 1, as an
+    inverse link function does in a regression.
+  - A [`DistributionFamily`](@ref), which samples the value of each session from a
+    distribution with the outcome as one of its parameters, as in a generalized linear
+    model, such as `DistributionFamily(BernoulliLogit)`. The values of the sessions are then
+    variables of their own. A discrete parameter needs one, since an outcome is never
+    discrete.
+  - A [`RegressionSubmodel`](@ref), a model of the inference backend which takes the
+    outcomes of all sessions and gives the value of each.
 - `default_priors=DefaultRegressionPriors()`: the priors of the terms that are given
   without one, by their kind, as a [`DefaultRegressionPriors`](@ref). Where it gives
   `nothing`, those of the [`HierarchicalRegressionParameters`](@ref) are used.
@@ -825,9 +851,8 @@ The terms are kept in the field `terms`, as a `NamedTuple` with each term under 
 [`HierarchicalRegressionParameters`](@ref) gives those without a prior the default prior of
 their kind, and those without a coding or a choice of centering the default settings, which
 are its own where `default_priors` and `default_settings` give `nothing`. The
-transformation, the family, the name and the default priors and settings are kept in
-fields of the same name, with a `family` that is given as a distribution in a
-[`RegressionFamily`](@ref) of it.
+transformation, the name and the default priors and settings are kept in fields of the same
+name.
 
 # Formulas
 With StatsModels.jl loaded, the terms can be written as a `@formula`, in the syntax of
@@ -875,19 +900,34 @@ julia> keys(learning_rate.terms)
 (:intercept, :age, :diagnosis, :age_by_diagnosis, :participant)
 ```
 
-A discrete parameter, which is `true` in a session with log odds that depend on the age,
-and a parameter whose value in a session is sampled around the sum of its regression, with
-a standard deviation that is sampled too:
+Parameters whose values are sampled from a distribution: one that is `true` in a session
+with log odds that depend on the age, a count whose expected value is the exponential of the
+outcome, one around the outcome with a standard deviation that is sampled too, and one
+between 0 and 1, around the logistic of the outcome:
 ```julia
+terms = (Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5)))
+
 uses_rewards = ParameterRegression(
-    Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5));
-    family = BernoulliLogit,
+    terms...; transformation = DistributionFamily(BernoulliLogit)
+)
+
+planning_steps = ParameterRegression(
+    terms...; transformation = DistributionFamily(outcome -> Poisson(exp(outcome)))
 )
 
 bias = ParameterRegression(
-    Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5));
-    family = RegressionFamily(
-        (; mean = RegressionOutcome(), sd = Exponential(1)); distribution = Normal
+    terms...;
+    transformation = DistributionFamily(
+        Normal, (; mean = RegressionOutcome(), sd = Exponential(1))
+    ),
+)
+
+learning_rate = ParameterRegression(
+    terms...;
+    transformation = DistributionFamily(
+        #A Beta distribution with a mean and a precision, where logistic(-mean) is 1 - logistic(mean)
+        (mean, precision) -> Beta(logistic(mean) * precision, logistic(-mean) * precision),
+        (; mean = RegressionOutcome(), precision = Gamma(2, 10)),
     ),
 )
 ```
@@ -909,22 +949,19 @@ learning_rate = ParameterRegression(
 struct ParameterRegression{
     Tterms<:NamedTuple,
     Ttransformation,
-    Tfamily<:Union{Nothing,RegressionFamily},
     Tdefault_priors<:DefaultRegressionPriors,
     Tdefault_settings<:DefaultRegressionSettings,
 }
     terms::Tterms
     transformation::Ttransformation
-    family::Tfamily
     name::Union{Nothing,Symbol}
     default_priors::Tdefault_priors
     default_settings::Tdefault_settings
 
-    #Checks the terms and keeps them under their names, with the family as a RegressionFamily, and with the default priors and settings, which the HierarchicalRegressionParameters gives the terms without them
+    #Checks the terms and keeps them under their names, with the default priors and settings, which the HierarchicalRegressionParameters gives the terms without them
     function ParameterRegression(
         terms...;
         transformation=identity,
-        family=nothing,
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         name::Union{Nothing,Symbol}=nothing,
@@ -951,31 +988,15 @@ struct ParameterRegression{
             )
         end
 
-        #A distribution on its own is the family whose only parameter is the one that the regression gives
-        regression_family = as_regression_family(family)
-
-        #With a family, the values of the sessions are named sessions under the parameter's name, and the other parameters of its distribution family, so varying effects can't take those names
-        if regression_family !== nothing
-            check_no_varying_effects_named(
-                terms_by_name, :sessions, "the values of the sessions"
-            )
-            check_no_varying_effects_named(
-                terms_by_name, :family, "the other parameters of the family"
-            )
-        end
+        #The variables of the transformation are named under the parameter's name too, so varying effects can't take those names either
+        check_no_varying_effects_named_as(terms_by_name, transformation)
         return new{
             typeof(terms_by_name),
             typeof(transformation),
-            typeof(regression_family),
             typeof(default_priors),
             typeof(default_settings),
         }(
-            terms_by_name,
-            transformation,
-            regression_family,
-            name,
-            default_priors,
-            default_settings,
+            terms_by_name, transformation, name, default_priors, default_settings
         )
     end
 
@@ -986,13 +1007,11 @@ struct ParameterRegression{
         return new{
             typeof(terms),
             typeof(parameter_regression.transformation),
-            typeof(parameter_regression.family),
             typeof(parameter_regression.default_priors),
             typeof(parameter_regression.default_settings),
         }(
             terms,
             parameter_regression.transformation,
-            parameter_regression.family,
             parameter_regression.name,
             parameter_regression.default_priors,
             parameter_regression.default_settings,
@@ -1001,23 +1020,42 @@ struct ParameterRegression{
 end
 
 """
-    check_no_varying_effects_named(terms_by_name, reserved_name, named_so)
+    names_of_variables(transformation)
 
-Throw an informative error if `terms_by_name`, the terms of a [`ParameterRegression`](@ref)
-with a family under their names, has [`VaryingEffects`](@ref) named
-`reserved_name`, which is the name of the variable that `named_so` describes, such as
-`"the values of the sessions"`. Used by the constructor of `ParameterRegression`.
+Return the names that the variables of `transformation`, the transformation of a
+[`ParameterRegression`](@ref), have under the name of the parameter, as a `NamedTuple` with
+what each is the name of, such as `"the values of the sessions"`, for the errors: those of a
+[`DistributionFamily`](@ref) and of a [`RegressionSubmodel`](@ref), and none for a function.
+Used by [`check_no_varying_effects_named_as`](@ref).
 """
-function check_no_varying_effects_named(
-    terms_by_name::NamedTuple, reserved_name::Symbol, named_so::String
-)
-    haskey(terms_by_name, reserved_name) || return nothing
-    getproperty(terms_by_name, reserved_name) isa VaryingEffects || return nothing
-    return throw(
-        ArgumentError(
-            "VaryingEffects of a ParameterRegression with a family can't be named $reserved_name, which is the name of $named_so. Give them another name, as in VaryingEffects(:id, Intercept(Exponential(1)); name = :by_session).",
-        ),
+names_of_variables(transformation) = (;)
+function names_of_variables(::DistributionFamily)
+    return (;
+        sessions="the values of the sessions",
+        family="the other parameters of its distribution",
     )
+end
+names_of_variables(::RegressionSubmodel) = (; submodel="the variables of its submodel")
+
+"""
+    check_no_varying_effects_named_as(terms_by_name, transformation)
+
+Throw an informative error if `terms_by_name`, the terms of a
+[`ParameterRegression`](@ref) under their names, has [`VaryingEffects`](@ref) with a name
+that variables of `transformation`, its transformation, have under the parameter's name, as
+[`names_of_variables`](@ref) gives them. Used by the constructor of `ParameterRegression`.
+"""
+function check_no_varying_effects_named_as(terms_by_name::NamedTuple, transformation)
+    for (name, named_so) in pairs(names_of_variables(transformation))
+        haskey(terms_by_name, name) || continue
+        getproperty(terms_by_name, name) isa VaryingEffects || continue
+        throw(
+            ArgumentError(
+                "VaryingEffects of a ParameterRegression whose transformation is a $(nameof(typeof(transformation))) can't be named $name, which is the name of $named_so. Give them another name, as in VaryingEffects(:id, Intercept(Exponential(1)); name = :by_session).",
+            ),
+        )
+    end
+    return nothing
 end
 
 """

@@ -7,7 +7,6 @@ function CognitiveModeling.ParameterRegression(
     categorical_predictors=(),
     priors::NamedTuple=(;),
     transformation=identity,
-    family=nothing,
     default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
     default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
 )
@@ -31,7 +30,6 @@ function CognitiveModeling.ParameterRegression(
         formula_terms_with_priors...,
         terms...;
         transformation,
-        family,
         default_priors,
         default_settings,
         name=parameter_name,
