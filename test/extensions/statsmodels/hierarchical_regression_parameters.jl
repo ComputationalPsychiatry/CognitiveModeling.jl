@@ -30,16 +30,16 @@ const FORMULA_PRIORS = DefaultRegressionPriors(;
 #The terms of the regression of a formula, with a default prior for every kind of term, after a HierarchicalRegressionParameters
 #gave them their default priors and settings
 function regression_terms_of(formula; keywords...)
-    regression_parameter = RegressionParameter(
+    parameter_regression = ParameterRegression(
         formula; default_priors=FORMULA_PRIORS, keywords...
     )
-    name = regression_parameter.name
-    return HierarchicalRegressionParameters(NamedTuple{(name,)}((regression_parameter,))).parameters[name].terms
+    name = parameter_regression.name
+    return HierarchicalRegressionParameters(NamedTuple{(name,)}((parameter_regression,))).parameters[name].terms
 end
 
-@testset "RegressionParameter from a formula" begin
+@testset "ParameterRegression from a formula" begin
     @testset "A formula gives the same regression as its terms, named by its left-hand side" begin
-        from_formula = RegressionParameter(
+        from_formula = ParameterRegression(
             @formula(
                 learning_rate ~
                     1 +
@@ -59,7 +59,7 @@ end
             transformation=exp,
             default_priors=FORMULA_PRIORS,
         )
-        by_hand = RegressionParameter(
+        by_hand = ParameterRegression(
             Intercept(),
             ContinuousPredictor(:age, 0.5),
             CategoricalPredictor(:diagnosis; coding=:effects, reference_level="control"),
@@ -263,10 +263,10 @@ end
         family = RegressionFamily(
             (; value=RegressionOutcome(), spread=2); distribution=value_and_spread
         )
-        from_formula = RegressionParameter(
+        from_formula = ParameterRegression(
             @formula(learning_rate ~ 1 + age); family, default_priors=FORMULA_PRIORS
         )
-        @test from_formula === RegressionParameter(
+        @test from_formula === ParameterRegression(
             Intercept(),
             ContinuousPredictor(:age);
             family,
@@ -275,13 +275,13 @@ end
         )
         @test from_formula.family === family
         #A distribution on its own is taken too
-        @test RegressionParameter(
+        @test ParameterRegression(
             @formula(learning_rate ~ 1); family=identity, default_priors=FORMULA_PRIORS
         ).family === RegressionFamily((; value=RegressionOutcome()); distribution=identity)
     end
 
     @testset "Terms that a formula can't express are given after it" begin
-        grouped = RegressionParameter(
+        grouped = ParameterRegression(
             @formula(learning_rate ~ 1 + age),
             VaryingEffects(:participant, Intercept(); group_by=:diagnosis);
             default_priors=FORMULA_PRIORS,
@@ -291,7 +291,7 @@ end
     end
 
     @testset "The name of the parameter is checked against the name the regression is given under" begin
-        named = RegressionParameter(
+        named = ParameterRegression(
             @formula(learning_rate ~ 1); default_priors=FORMULA_PRIORS
         )
         @test named.name === :learning_rate
@@ -345,13 +345,13 @@ end
             @formula(learning_rate ~ (1 | participant)); priors=(; participant=(; age=0.5))
         )
         #A left-hand side that isn't a name, constants other than 0, -1 and 1, and terms that aren't terms of a regression
-        @test_throws "The left-hand side of the formula of a RegressionParameter is the name of the parameter, as in @formula(learning_rate ~ 1 + age), but it is 0." regression_terms_of(
+        @test_throws "The left-hand side of the formula of a ParameterRegression is the name of the parameter, as in @formula(learning_rate ~ 1 + age), but it is 0." regression_terms_of(
             @formula(0 ~ age)
         )
         @test_throws "The sum of the formula of learning_rate has the constant 2, but a constant in a formula is 1 for an intercept, or 0 or -1 for none, as in @formula(learning_rate ~ 0 + age)." regression_terms_of(
             @formula(learning_rate ~ 2 + age)
         )
-        @test_throws "The term :(log(age)) of the formula of learning_rate isn't a term of a RegressionParameter." regression_terms_of(
+        @test_throws "The term :(log(age)) of the formula of learning_rate isn't a term of a ParameterRegression." regression_terms_of(
             @formula(learning_rate ~ log(age))
         )
         @test_throws "The varying effects of the formula of learning_rate are over :(participant / block), but varying effects are over a column, as in (1 | participant), or over the combinations of the values of several, as in (1 | participant & block)." regression_terms_of(

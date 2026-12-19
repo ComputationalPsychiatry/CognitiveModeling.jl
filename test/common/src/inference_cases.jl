@@ -729,7 +729,7 @@ function full_model_cases(distributions; missing_values=true)
             pair=baseline,
             parameters_model=HierarchicalRegressionParameters(
                 (;
-                    learning_rate=RegressionParameter(
+                    learning_rate=ParameterRegression(
                         Intercept(normal(distributions, 0, 1)),
                         ContinuousPredictor(:age, normal(distributions, 0, 1)),
                         CategoricalPredictor(:group, normal(distributions, 0, 1)),
@@ -747,7 +747,7 @@ function full_model_cases(distributions; missing_values=true)
                         );
                         transformation=to_unit_interval,
                     ),
-                    inverse_temperature=RegressionParameter(
+                    inverse_temperature=ParameterRegression(
                         Intercept(normal(distributions, 0, 1));
                         family=RegressionFamily(
                             (; mean=RegressionOutcome(), sd=exponential(distributions, 1));
@@ -822,7 +822,7 @@ function full_model_cases(distributions; missing_values=true)
             missing_actions=((; rating=(3,)), (;), (; rating=(2,))),
             parameters_model=CompositeParameters(
                 HierarchicalRegressionParameters((;
-                    stickiness=RegressionParameter(
+                    stickiness=ParameterRegression(
                         Intercept(normal(distributions, 1, 0.5)),
                         ContinuousPredictor(:age, normal(distributions, 0, 0.5)),
                     ),

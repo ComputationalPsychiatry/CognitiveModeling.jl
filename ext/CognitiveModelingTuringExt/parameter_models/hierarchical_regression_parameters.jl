@@ -36,7 +36,7 @@ end
 Turing.jl model of a [`HierarchicalRegressionParameters`](@ref): it samples the correlated
 varying effects first, with [`turing_correlated_varying_effects`](@ref), since the
 regressions of several parameters can share them, and then gives one parameter at a time
-from `parameters`, the [`RegressionParameter`](@ref) of each parameter, with
+from `parameters`, the [`ParameterRegression`](@ref) of each parameter, with
 [`turing_hierarchical_regression_parameters`](@ref). It returns the parameters in a
 [`ParametersModelOutput`](@ref), each as a vector with a value for each of `n_sessions`
 sessions. `designs` has the design of each regression, and `correlation_blocks` the
@@ -49,7 +49,7 @@ Turing.@model function turing_regression_parameters_model(
     correlated ~ to_submodel(turing_correlated_varying_effects(correlation_blocks), false)
     values ~ to_submodel(
         turing_hierarchical_regression_parameters(
-            regression_parameter_submodels(parameters, designs, correlated, n_sessions),
+            parameter_regression_submodels(parameters, designs, correlated, n_sessions),
             names_as_types(parameters),
         ),
         false,
@@ -58,10 +58,10 @@ Turing.@model function turing_regression_parameters_model(
 end
 
 """
-    regression_parameter_submodels(parameters, designs, correlated, n_sessions)
+    parameter_regression_submodels(parameters, designs, correlated, n_sessions)
 
 Return a tuple with the submodel of each parameter in `parameters`, the
-[`RegressionParameter`](@ref) of each parameter of a
+[`ParameterRegression`](@ref) of each parameter of a
 [`HierarchicalRegressionParameters`](@ref), in their order:
 [`turing_hierarchical_regression_parameter`](@ref) with the design of its regression in
 `designs`, with its variables under the parameter's name. `correlated` has the correlated
@@ -70,13 +70,13 @@ is given for each of `n_sessions` sessions. Used by
 [`turing_regression_parameters_model`](@ref), whose
 [`turing_hierarchical_regression_parameters`](@ref) runs them.
 """
-function regression_parameter_submodels(
+function parameter_regression_submodels(
     parameters::NamedTuple, designs::NamedTuple, correlated::NamedTuple, n_sessions
 )
     return map(
-        (regression_parameter, design, name) -> submodel_under_name(
+        (parameter_regression, design, name) -> submodel_under_name(
             turing_hierarchical_regression_parameter(
-                regression_parameter, design, correlated, n_sessions
+                parameter_regression, design, correlated, n_sessions
             ),
             name,
         ),
@@ -92,7 +92,7 @@ end
 
 Turing.jl model which gives one parameter at a time: it runs the first of
 `parameter_submodels`, a tuple with the submodel of each parameter, as
-[`regression_parameter_submodels`](@ref) makes them, and calls itself for those after it. It
+[`parameter_regression_submodels`](@ref) makes them, and calls itself for those after it. It
 returns the parameters in a `NamedTuple`, each as a vector with a value for every session,
 under its name in `names`, a tuple with the name of each parameter as a `Val`, as
 [`names_as_types`](@ref) gives them. Used by [`turing_regression_parameters_model`](@ref).
@@ -122,11 +122,11 @@ Turing.@model function turing_hierarchical_regression_parameters(
 end
 
 """
-    turing_hierarchical_regression_parameter(regression_parameter, design, correlated,
+    turing_hierarchical_regression_parameter(parameter_regression, design, correlated,
                                              n_sessions)
 
-Turing.jl model which gives one parameter to every session, as `regression_parameter`, a
-[`RegressionParameter`](@ref), says. It samples the non-varying coefficients of the
+Turing.jl model which gives one parameter to every session, as `parameter_regression`, a
+[`ParameterRegression`](@ref), says. It samples the non-varying coefficients of the
 intercept, the predictors and the interactions as one variable `coef`, a `NamedTuple` with
 each under its name, so that under the parameter's prefix one is named like
 `learning_rate.coef.age`, and adds up their effects with [`add_up_effects`](@ref). It
@@ -140,10 +140,10 @@ like `learning_rate.sessions`, from the distribution that
 [`CognitiveModeling.build_family_distribution`](@ref) makes of the session's transformed sum
 and the other parameters, and those values are returned instead. `design` has the design
 columns and the levels of the regression, for each of `n_sessions` sessions. Used by
-[`regression_parameter_submodels`](@ref).
+[`parameter_regression_submodels`](@ref).
 """
 Turing.@model function turing_hierarchical_regression_parameter(
-    regression_parameter, design, correlated, n_sessions
+    parameter_regression, design, correlated, n_sessions
 )
 
     #Sample the non-varying coefficients, as one variable named coef, and add up their effects on every session, which are zero without coefficients
@@ -167,11 +167,11 @@ Turing.@model function turing_hierarchical_regression_parameter(
 
     #Transform every sum to the scale of the parameter
     transformed_sums = map(
-        regression_parameter.transformation, non_varying_effects .+ varying_effects
+        parameter_regression.transformation, non_varying_effects .+ varying_effects
     )
 
     #Without a family, the transformed sums are the values of the sessions
-    regression_family = regression_parameter.family
+    regression_family = parameter_regression.family
     if regression_family === nothing
         return transformed_sums
     end

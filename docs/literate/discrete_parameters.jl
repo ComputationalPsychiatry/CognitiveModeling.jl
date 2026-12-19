@@ -136,15 +136,15 @@ chain = sample(Xoshiro(1), model, sampler, 20; nadapts=10, discard_initial=10)
 
 # ## A regression on a discrete parameter
 #
-# A [`RegressionParameter`](@ref) gives a number for each session, which a discrete
+# A [`ParameterRegression`](@ref) gives a number for each session, which a discrete
 # parameter can't be. With a `family`, the value of each session is sampled from a
 # distribution instead, as a variable of its own, and the regression gives a parameter of
 # that distribution. Here it gives the log odds that a session uses its rewards, which
 # rise or fall with age:
 
 parameters_model = HierarchicalRegressionParameters((;
-    learning_rate=RegressionParameter(Intercept(Normal(0, 1)); transformation=logistic),
-    uses_rewards=RegressionParameter(
+    learning_rate=ParameterRegression(Intercept(Normal(0, 1)); transformation=logistic),
+    uses_rewards=ParameterRegression(
         Intercept(Normal(0, 1)),
         ContinuousPredictor(:age, Normal(0, 0.5));
         family=BernoulliLogit,
@@ -180,7 +180,7 @@ chain = sample(Xoshiro(1), model, sampler, 20; nadapts=10, discard_initial=10)
 # [`RegressionOutcome`](@ref) for the one that the regression gives and a prior for each of
 # the others. The regression has no intercept, since the cutpoints take its place:
 
-planning_steps = RegressionParameter(
+planning_steps = ParameterRegression(
     ContinuousPredictor(:age, Normal(0, 1));
     family=RegressionFamily(
         (;
