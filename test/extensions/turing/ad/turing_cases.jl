@@ -202,27 +202,44 @@ const FULL_MODEL_CASE_NAMES_WITH_MISSING_VALUES = (
     "A selection of one of two models with several outputs",
 )
 
-#Full models whose parameter model has a Turing.jl model in it, which the shared cases can't have: a regression whose
-#submodel samples the values of the sessions from a normal distribution around their outcomes, non-centered
+#Full models whose parameter model has a Turing.jl model in it, which the shared cases can't have: the values of the
+#sessions from a normal distribution around the outcome of one regression, sampled non-centered, and from a multivariate
+#normal distribution around the outcomes of several, with correlations of its own
 Turing.@model function normal_around_outcomes(outcomes)
     sd ~ Exponential(1)
     deviation_z ~ filldist(Normal(), length(outcomes))
-    return to_unit_interval.(outcomes .+ sd .* deviation_z)
+    return exp.(outcomes .+ sd .* deviation_z)
+end
+Turing.@model function multivariate_normal_around_outcomes(outcomes)
+    n_regressions = length(first(outcomes))
+    correlation ~ LKJCholesky(n_regressions, 2.0)
+    sd ~ filldist(Exponential(1), n_regressions)
+    deviation_z ~ filldist(Normal(), n_regressions, length(outcomes))
+    deviations = (sd .* correlation.L) * deviation_z
+    return map(
+        session -> to_unit_interval.(outcomes[session] .+ deviations[:, session]),
+        eachindex(outcomes),
+    )
 end
 const TURING_FULL_MODEL_CASES = [
     full_model_case(
-        "A regression with a submodel, without missing values",
+        "Regressions with submodels, without missing values",
         DistributionsJl();
-        pair=pair_named("Baseline"),
+        pair=pair_named("VectorAttributes"),
         missing_values=false,
         parameters_model=HierarchicalRegressionParameters((;
-            learning_rate=ParameterRegression(
-                Intercept(Normal(0, 1)),
-                ContinuousPredictor(:age, Normal(0, 1));
-                transformation=RegressionSubmodel(normal_around_outcomes),
+            learning_rates=CombinedRegressions(
+                fill(
+                    ParameterRegression(
+                        Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 1))
+                    ),
+                    3,
+                );
+                transformation=RegressionSubmodel(multivariate_normal_around_outcomes),
             ),
-            inverse_temperature=ParameterRegression(
-                Intercept(Normal(0, 1)); transformation=exp
+            noise=ParameterRegression(
+                Intercept(Normal(-1, 0.5));
+                transformation=RegressionSubmodel(normal_around_outcomes),
             ),
         )),
     ),

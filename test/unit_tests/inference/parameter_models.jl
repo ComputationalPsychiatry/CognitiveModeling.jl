@@ -534,8 +534,235 @@ end
         named = ParameterRegression(Intercept(1); name=:probability)
         @test HierarchicalRegressionParameters((; probability=named)).parameters.probability.name ===
             :probability
-        @test_throws "HierarchicalRegressionParameters was given the regression of probability for the parameter scale. The name of a ParameterRegression, which the left-hand side of its formula gives, must be the name it is given under." HierarchicalRegressionParameters((;
+        @test_throws "HierarchicalRegressionParameters was given the regression of probability for the parameter scale. The name of a ParameterRegression, which the left-hand side of a formula gives, must be the name it is given under." HierarchicalRegressionParameters((;
             scale=named
+        ))
+    end
+
+    @testset "A regression with several names stands for one of each, with the same terms and with one transformation or its own" begin
+        terms = (Intercept(1), ContinuousPredictor(:age, 2))
+        default_priors = DefaultRegressionPriors(; intercept=7)
+        default_settings = DefaultRegressionSettings(; centered=true)
+        several = ParameterRegression(
+            terms...;
+            name=(:left, :right),
+            transformation=exp,
+            default_priors,
+            default_settings,
+        )
+        @test several.name === (:left, :right)
+        #A vector of names is kept as a tuple
+        @test ParameterRegression(terms...; name=[:left, :right]).name === (:left, :right)
+        split = CognitiveModeling.split_by_name(several)
+        @test split === NamedTuple{(:left, :right)}(
+            map(
+                name -> ParameterRegression(
+                    terms...; name, transformation=exp, default_priors, default_settings
+                ),
+                (:left, :right),
+            ),
+        )
+        #A NamedTuple of transformations has that of each, in any order
+        own_transformations = CognitiveModeling.split_by_name(
+            ParameterRegression(
+                terms...;
+                name=(:left, :right),
+                transformation=(; right=sqrt, left=DistributionFamily(Pair)),
+            ),
+        )
+        @test own_transformations.left.transformation === DistributionFamily(Pair)
+        @test own_transformations.right.transformation === sqrt
+
+        #What can't be: no names, a name twice, and transformations of other names or of a regression without several
+        @test_throws "The names of a ParameterRegression are one or more different names, such as name = (:left, :right), but it was given ()." ParameterRegression(
+            terms...; name=()
+        )
+        @test_throws "but it was given (:left, :left)." ParameterRegression(
+            terms...; name=[:left, :left]
+        )
+        @test_throws "The transformation of a ParameterRegression is a NamedTuple with (:left,), but the regression is of the parameters (:left, :right). A NamedTuple of transformations has one for each of them." ParameterRegression(
+            terms...; name=(:left, :right), transformation=(; left=exp)
+        )
+        @test_throws "The transformation of a ParameterRegression is a NamedTuple with (:left,), which gives each of several parameters its own, but the regression has the one name left. Several names are given as in name = (:left, :right), or by a formula as in @formula(left + right ~ 1 + age)." ParameterRegression(
+            terms...; name=:left, transformation=(; left=exp)
+        )
+        @test_throws "but the regression has no name." ParameterRegression(
+            terms...; transformation=(; left=exp)
+        )
+        #Varying effects can't have the name of a variable of any of the transformations
+        @test_throws "can't be named sessions, which is the name of the values of the sessions." ParameterRegression(
+            VaryingEffects(:id, Intercept(2); name=:sessions);
+            name=(:left, :right),
+            transformation=(; left=exp, right=DistributionFamily(Pair)),
+        )
+    end
+
+    @testset "A CombinedRegressions keeps its regressions, and puts their values for a session together in the form they were given in" begin
+        first_regression = ParameterRegression(Intercept(1))
+        second_regression = ParameterRegression(Intercept(2); transformation=exp)
+        collect_values = CognitiveModeling.collect_values
+        #A vector keeps its regressions in a tuple, so that the type of each is known
+        from_vector = CombinedRegressions([first_regression, second_regression])
+        @test from_vector.regressions === (first_regression, second_regression)
+        @test from_vector.transformation === identity && from_vector.name === nothing
+        @test (@inferred collect_values(from_vector, (0.1, 0.2))) == [0.1, 0.2]
+        @test collect_values(from_vector, (0.1, 2)) isa Vector{Float64}
+        #A tuple and a NamedTuple are kept as they are
+        from_tuple = CombinedRegressions(
+            (first_regression, second_regression); transformation=sum, name=:bias
+        )
+        @test from_tuple.regressions === (first_regression, second_regression)
+        @test from_tuple.transformation === sum && from_tuple.name === :bias
+        @test (@inferred collect_values(from_tuple, (0.1, 2))) === (0.1, 2)
+        from_named_tuple = CombinedRegressions((;
+            left=first_regression, right=second_regression
+        ))
+        @test from_named_tuple.regressions ===
+            (; left=first_regression, right=second_regression)
+        @test (@inferred collect_values(from_named_tuple, (0.1, 2))) ===
+            (; left=0.1, right=2)
+        #A regression with several names is a NamedTuple of regressions
+        several = ParameterRegression(Intercept(1); name=(:left, :right))
+        @test CombinedRegressions(several; transformation=sum, name=:bias) ===
+            CombinedRegressions(
+            CognitiveModeling.split_by_name(several); transformation=sum, name=:bias
+        )
+        #Regressions in a vector or a tuple have the name of the parameter that they give together, and those in a NamedTuple the names they are given under
+        of_rewards = ParameterRegression(Intercept(1); name=:expected_rewards)
+        @test CombinedRegressions(fill(of_rewards, 3)).name === :expected_rewards
+        @test CombinedRegressions((of_rewards, first_regression)).name === :expected_rewards
+        @test CombinedRegressions((;
+            left=ParameterRegression(Intercept(1); name=:left), right=first_regression
+        )).name === nothing
+    end
+
+    @testset "What can't be combined is an error which says what can" begin
+        regression = ParameterRegression(Intercept(1))
+        @test_throws "CombinedRegressions takes a ParameterRegression for each part, with one name at most, in a vector, a Tuple or a NamedTuple, such as (; left = ParameterRegression(Intercept(Normal(0, 1))), right = ParameterRegression(Intercept(Normal(0, 1)))), but it was given none." CombinedRegressions([])
+        @test_throws "but it was given a ParameterRegression and a value of type Int64." CombinedRegressions((
+            regression, 1
+        ))
+        #Neither a combination nor a regression with several names can be a part
+        @test_throws "but it was given a ParameterRegression and a value of type CombinedRegressions." CombinedRegressions((;
+            left=regression, right=CombinedRegressions([regression])
+        ))
+        @test_throws "but it was given a ParameterRegression with the names (:left, :right)." CombinedRegressions([
+            ParameterRegression(Intercept(1); name=(:left, :right))
+        ])
+        @test_throws "CombinedRegressions was given one ParameterRegression, which it only takes with several names, as in name = (:left, :right) or @formula(left + right ~ 1 + age). A single regression gives its parameter itself." CombinedRegressions(
+            regression
+        )
+        @test_throws MethodError CombinedRegressions(1)
+        #The transformation takes the values of all the regressions together
+        @test_throws "The transformation of a CombinedRegressions is a NamedTuple with (:left, :right), but it takes the values of all its regressions for a session together, such as softmax. The transformation of each regression is given to its ParameterRegression." CombinedRegressions(
+            (; left=regression, right=regression); transformation=(; left=exp, right=exp)
+        )
+        #The names of the regressions
+        @test_throws "CombinedRegressions was given the regression of middle under the name left. The name of a ParameterRegression, which the left-hand side of its formula gives, must be the name it is given under." CombinedRegressions((;
+            left=ParameterRegression(Intercept(1); name=:middle)
+        ))
+        @test_throws "The regressions of a CombinedRegressions in a vector or a Tuple have the name of the parameter that they give together, but the names given are left and right. Regressions with names of their own are given in a NamedTuple." CombinedRegressions([
+            ParameterRegression(Intercept(1); name=:left),
+            ParameterRegression(Intercept(1); name=:right),
+        ])
+        @test_throws "but the names given are bias and left." CombinedRegressions(
+            (ParameterRegression(Intercept(1); name=:left),); name=:bias
+        )
+        #A regression can't have the name of a variable of the transformation, and can where the transformation has none of that name
+        family = DistributionFamily(Pair)
+        submodel = RegressionSubmodel(identity)
+        @test_throws "A regression of a CombinedRegressions whose transformation is a DistributionFamily can't be named sessions, which is the name of the values of the sessions. Give it another name." CombinedRegressions(
+            (; sessions=regression, right=regression); transformation=family
+        )
+        @test_throws "whose transformation is a DistributionFamily can't be named family, which is the name of the other parameters of its distribution." CombinedRegressions(
+            (; family=regression); transformation=family
+        )
+        @test_throws "whose transformation is a RegressionSubmodel can't be named submodel, which is the name of the variables of its submodel." CombinedRegressions(
+            (; submodel=regression); transformation=submodel
+        )
+        for (name, transformation) in
+            ((:sessions, sum), (:family, submodel), (:submodel, family))
+            @test CombinedRegressions(
+                NamedTuple{(name,)}((regression,)); transformation
+            ) isa CombinedRegressions
+        end
+    end
+
+    @testset "A HierarchicalRegressionParameters takes several regressions for a parameter, and regressions with names without the names of their parameters" begin
+        regression = ParameterRegression(Intercept(1))
+        with_defaults = ParameterRegression(Intercept())
+        default_priors = DefaultRegressionPriors(; intercept=7)
+        #A vector, a tuple, a NamedTuple and a regression with several names are combined without a transformation, and each regression gets its defaults
+        for (given, regressions) in (
+            [regression, with_defaults] => (regression, ParameterRegression(Intercept(7))),
+            (regression, with_defaults) => (regression, ParameterRegression(Intercept(7))),
+            (; left=regression, right=with_defaults) =>
+                (; left=regression, right=ParameterRegression(Intercept(7))),
+            ParameterRegression(Intercept(); name=(:left, :right)) => (;
+                left=ParameterRegression(Intercept(7); name=:left),
+                right=ParameterRegression(Intercept(7); name=:right),
+            ),
+        )
+            parameters_model = HierarchicalRegressionParameters(
+                (; scale=regression, bias=given); default_priors
+            )
+            @test CognitiveModeling.parameter_names(parameters_model) === (:scale, :bias)
+            @test parameters_model.parameters.scale === regression
+            bias = parameters_model.parameters.bias
+            @test bias isa CombinedRegressions && bias.transformation === identity
+            @test bias.regressions === regressions
+        end
+        #A CombinedRegressions keeps its form and its transformation
+        combined = CombinedRegressions([with_defaults, regression]; transformation=sum)
+        kept =
+            HierarchicalRegressionParameters((; bias=combined); default_priors).parameters.bias
+        @test kept.transformation === sum &&
+            kept.regressions === (ParameterRegression(Intercept(7)), regression)
+        @test CognitiveModeling.collect_values(kept, (1, 2)) == [1, 2]
+        #Regressions with names are given for the parameters of those names, also those of several names and combinations
+        without_names_of_parameters = HierarchicalRegressionParameters(
+            ParameterRegression(Intercept(); name=:scale),
+            ParameterRegression(Intercept(); name=(:left, :right)),
+            CombinedRegressions([regression, regression]; name=:bias);
+            default_priors,
+        )
+        @test CognitiveModeling.parameter_names(without_names_of_parameters) ===
+            (:scale, :left, :right, :bias)
+        @test without_names_of_parameters.parameters.right ===
+            ParameterRegression(Intercept(7); name=:right)
+        @test without_names_of_parameters.parameters.bias ===
+            CombinedRegressions([regression, regression]; name=:bias)
+
+        #A name that isn't the one it is given under, no name, and a name twice
+        @test_throws "HierarchicalRegressionParameters was given the regression of bias for the parameter scale. The name of a CombinedRegressions, which the left-hand side of a formula gives, must be the name it is given under." HierarchicalRegressionParameters((;
+            scale=CombinedRegressions([regression]; name=:bias)
+        ))
+        @test_throws "was given the regression of bias for the parameter scale." HierarchicalRegressionParameters((;
+            scale=fill(ParameterRegression(Intercept(1); name=:bias), 2)
+        ))
+        @test_throws "HierarchicalRegressionParameters was given a ParameterRegression without a name. Give it under the name of its parameter in a NamedTuple, as in (; bias = ParameterRegression(Intercept(Normal(0, 1)))), or give it the name itself, as in name = :bias, or by the left-hand side of a formula." HierarchicalRegressionParameters(
+            regression
+        )
+        @test_throws "was given a CombinedRegressions without a name." HierarchicalRegressionParameters(
+            ParameterRegression(Intercept(1); name=:scale),
+            CombinedRegressions([regression, regression]),
+        )
+        @test_throws "HierarchicalRegressionParameters was given more than one regression of left. Several regressions that give one parameter together are given in a CombinedRegressions." HierarchicalRegressionParameters(
+            ParameterRegression(Intercept(1); name=(:left, :right)),
+            ParameterRegression(Intercept(1); name=:left),
+        )
+        #The regressions of a combination are named in the errors as their variables are
+        @test_throws "The term age of the regression of bias[2] has no prior." HierarchicalRegressionParameters((;
+            bias=[regression, ParameterRegression(ContinuousPredictor(:age))]
+        ))
+        @test_throws "The term age of the regression of bias.right has no prior." HierarchicalRegressionParameters((;
+            bias=(; left=regression, right=ParameterRegression(ContinuousPredictor(:age)))
+        ))
+        @test_throws "The term age of the regression of bias.regressions[2] has no prior." HierarchicalRegressionParameters((;
+            bias=CombinedRegressions(
+                [regression, ParameterRegression(ContinuousPredictor(:age))];
+                transformation=DistributionFamily(Pair),
+            )
         ))
     end
 
@@ -664,7 +891,7 @@ end
         @test ParameterRegression(
             ContinuousPredictor(:sessions, 1); transformation=family
         ) isa ParameterRegression
-        @test_throws "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), but for probability it was given 1." HierarchicalRegressionParameters((;
+        @test_throws "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), or several which are combined, in a CombinedRegressions, a vector, a Tuple or a NamedTuple, but for probability it was given 1." HierarchicalRegressionParameters((;
             probability=1
         ))
         @test_throws MethodError HierarchicalRegressionParameters([1])
@@ -789,10 +1016,11 @@ end
             (:probability, :diagnosis_control),
             (:scale, :intercept),
         )
-        @test participant.coefficients_of_parameters === (;
+        @test participant.coefficients_of_regressions === (;
             probability=(; intercept=nothing, diagnosis_control=nothing),
             scale=(; intercept=nothing),
         )
+        @test participant.places_of_regressions === ((Val(:probability),), (Val(:scale),))
         @test participant.rows === (; probability=1:2, scale=3:3)
         @test participant.levels ===
             correlated.designs.probability.varying_effects.participant.levels
@@ -816,6 +1044,58 @@ end
         #A prior of another kind is kept as it is, for the inference backend
         @test prepare(; correlation_priors=(; participant=:prior_of_a_backend)).correlations.participant.prior ===
             :prior_of_a_backend
+    end
+
+    @testset "The regressions of a combination have a design each, and their varying effects are correlated with those of every regression" begin
+        sessions_info = grouped_sessions(REGRESSION_TABLE)
+        by_participant = VaryingEffects(:participant, Intercept(4))
+        prepared = CognitiveModeling.prepare_parameters_model(
+            HierarchicalRegressionParameters(
+                (;
+                    probability=ParameterRegression(Intercept(1), by_participant),
+                    rewards=[
+                        ParameterRegression(ContinuousPredictor(:age, 2), by_participant),
+                        ParameterRegression(Intercept(3)),
+                    ],
+                    bias=(;
+                        mean=ParameterRegression(Intercept(1), by_participant),
+                        sd=ParameterRegression(Intercept(1)),
+                    ),
+                    strategy=CombinedRegressions(
+                        (ParameterRegression(Intercept(1), by_participant),);
+                        transformation=DistributionFamily(Pair),
+                    ),
+                );
+                correlation_priors=(; participant=LKJCholeskyPrior(2.0)),
+            ),
+            sessions_info,
+        )
+        #The designs are in the form that a combination keeps its regressions in
+        designs = prepared.designs
+        @test keys(designs) === (:probability, :rewards, :bias, :strategy)
+        @test designs.rewards isa Tuple{Any,Any} &&
+            designs.bias isa NamedTuple{(:mean, :sd)} &&
+            designs.strategy isa Tuple{Any}
+        @test designs.rewards[1].design_columns == (; age=[30.0, 40.0, 50.0, 60.0])
+        @test designs.rewards[2].coefficient_priors === (; intercept=3)
+        #The varying effects of one name are correlated across all the regressions, each named as its variables are
+        participant = prepared.correlations.participant
+        @test participant.coefficient_paths === (
+            (:probability, :intercept),
+            (Symbol("rewards[1]"), :intercept),
+            (Symbol("bias.mean"), :intercept),
+            (Symbol("strategy.regressions[1]"), :intercept),
+        )
+        @test participant.places_of_regressions === (
+            (Val(:probability),),
+            (Val(:rewards), 1),
+            (Val(:bias), Val(:mean)),
+            (Val(:strategy), Val(:regressions), 1),
+        )
+        @test designs.probability.varying_effects.participant.correlated_rows === 1:1
+        @test designs.rewards[1].varying_effects.participant.correlated_rows === 2:2
+        @test designs.bias.mean.varying_effects.participant.correlated_rows === 3:3
+        @test designs.strategy[1].varying_effects.participant.correlated_rows === 4:4
     end
 
     @testset "A prior of correlations must be given for varying effects whose coefficients can be correlated, and only for them" begin

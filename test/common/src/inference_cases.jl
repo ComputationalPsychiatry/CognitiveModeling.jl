@@ -576,6 +576,13 @@ const COLUMNS_OF_SESSIONS = (;
 #Maps the real line to the values between 0 and 1, as a transformation of a learning rate
 to_unit_interval(x) = 1 / (1 + exp(-x))
 
+#Maps the outcomes of regressions of every option but the first, whose outcome is zero, to the probabilities of the options,
+#as a softmax does
+function probabilities_of_options(outcomes)
+    weights = exp.([0.0; outcomes])
+    return weights ./ sum(weights)
+end
+
 #A case of a full model of several sessions of a pair, with the parameter models and the keywords of full_model
 function full_model_case(
     name,
@@ -760,6 +767,49 @@ function full_model_cases(distributions; missing_values=true)
             ),
         ),
         case(
+            "Regressions combined into a vector, and into a distribution",
+            distributions;
+            pair=pair_named("VectorAttributes"),
+            missing_actions=((; ratings=(3,)), (;), (;)),
+            parameters_model=HierarchicalRegressionParameters(
+                (;
+                    #A learning rate of each option, whose varying intercepts of the participants are correlated between the options
+                    learning_rates=CombinedRegressions(
+                        fill(
+                            ParameterRegression(
+                                Intercept(normal(distributions, 0, 1)),
+                                ContinuousPredictor(:age, normal(distributions, 0, 1)),
+                                VaryingEffects(
+                                    :participant, Intercept(exponential(distributions, 1))
+                                ),
+                            ),
+                            3,
+                        );
+                        transformation=outcomes -> map(to_unit_interval, outcomes),
+                    ),
+                    #A noise around a mean which depends on the age, with a standard deviation which depends on the group
+                    noise=CombinedRegressions(
+                        (;
+                            mean=ParameterRegression(
+                                Intercept(normal(distributions, -1, 0.5)),
+                                ContinuousPredictor(:age, normal(distributions, 0, 0.5)),
+                            ),
+                            sd=ParameterRegression(
+                                Intercept(normal(distributions, -1, 0.5)),
+                                CategoricalPredictor(:group, normal(distributions, 0, 0.5));
+                                transformation=exp,
+                            ),
+                        );
+                        transformation=DistributionFamily(
+                            outcomes ->
+                                log_normal(distributions, outcomes.mean, outcomes.sd),
+                        ),
+                    ),
+                );
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            ),
+        ),
+        case(
             "Composite parameters",
             distributions;
             pair=baseline,
@@ -873,6 +923,39 @@ function full_model_cases(distributions; missing_values=true)
             parameters_model=(
                 IdenticalParameters((;
                     selection_probabilities=dirichlet(distributions, [1.0, 1.0])
+                )),
+                IndependentParameters((;
+                    learner__learning_rate=beta(distributions, 2, 2),
+                    learner__inverse_temperature=log_normal(distributions, 0, 0.5),
+                    reactive__inverse_temperature=log_normal(distributions, 0, 0.5),
+                )),
+            ),
+        ),
+        case(
+            "A selection of one of two models, whose probabilities a regression gives",
+            distributions;
+            pair=SELECTION_PAIR,
+            parameters_model=(
+                #The probabilities of each session, around those that depend on its age, with a regression for every model but the first
+                HierarchicalRegressionParameters((;
+                    selection_probabilities=CombinedRegressions(
+                        [
+                            ParameterRegression(
+                                Intercept(normal(distributions, 0, 1)),
+                                ContinuousPredictor(:age, normal(distributions, 0, 1)),
+                            ),
+                        ];
+                        transformation=DistributionFamily(
+                            (outcomes, concentration) -> dirichlet(
+                                distributions,
+                                concentration .* probabilities_of_options(outcomes),
+                            ),
+                            (;
+                                outcomes=RegressionOutcome(),
+                                concentration=log_normal(distributions, 1, 0.5),
+                            ),
+                        ),
+                    ),
                 )),
                 IndependentParameters((;
                     learner__learning_rate=beta(distributions, 2, 2),

@@ -1,6 +1,6 @@
 ### THE REGRESSION OF A PARAMETER WRITTEN AS A FORMULA ###
 
-#Translates a formula into the terms of a ParameterRegression, which is named by the left-hand side, with the columns that are categorical predictors as categorical_predictors names them or gives them, and the priors of the terms by their names. Terms that a formula can't express are given after it
+#Translates a formula into the terms of a ParameterRegression, which is named by the left-hand side, or has several names when it is a sum of names, with the columns that are categorical predictors as categorical_predictors names them or gives them, and the priors of the terms by their names. Terms that a formula can't express are given after it
 function CognitiveModeling.ParameterRegression(
     formula::FormulaTerm,
     terms...;
@@ -10,9 +10,9 @@ function CognitiveModeling.ParameterRegression(
     default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
     default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
 )
-    #The left-hand side names the parameter
-    parameter_name = read_parameter_name(formula.lhs)
-    description = "the formula of $parameter_name"
+    #The left-hand side names the parameter, or several
+    name = read_parameter_names(formula.lhs)
+    description = "the formula of $(name isa Symbol ? name : join(name, ", ", " and "))"
 
     #The categorical predictors under the names of their columns, which must be predictors of the formula
     right_hand_side = as_tuple_of_terms(formula.rhs)
@@ -32,28 +32,33 @@ function CognitiveModeling.ParameterRegression(
         transformation,
         default_priors,
         default_settings,
-        name=parameter_name,
+        name,
     )
 end
 
 ### READING THE FORMULA ###
 
 """
-    read_parameter_name(left_hand_side)
+    read_parameter_names(left_hand_side)
 
 Return the name of the parameter that a formula is the regression of, which is its
-left-hand side, a single name, such as `learning_rate` in
-`@formula(learning_rate ~ 1 + age)`. Anything else is an error. Used by the formula form of
-`ParameterRegression`.
+left-hand side, such as `learning_rate` in `@formula(learning_rate ~ 1 + age)`, or a tuple
+with the names of several joined by `+`, as in `@formula(left + right ~ 1 + age)`. Anything
+else is an error. Used by the formula form of `ParameterRegression`.
 """
-read_parameter_name(left_hand_side::Term) = left_hand_side.sym
-function read_parameter_name(left_hand_side)
+read_parameter_names(left_hand_side::Term) = left_hand_side.sym
+function read_parameter_names(left_hand_side::Tuple{Vararg{Term}})
+    return map(term -> term.sym, left_hand_side)
+end
+function read_parameter_names(left_hand_side)
     return throw(
         ArgumentError(
-            "The left-hand side of the formula of a ParameterRegression is the name of the parameter, as in @formula(learning_rate ~ 1 + age), but it is $left_hand_side.",
+            "The left-hand side of the formula of a ParameterRegression is the name of the parameter, as in @formula(learning_rate ~ 1 + age), or the names of several joined by +, as in @formula(left + right ~ 1 + age), but it is $(describe_left_hand_side(left_hand_side)).",
         ),
     )
 end
+describe_left_hand_side(left_hand_side) = string(left_hand_side)
+describe_left_hand_side(terms::Tuple) = join(terms, " + ")
 
 """
     as_tuple_of_terms(terms)

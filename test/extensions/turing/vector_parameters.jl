@@ -160,6 +160,81 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         end
     end
 
+    @testset "A vector for each session from a regression for every option but the first: HierarchicalRegressionParameters" begin
+        #The outcomes of the two regressions are 0.2 and -0.3 in S1 and S3, of group a, and 0.7 and 0.7 in S2, of group b
+        of_group = ParameterRegression(
+            Intercept(Normal(0, 1)), CategoricalPredictor(:group, Normal(0, 2))
+        )
+        coefficients = [(; intercept=0.2, group_b=0.5), (; intercept=-0.3, group_b=1.0)]
+        probabilities_by_hand = probabilities_with_reference.([
+            [0.2, -0.3], [0.7, 0.7], [0.2, -0.3]
+        ])
+        log_prior_of_coefficients =
+            sum(logpdf.(Normal(0, 1), [0.2, -0.3])) + sum(logpdf.(Normal(0, 2), [0.5, 1.0]))
+        model_with(transformation) = full_model(
+            TuringBackend(),
+            choice_sessions(),
+            HierarchicalRegressionParameters((;
+                choice_probabilities=CombinedRegressions(fill(of_group, 2); transformation)
+            )),
+        )
+
+        #The probabilities of each option are those of a softmax
+        model = model_with(probabilities_with_reference)
+        values = Dict(
+            @varname(parameters_model.choice_probabilities[1].coef) => coefficients[1],
+            @varname(parameters_model.choice_probabilities[2].coef) => coefficients[2],
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        parameters = returned(model, values).parameters_model_output.cognitive_parameters
+        @test parameters.choice_probabilities ≈ probabilities_by_hand
+        @test logjoint(model, values) ≈
+            log_prior_of_coefficients + choices_by_hand(probabilities_by_hand)
+
+        #Or each session has probabilities of its own, from a Dirichlet distribution around them
+        around_softmax(outcomes, concentration) =
+            Dirichlet(concentration .* probabilities_with_reference(outcomes))
+        model = model_with(
+            DistributionFamily(
+                around_softmax, (; outcomes=RegressionOutcome(), concentration=Gamma(2, 5))
+            ),
+        )
+        values = Dict(
+            @varname(parameters_model.choice_probabilities.regressions[1].coef) =>
+                coefficients[1],
+            @varname(parameters_model.choice_probabilities.regressions[2].coef) =>
+                coefficients[2],
+            @varname(parameters_model.choice_probabilities.family) => (; concentration=8.0),
+            @varname(parameters_model.choice_probabilities.sessions) =>
+                reduce(hcat, CHOICE_PROBABILITIES),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        parameters = returned(model, values).parameters_model_output.cognitive_parameters
+        @test parameters.choice_probabilities == CHOICE_PROBABILITIES
+        @test logjoint(model, values) ≈
+            log_prior_of_coefficients +
+              logpdf(Gamma(2, 5), 8.0) +
+              sum(
+                  logpdf(Dirichlet(8.0 .* around), p) for
+                  (around, p) in zip(probabilities_by_hand, CHOICE_PROBABILITIES)
+              ) +
+              choices_by_hand(CHOICE_PROBABILITIES)
+
+        #A fit is read by session, and its coefficients by the number of their regression
+        chain = sample(Xoshiro(1), model, NUTS(), 50; progress=false)
+        session_parameters = sampled_session_parameters(model, chain)
+        for id in (:S1, :S2, :S3)
+            draws = vec(session_parameters[@varname($id.choice_probabilities)])
+            @test all(draw -> length(draw) == 3 && sum(draw) ≈ 1, draws)
+        end
+        effects_of_group = [
+            draw.group_b for draw in
+            vec(chain[@varname(parameters_model.choice_probabilities.regressions[2].coef)])
+        ]
+        @test length(unique(effects_of_group)) > 1
+        @test size(predict_session_trajectories(model, chain)) == (50, 1)
+    end
+
     @testset "A vector parameter beside a number, each with its own parameter model: CompositeParameters" begin
         parameters_model = CompositeParameters(
             IndependentParameters((; choice_probabilities=Dirichlet(ones(3)))),

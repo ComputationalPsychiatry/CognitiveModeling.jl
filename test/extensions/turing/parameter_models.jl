@@ -904,13 +904,13 @@ end
                 fixed_parameters=(; inverse_temperature=2.0),
             ),
         )
-        @test_throws "The transformation of a ParameterRegression gave a distribution for each session, such as" evaluate(
+        @test_throws "The transformation of a parameter's regression gave a distribution for each session, such as" evaluate(
             BernoulliLogit
         )
         @test_throws "is given in a DistributionFamily, as in transformation = DistributionFamily(BernoulliLogit)." evaluate(
             outcome -> Normal(outcome, 1)
         )
-        @test_throws "The transformation of a ParameterRegression gave a Turing.jl model for each session. A Turing.jl model which gives the values of the sessions is given in a RegressionSubmodel, as in transformation = RegressionSubmodel(my_model), and takes the outcomes of all sessions." evaluate(
+        @test_throws "The transformation of a parameter's regression gave a Turing.jl model for each session. A Turing.jl model which gives the values of the sessions is given in a RegressionSubmodel, as in transformation = RegressionSubmodel(my_model), and takes the outcomes of all sessions." evaluate(
             normal_around_outcomes
         )
         @test_throws "A RegressionSubmodel takes a function which makes a Turing.jl model of the outcomes of the sessions, such as one written with @model, but its function returned a value of type Vector{Float64}. A function of the outcome of each session is given as the transformation itself, and one of the outcomes of all sessions can be written with @model without any ~." evaluate(
@@ -1408,6 +1408,287 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
     end
 end
 
+## Several regressions combined into one parameter ##
+
+#A Turing.jl model for a RegressionSubmodel of two regressions: the values of each session from a multivariate normal distribution around their outcomes, sampled non-centered
+Turing.@model function correlated_around_outcomes(outcomes)
+    correlation ~ LKJCholesky(2, 2.0)
+    sd ~ filldist(Exponential(1), 2)
+    deviation_z ~ filldist(Normal(), 2, length(outcomes))
+    deviations = (sd .* correlation.L) * deviation_z
+    return [outcomes[session] .+ deviations[:, session] for session in eachindex(outcomes)]
+end
+
+#The probabilities of options, from the outcomes of a regression for each but the first, whose outcome is zero
+function probabilities_with_reference(outcomes)
+    weights = exp.([0.0; outcomes])
+    return weights ./ sum(weights)
+end
+
+@testset "Combined regressions" begin
+    sessions_info = sessions_for_test(
+        WithDefaultParameters(DistributionsJl()),
+        REGRESSION_FULL_TABLE;
+        impute_missing_actions=false,
+    )
+    #Two regressions of their own, whose outcomes for S1, S2 and S3, which are of age 20, 30 and 40, are those below at the coefficients given with them
+    of_age = ParameterRegression(
+        Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.05))
+    )
+    of_intercept = ParameterRegression(Intercept(Normal(0, 2)); transformation=exp)
+    coefficients_of_age = (; intercept=0.5, age=-0.01)
+    coefficients_of_intercept = (; intercept=0.2)
+    values_of_age = 0.5 .- 0.01 .* [20, 30, 40]
+    value_of_intercept = exp(0.2)
+    log_prior_of_coefficients =
+        logpdf(Normal(0, 1), 0.5) +
+        logpdf(Normal(0, 0.05), -0.01) +
+        logpdf(Normal(0, 2), 0.2)
+
+    @testset "Without a transformation, the values of a session are in the form that the regressions are given in, each with its variables under its number or its name" begin
+        combined = HierarchicalRegressionParameters((;
+            from_vector=[of_age, of_intercept],
+            from_tuple=(of_age, of_intercept),
+            from_named_tuple=(; left=of_age, right=of_intercept),
+            on_its_own=of_age,
+        ))
+        model = prepared_turing_model(combined, sessions_info)
+        given = Dict(
+            @varname(from_vector[1].coef) => coefficients_of_age,
+            @varname(from_vector[2].coef) => coefficients_of_intercept,
+            @varname(from_tuple[1].coef) => coefficients_of_age,
+            @varname(from_tuple[2].coef) => coefficients_of_intercept,
+            @varname(from_named_tuple.left.coef) => coefficients_of_age,
+            @varname(from_named_tuple.right.coef) => coefficients_of_intercept,
+            @varname(on_its_own.coef) => coefficients_of_age,
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        parameters = returned(model, given).cognitive_parameters
+        #Each regression applies the transformation of its own first
+        @test parameters.from_vector ≈
+            [[value, value_of_intercept] for value in values_of_age]
+        @test parameters.from_tuple isa Vector{Tuple{Float64,Float64}}
+        @test collect.(parameters.from_tuple) ≈ parameters.from_vector
+        @test parameters.from_named_tuple isa
+            Vector{@NamedTuple{left::Float64,right::Float64}}
+        @test collect.(values.(parameters.from_named_tuple)) ≈ parameters.from_vector
+        @test parameters.on_its_own ≈ values_of_age
+        @test logjoint(model, given) ≈
+            3 * log_prior_of_coefficients +
+              logpdf(Normal(0, 1), 0.5) +
+              logpdf(Normal(0, 0.05), -0.01)
+    end
+
+    @testset "A function takes the values of a session together" begin
+        combined = HierarchicalRegressionParameters((;
+            probabilities=CombinedRegressions(
+                [of_age, of_intercept]; transformation=probabilities_with_reference
+            ),
+            total=CombinedRegressions(
+                (; left=of_age, right=of_intercept);
+                transformation=outcomes -> outcomes.left + outcomes.right,
+            ),
+        ))
+        model = prepared_turing_model(combined, sessions_info)
+        given = Dict(
+            @varname(probabilities[1].coef) => coefficients_of_age,
+            @varname(probabilities[2].coef) => coefficients_of_intercept,
+            @varname(total.left.coef) => coefficients_of_age,
+            @varname(total.right.coef) => coefficients_of_intercept,
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        parameters = returned(model, given).cognitive_parameters
+        @test parameters.probabilities ≈ [
+            probabilities_with_reference([value, value_of_intercept]) for
+            value in values_of_age
+        ]
+        @test all(probabilities -> sum(probabilities) ≈ 1, parameters.probabilities)
+        @test parameters.total ≈ values_of_age .+ value_of_intercept
+    end
+
+    @testset "A DistributionFamily has the values of a session as its outcome: a distributional regression, and one of vectors with another parameter" begin
+        combined = HierarchicalRegressionParameters((;
+            #The mean and the standard deviation of a normal distribution from a regression each
+            bias=CombinedRegressions(
+                (; mean=of_age, sd=of_intercept);
+                transformation=DistributionFamily(
+                    outcomes -> Normal(outcomes.mean, outcomes.sd)
+                ),
+            ),
+            #The probabilities of three options around those of the regressions. Its variables are named beside those of the regressions, whose numbers are under regressions then, since one name can't have both
+            probabilities=CombinedRegressions(
+                [of_age, of_intercept];
+                transformation=DistributionFamily(
+                    (outcomes, concentration) ->
+                        Dirichlet(concentration .* probabilities_with_reference(outcomes)),
+                    (; outcomes=RegressionOutcome(), concentration=Gamma(2, 2)),
+                ),
+            ),
+            #Which of three strategies a session uses, a discrete parameter
+            strategy=CombinedRegressions(
+                (of_age, of_intercept);
+                transformation=DistributionFamily(
+                    outcomes -> Categorical(probabilities_with_reference(collect(outcomes)))
+                ),
+            ),
+        ))
+        model = prepared_turing_model(combined, sessions_info)
+        sampled_probabilities = [0.6 0.2 0.3; 0.3 0.2 0.5; 0.1 0.6 0.2]
+        given = Dict(
+            @varname(bias.mean.coef) => coefficients_of_age,
+            @varname(bias.sd.coef) => coefficients_of_intercept,
+            @varname(bias.sessions) => [0.4, -1.0, 0.1],
+            @varname(probabilities.regressions[1].coef) => coefficients_of_age,
+            @varname(probabilities.regressions[2].coef) => coefficients_of_intercept,
+            @varname(probabilities.family) => (; concentration=5.0),
+            @varname(probabilities.sessions) => sampled_probabilities,
+            @varname(strategy.regressions[1].coef) => coefficients_of_age,
+            @varname(strategy.regressions[2].coef) => coefficients_of_intercept,
+            @varname(strategy.sessions) => [1, 3, 2],
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        #Each session gets the vector of its own from a distribution of vectors
+        parameters = returned(model, given).cognitive_parameters
+        @test parameters == (;
+            bias=[0.4, -1.0, 0.1],
+            probabilities=[[0.6, 0.3, 0.1], [0.2, 0.2, 0.6], [0.3, 0.5, 0.2]],
+            strategy=[1, 3, 2],
+        )
+        probabilities_of_sessions = [
+            probabilities_with_reference([value, value_of_intercept]) for
+            value in values_of_age
+        ]
+        @test logjoint(model, given) ≈
+            3 * log_prior_of_coefficients +
+              sum(logpdf.(Normal.(values_of_age, value_of_intercept), [0.4, -1.0, 0.1])) +
+              logpdf(Gamma(2, 2), 5.0) +
+              sum(
+                  logpdf(
+                      Dirichlet(5.0 .* probabilities_of_sessions[session]),
+                      sampled_probabilities[:, session],
+                  ) for session in 1:3
+              ) +
+              sum(
+                  log(probabilities_of_sessions[session][(1, 3, 2)[session]]) for
+                  session in 1:3
+              )
+    end
+
+    @testset "A RegressionSubmodel takes a vector with the values of each session" begin
+        combined = HierarchicalRegressionParameters((;
+            rewards=CombinedRegressions(
+                [of_age, of_intercept];
+                transformation=RegressionSubmodel(correlated_around_outcomes),
+            ),
+            #One that samples nothing, and takes the outcomes of all sessions
+            bias=CombinedRegressions(
+                (; left=of_age, right=of_intercept);
+                transformation=RegressionSubmodel(
+                    outcomes -> difference_from_mean(map(sum, outcomes))
+                ),
+            ),
+        ))
+        model = prepared_turing_model(combined, sessions_info)
+        factor = cholesky_factor([1.0 0.4; 0.4 1.0])
+        deviation_z = [0.1 -0.2 0.3; 0.5 0.4 -0.6]
+        given = Dict(
+            @varname(rewards.regressions[1].coef) => coefficients_of_age,
+            @varname(rewards.regressions[2].coef) => coefficients_of_intercept,
+            @varname(rewards.submodel.correlation) => factor,
+            @varname(rewards.submodel.sd) => [0.5, 2.0],
+            @varname(rewards.submodel.deviation_z) => deviation_z,
+            @varname(bias.left.coef) => coefficients_of_age,
+            @varname(bias.right.coef) => coefficients_of_intercept,
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        parameters = returned(model, given).cognitive_parameters
+        @test parameters.rewards ≈ [
+            [values_of_age[session], value_of_intercept] .+
+            [0.5, 2.0] .* (factor.L * deviation_z[:, session]) for session in 1:3
+        ]
+        @test parameters.bias ≈ values_of_age .- sum(values_of_age) / 3 atol = 1e-12
+        @test logjoint(model, given) ≈
+            2 * log_prior_of_coefficients +
+              logpdf(LKJCholesky(2, 2.0), factor) +
+              sum(logpdf.(Exponential(1), [0.5, 2.0])) +
+              sum(logpdf.(Normal(), deviation_z))
+    end
+
+    @testset "Varying effects of one name are correlated across the regressions of a combination and of other parameters" begin
+        with_participant(sd_prior) = ParameterRegression(
+            Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(sd_prior))
+        )
+        combined = HierarchicalRegressionParameters(
+            (;
+                bias=with_participant(Exponential(1)),
+                rewards=fill(with_participant(Exponential(2)), 2),
+            );
+            correlation_priors=(; participant=LKJCholeskyPrior(2.0)),
+        )
+        model = prepared_turing_model(combined, sessions_info)
+        factor = cholesky_factor(CORRELATION_OF_THREE)
+        standard_normals = [0.3 -0.5; 1.0 0.2; -0.4 0.7]
+        given = Dict(
+            @varname(varying_effects.participant.correlation) => factor,
+            @varname(bias.coef) => (; intercept=0.1),
+            @varname(bias.participant.intercept.sd) => 0.5,
+            @varname(bias.participant.intercept.deviation_z) => standard_normals[1, :],
+            @varname(rewards[1].coef) => (; intercept=0.2),
+            @varname(rewards[1].participant.intercept.sd) => 1.5,
+            @varname(rewards[1].participant.intercept.deviation_z) =>
+                standard_normals[2, :],
+            @varname(rewards[2].coef) => (; intercept=0.3),
+            @varname(rewards[2].participant.intercept.sd) => 2.5,
+            @varname(rewards[2].participant.intercept.deviation_z) =>
+                standard_normals[3, :],
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        #The participants of S1, S2 and S3 are P1, P2 and P1
+        correlated = (factor.L * standard_normals)[:, [1, 2, 1]]
+        parameters = returned(model, given).cognitive_parameters
+        @test parameters.bias ≈ 0.1 .+ 0.5 .* correlated[1, :]
+        @test parameters.rewards ≈
+            [[0.2, 0.3] .+ [1.5, 2.5] .* correlated[2:3, session] for session in 1:3]
+        @test logjoint(model, given) ≈
+            logpdf(LKJCholesky(3, 2.0), factor) +
+              sum(logpdf.(Normal(), standard_normals)) +
+              sum(logpdf.(Normal(0, 1), [0.1, 0.2, 0.3])) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Exponential(2), [1.5, 2.5]))
+    end
+
+    @testset "A combination can be a part of a composite, and the full model fits a parameter that it gives" begin
+        #The inverse temperature from the sum of two regressions, beside a learning rate of another part
+        parameters_model = CompositeParameters(
+            IndependentParameters((; learning_rate=Beta(2, 2)));
+            temperatures=HierarchicalRegressionParameters((;
+                inverse_temperature=CombinedRegressions(
+                    (; baseline=of_intercept, change=of_age);
+                    transformation=outcomes -> outcomes.baseline * exp(outcomes.change),
+                )
+            )),
+        )
+        model = full_model(TuringBackend(), sessions_info, parameters_model)
+        given = Dict(
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.temperatures.inverse_temperature.baseline.coef) =>
+                coefficients_of_intercept,
+            @varname(parameters_model.temperatures.inverse_temperature.change.coef) =>
+                coefficients_of_age,
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        inverse_temperatures = value_of_intercept .* exp.(values_of_age)
+        @test returned(model, given).parameters_model_output.cognitive_parameters.inverse_temperature ≈
+            inverse_temperatures
+        @test logjoint(model, given) ≈
+            sum(logpdf.(Beta(2, 2), [0.2, 0.3, 0.4])) +
+              log_prior_of_coefficients +
+              sessions_by_hand(FULL_TABLE, [0.2, 0.3, 0.4], inverse_temperatures)
+        chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
+        @test size(chain, 1) == 20
+    end
+end
+
 ## The compiler follows the Turing.jl model of each kind of parameter model ##
 
 #What JET.jl reports along one evaluation of the log density of a Turing.jl model, in the package and its extension: the calls whose method the compiler can't tell beforehand, and the variables whose type it doesn't know
@@ -1499,6 +1780,37 @@ end
         "HierarchicalRegressionParameters with correlated varying effects" =>
             regressions_of_participants(;
                 correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+            ),
+        #Several combinations, of every form and with every kind of transformation, whose regressions have correlated varying effects
+        "HierarchicalRegressionParameters with combined regressions" =>
+            HierarchicalRegressionParameters(
+                (;
+                    from_vector=fill(regression_of_learning_rate, 3),
+                    from_tuple=CombinedRegressions(
+                        (
+                            regression_of_learning_rate,
+                            ParameterRegression(Intercept(Normal(0, 1))),
+                        );
+                        transformation=sum,
+                    ),
+                    from_named_tuple=CombinedRegressions(
+                        (;
+                            mean=regression_of_learning_rate,
+                            sd=ParameterRegression(
+                                Intercept(Normal(0, 1)); transformation=exp
+                            ),
+                        );
+                        transformation=DistributionFamily(
+                            outcomes -> Normal(outcomes.mean, outcomes.sd)
+                        ),
+                    ),
+                    from_submodel=CombinedRegressions(
+                        fill(ParameterRegression(Intercept(Normal(0, 1))), 2);
+                        transformation=RegressionSubmodel(correlated_around_outcomes),
+                    ),
+                    on_its_own=regression_of_learning_rate,
+                );
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
             ),
     ]
     @testset "$name" for (name, parameters_model) in parameter_models
