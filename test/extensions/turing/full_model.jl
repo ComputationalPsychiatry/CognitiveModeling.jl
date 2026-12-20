@@ -561,6 +561,59 @@ end
               logpdf(MvNormal(0.8 .* last_expected_rewards, 1.0), [0.4, 0.6, 0.5])
     end
 
+    @testset "It can be conditioned on its parameters and on the variables of its downstream model by their names, and then samples the others" begin
+        sessions_info = sessions_for_test(;
+            impute_missing_actions=false,
+            save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+        )
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=MeasurementRegression([0.4, 0.6, 0.5]),
+        )
+        learning_rates =
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4]
+        inverse_temperatures =
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0]
+        slope = @varname(downstream_model.slope) => 0.8
+        log_density = logjoint(model, Dict(learning_rates, inverse_temperatures, slope))
+        #Conditioned on the learning rates, every sample has them, and the chain has the other variables
+        given_learning_rates = condition(model, learning_rates)
+        @test logjoint(given_learning_rates, Dict(inverse_temperatures, slope)) ≈
+            log_density
+        chain = sample(Xoshiro(1), given_learning_rates, NUTS(), 20; progress=false)
+        @test Set(Turing.FlexiChains.parameters(chain)) ==
+            Set([first(inverse_temperatures), first(slope)])
+        parameters = sampled_session_parameters(given_learning_rates, chain)
+        @test all(==(0.2), parameters[@varname(S1.learning_rate)])
+        @test all(==(0.4), parameters[@varname(S3.learning_rate)])
+        #Conditioned on the slope of the downstream model, with | as Turing.jl writes it too
+        given_slope = model | (slope,)
+        @test logjoint(given_slope, Dict(learning_rates, inverse_temperatures)) ≈
+            log_density
+        chain = sample(Xoshiro(1), given_slope, NUTS(), 20; progress=false)
+        @test Set(Turing.FlexiChains.parameters(chain)) ==
+            Set([first(learning_rates), first(inverse_temperatures)])
+        @test all(
+            returned_value -> returned_value.downstream_values == 0.8,
+            returned(given_slope, chain),
+        )
+        #Conditioned on both, where the mode of the inverse temperatures can be found too
+        given_both = model | (learning_rates, slope)
+        @test logjoint(given_both, Dict(inverse_temperatures)) ≈ log_density
+        mode = maximum_a_posteriori(Xoshiro(1), given_both)
+        @test collect(keys(mode.params)) == [first(inverse_temperatures)]
+        #A value for a part of a variable is left out, and the whole variable is sampled, as the docstring of full_model says
+        given_one_session = @test_logs match_mode = :any condition(
+            model, @varname(parameters_model.learning_rate.sessions[2]) => 0.3
+        )
+        @test first(learning_rates) in keys(rand(Xoshiro(1), given_one_session))
+        @test logjoint(
+            given_one_session, Dict(learning_rates, inverse_temperatures, slope)
+        ) ≈ log_density
+    end
+
     @testset "A parameter model of one's own gives the parameters in the same form" begin
         sessions_info = sessions_for_test(; impute_missing_actions=false)
         model = full_model(TuringBackend(), sessions_info, SharedLearningRate())

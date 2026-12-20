@@ -18,7 +18,7 @@ function CognitiveModeling.full_model(
     return CognitiveModeling.turing_full_model(
         prepared.sessions_info,
         prepared.parameters_model;
-        downstream_model=prepared.downstream_model,
+        prepared_downstream_model=prepared.downstream_model,
         parallelization,
     )
 end

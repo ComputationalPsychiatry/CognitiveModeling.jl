@@ -1,24 +1,24 @@
 ### MODEL OF THE FULL MODEL ###
 
-#The Turing.jl model of a full model, from the parts that full_model prepared, outside this model's body, with the variables of the parameter model under parameters_model and those of the downstream model under downstream_model. Its docstring is in the package, beside full_model
+#The Turing.jl model of a full model, from the parts that full_model prepared, outside this model's body, with the variables of the parameter model under parameters_model and those of the downstream model under downstream_model. Turing.jl doesn't sample a model that is conditioned on a variable whose name starts with the name of one of its arguments, so no argument has one of those two names. Its docstring is in the package, beside full_model
 Turing.@model function CognitiveModeling.turing_full_model(
     sessions_info::MultipleSessionsInfo,
-    parameters_model;
-    downstream_model=NoDownstreamModel(),
+    prepared_parameters_model;
+    prepared_downstream_model=NoDownstreamModel(),
     parallelization=SerialSessions(),
 )
 
     #Give or sample the parameters of every session, for the cognitive model and for the environment, with the variables under parameters_model
     parameters_model_output ~ to_submodel(
         prefix(
-            turing_parameters_model(parameters_model, sessions_info),
+            turing_parameters_model(prepared_parameters_model, sessions_info),
             @varname(parameters_model),
         ),
         false,
     )
 
     #The parameter model gives a ParametersModelOutput, which has the parameters of the cognitive model and those of the environment apart, with a value of each for every session, and what else it computed, and which the full model returns
-    check_is_parameters_model_output(parameters_model_output, parameters_model)
+    check_is_parameters_model_output(parameters_model_output, prepared_parameters_model)
     check_values_for_every_session(parameters_model_output, n_sessions(sessions_info))
     cognitive_parameters = parameters_model_output.cognitive_parameters
     environment_parameters = parameters_model_output.environment_parameters
@@ -43,7 +43,10 @@ Turing.@model function CognitiveModeling.turing_full_model(
     downstream_values ~ to_submodel(
         prefix(
             turing_downstream_model(
-                downstream_model, sessions_info, parameters_model_output, saved_trajectories
+                prepared_downstream_model,
+                sessions_info,
+                parameters_model_output,
+                saved_trajectories,
             ),
             @varname(downstream_model),
         ),

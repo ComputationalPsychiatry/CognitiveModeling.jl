@@ -143,7 +143,7 @@ function with_session_info(
             args,
             (;
                 sessions_info=include_environments_if_estimated(
-                    args.parameters_model, change(args.sessions_info)
+                    args.prepared_parameters_model, change(args.sessions_info)
                 ),
             ),
         )
@@ -206,7 +206,7 @@ function CognitiveModeling.sampled_parameters_model(
         nothing
     end
     return CognitiveModeling.variables_of_parameters_model(
-        chain, model.args.parameters_model, additional_outputs
+        chain, model.args.prepared_parameters_model, additional_outputs
     )
 end
 
@@ -244,7 +244,7 @@ function CognitiveModeling.sampled_downstream_model(
 )
     check_is_full_model(model, "sampled_downstream_model")
     return CognitiveModeling.variables_of_downstream_model(
-        chain, model.defaults.downstream_model
+        chain, model.defaults.prepared_downstream_model
     )
 end
 
