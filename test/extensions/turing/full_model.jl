@@ -118,6 +118,24 @@ Turing.@model function CognitiveModeling.turing_downstream_model(
     return noise
 end
 
+#A downstream model which counts how often it runs, and scores a measurement around the mean of what it reads from the trajectories of each session, such as a state that the sessions save
+struct CountsItsRuns{F} <: AbstractDownstreamModel
+    runs::Base.RefValue{Int}
+    read_value::F
+end
+Turing.@model function CognitiveModeling.turing_downstream_model(
+    downstream_model::CountsItsRuns,
+    sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
+)
+    downstream_model.runs[] += 1
+    values_of_sessions = map(downstream_model.read_value, saved_trajectories)
+    noise ~ Exponential(1)
+    0.5 ~ Normal(sum(values_of_sessions) / length(values_of_sessions), noise)
+    return values_of_sessions
+end
+
 #An environment which gives a reward around a mean which is a parameter, so that the rewards in the data inform the mean
 struct RewardsAroundMean <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(

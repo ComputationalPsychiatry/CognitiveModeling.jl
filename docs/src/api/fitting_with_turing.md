@@ -55,11 +55,11 @@ downstream_variables = sampled_downstream_model(model, chain)
 [`multiple_sessions_model`](@ref) or [`session_model`](@ref) whose cognitive model or
 environment is a [`ModelSelection`](@ref), and the `FlexiChain` that `sample` gives for it.
 It reruns the model on every sample of the chain with sessions that save the state which the
-posterior is read from, so the sessions of the fit don't need to save anything. When both
-are selections, it gives the probabilities of each under `cognitive_model` and
-`environment`. A model of one's own around the sessions gives it the values that
-`returned(model, chain)` gives instead, with the session info, whose sessions must then save
-that state.
+posterior is read from, without the downstream model, so the sessions of the fit don't need
+to save anything. When both are selections, it gives the probabilities of each under
+`cognitive_model` and `environment`. A model of one's own around the sessions gives it the
+values that `returned(model, chain)` gives instead, with the session info, whose sessions
+must then save that state.
 
 The selected model of a selection which a fit samples, with [`SampledFitting`](@ref), is a
 discrete variable of each session, as in `sessions[2].initial_state.selected_model`, or of

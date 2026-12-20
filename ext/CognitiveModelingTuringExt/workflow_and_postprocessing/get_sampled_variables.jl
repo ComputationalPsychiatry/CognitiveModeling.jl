@@ -8,12 +8,14 @@ function CognitiveModeling.sampled_session_trajectories(
     save_environment_trajectories::SaveTrajectories=SaveTrajectories(),
     with_initial_timestep::Bool=true,
 )
-    saving_model = with_session_info(
-        model,
-        info -> with_save_trajectories(
-            info, save_cognitive_trajectories, save_environment_trajectories
+    saving_model = without_downstream_model(
+        with_session_info(
+            model,
+            info -> with_save_trajectories(
+                info, save_cognitive_trajectories, save_environment_trajectories
+            ),
+            "sampled_session_trajectories",
         ),
-        "sampled_session_trajectories",
     )
     returned_values = returned(saving_model, chain)
     numbering = sample_numbering(chain)
@@ -29,7 +31,7 @@ function CognitiveModeling.sampled_session_trajectories(
     end
 end
 
-#Reruns a full model, several sessions or a single session on every sample of the chain, and makes a chain of the parameters each session was given
+#Reruns a full model without its downstream model, several sessions or a single session on every sample of the chain, and makes a chain of the parameters each session was given
 function CognitiveModeling.sampled_session_parameters(
     model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
 )
@@ -41,7 +43,7 @@ function CognitiveModeling.sampled_session_parameters(
             ),
         )
     end
-    returned_values = returned(model, chain)
+    returned_values = returned(without_downstream_model(model), chain)
     numbering = sample_numbering(chain)
     session_info = info_of(model)
     if session_info isa SessionInfo
@@ -51,7 +53,7 @@ function CognitiveModeling.sampled_session_parameters(
     end
 end
 
-#Makes a copy of the model whose sessions save the state that the posterior of each selection of models is read from, reruns it on every sample of the chain, and reads the posterior from what the sessions saved
+#Makes a copy of the model whose sessions save the state that the posterior of each selection of models is read from, without its downstream model, reruns it on every sample of the chain, and reads the posterior from what the sessions saved
 function CognitiveModeling.model_selection_posterior(
     model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
 )
@@ -63,8 +65,8 @@ function CognitiveModeling.model_selection_posterior(
             ),
         )
     end
-    saving_model = with_session_info(
-        model, with_selection_states_saved, "model_selection_posterior"
+    saving_model = without_downstream_model(
+        with_session_info(model, with_selection_states_saved, "model_selection_posterior")
     )
     return model_selection_posterior(returned(saving_model, chain), info_of(saving_model))
 end
@@ -159,6 +161,25 @@ function with_session_info(
     )
 end
 
+#The functions that read or simulate a fit again run the model for what the parameter model and the sessions give, which the downstream model comes after, so it is left out: it would run for nothing, and throw when it reads a state that the sessions of the copy don't save
+"""
+    without_downstream_model(model)
+
+Return a copy of `model`, a Turing.jl model made by `turing_full_model`, with
+[`NoDownstreamModel`](@ref) in the place of its downstream model, and everything else the
+same, also whether it is marked thread-safe, or `model` itself when it is made by
+`turing_multiple_behavioral_sessions` or `turing_behavioral_session`, which have none. Used
+by `sampled_session_trajectories`, `sampled_session_parameters`,
+`model_selection_posterior`, `predict_session_trajectories` and `sampled_parameters_model`.
+"""
+function without_downstream_model(
+    model::DynamicPPL.Model{F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
+) where {F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
+    model.f === CognitiveModeling.turing_full_model || return model
+    defaults = merge(model.defaults, (; prepared_downstream_model=NoDownstreamModel()))
+    return DynamicPPL.Model{Threaded,missings}(model.f, model.args, defaults, model.context)
+end
+
 """
     info_of(model)
 
@@ -215,9 +236,10 @@ end
 
 Return what the parameter model of `model`, a Turing.jl model made by `turing_full_model`,
 computed beside the parameters, for every sample of `chain`, the `additional_output` of the
-`parameters_model_output` that the model returns, or `nothing` when it computed nothing else. The model is first rerun on
-one sample, which says whether there is anything to read, and only then on every sample.
-Used by `sampled_parameters_model`.
+`parameters_model_output` that the model returns, or `nothing` when it computed nothing else.
+The model is rerun without its downstream model, first on one sample, which says whether
+there is anything to read, and only then on every sample. Used by
+`sampled_parameters_model`.
 """
 function additional_outputs_of_samples(
     model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
@@ -225,16 +247,19 @@ function additional_outputs_of_samples(
     #A chain without samples has nothing to read
     isempty(Turing.FlexiChains.iter_indices(chain)) && return nothing
 
+    #The downstream model comes after the parameter model, so what that computed is the same without it
+    model_without_downstream = without_downstream_model(model)
+
     #Rerun the model on the first sample, which says whether the parameter model computed anything else
     first_sample = chain[iter = 1:1, chain = 1:1]
-    first_returned_value = first(returned(model, first_sample))
+    first_returned_value = first(returned(model_without_downstream, first_sample))
     isempty(first_returned_value.parameters_model_output.additional_output) &&
         return nothing
 
     #Rerun it on every sample, and take what the parameter model computed in each
     return map(
         returned_value -> returned_value.parameters_model_output.additional_output,
-        returned(model, chain),
+        returned(model_without_downstream, chain),
     )
 end
 

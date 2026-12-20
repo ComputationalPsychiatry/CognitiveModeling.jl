@@ -65,12 +65,12 @@ where they didn't, its trajectories end before the timestep on which they turned
 
 The third form takes one of the three models and a chain sampled from it, a `FlexiChain`. It
 runs a copy of the model whose sessions save what the two `SaveTrajectories` select on every
-sample, and makes the chain of the returned values, numbered as `chain` is. A fit is fastest
-when its sessions save nothing, and their trajectories are then read afterwards in this way.
-Selecting anything in `save_environment_trajectories` makes every session run its
-environment, see [`SessionInfo`](@ref). Each inference backend has a method of this form for
-its own models, which needs its package to be loaded, and its documentation says which
-models it takes.
+sample, without the downstream model of a full model, and makes the chain of the returned
+values, numbered as `chain` is. A fit is fastest when its sessions save nothing, and their
+trajectories are then read afterwards in this way. Selecting anything in
+`save_environment_trajectories` makes every session run its environment, see
+[`SessionInfo`](@ref). Each inference backend has a method of this form for its own models,
+which needs its package to be loaded, and its documentation says which models it takes.
 
 # Examples
 ```julia
@@ -110,10 +110,10 @@ one value for every session from [`IdenticalParameters`](@ref), and values from
 [`FixedParameters`](@ref) that were never sampled. A model of one's own around the model of
 several sessions or of a single session gives the parameters it passed to the sessions, such
 as transformations of its variables, when it returns what they return. The third form takes
-one of the three models and a chain sampled from it, a `FlexiChain`, and numbers the samples
-as the chain does, with a method of each inference backend for its own models. It merges
-with the chain of [`sampled_session_trajectories`](@ref), which has the same samples, with
-`merge`.
+one of the three models and a chain sampled from it, a `FlexiChain`, runs the model on every
+sample, without the downstream model of a full model, and numbers the samples as the chain
+does, with a method of each inference backend for its own models. It merges with the chain
+of [`sampled_session_trajectories`](@ref), which has the same samples, with `merge`.
 
 # Examples
 ```julia
@@ -137,9 +137,9 @@ the full model `model`. They are named as the parameter model names them, such a
 When the parameter model computes something beside the parameters, the `additional_output`
 of its [`ParametersModelOutput`](@ref), the chain has a variable for each of its entries
 too, under `additional_output`, as in `additional_output.predicted_learning_rate`, with
-whatever the entry holds. They are read by running the model again on every sample, and
-`with_additional_output = false` leaves them out. A parameter model that computes nothing
-else, as those that come with the package, adds nothing.
+whatever the entry holds. They are read by running the model again on every sample, without
+its downstream model, and `with_additional_output = false` leaves them out. A parameter
+model that computes nothing else, as those that come with the package, adds nothing.
 
 A full model whose parameter model samples nothing, such as [`FixedParameters`](@ref), and
 adds nothing, is an error. The chain has the values of the variables only, without the

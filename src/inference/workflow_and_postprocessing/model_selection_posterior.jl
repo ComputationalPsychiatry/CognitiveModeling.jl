@@ -25,7 +25,8 @@ backend's model of the fitted sessions returned for that sample, as for
 [`sampled_session_parameters`](@ref): the full model or the model of several sessions, given
 with their `MultipleSessionsInfo`, or the model of a single session, given with its
 `SessionInfo`. The third form takes one of those models and a chain sampled from it, with a
-method of each inference backend for its own models, which saves the state itself.
+method of each inference backend for its own models, which saves the state itself and runs
+the model without the downstream model of a full model.
 
 With several sessions, the probabilities are a table, a `NamedTuple` with a vector for each
 column: `session_id` has the data identifier of each session, and the column under the name

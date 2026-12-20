@@ -178,6 +178,37 @@
         )
     end
 
+    @testset "The downstream model of a full model doesn't run, so that it can read a state that the simulated sessions don't save" begin
+        #The downstream model reads the last expected reward of each session, which the sessions of the fit save
+        saving = sessions_for_test(;
+            impute_missing_actions=false,
+            save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+        )
+        runs = Ref(0)
+        with_downstream = full_model(
+            TuringBackend(),
+            saving,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=CountsItsRuns(
+                runs, saved -> saved.states[end].expected_reward
+            ),
+        )
+        fitted = sample(Xoshiro(1), with_downstream, NUTS(), 20; progress=false)
+        runs[] = 0
+        #The simulated choices are those of the same model without a downstream model, with the same random numbers
+        choices = SaveTrajectories(; outputs=:choice)
+        simulated = @test_logs match_mode = :any predict_session_trajectories(
+            Xoshiro(2), with_downstream, fitted; save_cognitive_trajectories=choices
+        )
+        without_downstream = saving_full_model(saving, IndependentParameters(FULL_PRIORS))
+        simulated_without = @test_logs match_mode = :any predict_session_trajectories(
+            Xoshiro(2), without_downstream, fitted; save_cognitive_trajectories=choices
+        )
+        @test vec(simulated[@varname(S3.choice)]) ==
+            vec(simulated_without[@varname(S3.choice)])
+        @test runs[] == 0
+    end
+
     @testset "A chain that isn't a FlexiChain is an error, with or without a random number generator" begin
         not_a_chain = (; learning_rate=[0.3])
         @test_throws "predict_session_trajectories(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." predict_session_trajectories(
