@@ -36,7 +36,7 @@ end
 Turing.jl model of a [`HierarchicalRegressionParameters`](@ref): it samples the correlated
 varying effects first, with [`turing_correlated_varying_effects`](@ref), since the
 regressions of several parameters can share them, and then gives one parameter at a time
-from `parameters`, the [`RegressionParameter`](@ref) of each parameter, with
+from `parameters`, the [`ParameterRegression`](@ref) of each parameter, with
 [`turing_hierarchical_regression_parameters`](@ref). It returns the parameters in a
 [`ParametersModelOutput`](@ref), each as a vector with a value for each of `n_sessions`
 sessions. `designs` has the design of each regression, and `correlation_blocks` the
@@ -49,7 +49,7 @@ Turing.@model function turing_regression_parameters_model(
     correlated ~ to_submodel(turing_correlated_varying_effects(correlation_blocks), false)
     values ~ to_submodel(
         turing_hierarchical_regression_parameters(
-            regression_parameter_submodels(parameters, designs, correlated, n_sessions),
+            parameter_regression_submodels(parameters, designs, correlated, n_sessions),
             names_as_types(parameters),
         ),
         false,
@@ -58,10 +58,10 @@ Turing.@model function turing_regression_parameters_model(
 end
 
 """
-    regression_parameter_submodels(parameters, designs, correlated, n_sessions)
+    parameter_regression_submodels(parameters, designs, correlated, n_sessions)
 
 Return a tuple with the submodel of each parameter in `parameters`, the
-[`RegressionParameter`](@ref) of each parameter of a
+[`ParameterRegression`](@ref) of each parameter of a
 [`HierarchicalRegressionParameters`](@ref), in their order:
 [`turing_hierarchical_regression_parameter`](@ref) with the design of its regression in
 `designs`, with its variables under the parameter's name. `correlated` has the correlated
@@ -70,13 +70,13 @@ is given for each of `n_sessions` sessions. Used by
 [`turing_regression_parameters_model`](@ref), whose
 [`turing_hierarchical_regression_parameters`](@ref) runs them.
 """
-function regression_parameter_submodels(
+function parameter_regression_submodels(
     parameters::NamedTuple, designs::NamedTuple, correlated::NamedTuple, n_sessions
 )
     return map(
-        (regression_parameter, design, name) -> submodel_under_name(
+        (parameter_regression, design, name) -> submodel_under_name(
             turing_hierarchical_regression_parameter(
-                regression_parameter, design, correlated, n_sessions
+                parameter_regression, design, correlated, n_sessions
             ),
             name,
         ),
@@ -92,7 +92,7 @@ end
 
 Turing.jl model which gives one parameter at a time: it runs the first of
 `parameter_submodels`, a tuple with the submodel of each parameter, as
-[`regression_parameter_submodels`](@ref) makes them, and calls itself for those after it. It
+[`parameter_regression_submodels`](@ref) makes them, and calls itself for those after it. It
 returns the parameters in a `NamedTuple`, each as a vector with a value for every session,
 under its name in `names`, a tuple with the name of each parameter as a `Val`, as
 [`names_as_types`](@ref) gives them. Used by [`turing_regression_parameters_model`](@ref).
@@ -122,28 +122,24 @@ Turing.@model function turing_hierarchical_regression_parameters(
 end
 
 """
-    turing_hierarchical_regression_parameter(regression_parameter, design, correlated,
+    turing_hierarchical_regression_parameter(parameter_regression, design, correlated,
                                              n_sessions)
 
-Turing.jl model which gives one parameter to every session, as `regression_parameter`, a
-[`RegressionParameter`](@ref), says. It samples the non-varying coefficients of the
+Turing.jl model which gives one parameter to every session, as `parameter_regression`, a
+[`ParameterRegression`](@ref), says. It samples the non-varying coefficients of the
 intercept, the predictors and the interactions as one variable `coef`, a `NamedTuple` with
 each under its name, so that under the parameter's prefix one is named like
 `learning_rate.coef.age`, and adds up their effects with [`add_up_effects`](@ref). It
 samples the deviations of the varying coefficients and adds up their effects with
 [`turing_regression_varying_effects`](@ref), with the correlated standard normal values in
-`correlated` for the correlated varying effects. It returns the sum of the effects on every
-session, with the transformation applied to each. With a family, the other parameters of the
-family's distribution are sampled once as one variable `family`, named like
-`learning_rate.family.sd`, and the value of every session as the variable `sessions`, named
-like `learning_rate.sessions`, from the distribution that
-[`CognitiveModeling.build_family_distribution`](@ref) makes of the session's transformed sum
-and the other parameters, and those values are returned instead. `design` has the design
-columns and the levels of the regression, for each of `n_sessions` sessions. Used by
-[`regression_parameter_submodels`](@ref).
+`correlated` for the correlated varying effects. The sum of the effects on every session is
+the outcome of the regression, which [`turing_regression_transformation`](@ref) gives the
+values of the sessions from, and it returns those. `design` has the design columns and the
+levels of the regression, for each of `n_sessions` sessions. Used by
+[`parameter_regression_submodels`](@ref).
 """
 Turing.@model function turing_hierarchical_regression_parameter(
-    regression_parameter, design, correlated, n_sessions
+    parameter_regression, design, correlated, n_sessions
 )
 
     #Sample the non-varying coefficients, as one variable named coef, and add up their effects on every session, which are zero without coefficients
@@ -165,45 +161,114 @@ Turing.@model function turing_hierarchical_regression_parameter(
         false,
     )
 
-    #Transform every sum to the scale of the parameter
-    transformed_sums = map(
-        regression_parameter.transformation, non_varying_effects .+ varying_effects
+    #The sum of the effects on every session is the outcome of the regression, which the transformation gives the values of the sessions from
+    outcomes = non_varying_effects .+ varying_effects
+    parameter_values ~ to_submodel(
+        turing_regression_transformation(parameter_regression.transformation, outcomes),
+        false,
     )
+    return parameter_values
+end
 
-    #Without a family, the transformed sums are the values of the sessions
-    regression_family = regression_parameter.family
-    if regression_family === nothing
-        return transformed_sums
-    end
+"""
+    turing_regression_transformation(transformation, outcomes)
 
-    #With one, sample the other parameters of its distribution once, as one variable named family, and the value of every session from the distribution of its transformed sum
-    family_priors = regression_family.priors
+Turing.jl model which gives the value of a parameter for every session, in a vector, from
+`outcomes`, the outcome of its regression for each session, as `transformation`, the
+transformation of its [`ParameterRegression`](@ref), says. A function is applied to each
+outcome, without sampling anything. For a [`DistributionFamily`](@ref), the other parameters
+of its distribution are sampled once as one variable `family`, named like
+`learning_rate.family.sd` under the parameter's name, and the values of the sessions as the
+variable `sessions`, named like `learning_rate.sessions`, from the distributions that
+[`family_distributions`](@ref) makes of their outcomes. A [`RegressionSubmodel`](@ref) gives
+them with the model that it makes of the outcomes, whose variables are named under
+`submodel`, like `learning_rate.submodel.sd`. Used by
+[`turing_hierarchical_regression_parameter`](@ref).
+"""
+Turing.@model function turing_regression_transformation(transformation, outcomes)
+    transformed_outcomes = map(transformation, outcomes)
+    check_transformed_outcomes(transformed_outcomes)
+    return transformed_outcomes
+end
+
+#A family samples the other parameters of its distribution once, and the value of every session from the distribution of its outcome
+Turing.@model function turing_regression_transformation(
+    distribution_family::DistributionFamily, outcomes
+)
+    family_priors = distribution_family.priors
     if isempty(family_priors)
-        sessions ~ arraydist(family_distributions(regression_family, transformed_sums, ()))
+        sessions ~ arraydist(family_distributions(distribution_family, outcomes, ()))
     else
         family ~ product_distribution(family_priors)
-        sessions ~
-        arraydist(family_distributions(regression_family, transformed_sums, family))
+        sessions ~ arraydist(family_distributions(distribution_family, outcomes, family))
     end
     return sessions
 end
 
+#A submodel is the model that its function makes of the outcomes, with its variables under submodel
+function turing_regression_transformation(regression_submodel::RegressionSubmodel, outcomes)
+    model = regression_submodel.submodel(outcomes)
+    check_is_turing_model(model)
+    return prefix(model, @varname(submodel))
+end
+
 #A function of its own, since a function written inside the model which used family, a variable that a ~ statement gives its value, would hide the type of the variable from the compiler in the whole model
 """
-    family_distributions(regression_family, transformed_sums, other_parameters)
+    family_distributions(distribution_family, outcomes, other_parameters)
 
-Return the distribution of the value of every session of a regression with a family, in a
-vector: what [`CognitiveModeling.build_family_distribution`](@ref) makes of
-`regression_family`, each of `transformed_sums`, the transformed sum of the effects on a
-session, and `other_parameters`, the other parameters of the family's distribution, which
-is empty without any. Used by [`turing_hierarchical_regression_parameter`](@ref).
+Return the distribution of the value of every session, in a vector: what
+[`CognitiveModeling.build_family_distribution`](@ref) makes of `distribution_family`, a
+[`DistributionFamily`](@ref), each of `outcomes`, the outcome of the regression for a
+session, and `other_parameters`, the other parameters of the family's distribution, which is
+empty without any. Used by [`turing_regression_transformation`](@ref).
 """
-function family_distributions(regression_family, transformed_sums, other_parameters)
+function family_distributions(distribution_family, outcomes, other_parameters)
     return map(
         regression_outcome -> build_family_distribution(
-            regression_family, regression_outcome, other_parameters
+            distribution_family, regression_outcome, other_parameters
         ),
-        transformed_sums,
+        outcomes,
+    )
+end
+
+"""
+    check_transformed_outcomes(transformed_outcomes)
+
+Throw an informative error if `transformed_outcomes`, what the transformation of a
+[`ParameterRegression`](@ref) that is a function gave for each session, are distributions or
+Turing.jl models, as of a distribution that wasn't given in a [`DistributionFamily`](@ref),
+or a function made with `@model` that wasn't given in a [`RegressionSubmodel`](@ref). Used
+by [`turing_regression_transformation`](@ref).
+"""
+check_transformed_outcomes(transformed_outcomes::AbstractVector) = nothing
+function check_transformed_outcomes(distributions::AbstractVector{<:Distribution})
+    return throw(
+        ArgumentError(
+            "The transformation of a ParameterRegression gave a distribution for each session, such as $(first(distributions)). A distribution that the values of the sessions are sampled from is given in a DistributionFamily, as in transformation = DistributionFamily(BernoulliLogit).",
+        ),
+    )
+end
+function check_transformed_outcomes(models::AbstractVector{<:DynamicPPL.Model})
+    return throw(
+        ArgumentError(
+            "The transformation of a ParameterRegression gave a Turing.jl model for each session. A Turing.jl model which gives the values of the sessions is given in a RegressionSubmodel, as in transformation = RegressionSubmodel(my_model), and takes the outcomes of all sessions.",
+        ),
+    )
+end
+
+"""
+    check_is_turing_model(model)
+
+Throw an informative error if `model`, what the function of a [`RegressionSubmodel`](@ref)
+returned for the outcomes of the sessions, isn't a Turing.jl model. Used by
+[`turing_regression_transformation`](@ref).
+"""
+check_is_turing_model(model::DynamicPPL.Model) = nothing
+function check_is_turing_model(returned)
+    return throw(
+        ArgumentError(
+            "A RegressionSubmodel takes a function which makes a Turing.jl model of the outcomes of the sessions, such as one written with @model, but its function returned a value of type $(typeof(returned)). A function of the outcome of each session is given as the transformation itself, and one of the outcomes of all sessions can be written with @model without any ~.",
+        ),
     )
 end
 

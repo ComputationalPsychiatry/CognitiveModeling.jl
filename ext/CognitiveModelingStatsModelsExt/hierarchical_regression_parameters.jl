@@ -1,13 +1,12 @@
 ### THE REGRESSION OF A PARAMETER WRITTEN AS A FORMULA ###
 
-#Translates a formula into the terms of a RegressionParameter, which is named by the left-hand side, with the columns that are categorical predictors as categorical_predictors names them or gives them, and the priors of the terms by their names. Terms that a formula can't express are given after it
-function CognitiveModeling.RegressionParameter(
+#Translates a formula into the terms of a ParameterRegression, which is named by the left-hand side, with the columns that are categorical predictors as categorical_predictors names them or gives them, and the priors of the terms by their names. Terms that a formula can't express are given after it
+function CognitiveModeling.ParameterRegression(
     formula::FormulaTerm,
     terms...;
     categorical_predictors=(),
     priors::NamedTuple=(;),
     transformation=identity,
-    family=nothing,
     default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
     default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
 )
@@ -27,11 +26,10 @@ function CognitiveModeling.RegressionParameter(
     check_prior_names(priors, formula_terms, description)
     formula_terms_with_priors = map(term -> with_named_prior(term, priors), formula_terms)
 
-    return RegressionParameter(
+    return ParameterRegression(
         formula_terms_with_priors...,
         terms...;
         transformation,
-        family,
         default_priors,
         default_settings,
         name=parameter_name,
@@ -46,13 +44,13 @@ end
 Return the name of the parameter that a formula is the regression of, which is its
 left-hand side, a single name, such as `learning_rate` in
 `@formula(learning_rate ~ 1 + age)`. Anything else is an error. Used by the formula form of
-`RegressionParameter`.
+`ParameterRegression`.
 """
 read_parameter_name(left_hand_side::Term) = left_hand_side.sym
 function read_parameter_name(left_hand_side)
     return throw(
         ArgumentError(
-            "The left-hand side of the formula of a RegressionParameter is the name of the parameter, as in @formula(learning_rate ~ 1 + age), but it is $left_hand_side.",
+            "The left-hand side of the formula of a ParameterRegression is the name of the parameter, as in @formula(learning_rate ~ 1 + age), but it is $left_hand_side.",
         ),
     )
 end
@@ -63,7 +61,7 @@ end
 Return the terms of a sum in a formula as a tuple: the right-hand side of a formula, which
 is a tuple of terms or one term, or the terms of varying effects, which are a sum, as in
 `1 + condition` of `(1 + condition | participant)`, or one term. Used by the formula form
-of `RegressionParameter` and by `translate_term`.
+of `ParameterRegression` and by `translate_term`.
 """
 as_tuple_of_terms(terms::Tuple) = terms
 as_tuple_of_terms(sum::FunctionTerm{typeof(+)}) = Tuple(sum.args)
@@ -75,7 +73,7 @@ as_tuple_of_terms(term) = (term,)
 Return the terms of a regression that `formula_terms`, a tuple of the terms of a sum in a
 formula, are, with an [`Intercept`](@ref) first unless the sum has `0` or `-1`, as
 `translate_term` translates each, with the columns that are terms of their own in the sum,
-for its interactions. Used by the formula form of `RegressionParameter`, and by
+for its interactions. Used by the formula form of `ParameterRegression`, and by
 `translate_term` for the terms of varying effects.
 """
 function translate_terms(
@@ -187,7 +185,7 @@ function translate_term(
 )
     return throw(
         ArgumentError(
-            "The term $term of $description isn't a term of a RegressionParameter. A formula has columns, interactions of columns as in diagnosis & condition, and varying effects as in (1 + condition | participant). A column whose values are transformed, such as with log(age), is given as a column of the table with the transformed values.",
+            "The term $term of $description isn't a term of a ParameterRegression. A formula has columns, interactions of columns as in diagnosis & condition, and varying effects as in (1 + condition | participant). A column whose values are transformed, such as with log(age), is given as a column of the table with the transformed values.",
         ),
     )
 end
@@ -247,7 +245,7 @@ Return the categorical predictors of a formula as a `NamedTuple` with the
 argument `categorical_predictors` was given: the name of a column or a
 `CategoricalPredictor`, or a tuple or a vector of them, each read by
 `as_categorical_predictor`. A column that is given twice is an error. `description` says
-which formula it is, for the errors. Used by the formula form of `RegressionParameter`.
+which formula it is, for the errors. Used by the formula form of `ParameterRegression`.
 """
 function read_categorical_predictors(categorical_predictors, description::String)
     predictors = map(
@@ -336,7 +334,7 @@ keyword argument `categorical_predictors` gives under the names of their columns
 something that isn't a column of a predictor in `formula_terms`, the terms of the
 right-hand side of a formula, as when the name is misspelled: a column that is a term of
 its own, of an interaction or of varying effects. Used by the formula form of
-`RegressionParameter`.
+`ParameterRegression`.
 """
 function check_names_predictors(
     predictors_by_column::NamedTuple, formula_terms::Tuple, description::String
@@ -384,7 +382,7 @@ end
 
 Throw an informative error if `priors` names something that isn't a term in `formula_terms`,
 the terms of a regression from a formula, or gives varying effects anything but a
-`NamedTuple` with priors for their terms. Used by the formula form of `RegressionParameter`.
+`NamedTuple` with priors for their terms. Used by the formula form of `ParameterRegression`.
 """
 function check_prior_names(priors::NamedTuple, formula_terms::Tuple, description::String)
     term_names = map(term -> term.name, formula_terms)
@@ -425,7 +423,7 @@ end
 Return `term`, a term of a regression from a formula, with the prior that `priors` gives it
 under its name, or as it is when `priors` doesn't name it. [`VaryingEffects`](@ref) take a
 `NamedTuple` with the priors of the standard deviations of their terms under the names of
-their terms. Used by the formula form of `RegressionParameter`.
+their terms. Used by the formula form of `ParameterRegression`.
 """
 function with_named_prior(term, priors::NamedTuple)
     haskey(priors, term.name) || return term

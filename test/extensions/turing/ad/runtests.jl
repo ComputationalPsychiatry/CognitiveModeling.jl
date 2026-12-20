@@ -93,6 +93,7 @@ const KNOWN_FAILURES = [
             "A parameter fixed by keyword, without missing values",
             "Hierarchical parameters, centered and non-centered, without missing values",
             "A regression with every kind of term, without missing values",
+            "A regression with a submodel, without missing values",
             "Composite parameters, without missing values",
             "Environment parameters estimated, without missing values",
             "A parameter that is a vector, without missing values",

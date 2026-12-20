@@ -3,7 +3,7 @@
 """
     AbstractRegressionTerm
 
-Supertype of the terms of a [`RegressionParameter`](@ref): [`Intercept`](@ref),
+Supertype of the terms of a [`ParameterRegression`](@ref): [`Intercept`](@ref),
 [`ContinuousPredictor`](@ref), [`CategoricalPredictor`](@ref), [`Interaction`](@ref) and
 [`VaryingEffects`](@ref). Each has its name in the field `name`, and each but
 `VaryingEffects` has its prior in the field `prior`.
@@ -13,7 +13,7 @@ abstract type AbstractRegressionTerm end
 """
     Intercept(prior=nothing; name=:intercept)
 
-The intercept of a [`RegressionParameter`](@ref): a coefficient that every session has, with
+The intercept of a [`ParameterRegression`](@ref): a coefficient that every session has, with
 `prior` as its prior, such as `Normal(0, 1)`, or with `nothing` the regression's default
 prior for an intercept, from its [`DefaultRegressionPriors`](@ref). In
 [`VaryingEffects`](@ref) it is a varying intercept, a deviation for each level, and `prior`
@@ -41,7 +41,7 @@ end
 """
     ContinuousPredictor(column, prior=nothing; name=column)
 
-A continuous predictor of a [`RegressionParameter`](@ref): a coefficient which is multiplied
+A continuous predictor of a [`ParameterRegression`](@ref): a coefficient which is multiplied
 by the value of `column` in each session, a column of the table that the sessions were split
 from whose values are numbers, with `prior` as its prior, such as `Normal(0, 0.5)`, or with
 `nothing` the regression's default prior for a continuous predictor, from its
@@ -82,7 +82,7 @@ end
     CategoricalPredictor(columns, prior=nothing; reference_level=nothing, coding=nothing,
                          name)
 
-A categorical predictor of a [`RegressionParameter`](@ref): a coefficient for each level
+A categorical predictor of a [`ParameterRegression`](@ref): a coefficient for each level
 other than the reference level, or for every level with the coding `:full_dummy`, with
 `prior` as its prior, such as `Normal(0, 1)`, or with `nothing` the regression's default
 prior for a categorical predictor, from its [`DefaultRegressionPriors`](@ref). Its levels
@@ -181,7 +181,7 @@ end
 
 An interaction of the predictors in `predictors`, a tuple of two or more
 [`ContinuousPredictor`](@ref)s or [`CategoricalPredictor`](@ref)s of the same
-[`RegressionParameter`](@ref) or [`VaryingEffects`](@ref), each given by its name or itself.
+[`ParameterRegression`](@ref) or [`VaryingEffects`](@ref), each given by its name or itself.
 A predictor given by its name, such as `:age`, is a term there itself, with coefficients of
 its own, which are its main effect. A predictor given itself, such as
 `ContinuousPredictor(:age)`, is part of the interaction only, which then comes without that
@@ -286,7 +286,7 @@ end
 """
     VaryingEffects(columns, terms...; group_by=nothing, centered=nothing, name)
 
-Effects of a [`RegressionParameter`](@ref) that vary between the levels of `columns`, such
+Effects of a [`ParameterRegression`](@ref) that vary between the levels of `columns`, such
 as between participants: for each level, a deviation of each coefficient of its `terms`,
 from a normal distribution around zero whose standard deviation has the term's prior as its
 prior. Varying effects are also called random effects, and the other terms of a regression
@@ -476,7 +476,7 @@ and `interaction` for an [`Interaction`](@ref), and for the terms of
 [`VaryingEffects`](@ref) the priors of the standard deviations of their deviations,
 `varying_intercept` for an `Intercept` and `varying_slope` for a predictor or an
 interaction. A [`HierarchicalRegressionParameters`](@ref) takes them for the regressions of
-all its parameters, and a [`RegressionParameter`](@ref) for its own terms, which then have
+all its parameters, and a [`ParameterRegression`](@ref) for its own terms, which then have
 its default priors where it gives one, and those of the `HierarchicalRegressionParameters`
 where it gives `nothing`. A term without a prior of its own or a default one is an error.
 Each prior is kept in a field of the same name.
@@ -488,13 +488,13 @@ that the inference backend takes, or `nothing` for independent deviations. Unles
 given, varying effects whose coefficients can be correlated need a prior of their own in the
 `correlation_priors` of the `HierarchicalRegressionParameters`. Correlations span the
 regressions, so only the default priors of the `HierarchicalRegressionParameters` can give
-it, and those of a `RegressionParameter` that give it are an error.
+it, and those of a `ParameterRegression` that give it are an error.
 
 # Examples
 ```jldoctest
 julia> using Distributions: Normal, Exponential
 
-julia> learning_rate = RegressionParameter(Intercept(Normal(0, 1)), ContinuousPredictor(:age), VaryingEffects(:participant, Intercept()); default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 0.5)));
+julia> learning_rate = ParameterRegression(Intercept(Normal(0, 1)), ContinuousPredictor(:age), VaryingEffects(:participant, Intercept()); default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 0.5)));
 
 julia> parameters_model = HierarchicalRegressionParameters((; learning_rate); default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 1), varying_intercept = Exponential(1)));
 
@@ -559,7 +559,7 @@ of the levels of a [`CategoricalPredictor`](@ref), which is `:dummy`, `:effects`
 `:full_dummy`, and `centered`, whether the deviations of [`VaryingEffects`](@ref) are
 sampled from their normal distribution directly. A
 [`HierarchicalRegressionParameters`](@ref) takes them for the regressions of all its
-parameters, and a [`RegressionParameter`](@ref) for its own terms, which then have its
+parameters, and a [`ParameterRegression`](@ref) for its own terms, which then have its
 settings where it gives one, and those of the `HierarchicalRegressionParameters` where it
 gives `nothing`. A setting that neither gives is `:dummy` for the coding and `false` for
 `centered`. A term's own setting is used when it has one. Each setting is kept in a field of
@@ -569,7 +569,7 @@ the same name.
 ```jldoctest
 julia> using Distributions: Normal, Exponential
 
-julia> learning_rate = RegressionParameter(Intercept(Normal(0, 1)), CategoricalPredictor(:diagnosis, Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1))); default_settings = DefaultRegressionSettings(; centered = true));
+julia> learning_rate = ParameterRegression(Intercept(Normal(0, 1)), CategoricalPredictor(:diagnosis, Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1))); default_settings = DefaultRegressionSettings(; centered = true));
 
 julia> parameters_model = HierarchicalRegressionParameters((; learning_rate); default_settings = DefaultRegressionSettings(; coding = :effects));
 
@@ -602,60 +602,66 @@ end
 """
     RegressionOutcome()
 
-The marker for the outcome of the regression, which is the transformed sum of each session,
-among the parameters of the distribution of a [`RegressionFamily`](@ref): it stands in the
-place of the prior of the parameter that the regression gives.
+The marker for the outcome of the regression, which is the sum of the effects of its terms
+for each session, among the parameters of the distribution of a
+[`DistributionFamily`](@ref): it stands in the place of the prior of the parameter that the
+regression gives.
 """
 struct RegressionOutcome end
 
 """
-    RegressionFamily(distribution_parameters; distribution)
+    DistributionFamily(distribution,
+                       distribution_parameters=(; outcome=RegressionOutcome()))
 
-The family of a [`RegressionParameter`](@ref): the distribution that the value of each
-session is sampled from, with one of its parameters given by the regression, as in a
+The `transformation` of a [`ParameterRegression`](@ref) which samples the value of each
+session from a distribution, with one of its parameters given by the regression, as in a
 generalized linear model.
 
 # Arguments
+- `distribution`: the distribution, as a function of its parameters, such as `Normal`,
+  `OrderedLogistic` or
+  `(mean, dispersion) -> NegativeBinomial(dispersion, dispersion / (dispersion + mean))`. A
+  function that the outcome of the regression goes through first is part of it, as in
+  `outcome -> Poisson(exp(outcome))`.
 - `distribution_parameters::NamedTuple`: the parameters of the distribution, in the order
   in which it takes them, as the priors of a [`HierarchicalParameter`](@ref) are, with
   [`RegressionOutcome`](@ref) for the one that the regression gives and a prior for each of
   the others, such as `(; mean = RegressionOutcome(), sd = Exponential(1))`. Each of the
-  others is sampled once, for every session, and their names name their variables.
+  others is sampled once, for every session, and their names name their variables. When it
+  isn't given, the outcome of the regression is the only parameter of the distribution, as
+  for `BernoulliLogit`.
 
-# Keyword arguments
-- `distribution`: the distribution, as a function of its parameters, such as `Normal`,
-  `OrderedLogistic` or
-  `(mean, dispersion) -> NegativeBinomial(dispersion, dispersion / (dispersion + mean))`.
-
-The argument is kept in the field `distribution_parameters`, and the distribution in
-`distribution`, inside a function which makes it when it is given as a type. The field
-`priors` has the priors among the parameters, without the outcome of the regression.
+The distribution is kept in the field `distribution`, inside a function which makes it when
+it is given as a type, and the parameters in `distribution_parameters`. The field `priors`
+has the priors among the parameters, without the outcome of the regression.
 
 # Examples
 ```jldoctest
 julia> using Distributions: Normal, Exponential
 
-julia> family = RegressionFamily((; mean = RegressionOutcome(), sd = Exponential(1)); distribution = Normal);
+julia> family = DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1)));
 
 julia> keys(family.priors)
 (:sd,)
 ```
 """
-struct RegressionFamily{
-    Tdistribution_parameters<:NamedTuple,Tpriors<:NamedTuple,Tdistribution
+struct DistributionFamily{
+    Tdistribution,Tdistribution_parameters<:NamedTuple,Tpriors<:NamedTuple
 }
+    distribution::Tdistribution
     distribution_parameters::Tdistribution_parameters
     priors::Tpriors
-    distribution::Tdistribution
 
     #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order
-    function RegressionFamily(distribution_parameters; distribution)
+    function DistributionFamily(
+        distribution, distribution_parameters=(; outcome=RegressionOutcome())
+    )
 
-        #The parameters of the distribution must be given
+        #The parameters of the distribution must be given in a NamedTuple
         if !(distribution_parameters isa NamedTuple) || isempty(distribution_parameters)
             throw(
                 ArgumentError(
-                    "A RegressionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with RegressionOutcome() for the one that the regression gives and a prior for each of the others, such as (; mean = RegressionOutcome(), sd = Exponential(1)), but it was given $(repr(distribution_parameters)).",
+                    "A DistributionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with RegressionOutcome() for the one that the regression gives and a prior for each of the others, such as (; mean = RegressionOutcome(), sd = Exponential(1)), but it was given $(repr(distribution_parameters)).",
                 ),
             )
         end
@@ -668,7 +674,7 @@ struct RegressionFamily{
         if length(outcome_names) != 1
             throw(
                 ArgumentError(
-                    "A RegressionFamily has RegressionOutcome() in the place of the one parameter of its distribution that the regression gives, as in (; mean = RegressionOutcome(), sd = Exponential(1)), but it has it for $(isempty(outcome_names) ? "none" : join(outcome_names, " and ")) of $(keys(distribution_parameters)).",
+                    "A DistributionFamily has RegressionOutcome() in the place of the one parameter of its distribution that the regression gives, as in (; mean = RegressionOutcome(), sd = Exponential(1)), but it has it for $(isempty(outcome_names) ? "none" : join(outcome_names, " and ")) of $(keys(distribution_parameters)).",
                 ),
             )
         end
@@ -686,39 +692,62 @@ struct RegressionFamily{
         else
             distribution
         end
-        return new{typeof(distribution_parameters),typeof(priors),typeof(kept_distribution)}(
-            distribution_parameters, priors, kept_distribution
+        return new{typeof(kept_distribution),typeof(distribution_parameters),typeof(priors)}(
+            kept_distribution, distribution_parameters, priors
         )
     end
 end
 
 """
-    as_regression_family(family)
+    RegressionSubmodel(submodel)
 
-Return `family`, what the keyword argument `family` of a [`RegressionParameter`](@ref) was
-given, as a [`RegressionFamily`](@ref) or `nothing`: itself when it is one of them, and
-otherwise a `RegressionFamily` of the distribution `family`, whose only parameter is the
-outcome of the regression, such as `BernoulliLogit`. Used by the constructor of
-`RegressionParameter`.
+The `transformation` of a [`ParameterRegression`](@ref) which gives the values of all
+sessions with a model of the inference backend. `submodel` is a function which takes the
+outcomes of the regression, a vector with one for each session, and returns a model that
+returns a vector with the value of each session. Useful for values that are sampled in
+another way than from a [`DistributionFamily`](@ref), and for a function of the outcomes of
+all sessions, as a model that samples nothing.
+
+The function is kept in the field `submodel`, which the variables of the model are named
+under, as in `bias.submodel.sd`.
+
+# Examples
+```julia
+using Turing
+using Statistics: mean
+
+#The value of each session from a normal distribution around its outcome, sampled non-centered
+@model function normal_around_outcomes(outcomes)
+    sd ~ Exponential(1)
+    deviation_z ~ filldist(Normal(), length(outcomes))
+    return outcomes .+ sd .* deviation_z
+end
+RegressionSubmodel(normal_around_outcomes)
+
+#The difference between the outcome of each session and the mean of all sessions
+@model function difference_from_mean(outcomes)
+    return outcomes .- mean(outcomes)
+end
+RegressionSubmodel(difference_from_mean)
+```
 """
-as_regression_family(::Nothing) = nothing
-as_regression_family(family::RegressionFamily) = family
-function as_regression_family(distribution)
-    return RegressionFamily((; value=RegressionOutcome()); distribution)
+struct RegressionSubmodel{Tsubmodel}
+    submodel::Tsubmodel
 end
 
 """
     build_family_distribution(family, regression_outcome, sampled_values)
 
 Return the distribution that the value of one session is sampled from: the distribution of
-`family`, a [`RegressionFamily`](@ref), with `regression_outcome`, the transformed sum of
-the session, in the place of [`RegressionOutcome`](@ref), and `sampled_values`, the values
-of the other parameters in the order of their priors, as a `NamedTuple` or a tuple, in the
-places of their priors, as [`merge_family_arguments`](@ref) arranges them. Used by the
-models of the inference backends.
+`family`, a [`DistributionFamily`](@ref), with `regression_outcome`, the outcome of the
+regression for the session, in the place of [`RegressionOutcome`](@ref), and
+`sampled_values`, the values of the other parameters in the order of their priors, as a
+`NamedTuple` or a tuple, in the places of their priors, as
+[`merge_family_arguments`](@ref) arranges them. Used by the models of the inference
+backends.
 """
 function build_family_distribution(
-    family::RegressionFamily, regression_outcome, sampled_values
+    family::DistributionFamily, regression_outcome, sampled_values
 )
     return family.distribution(
         merge_family_arguments(
@@ -732,9 +761,9 @@ end
 """
     merge_family_arguments(distribution_parameters, regression_outcome, sampled_values)
 
-Return the arguments of the distribution of a [`RegressionFamily`](@ref), as a tuple in the
-order of `distribution_parameters`, a tuple of its parameters: `regression_outcome` in the
-place of [`RegressionOutcome`](@ref), and the next of `sampled_values`, a tuple, in the
+Return the arguments of the distribution of a [`DistributionFamily`](@ref), as a tuple in
+the order of `distribution_parameters`, a tuple of its parameters: `regression_outcome` in
+the place of [`RegressionOutcome`](@ref), and the next of `sampled_values`, a tuple, in the
 place of each prior. Used by [`build_family_distribution`](@ref).
 """
 merge_family_arguments(::Tuple{}, regression_outcome, ::Tuple{}) = ()
@@ -766,11 +795,11 @@ function merge_family_arguments(
 end
 
 """
-    RegressionParameter(terms...; transformation=identity, family=nothing,
+    ParameterRegression(terms...; transformation=identity,
                         default_priors=DefaultRegressionPriors(),
                         default_settings=DefaultRegressionSettings(), name=nothing)
-    RegressionParameter(formula, terms...; categorical_predictors=(), priors=(;),
-                        transformation=identity, family=nothing,
+    ParameterRegression(formula, terms...; categorical_predictors=(), priors=(;),
+                        transformation=identity,
                         default_priors=DefaultRegressionPriors(),
                         default_settings=DefaultRegressionSettings())
 
@@ -778,38 +807,35 @@ How one parameter of a [`HierarchicalRegressionParameters`](@ref) is given to ev
 session: by a regression on columns of the table that the sessions were split from, whose
 `terms` are an [`Intercept`](@ref), [`ContinuousPredictor`](@ref)s,
 [`CategoricalPredictor`](@ref)s, [`Interaction`](@ref)s and [`VaryingEffects`](@ref). The
-value of a session is the sum of each coefficient of the intercept, the predictors and the
-interactions times its value in the session, and of the deviations of the session's levels
-of the varying effects, each times its value in the session, with `transformation` applied
-to the sum. Each session must have one value of every column that is used, which isn't
-missing. The second form writes the terms as a formula, see below.
+outcome of the regression for a session is the sum of each coefficient of the intercept, the
+predictors and the interactions times its value in the session, and of the deviations of the
+session's levels of the varying effects, each times its value in the session, and
+`transformation` gives the value of the parameter from it. Each session must have one value
+of every column that is used, which isn't missing. The second form writes the terms as a
+formula, see below.
 
 A regression commonly has varying effects whose levels are the sessions, over the column or
 columns that identify them, such as `VaryingEffects(:id, Intercept(Exponential(1)))`, which
 give each session a value of its own. Without them, sessions with the same values in every
 column that is used have the same value of the parameter.
 
-With a `family`, the value of a session is sampled from a distribution instead, one of
-whose parameters is the transformed sum of the session, as in a generalized linear model. A
-discrete parameter needs one, since a sum is never discrete: with
-`family = BernoulliLogit`, the sum is the log odds that the parameter is `true` in a
-session. The values of the sessions are then variables of their own.
-
 Every term has a name of its own, which its coefficients or its variables are named after.
 A term is named after its column or columns, and an interaction after its predictors, unless
 it is given another name.
 
 # Keyword arguments
-- `transformation=identity`: a function applied to the sum for each session, such as `exp`
-  for a parameter that must be positive or `logistic` for one between 0 and 1, as an
-  inverse link function does in a regression.
-- `family=nothing`: the distribution that the value of each session is sampled from. A
-  distribution whose only parameter is the transformed sum of the session is given as it
-  is, as a function of that sum, such as `BernoulliLogit`, `LogPoisson` or
-  `logit -> BinomialLogit(7, logit)`. One with other parameters is given as a
-  [`RegressionFamily`](@ref), which has the priors of the others, such as
-  `RegressionFamily((; mean = RegressionOutcome(), sd = Exponential(1)); distribution = Normal)`.
-  With `nothing`, the value of a session is its transformed sum.
+- `transformation=identity`: how the values of the sessions are given from the outcomes of
+  the regression. It is one of three kinds:
+  - A function, which is applied to the outcome of each session on its own, such as `exp`
+    for a parameter that must be positive or `logistic` for one between 0 and 1, as an
+    inverse link function does in a regression.
+  - A [`DistributionFamily`](@ref), which samples the value of each session from a
+    distribution with the outcome as one of its parameters, as in a generalized linear
+    model, such as `DistributionFamily(BernoulliLogit)`. The values of the sessions are then
+    variables of their own. A discrete parameter needs one, since an outcome is never
+    discrete.
+  - A [`RegressionSubmodel`](@ref), a model of the inference backend which takes the
+    outcomes of all sessions and gives the value of each.
 - `default_priors=DefaultRegressionPriors()`: the priors of the terms that are given
   without one, by their kind, as a [`DefaultRegressionPriors`](@ref). Where it gives
   `nothing`, those of the [`HierarchicalRegressionParameters`](@ref) are used.
@@ -825,9 +851,8 @@ The terms are kept in the field `terms`, as a `NamedTuple` with each term under 
 [`HierarchicalRegressionParameters`](@ref) gives those without a prior the default prior of
 their kind, and those without a coding or a choice of centering the default settings, which
 are its own where `default_priors` and `default_settings` give `nothing`. The
-transformation, the family, the name and the default priors and settings are kept in
-fields of the same name, with a `family` that is given as a distribution in a
-[`RegressionFamily`](@ref) of it.
+transformation, the name and the default priors and settings are kept in fields of the same
+name.
 
 # Formulas
 With StatsModels.jl loaded, the terms can be written as a `@formula`, in the syntax of
@@ -869,25 +894,40 @@ julia> using Distributions: Normal, Exponential
 
 julia> default_priors = DefaultRegressionPriors(; intercept = Normal(0, 1), continuous_predictor = Normal(0, 0.5), categorical_predictor = Normal(0, 1), interaction = Normal(0, 0.5), varying_intercept = Exponential(1));
 
-julia> learning_rate = RegressionParameter(Intercept(), ContinuousPredictor(:age), CategoricalPredictor(:diagnosis), Interaction((:age, :diagnosis)), VaryingEffects(:participant, Intercept()); default_priors);
+julia> learning_rate = ParameterRegression(Intercept(), ContinuousPredictor(:age), CategoricalPredictor(:diagnosis), Interaction((:age, :diagnosis)), VaryingEffects(:participant, Intercept()); default_priors);
 
 julia> keys(learning_rate.terms)
 (:intercept, :age, :diagnosis, :age_by_diagnosis, :participant)
 ```
 
-A discrete parameter, which is `true` in a session with log odds that depend on the age,
-and a parameter whose value in a session is sampled around the sum of its regression, with
-a standard deviation that is sampled too:
+Parameters whose values are sampled from a distribution: one that is `true` in a session
+with log odds that depend on the age, a count whose expected value is the exponential of the
+outcome, one around the outcome with a standard deviation that is sampled too, and one
+between 0 and 1, around the logistic of the outcome:
 ```julia
-uses_rewards = RegressionParameter(
-    Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5));
-    family = BernoulliLogit,
+terms = (Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5)))
+
+uses_rewards = ParameterRegression(
+    terms...; transformation = DistributionFamily(BernoulliLogit)
 )
 
-bias = RegressionParameter(
-    Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5));
-    family = RegressionFamily(
-        (; mean = RegressionOutcome(), sd = Exponential(1)); distribution = Normal
+planning_steps = ParameterRegression(
+    terms...; transformation = DistributionFamily(outcome -> Poisson(exp(outcome)))
+)
+
+bias = ParameterRegression(
+    terms...;
+    transformation = DistributionFamily(
+        Normal, (; mean = RegressionOutcome(), sd = Exponential(1))
+    ),
+)
+
+learning_rate = ParameterRegression(
+    terms...;
+    transformation = DistributionFamily(
+        #A Beta distribution with a mean and a precision, where logistic(-mean) is 1 - logistic(mean)
+        (mean, precision) -> Beta(logistic(mean) * precision, logistic(-mean) * precision),
+        (; mean = RegressionOutcome(), precision = Gamma(2, 10)),
     ),
 )
 ```
@@ -897,7 +937,7 @@ standard deviations differ between diagnoses, which a formula can't express, aft
 ```julia
 using StatsModels
 
-learning_rate = RegressionParameter(
+learning_rate = ParameterRegression(
     @formula(learning_rate ~ 1 + age + diagnosis + age & diagnosis),
     VaryingEffects(:participant, Intercept(); group_by = :diagnosis);
     categorical_predictors = CategoricalPredictor(:diagnosis; reference_level = "control"),
@@ -906,25 +946,22 @@ learning_rate = RegressionParameter(
 )
 ```
 """
-struct RegressionParameter{
+struct ParameterRegression{
     Tterms<:NamedTuple,
     Ttransformation,
-    Tfamily<:Union{Nothing,RegressionFamily},
     Tdefault_priors<:DefaultRegressionPriors,
     Tdefault_settings<:DefaultRegressionSettings,
 }
     terms::Tterms
     transformation::Ttransformation
-    family::Tfamily
     name::Union{Nothing,Symbol}
     default_priors::Tdefault_priors
     default_settings::Tdefault_settings
 
-    #Checks the terms and keeps them under their names, with the family as a RegressionFamily, and with the default priors and settings, which the HierarchicalRegressionParameters gives the terms without them
-    function RegressionParameter(
+    #Checks the terms and keeps them under their names, with the default priors and settings, which the HierarchicalRegressionParameters gives the terms without them
+    function ParameterRegression(
         terms...;
         transformation=identity,
-        family=nothing,
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         name::Union{Nothing,Symbol}=nothing,
@@ -934,90 +971,91 @@ struct RegressionParameter{
         if isempty(terms)
             throw(
                 ArgumentError(
-                    "A RegressionParameter takes the terms of the regression, such as RegressionParameter(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), but it was given none.",
+                    "A ParameterRegression takes the terms of the regression, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), but it was given none.",
                 ),
             )
         end
 
         #Every term needs a name of its own
-        terms_by_name = collect_terms_by_name(terms, "a RegressionParameter")
+        terms_by_name = collect_terms_by_name(terms, "a ParameterRegression")
 
         #The coefficients are named coef under the parameter's name, so varying effects can't take that name
         if haskey(terms_by_name, :coef) && terms_by_name.coef isa VaryingEffects
             throw(
                 ArgumentError(
-                    "VaryingEffects of a RegressionParameter can't be named coef, which is the name of the coefficients of the regression. Give them another name, as in VaryingEffects(:coef, Intercept(Exponential(1)); name = :by_coef).",
+                    "VaryingEffects of a ParameterRegression can't be named coef, which is the name of the coefficients of the regression. Give them another name, as in VaryingEffects(:coef, Intercept(Exponential(1)); name = :by_coef).",
                 ),
             )
         end
 
-        #A distribution on its own is the family whose only parameter is the one that the regression gives
-        regression_family = as_regression_family(family)
-
-        #With a family, the values of the sessions are named sessions under the parameter's name, and the other parameters of its distribution family, so varying effects can't take those names
-        if regression_family !== nothing
-            check_no_varying_effects_named(
-                terms_by_name, :sessions, "the values of the sessions"
-            )
-            check_no_varying_effects_named(
-                terms_by_name, :family, "the other parameters of the family"
-            )
-        end
+        #The variables of the transformation are named under the parameter's name too, so varying effects can't take those names either
+        check_no_varying_effects_named_as(terms_by_name, transformation)
         return new{
             typeof(terms_by_name),
             typeof(transformation),
-            typeof(regression_family),
             typeof(default_priors),
             typeof(default_settings),
         }(
-            terms_by_name,
-            transformation,
-            regression_family,
-            name,
-            default_priors,
-            default_settings,
+            terms_by_name, transformation, name, default_priors, default_settings
         )
     end
 
     #The same regression with other terms, those that the HierarchicalRegressionParameters gave their default priors and settings
-    function RegressionParameter(
-        regression_parameter::RegressionParameter, terms::NamedTuple
+    function ParameterRegression(
+        parameter_regression::ParameterRegression, terms::NamedTuple
     )
         return new{
             typeof(terms),
-            typeof(regression_parameter.transformation),
-            typeof(regression_parameter.family),
-            typeof(regression_parameter.default_priors),
-            typeof(regression_parameter.default_settings),
+            typeof(parameter_regression.transformation),
+            typeof(parameter_regression.default_priors),
+            typeof(parameter_regression.default_settings),
         }(
             terms,
-            regression_parameter.transformation,
-            regression_parameter.family,
-            regression_parameter.name,
-            regression_parameter.default_priors,
-            regression_parameter.default_settings,
+            parameter_regression.transformation,
+            parameter_regression.name,
+            parameter_regression.default_priors,
+            parameter_regression.default_settings,
         )
     end
 end
 
 """
-    check_no_varying_effects_named(terms_by_name, reserved_name, named_so)
+    names_of_variables(transformation)
 
-Throw an informative error if `terms_by_name`, the terms of a [`RegressionParameter`](@ref)
-with a family under their names, has [`VaryingEffects`](@ref) named
-`reserved_name`, which is the name of the variable that `named_so` describes, such as
-`"the values of the sessions"`. Used by the constructor of `RegressionParameter`.
+Return the names that the variables of `transformation`, the transformation of a
+[`ParameterRegression`](@ref), have under the name of the parameter, as a `NamedTuple` with
+what each is the name of, such as `"the values of the sessions"`, for the errors: those of a
+[`DistributionFamily`](@ref) and of a [`RegressionSubmodel`](@ref), and none for a function.
+Used by [`check_no_varying_effects_named_as`](@ref).
 """
-function check_no_varying_effects_named(
-    terms_by_name::NamedTuple, reserved_name::Symbol, named_so::String
-)
-    haskey(terms_by_name, reserved_name) || return nothing
-    getproperty(terms_by_name, reserved_name) isa VaryingEffects || return nothing
-    return throw(
-        ArgumentError(
-            "VaryingEffects of a RegressionParameter with a family can't be named $reserved_name, which is the name of $named_so. Give them another name, as in VaryingEffects(:id, Intercept(Exponential(1)); name = :by_session).",
-        ),
+names_of_variables(transformation) = (;)
+function names_of_variables(::DistributionFamily)
+    return (;
+        sessions="the values of the sessions",
+        family="the other parameters of its distribution",
     )
+end
+names_of_variables(::RegressionSubmodel) = (; submodel="the variables of its submodel")
+
+"""
+    check_no_varying_effects_named_as(terms_by_name, transformation)
+
+Throw an informative error if `terms_by_name`, the terms of a
+[`ParameterRegression`](@ref) under their names, has [`VaryingEffects`](@ref) with a name
+that variables of `transformation`, its transformation, have under the parameter's name, as
+[`names_of_variables`](@ref) gives them. Used by the constructor of `ParameterRegression`.
+"""
+function check_no_varying_effects_named_as(terms_by_name::NamedTuple, transformation)
+    for (name, named_so) in pairs(names_of_variables(transformation))
+        haskey(terms_by_name, name) || continue
+        getproperty(terms_by_name, name) isa VaryingEffects || continue
+        throw(
+            ArgumentError(
+                "VaryingEffects of a ParameterRegression whose transformation is a $(nameof(typeof(transformation))) can't be named $name, which is the name of $named_so. Give them another name, as in VaryingEffects(:id, Intercept(Exponential(1)); name = :by_session).",
+            ),
+        )
+    end
+    return nothing
 end
 
 """
@@ -1028,7 +1066,7 @@ end
 The parameter model of a full model which gives each parameter of every session by a
 regression on columns of the table that the sessions were split from, such as the age and
 the diagnosis of a participant, with varying effects, which are also called random effects.
-`parameters` is a `NamedTuple` with a [`RegressionParameter`](@ref) for each parameter that
+`parameters` is a `NamedTuple` with a [`ParameterRegression`](@ref) for each parameter that
 is fitted, which has the terms of its regression and their priors. Useful for estimating the
 effect of a predictor on a parameter, or the difference between groups, together with the
 parameters of the sessions.
@@ -1036,11 +1074,11 @@ parameters of the sessions.
 # Keyword arguments
 - `default_priors=DefaultRegressionPriors()`: the priors of the terms of every regression
   that are given without one, by their kind, as a [`DefaultRegressionPriors`](@ref). The
-  default priors of a `RegressionParameter` are used instead, where it gives them.
+  default priors of a `ParameterRegression` are used instead, where it gives them.
 - `default_settings=DefaultRegressionSettings()`: the coding of the categorical predictors
   and whether varying effects are centered, for the terms of every regression that are
   given without them, as a [`DefaultRegressionSettings`](@ref). The default settings of a
-  `RegressionParameter` are used instead, where it gives them.
+  `ParameterRegression` are used instead, where it gives them.
 - `correlation_priors::NamedTuple=(;)`: the prior of the correlations between the deviations
   of the varying effects of each name, under the name, such as
   `(; participant = LKJCholeskyPrior(2.0), session = nothing)`: an
@@ -1111,7 +1149,7 @@ using LogExpFunctions: logistic
 
 parameters_model = HierarchicalRegressionParameters(
     (;
-        learning_rate = RegressionParameter(
+        learning_rate = ParameterRegression(
             Intercept(Normal(0, 1)),
             ContinuousPredictor(:age, Normal(0, 0.5)),
             CategoricalPredictor(:diagnosis, Normal(0, 1); reference_level = "control"),
@@ -1126,7 +1164,7 @@ parameters_model = HierarchicalRegressionParameters(
             VaryingEffects((:id, :block), Intercept(); name = :session);
             transformation = logistic,
         ),
-        inverse_temperature = RegressionParameter(
+        inverse_temperature = ParameterRegression(
             Intercept(Normal(0, 1)),
             VaryingEffects((:id, :block), Intercept(); name = :session);
             transformation = exp,
@@ -1161,19 +1199,19 @@ struct HierarchicalRegressionParameters{
     correlation_priors::Tcorrelation_priors
     correlations::Tcorrelations
 
-    #Takes a RegressionParameter for each parameter, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet
+    #Takes a ParameterRegression for each parameter, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet
     function HierarchicalRegressionParameters(
         parameters::NamedTuple;
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
     )
-        foreach(check_is_regression_parameter, keys(parameters), values(parameters))
+        foreach(check_is_parameter_regression, keys(parameters), values(parameters))
         names = keys(parameters)
         with_defaults = NamedTuple{names}(
             map(
-                (name, regression_parameter) -> with_default_priors_and_settings(
-                    regression_parameter, default_priors, default_settings, name
+                (name, parameter_regression) -> with_default_priors_and_settings(
+                    parameter_regression, default_priors, default_settings, name
                 ),
                 names,
                 values(parameters),
@@ -1224,7 +1262,7 @@ struct HierarchicalRegressionParameters{
     end
 end
 
-#It gives the parameters it has a RegressionParameter for
+#It gives the parameters it has a ParameterRegression for
 function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)
 end
@@ -1236,8 +1274,8 @@ function prepare_parameters_model(
     names = keys(parameters_model.parameters)
     designs = NamedTuple{names}(
         map(
-            (name, regression_parameter) ->
-                build_regression_design(sessions_info, regression_parameter, name),
+            (name, parameter_regression) ->
+                build_regression_design(sessions_info, parameter_regression, name),
             names,
             values(parameters_model.parameters),
         ),
@@ -1249,28 +1287,28 @@ function prepare_parameters_model(
 end
 
 """
-    check_is_regression_parameter(name, regression_parameter)
+    check_is_parameter_regression(name, parameter_regression)
 
 Throw an informative error if what a [`HierarchicalRegressionParameters`](@ref) was given
-for the parameter `name` isn't a [`RegressionParameter`](@ref), or is one named after
+for the parameter `name` isn't a [`ParameterRegression`](@ref), or is one named after
 another parameter, as by the left-hand side of its formula. Used by the constructor of
 `HierarchicalRegressionParameters`.
 """
-function check_is_regression_parameter(
-    name::Symbol, regression_parameter::RegressionParameter
+function check_is_parameter_regression(
+    name::Symbol, parameter_regression::ParameterRegression
 )
-    regression_parameter.name === nothing && return nothing
-    regression_parameter.name === name && return nothing
+    parameter_regression.name === nothing && return nothing
+    parameter_regression.name === name && return nothing
     return throw(
         ArgumentError(
-            "HierarchicalRegressionParameters was given the regression of $(regression_parameter.name) for the parameter $name. The name of a RegressionParameter, which the left-hand side of its formula gives, must be the name it is given under.",
+            "HierarchicalRegressionParameters was given the regression of $(parameter_regression.name) for the parameter $name. The name of a ParameterRegression, which the left-hand side of its formula gives, must be the name it is given under.",
         ),
     )
 end
-function check_is_regression_parameter(name::Symbol, regression_parameter)
+function check_is_parameter_regression(name::Symbol, parameter_regression)
     return throw(
         ArgumentError(
-            "HierarchicalRegressionParameters takes a RegressionParameter for each parameter, such as RegressionParameter(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), but for $name it was given $(repr(regression_parameter)).",
+            "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), but for $name it was given $(repr(parameter_regression)).",
         ),
     )
 end
@@ -1303,10 +1341,10 @@ function check_has_columns(columns::Tuple{Vararg{Symbol}}, description::String)
 end
 
 """
-    with_default_priors_and_settings(regression_parameter, model_default_priors,
+    with_default_priors_and_settings(parameter_regression, model_default_priors,
                                      model_default_settings, parameter_name)
 
-Return `regression_parameter`, the [`RegressionParameter`](@ref) of the parameter
+Return `parameter_regression`, the [`ParameterRegression`](@ref) of the parameter
 `parameter_name`, with the terms without a prior given the default prior of their kind, and
 those without a coding or a choice of centering the default settings: those of the
 regression where it gives them, and otherwise those of the
@@ -1316,13 +1354,13 @@ regression where it gives them, and otherwise those of the
 constructor of `HierarchicalRegressionParameters`.
 """
 function with_default_priors_and_settings(
-    regression_parameter::RegressionParameter,
+    parameter_regression::ParameterRegression,
     model_default_priors::DefaultRegressionPriors,
     model_default_settings::DefaultRegressionSettings,
     parameter_name::Symbol,
 )
     #Correlations span the regressions, so only the model gives their default prior
-    own_correlation = regression_parameter.default_priors.correlation
+    own_correlation = parameter_regression.default_priors.correlation
     if !(own_correlation isa CorrelationPriorNotGiven)
         throw(
             ArgumentError(
@@ -1331,23 +1369,23 @@ function with_default_priors_and_settings(
         )
     end
     default_priors = merge_default_priors(
-        model_default_priors, regression_parameter.default_priors
+        model_default_priors, parameter_regression.default_priors
     )
     default_settings = merge_default_settings(
-        model_default_settings, regression_parameter.default_settings
+        model_default_settings, parameter_regression.default_settings
     )
     description = "the regression of $parameter_name"
 
     #The terms without a prior take the default prior of their kind, and those without a coding or a choice of centering the default ones
-    terms = map(values(regression_parameter.terms)) do term
+    terms = map(values(parameter_regression.terms)) do term
         with_prior = with_default_prior(term, default_priors)
         return with_default_settings(with_prior, default_settings, description)
     end
 
     #Every coefficient needs a prior
     foreach(term -> check_has_prior(term, description), terms)
-    return RegressionParameter(
-        regression_parameter, NamedTuple{keys(regression_parameter.terms)}(terms)
+    return ParameterRegression(
+        parameter_regression, NamedTuple{keys(parameter_regression.terms)}(terms)
     )
 end
 
@@ -1355,7 +1393,7 @@ end
     merge_default_priors(model_default_priors, own_default_priors)
 
 Return the default priors of one regression: each of its own, those of its
-[`RegressionParameter`](@ref), that is given, and where it gives `nothing`, the one of the
+[`ParameterRegression`](@ref), that is given, and where it gives `nothing`, the one of the
 [`HierarchicalRegressionParameters`](@ref), whose default prior of correlations it has.
 Used by [`with_default_priors_and_settings`](@ref).
 """
@@ -1380,7 +1418,7 @@ end
     merge_default_settings(model_default_settings, own_default_settings)
 
 Return the default settings of one regression: each of its own, those of its
-[`RegressionParameter`](@ref), that is given, and where it gives `nothing`, the one of the
+[`ParameterRegression`](@ref), that is given, and where it gives `nothing`, the one of the
 [`HierarchicalRegressionParameters`](@ref), and where neither gives one, the coding `:dummy`
 and non-centered deviations. Used by [`with_default_priors_and_settings`](@ref).
 """
@@ -1401,7 +1439,7 @@ end
 """
     with_default_prior(term, default_priors)
 
-Return `term`, a term given to a [`RegressionParameter`](@ref), with the prior of its kind
+Return `term`, a term given to a [`ParameterRegression`](@ref), with the prior of its kind
 in `default_priors`, a [`DefaultRegressionPriors`](@ref), when it has no prior, and
 [`VaryingEffects`](@ref) with the prior of the standard deviation of each of their terms
 that has none. Terms with a prior are returned as they are. Used by
@@ -1500,7 +1538,7 @@ end
     default_prior_field(term)
 
 Return the name of the field of a [`DefaultRegressionPriors`](@ref) with the default prior
-of `term`, a term of a [`RegressionParameter`](@ref) other than [`VaryingEffects`](@ref),
+of `term`, a term of a [`ParameterRegression`](@ref) other than [`VaryingEffects`](@ref),
 such as `:continuous_predictor` for a [`ContinuousPredictor`](@ref). Used by
 [`with_default_prior`](@ref) and [`check_has_prior`](@ref).
 """
@@ -1541,7 +1579,7 @@ function check_has_prior(
     field = default_prior_field(term)
     return throw(
         ArgumentError(
-            "The term $(term.name) of $description has no prior. Give it one, as in ContinuousPredictor(:age, Normal(0, 1)), or give default_priors = DefaultRegressionPriors(; $field = Normal(0, 1)) to the HierarchicalRegressionParameters, or to the RegressionParameter, for every term of its kind without one.",
+            "The term $(term.name) of $description has no prior. Give it one, as in ContinuousPredictor(:age, Normal(0, 1)), or give default_priors = DefaultRegressionPriors(; $field = Normal(0, 1)) to the HierarchicalRegressionParameters, or to the ParameterRegression, for every term of its kind without one.",
         ),
     )
 end
@@ -1551,7 +1589,7 @@ function check_has_prior(varying_effects::VaryingEffects, description::String)
         field = varying_default_prior_field(term)
         throw(
             ArgumentError(
-                "The term $(term.name) of the varying effects $(varying_effects.name) of $description has no prior. Give it the prior of the standard deviation of its deviations, as in Intercept(Exponential(1)), or give default_priors = DefaultRegressionPriors(; $field = Exponential(1)) to the HierarchicalRegressionParameters, or to the RegressionParameter, for every term of its kind without one.",
+                "The term $(term.name) of the varying effects $(varying_effects.name) of $description has no prior. Give it the prior of the standard deviation of its deviations, as in Intercept(Exponential(1)), or give default_priors = DefaultRegressionPriors(; $field = Exponential(1)) to the HierarchicalRegressionParameters, or to the ParameterRegression, for every term of its kind without one.",
             ),
         )
     end
@@ -1584,12 +1622,12 @@ end
 """
     collect_terms_by_name(terms, description)
 
-Return `terms`, the terms given to a [`RegressionParameter`](@ref) or to
+Return `terms`, the terms given to a [`ParameterRegression`](@ref) or to
 [`VaryingEffects`](@ref), as a `NamedTuple` with each term under its name, after checking
 that each is an [`AbstractRegressionTerm`](@ref), that their names differ, that there is one
 [`Intercept`](@ref) at most, and that each [`Interaction`](@ref) multiplies predictors among
 them, or ones it was given themselves. `description` says what was given the terms, such as
-`"a RegressionParameter"`, for the errors. Used by the constructors of `RegressionParameter`
+`"a ParameterRegression"`, for the errors. Used by the constructors of `ParameterRegression`
 and `VaryingEffects`.
 """
 function collect_terms_by_name(terms::Tuple, description::String)
@@ -1628,7 +1666,7 @@ end
     check_unique_term_names(term_names, description)
 
 Throw an informative error if two terms in `term_names`, the names of the terms given to
-`description`, such as `"a RegressionParameter"`, are the same. Used by
+`description`, such as `"a ParameterRegression"`, are the same. Used by
 [`collect_terms_by_name`](@ref).
 """
 function check_unique_term_names(term_names, description::String)
@@ -1697,7 +1735,7 @@ function select_terms(predicate, terms::NamedTuple)
 end
 
 """
-    build_regression_design(sessions_info, regression_parameter, parameter_name)
+    build_regression_design(sessions_info, parameter_regression, parameter_name)
 
 Return the design of the regression of the parameter `parameter_name` for the sessions in
 `sessions_info`, as [`HierarchicalRegressionParameters`](@ref) keeps it in its field
@@ -1708,13 +1746,13 @@ of each column, from [`build_varying_effects_design`](@ref). Used by
 """
 function build_regression_design(
     sessions_info::MultipleSessionsInfo,
-    regression_parameter::RegressionParameter,
+    parameter_regression::ParameterRegression,
     parameter_name::Symbol,
 )
 
     #The coefficients of the intercept, the predictors and the interactions, with the values that each is multiplied by
     non_varying_terms = select_terms(
-        term -> !(term isa VaryingEffects), regression_parameter.terms
+        term -> !(term isa VaryingEffects), parameter_regression.terms
     )
     coefficients = build_coefficients(
         sessions_info,
@@ -1725,7 +1763,7 @@ function build_regression_design(
 
     #The level of every session for the varying effects of each column, and the values that their deviations are multiplied by
     varying_effects = select_terms(
-        term -> term isa VaryingEffects, regression_parameter.terms
+        term -> term isa VaryingEffects, parameter_regression.terms
     )
     varying_effects_designs = map(
         varying_effects_of_column -> build_varying_effects_design(
@@ -2126,14 +2164,14 @@ end
     varying_effects_names(parameters)
 
 Return the names of the [`VaryingEffects`](@ref) of the regressions in `parameters`, the
-[`RegressionParameter`](@ref) of each parameter, each once, in the order in which they come
+[`ParameterRegression`](@ref) of each parameter, each once, in the order in which they come
 first. Used by [`check_correlation_priors`](@ref) and
 [`build_correlated_varying_effects`](@ref).
 """
 function varying_effects_names(parameters::NamedTuple)
     names = Symbol[]
-    for regression_parameter in values(parameters)
-        for term in values(regression_parameter.terms)
+    for parameter_regression in values(parameters)
+        for term in values(parameter_regression.terms)
             term isa VaryingEffects && !(term.name in names) && push!(names, term.name)
         end
     end

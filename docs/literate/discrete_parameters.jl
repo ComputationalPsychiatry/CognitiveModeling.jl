@@ -136,26 +136,26 @@ chain = sample(Xoshiro(1), model, sampler, 20; nadapts=10, discard_initial=10)
 
 # ## A regression on a discrete parameter
 #
-# A [`RegressionParameter`](@ref) gives a number for each session, which a discrete
-# parameter can't be. With a `family`, the value of each session is sampled from a
-# distribution instead, as a variable of its own, and the regression gives a parameter of
-# that distribution. Here it gives the log odds that a session uses its rewards, which
-# rise or fall with age:
+# A [`ParameterRegression`](@ref) gives a number for each session, which a discrete
+# parameter can't be. With a [`DistributionFamily`](@ref) as its `transformation`, the value
+# of each session is sampled from a distribution instead, as a variable of its own, and the
+# regression gives a parameter of that distribution. Here it gives the log odds that a
+# session uses its rewards, which rise or fall with age:
 
 parameters_model = HierarchicalRegressionParameters((;
-    learning_rate=RegressionParameter(Intercept(Normal(0, 1)); transformation=logistic),
-    uses_rewards=RegressionParameter(
+    learning_rate=ParameterRegression(Intercept(Normal(0, 1)); transformation=logistic),
+    uses_rewards=ParameterRegression(
         Intercept(Normal(0, 1)),
         ContinuousPredictor(:age, Normal(0, 0.5));
-        family=BernoulliLogit,
+        transformation=DistributionFamily(BernoulliLogit),
     ),
 ))
 model = full_model(TuringBackend(), sessions_info, parameters_model)
 
-# A distribution which takes the sum of the regression as it is, such as `BernoulliLogit`,
-# is the safe choice. With `transformation = logistic` and `Bernoulli`, a sampler which
-# uses ForwardDiff.jl for its gradients stops with an error as soon as it tries a sum that
-# is high enough for the probability to be exactly 1.
+# A distribution which takes the outcome of the regression as it is, such as
+# `BernoulliLogit`, is the safe choice. With `outcome -> Bernoulli(logistic(outcome))`, a
+# sampler which uses ForwardDiff.jl for its gradients stops with an error as soon as it
+# tries an outcome that is high enough for the probability to be exactly 1.
 
 # The coefficients are continuous and the values of the sessions discrete, so each kind
 # gets its sampler again:
@@ -174,26 +174,35 @@ chain = sample(Xoshiro(1), model, sampler, 20; nadapts=10, discard_initial=10)
 #
 # A parameter with ordered levels, such as a number of planning steps from one to four,
 # needs one regression and a cutpoint between each pair of neighboring levels, as in an
-# ordinal regression. The cutpoints are other parameters of the family's distribution, with
-# a prior of their own, and are the same for every session. A [`RegressionFamily`](@ref) has
-# the parameters of the distribution in the order in which it takes them, with
+# ordinal regression. The cutpoints are other parameters of the distribution, with a prior
+# of their own, and are the same for every session. The `DistributionFamily` then has the
+# parameters of the distribution after it, in the order in which it takes them, with
 # [`RegressionOutcome`](@ref) for the one that the regression gives and a prior for each of
 # the others. The regression has no intercept, since the cutpoints take its place:
 
-planning_steps = RegressionParameter(
+planning_steps = ParameterRegression(
     ContinuousPredictor(:age, Normal(0, 1));
-    family=RegressionFamily(
+    transformation=DistributionFamily(
+        OrderedLogistic,
         (;
             location=RegressionOutcome(),
             cutpoints=Bijectors.ordered(filldist(Normal(0, 2), 3)),
-        );
-        distribution=OrderedLogistic,
+        ),
     ),
 )
 
-# A count needs no other parameters: a number of items out of seven is
-# `family = logit -> BinomialLogit(7, logit)`, and a count without an upper bound is
-# `family = LogPoisson`.
+# A count needs no other parameters. The distribution can be a function which changes the
+# outcome first, such as with `exp` for a count without an upper bound, whose expected value
+# must be positive:
+
+memory_span = ParameterRegression(
+    Intercept(Normal(0, 1)),
+    ContinuousPredictor(:age, Normal(0, 1));
+    transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
+)
+
+# A count out of seven is `DistributionFamily(outcome -> BinomialLogit(7, outcome))`, where
+# the outcome is the log odds of each of the seven.
 
 # ## Unordered categories (planned)
 #
