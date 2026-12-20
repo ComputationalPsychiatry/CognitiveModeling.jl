@@ -706,6 +706,15 @@ end
             log_prior + sessions_by_hand(FULL_TABLE, learning_rates, fill(exp(0.7), 3))
         chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
         @test size(chain, 1) == 20
+        #Conditioned on the coefficients of one regression by their name, it samples the other variables given them
+        coefficients = @varname(parameters_model.learning_rate.coef)
+        given_coefficients = model | (coefficients => full_model_values[coefficients],)
+        @test logjoint(
+            given_coefficients, filter(!=(coefficients) ∘ first, full_model_values)
+        ) ≈ logjoint(model, full_model_values)
+        chain = sample(Xoshiro(1), given_coefficients, NUTS(), 20; progress=false)
+        @test Set(Turing.FlexiChains.parameters(chain)) ==
+            setdiff(keys(full_model_values), [coefficients])
         #A parameter that is fixed is given next to those of the regression
         with_fixed = full_model(
             TuringBackend(),

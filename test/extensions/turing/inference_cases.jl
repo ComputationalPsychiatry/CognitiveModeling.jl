@@ -2,9 +2,9 @@
 #the Turing.jl model of each case, at values drawn from it, is the log density by hand: that of a session, the sum of
 #those of several sessions, and for a full model, that of its parameter model on its own plus those of the sessions,
 #with the parameters that the full model gives them. Each full model is then drawn from with Prior(), which needs no
-#gradients, and the functions that read a fit read the draws. NUTS fits two of them shortly, since it adds variables of its
-#own to a chain: the baseline without missing values, and every feature with a regression, whose missing values are
-#continuous, as NUTS needs
+#gradients, and the functions that read a fit read the draws. It is also conditioned on all of its variables but one, whose
+#draws it then gives. NUTS fits two of them shortly, since it adds variables of its own to a chain: the baseline without
+#missing values, and every feature with a regression, whose missing values are continuous, as NUTS needs
 
 #The log density of the parameter model of a full model on its own, at the values of the full model's variables, with its
 #variables under parameters_model, as they are in the full model
@@ -149,6 +149,15 @@ end
         test_reading_the_fit(
             case, model, sample(Xoshiro(3), model, Prior(), 10; progress=false, check_model)
         )
+
+        #Conditioned on the values of every variable but the first, by their names in the chain, the model has the same log density, and draws the first
+        drawn, conditioned_on... = keys(values)
+        conditioned = @test_logs match_mode = :any condition(
+            model, (variable => values[variable] for variable in conditioned_on)...
+        )
+        @test logjoint(conditioned, Dict(drawn => values[drawn])) ≈ logjoint(model, values)
+        chain = sample(Xoshiro(3), conditioned, Prior(), 2; progress=false, check_model)
+        @test Turing.FlexiChains.parameters(chain) == [drawn]
 
         #A short fit with NUTS, of 20 draws after 20 steps of adaptation
         if case.name in CASES_FITTED_WITH_NUTS

@@ -285,6 +285,11 @@ the environment model. Those of the downstream model are under `downstream_model
 name has its variables under that name too. The variables of the sessions are under
 `sessions[i]`. `rand(model)` shows every variable's name.
 
+The model can be conditioned on values of these variables with Turing.jl's `condition` or
+`|`, as in `model | (@varname(parameters_model.learning_rate.sessions) => [0.2, 0.4],)`, and
+a fit then samples the others. A variable is conditioned on as a whole: a value for a part
+of it, such as `parameters_model.learning_rate.sessions[2]`, is left out without an error.
+
 The model returns a `NamedTuple` with `parameters_model_output`, `saved_trajectories` and
 `downstream_values`: the [`ParametersModelOutput`](@ref) that the parameter model returned,
 with the parameters of every session split into those of the cognitive model and those of
@@ -370,8 +375,8 @@ full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, parameters_mode
 
 #The parts are prepared by full_model, outside the model's body, which is differentiated
 """
-    turing_full_model(sessions_info::MultipleSessionsInfo, parameters_model;
-                      downstream_model=NoDownstreamModel(),
+    turing_full_model(sessions_info::MultipleSessionsInfo, prepared_parameters_model;
+                      prepared_downstream_model=NoDownstreamModel(),
                       parallelization=SerialSessions())
 
 Create the Turing.jl model of a full model from parts that [`prepare_full_model`](@ref)
