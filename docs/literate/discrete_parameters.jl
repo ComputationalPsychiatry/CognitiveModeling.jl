@@ -9,7 +9,7 @@
 # parameter is fitted.
 
 using CognitiveModeling
-using LogExpFunctions: logistic
+using LogExpFunctions: logistic, softmax
 using Random: Xoshiro
 using Turing
 using Turing: Bijectors, DynamicPPL
@@ -189,7 +189,7 @@ planning_steps = ParameterRegression(
             cutpoints=Bijectors.ordered(filldist(Normal(0, 2), 3)),
         ),
     ),
-)
+);
 
 # A count needs no other parameters. The distribution can be a function which changes the
 # outcome first, such as with `exp` for a count without an upper bound, whose expected value
@@ -199,20 +199,36 @@ memory_span = ParameterRegression(
     Intercept(Normal(0, 1)),
     ContinuousPredictor(:age, Normal(0, 1));
     transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
-)
+);
 
 # A count out of seven is `DistributionFamily(outcome -> BinomialLogit(7, outcome))`, where
 # the outcome is the log odds of each of the seven.
 
-# ## Unordered categories (planned)
+# ## Unordered categories
 #
 # A parameter with more than two unordered categories, such as which of three strategies a
 # participant uses, needs a regression for each category but one, with a softmax across
-# them. This may come through BayesianRegressionModels.jl.
+# them. A [`CombinedRegressions`](@ref) has them in a vector, and takes their outcomes
+# together. The first category has an outcome of 0:
+
+strategy = CombinedRegressions(
+    fill(
+        ParameterRegression(
+            Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 1))
+        ),
+        2,
+    );
+    transformation=DistributionFamily(outcomes -> Categorical(softmax([0.0; outcomes]))),
+);
+
+# The tutorial on [regressions on parameters](@ref "Regressions on parameters") shows more of
+# what several regressions can give together.
 
 # ## Without sampling the discrete values (planned)
 #
-# A discrete parameter with few values can be summed out: the session is run once for each
-# value, and the results are weighted by the probabilities of the values. The model then has
-# no discrete variables, so NUTS can fit all of it, and the probability of each value for a
-# session is computed afterwards.
+# `MH` proposes new values for every session at once. With many sessions, it refuses nearly
+# every proposal and hardly ever moves, without a warning. A discrete parameter with few
+# values can be marginalized out instead: the session is run once for each value, and the
+# results are weighted by the probabilities of the values. The model then has no discrete
+# variables, so NUTS can fit all of it, and the probability of each value for a session is
+# computed afterwards.

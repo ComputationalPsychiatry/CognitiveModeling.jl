@@ -49,7 +49,9 @@ using CognitiveModeling:
     check_is_parameters_model_output,
     check_values_for_every_session,
     part_names,
-    build_family_distribution
+    build_family_distribution,
+    places_of_regressions,
+    collect_values
 using CognitiveModeling:
     initialize_output_distributions_for_conditioning,
     store_output_distributions_for_conditioning,
@@ -119,6 +121,7 @@ using Random: AbstractRNG, default_rng
 using Turing
 using Turing: DynamicPPL
 using Turing.DynamicPPL: VarName
+using Turing.DynamicPPL.AbstractPPL: Iden, Index, Property
 #Loaded with Turing.jl, through DynamicPPL.jl, and a trigger of the extension, for the pointwise log-likelihoods of a session
 using PartitionedDistributions: PartitionedDistributions
 #Loaded with Turing.jl too, through Distributions.jl, and a trigger of the extension, for the log density of a selection of models whose selected model a fit sums out

@@ -36,11 +36,12 @@ end
 Turing.jl model of a [`HierarchicalRegressionParameters`](@ref): it samples the correlated
 varying effects first, with [`turing_correlated_varying_effects`](@ref), since the
 regressions of several parameters can share them, and then gives one parameter at a time
-from `parameters`, the [`ParameterRegression`](@ref) of each parameter, with
-[`turing_hierarchical_regression_parameters`](@ref). It returns the parameters in a
-[`ParametersModelOutput`](@ref), each as a vector with a value for each of `n_sessions`
-sessions. `designs` has the design of each regression, and `correlation_blocks` the
-correlated varying effects of each name, as [`turing_correlation_block`](@ref) makes them.
+from `parameters`, the [`ParameterRegression`](@ref) or the [`CombinedRegressions`](@ref)
+of each parameter, with [`turing_hierarchical_regression_parameters`](@ref). It returns the
+parameters in a [`ParametersModelOutput`](@ref), each as a vector with a value for each of
+`n_sessions` sessions. `designs` has the design of each regression, and
+`correlation_blocks` the correlated varying effects of each name, as
+[`turing_correlation_block`](@ref) makes them.
 Used by `HierarchicalRegressionParameters`.
 """
 Turing.@model function turing_regression_parameters_model(
@@ -61,28 +62,160 @@ end
     parameter_regression_submodels(parameters, designs, correlated, n_sessions)
 
 Return a tuple with the submodel of each parameter in `parameters`, the
-[`ParameterRegression`](@ref) of each parameter of a
-[`HierarchicalRegressionParameters`](@ref), in their order:
-[`turing_hierarchical_regression_parameter`](@ref) with the design of its regression in
-`designs`, with its variables under the parameter's name. `correlated` has the correlated
-standard normal values of the correlated varying effects of each name, and each parameter
-is given for each of `n_sessions` sessions. Used by
-[`turing_regression_parameters_model`](@ref), whose
+[`ParameterRegression`](@ref) or the [`CombinedRegressions`](@ref) of each parameter of a
+[`HierarchicalRegressionParameters`](@ref), in their order, as
+[`submodel_of_parameter`](@ref) makes it with the design of its regression, or of each of
+its regressions, in `designs`. `correlated` has the correlated standard normal values of
+the correlated varying effects of each name, and each parameter is given for each of
+`n_sessions` sessions. Used by [`turing_regression_parameters_model`](@ref), whose
 [`turing_hierarchical_regression_parameters`](@ref) runs them.
 """
 function parameter_regression_submodels(
     parameters::NamedTuple, designs::NamedTuple, correlated::NamedTuple, n_sessions
 )
     return map(
-        (parameter_regression, design, name) -> submodel_under_name(
-            turing_hierarchical_regression_parameter(
-                parameter_regression, design, correlated, n_sessions
-            ),
-            name,
-        ),
+        (regression, design, name) ->
+            submodel_of_parameter(regression, design, correlated, n_sessions, name),
         values(parameters),
         values(designs),
         names_as_types(parameters),
+    )
+end
+
+"""
+    submodel_of_parameter(regression, design, correlated, n_sessions, Val(name))
+
+Return the submodel of the parameter `name`, which gives it to each of `n_sessions`
+sessions: for a [`ParameterRegression`](@ref),
+[`turing_hierarchical_regression_parameter`](@ref) with its design `design`, with its
+variables under the parameter's name, and for a [`CombinedRegressions`](@ref),
+[`turing_combined_regressions`](@ref) with such a submodel of each of its regressions, whose
+designs are in `design`, with its variables under its place among the parameters.
+`correlated` has the correlated standard normal values of the correlated varying effects of
+each name. Used by [`parameter_regression_submodels`](@ref).
+"""
+function submodel_of_parameter(
+    parameter_regression::ParameterRegression, design, correlated, n_sessions, name::Val
+)
+    return submodel_under_place(
+        turing_hierarchical_regression_parameter(
+            parameter_regression, design, correlated, n_sessions
+        ),
+        (name,),
+    )
+end
+function submodel_of_parameter(
+    combined_regressions::CombinedRegressions, designs, correlated, n_sessions, name::Val
+)
+    regression_submodels = map(
+        (parameter_regression, design, place) -> submodel_under_place(
+            turing_hierarchical_regression_parameter(
+                parameter_regression, design, correlated, n_sessions
+            ),
+            place,
+        ),
+        values(combined_regressions.regressions),
+        values(designs),
+        values(places_of_regressions(name, combined_regressions)),
+    )
+    return to_submodel(
+        turing_combined_regressions(combined_regressions, regression_submodels, name), false
+    )
+end
+
+"""
+    submodel_under_place(model, place)
+    variable_name_of_place(place)
+
+Return `model`, the Turing.jl model of a regression, as a submodel whose variables are
+named under its place among the parameters, `place`, as
+[`CognitiveModeling.places_of_regressions`](@ref) gives it, and return that name, a
+`VarName` such as `bias`, `bias.mean`, `expected_rewards[2]` or `strategy.regressions[2]`.
+Used by [`submodel_of_parameter`](@ref) and [`turing_correlation_block`](@ref).
+"""
+function submodel_under_place(model, place::Tuple)
+    return to_submodel(prefix(model, variable_name_of_place(place)), false)
+end
+variable_name_of_place(::Tuple{Val{name}}) where {name} = VarName{name}()
+function variable_name_of_place(::Tuple{Val{name},Val{part}}) where {name,part}
+    return VarName{name}(Property{part}(Iden()))
+end
+function variable_name_of_place(place::Tuple{Val{name},Integer}) where {name}
+    return VarName{name}(Index((last(place),), (;), Iden()))
+end
+function variable_name_of_place(
+    place::Tuple{Val{name},Val{group},Integer}
+) where {name,group}
+    return VarName{name}(Property{group}(Index((last(place),), (;), Iden())))
+end
+
+"""
+    turing_combined_regressions(combined_regressions, regression_submodels, Val(name))
+
+Turing.jl model which gives the parameter `name` to every session from several regressions,
+as `combined_regressions`, a [`CombinedRegressions`](@ref), says. It runs
+`regression_submodels`, a tuple with the submodel of each regression, with
+[`turing_values_of_regressions`](@ref), puts their values for each session together with
+[`values_of_every_session`](@ref), and gives the values of the sessions from them with
+[`turing_regression_transformation`](@ref), whose variables are named under the parameter's
+name. Used by [`submodel_of_parameter`](@ref).
+"""
+Turing.@model function turing_combined_regressions(
+    combined_regressions, regression_submodels::Tuple, name::Val
+)
+
+    #The values that each regression gives the sessions, with the transformation of its own
+    values_of_regressions ~
+    to_submodel(turing_values_of_regressions(regression_submodels), false)
+
+    #The values of each session together are its outcome, which the transformation gives the value of the session from
+    outcomes = values_of_every_session(combined_regressions, values_of_regressions)
+    parameter_values ~ submodel_under_place(
+        turing_regression_transformation(combined_regressions.transformation, outcomes),
+        (name,),
+    )
+    return parameter_values
+end
+
+#The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
+"""
+    turing_values_of_regressions(regression_submodels)
+
+Turing.jl model which runs the regressions of a [`CombinedRegressions`](@ref) one at a
+time: the first of `regression_submodels`, a tuple with the submodel of each regression, as
+[`submodel_of_parameter`](@ref) makes them, and itself for those after it. It returns the
+values of each, a vector with one for every session, in a tuple in their order. Used by
+[`turing_combined_regressions`](@ref).
+"""
+Turing.@model function turing_values_of_regressions(regression_submodels::Tuple)
+
+    #The values of the first regression
+    returned_values ~ first(regression_submodels)
+    values_of_first = returned_values
+
+    #Those of the regressions after the first, from this model again
+    returned_values ~
+    to_submodel(turing_values_of_regressions(Base.tail(regression_submodels)), false)
+    return (values_of_first, returned_values...)
+end
+
+Turing.@model function turing_values_of_regressions(regression_submodels::Tuple{})
+    return ()
+end
+
+"""
+    values_of_every_session(combined_regressions, values_of_regressions)
+
+Return the values that the regressions of `combined_regressions`, a
+[`CombinedRegressions`](@ref), gave each session, in a vector: for every session, those in
+`values_of_regressions`, a tuple with a vector of each regression, in the form that
+[`CognitiveModeling.collect_values`](@ref) puts them together in. Used by
+[`turing_combined_regressions`](@ref).
+"""
+function values_of_every_session(combined_regressions, values_of_regressions::Tuple)
+    return map(
+        (values_of_session...) -> collect_values(combined_regressions, values_of_session),
+        values_of_regressions...,
     )
 end
 
@@ -182,8 +315,10 @@ of its distribution are sampled once as one variable `family`, named like
 variable `sessions`, named like `learning_rate.sessions`, from the distributions that
 [`family_distributions`](@ref) makes of their outcomes. A [`RegressionSubmodel`](@ref) gives
 them with the model that it makes of the outcomes, whose variables are named under
-`submodel`, like `learning_rate.submodel.sd`. Used by
-[`turing_hierarchical_regression_parameter`](@ref).
+`submodel`, like `learning_rate.submodel.sd`. The outcomes can be those of several
+regressions together, with the transformation of their [`CombinedRegressions`](@ref). Used
+by [`turing_hierarchical_regression_parameter`](@ref) and
+[`turing_combined_regressions`](@ref).
 """
 Turing.@model function turing_regression_transformation(transformation, outcomes)
     transformed_outcomes = map(transformation, outcomes)
@@ -202,7 +337,9 @@ Turing.@model function turing_regression_transformation(
         family ~ product_distribution(family_priors)
         sessions ~ arraydist(family_distributions(distribution_family, outcomes, family))
     end
-    return sessions
+
+    #A value that is a vector or a matrix is a vector or a matrix of its own for each session
+    return values_of_sessions(sessions)
 end
 
 #A submodel is the model that its function makes of the outcomes, with its variables under submodel
@@ -235,23 +372,23 @@ end
     check_transformed_outcomes(transformed_outcomes)
 
 Throw an informative error if `transformed_outcomes`, what the transformation of a
-[`ParameterRegression`](@ref) that is a function gave for each session, are distributions or
-Turing.jl models, as of a distribution that wasn't given in a [`DistributionFamily`](@ref),
-or a function made with `@model` that wasn't given in a [`RegressionSubmodel`](@ref). Used
-by [`turing_regression_transformation`](@ref).
+[`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref) that is a function gave for
+each session, are distributions or Turing.jl models, as of a distribution that wasn't given
+in a [`DistributionFamily`](@ref), or a function made with `@model` that wasn't given in a
+[`RegressionSubmodel`](@ref). Used by [`turing_regression_transformation`](@ref).
 """
 check_transformed_outcomes(transformed_outcomes::AbstractVector) = nothing
 function check_transformed_outcomes(distributions::AbstractVector{<:Distribution})
     return throw(
         ArgumentError(
-            "The transformation of a ParameterRegression gave a distribution for each session, such as $(first(distributions)). A distribution that the values of the sessions are sampled from is given in a DistributionFamily, as in transformation = DistributionFamily(BernoulliLogit).",
+            "The transformation of a parameter's regression gave a distribution for each session, such as $(first(distributions)). A distribution that the values of the sessions are sampled from is given in a DistributionFamily, as in transformation = DistributionFamily(BernoulliLogit).",
         ),
     )
 end
 function check_transformed_outcomes(models::AbstractVector{<:DynamicPPL.Model})
     return throw(
         ArgumentError(
-            "The transformation of a ParameterRegression gave a Turing.jl model for each session. A Turing.jl model which gives the values of the sessions is given in a RegressionSubmodel, as in transformation = RegressionSubmodel(my_model), and takes the outcomes of all sessions.",
+            "The transformation of a parameter's regression gave a Turing.jl model for each session. A Turing.jl model which gives the values of the sessions is given in a RegressionSubmodel, as in transformation = RegressionSubmodel(my_model), and takes the outcomes of all sessions.",
         ),
     )
 end
@@ -552,10 +689,11 @@ end
 Return `block`, the correlated varying effects `name` of a
 [`HierarchicalRegressionParameters`](@ref), as its field `correlations` has them, with the
 distribution of their correlation matrix, `distribution`, which
-[`distribution_of_correlations`](@ref) makes of their prior, in the place of the prior, and
-with the names of the coefficients of each parameter, `coefficients_of_parameters`, and the
-`levels`, as they are. Used by `turing_parameters_model` of a
-`HierarchicalRegressionParameters`.
+[`distribution_of_correlations`](@ref) makes of their prior, in the place of the prior, with
+the names of the coefficients of each regression, `coefficients_of_regressions`, and the
+`levels`, as they are, and with the name that the variables of each regression are under,
+`names_of_regressions`, from [`variable_name_of_place`](@ref). Used by
+`turing_parameters_model` of a `HierarchicalRegressionParameters`.
 """
 function turing_correlation_block(name::Symbol, block::NamedTuple)
     return (;
@@ -566,7 +704,8 @@ function turing_correlation_block(name::Symbol, block::NamedTuple)
             block.coefficient_paths,
             name,
         ),
-        coefficients_of_parameters=block.coefficients_of_parameters,
+        coefficients_of_regressions=values(block.coefficients_of_regressions),
+        names_of_regressions=map(variable_name_of_place, block.places_of_regressions),
         levels=block.levels,
     )
 end
@@ -658,7 +797,7 @@ matrix as a variable named like `varying_effects.participant.correlation`, from
 [`turing_correlation_matrix`](@ref), and a standard normal value of each coefficient for
 every level, under the name the coefficient's variable has without correlations, such as
 `learning_rate.participant.intercept.deviation_z`, from
-[`turing_standard_normals_of_parameters`](@ref). It returns, under the name of the varying
+[`turing_standard_normals_of_regressions`](@ref). It returns, under the name of the varying
 effects, the standard normal values correlated by [`correlate_standard_normals`](@ref), a
 matrix with a row for each coefficient and a column for each level, in a `NamedTuple`. Each
 name has statements of its own, in a method for each number of names up to
@@ -678,8 +817,11 @@ Turing.@model function turing_correlated_varying_effects(
         false,
     )
     standard_normals ~ to_submodel(
-        turing_standard_normals_of_parameters(
-            block.coefficients_of_parameters, Val(name), block.levels.n_levels
+        turing_standard_normals_of_regressions(
+            block.coefficients_of_regressions,
+            block.names_of_regressions,
+            Val(name),
+            block.levels.n_levels,
         ),
         false,
     )
@@ -707,53 +849,58 @@ Turing.@model function turing_correlation_matrix(distribution)
 end
 
 """
-    turing_standard_normals_of_parameters(coefficients_of_parameters, Val(name), n_levels)
+    turing_standard_normals_of_regressions(coefficients_of_regressions,
+                                           names_of_regressions, Val(name), n_levels)
     turing_standard_normals_of_coefficients(coefficients, n_levels)
 
 Turing.jl models which sample a standard normal value of each coefficient of the correlated
-varying effects `name` for each of `n_levels` levels, one parameter at a time from
-`coefficients_of_parameters`, which has the names of the coefficients of each parameter as
-the names of a `NamedTuple`, and one coefficient at a time, as the variable `deviation_z`
-under the names of the parameter, the varying effects and the coefficient, as in
-`learning_rate.participant.intercept.deviation_z`, from
-[`turing_standard_normals`](@ref). They return the values of each coefficient in a tuple, in
-the order of the parameters and their coefficients. Each parameter and each coefficient has
-a statement of its own, in a method for each number of them up to
-[`MOST_CORRELATED_WRITTEN_OUT`](@ref), and with more the first is taken off until that many
-are left. Used by [`turing_correlated_varying_effects`](@ref).
+varying effects `name` for each of `n_levels` levels, one regression at a time from
+`coefficients_of_regressions`, a tuple with the names of the coefficients of each
+regression as the names of a `NamedTuple`, and one coefficient at a time, as the variable
+`deviation_z` under the names of the regression, the varying effects and the coefficient, as
+in `learning_rate.participant.intercept.deviation_z`, from
+[`turing_standard_normals`](@ref). `names_of_regressions` has the name that the variables
+of each regression are under, a `VarName` from [`variable_name_of_place`](@ref), in a tuple.
+They return the values of each coefficient in a tuple, in the order of the regressions and
+their coefficients. Each regression and each coefficient has a statement of its own, in a
+method for each number of them up to [`MOST_CORRELATED_WRITTEN_OUT`](@ref), and with more
+the first is taken off until that many are left. Used by
+[`turing_correlated_varying_effects`](@ref).
 """
-Turing.@model function turing_standard_normals_of_parameters(
-    coefficients_of_parameters::NamedTuple{parameter_names}, ::Val{name}, n_levels
-) where {parameter_names,name}
-    parameter_name = first(parameter_names)
-    values_of_parameter ~ to_submodel(
+Turing.@model function turing_standard_normals_of_regressions(
+    coefficients_of_regressions::Tuple, names_of_regressions::Tuple, ::Val{name}, n_levels
+) where {name}
+    values_of_regression ~ to_submodel(
         prefix(
             prefix(
                 turing_standard_normals_of_coefficients(
-                    first(coefficients_of_parameters), n_levels
+                    first(coefficients_of_regressions), n_levels
                 ),
                 VarName{name}(),
             ),
-            VarName{parameter_name}(),
+            first(names_of_regressions),
         ),
         false,
     )
     other_values ~ to_submodel(
-        turing_standard_normals_of_parameters(
-            Base.tail(coefficients_of_parameters), Val(name), n_levels
+        turing_standard_normals_of_regressions(
+            Base.tail(coefficients_of_regressions),
+            Base.tail(names_of_regressions),
+            Val(name),
+            n_levels,
         ),
         false,
     )
-    return (values_of_parameter..., other_values...)
+    return (values_of_regression..., other_values...)
 end
 
-Turing.@model function turing_standard_normals_of_parameters(
-    coefficients_of_parameters::NamedTuple{()}, ::Val, n_levels
+Turing.@model function turing_standard_normals_of_regressions(
+    coefficients_of_regressions::Tuple{}, names_of_regressions::Tuple{}, ::Val, n_levels
 )
     return ()
 end
 
-#The standard normal values of the coefficients of one parameter, see turing_standard_normals_of_parameters
+#The standard normal values of the coefficients of one regression, see turing_standard_normals_of_regressions
 Turing.@model function turing_standard_normals_of_coefficients(
     coefficients::NamedTuple{coefficient_names}, n_levels
 ) where {coefficient_names}
@@ -776,14 +923,15 @@ end
 """
     MOST_CORRELATED_WRITTEN_OUT
 
-The largest number of names of correlated varying effects, of parameters with coefficients
-of one name, and of coefficients of one parameter, for which
-[`turing_correlated_varying_effects`](@ref), [`turing_standard_normals_of_parameters`](@ref)
-and `turing_standard_normals_of_coefficients` have a method with a statement for each.
+The largest number of names of correlated varying effects, of regressions with coefficients
+of one name, and of coefficients of one regression, for which
+[`turing_correlated_varying_effects`](@ref),
+[`turing_standard_normals_of_regressions`](@ref) and
+`turing_standard_normals_of_coefficients` have a method with a statement for each.
 """
 const MOST_CORRELATED_WRITTEN_OUT = 8
 
-#A Turing.jl model which calls itself, as the three above do for what comes after the first, hides the types of what it returns from the compiler. The regressions, which take the correlated values, were then called without their types known, on every evaluation. So the three have a method for each number up to MOST_CORRELATED_WRITTEN_OUT, made here, in which each name, each parameter and each coefficient has a statement of its own
+#A Turing.jl model which calls itself, as the three above do for what comes after the first, hides the types of what it returns from the compiler. The regressions, which take the correlated values, were then called without their types known, on every evaluation. So the three have a method for each number up to MOST_CORRELATED_WRITTEN_OUT, made here, in which each name, each regression and each coefficient has a statement of its own
 for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
     indices = 1:n_written_out
     correlations = [Symbol(:correlation_, index) for index in indices]
@@ -819,8 +967,9 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
             [
                 :(
                     $(standard_normals[index]) ~ to_submodel(
-                        turing_standard_normals_of_parameters(
-                            correlation_blocks[$index].coefficients_of_parameters,
+                        turing_standard_normals_of_regressions(
+                            correlation_blocks[$index].coefficients_of_regressions,
+                            correlation_blocks[$index].names_of_regressions,
                             Val(names[$index]),
                             correlation_blocks[$index].levels.n_levels,
                         ),
@@ -844,15 +993,14 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
         ))
     end
 
-    @eval Turing.@model function turing_standard_normals_of_parameters(
-        coefficients_of_parameters::NamedTuple{
-            parameter_names,<:NTuple{$n_written_out,Any}
-        },
+    @eval Turing.@model function turing_standard_normals_of_regressions(
+        coefficients_of_regressions::NTuple{$n_written_out,Any},
+        names_of_regressions::NTuple{$n_written_out,Any},
         ::Val{name},
         n_levels,
-    ) where {parameter_names,name}
+    ) where {name}
 
-        #The values of the coefficients of each parameter, under the names of the parameter and of the varying effects
+        #The values of the coefficients of each regression, under the names of the regression and of the varying effects
         $(
             [
                 :(
@@ -860,11 +1008,11 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
                         prefix(
                             prefix(
                                 turing_standard_normals_of_coefficients(
-                                    coefficients_of_parameters[$index], n_levels
+                                    coefficients_of_regressions[$index], n_levels
                                 ),
                                 VarName{name}(),
                             ),
-                            VarName{parameter_names[$index]}(),
+                            names_of_regressions[$index],
                         ),
                         false,
                     )
@@ -901,7 +1049,7 @@ end
 
 Turing.jl model which samples a standard normal value for each of `n_levels` levels as the
 variable `deviation_z`, and returns them. Used by
-[`turing_standard_normals_of_parameters`](@ref).
+[`turing_standard_normals_of_regressions`](@ref).
 """
 Turing.@model function turing_standard_normals(n_levels)
     deviation_z ~ filldist(Normal(), n_levels)

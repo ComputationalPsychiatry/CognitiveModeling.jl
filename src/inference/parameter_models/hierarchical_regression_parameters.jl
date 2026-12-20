@@ -603,9 +603,9 @@ end
     RegressionOutcome()
 
 The marker for the outcome of the regression, which is the sum of the effects of its terms
-for each session, among the parameters of the distribution of a
-[`DistributionFamily`](@ref): it stands in the place of the prior of the parameter that the
-regression gives.
+for each session, or the values of several regressions in a [`CombinedRegressions`](@ref),
+among the parameters of the distribution of a [`DistributionFamily`](@ref): it stands in
+the place of the prior of the parameter that the regression gives.
 """
 struct RegressionOutcome end
 
@@ -613,16 +613,18 @@ struct RegressionOutcome end
     DistributionFamily(distribution,
                        distribution_parameters=(; outcome=RegressionOutcome()))
 
-The `transformation` of a [`ParameterRegression`](@ref) which samples the value of each
-session from a distribution, with one of its parameters given by the regression, as in a
-generalized linear model.
+The `transformation` of a [`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref)
+which samples the value of each session from a distribution, with one of its parameters
+given by the regression, as in a generalized linear model, or with several regressions as
+its parameters, as in a distributional regression.
 
 # Arguments
 - `distribution`: the distribution, as a function of its parameters, such as `Normal`,
   `OrderedLogistic` or
   `(mean, dispersion) -> NegativeBinomial(dispersion, dispersion / (dispersion + mean))`. A
   function that the outcome of the regression goes through first is part of it, as in
-  `outcome -> Poisson(exp(outcome))`.
+  `outcome -> Poisson(exp(outcome))`. With a `CombinedRegressions`, the outcome has the
+  values of all its regressions, as in `outcomes -> Normal(outcomes.mean, outcomes.sd)`.
 - `distribution_parameters::NamedTuple`: the parameters of the distribution, in the order
   in which it takes them, as the priors of a [`HierarchicalParameter`](@ref) are, with
   [`RegressionOutcome`](@ref) for the one that the regression gives and a prior for each of
@@ -633,7 +635,9 @@ generalized linear model.
 
 The distribution is kept in the field `distribution`, inside a function which makes it when
 it is given as a type, and the parameters in `distribution_parameters`. The field `priors`
-has the priors among the parameters, without the outcome of the regression.
+has the priors among the parameters, without the outcome of the regression. From a
+distribution of vectors or matrices, such as `Dirichlet` or `MvNormal`, each session gets
+one.
 
 # Examples
 ```jldoctest
@@ -701,10 +705,12 @@ end
 """
     RegressionSubmodel(submodel)
 
-The `transformation` of a [`ParameterRegression`](@ref) which gives the values of all
-sessions with a model of the inference backend. `submodel` is a function which takes the
-outcomes of the regression, a vector with one for each session, and returns a model that
-returns a vector with the value of each session. Useful for values that are sampled in
+The `transformation` of a [`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref)
+which gives the values of all sessions with a model of the inference backend. `submodel` is
+a function which takes the outcomes of the regression, a vector with one for each session,
+and returns a model that returns a vector with the value of each session. The outcome of a
+session is what a function would get: the sum of the effects on it, or the values of the
+regressions of a `CombinedRegressions` for it. Useful for values that are sampled in
 another way than from a [`DistributionFamily`](@ref), and for a function of the outcomes of
 all sessions, as a model that samples nothing.
 
@@ -845,7 +851,10 @@ it is given another name.
   `HierarchicalRegressionParameters` are used.
 - `name=nothing`: the name of the parameter, which a
   [`HierarchicalRegressionParameters`](@ref) checks against the name the regression is given
-  under, or `nothing` for no check. A formula gives it.
+  under, or `nothing` for no check. A formula gives it. Several names, in a tuple or a
+  vector such as `(:left, :right)`, stand for a regression of each with the same terms,
+  default priors and settings, and with the same transformation, unless `transformation` is
+  a `NamedTuple` with that of each, such as `(; left = logistic, right = exp)`.
 
 The terms are kept in the field `terms`, as a `NamedTuple` with each term under its name. A
 [`HierarchicalRegressionParameters`](@ref) gives those without a prior the default prior of
@@ -858,7 +867,8 @@ name.
 With StatsModels.jl loaded, the terms can be written as a `@formula`, in the syntax of
 MixedModels.jl, such as
 `@formula(learning_rate ~ 1 + age + diagnosis + (1 + condition | participant))`. Its
-left-hand side is the name of the parameter. An intercept is included unless the formula has
+left-hand side is the name of the parameter, or the names of several joined by `+`, as in
+`@formula(left + right ~ 1 + age)`. An intercept is included unless the formula has
 `0 +`, and the same holds within varying effects. Columns joined by `&` are an
 `Interaction`, and `a * b` gives `a`, `b` and their interaction. A column of an interaction
 that isn't a term of its own in the same sum is given to the `Interaction` itself, so that
@@ -949,12 +959,13 @@ learning_rate = ParameterRegression(
 struct ParameterRegression{
     Tterms<:NamedTuple,
     Ttransformation,
+    Tname<:Union{Nothing,Symbol,Tuple{Vararg{Symbol}}},
     Tdefault_priors<:DefaultRegressionPriors,
     Tdefault_settings<:DefaultRegressionSettings,
 }
     terms::Tterms
     transformation::Ttransformation
-    name::Union{Nothing,Symbol}
+    name::Tname
     default_priors::Tdefault_priors
     default_settings::Tdefault_settings
 
@@ -964,7 +975,7 @@ struct ParameterRegression{
         transformation=identity,
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
-        name::Union{Nothing,Symbol}=nothing,
+        name::Union{Nothing,Symbol,Tuple{Vararg{Symbol}},AbstractVector{Symbol}}=nothing,
     )
 
         #A regression needs terms
@@ -988,15 +999,23 @@ struct ParameterRegression{
             )
         end
 
+        #Several names are kept as a tuple, and a NamedTuple of transformations has one for each of them
+        kept_name = name isa AbstractVector ? Tuple(name) : name
+        check_names_of_regression(kept_name, transformation)
+
         #The variables of the transformation are named under the parameter's name too, so varying effects can't take those names either
-        check_no_varying_effects_named_as(terms_by_name, transformation)
+        foreach(
+            each -> check_no_varying_effects_named_as(terms_by_name, each),
+            transformation isa NamedTuple ? values(transformation) : (transformation,),
+        )
         return new{
             typeof(terms_by_name),
             typeof(transformation),
+            typeof(kept_name),
             typeof(default_priors),
             typeof(default_settings),
         }(
-            terms_by_name, transformation, name, default_priors, default_settings
+            terms_by_name, transformation, kept_name, default_priors, default_settings
         )
     end
 
@@ -1007,6 +1026,7 @@ struct ParameterRegression{
         return new{
             typeof(terms),
             typeof(parameter_regression.transformation),
+            typeof(parameter_regression.name),
             typeof(parameter_regression.default_priors),
             typeof(parameter_regression.default_settings),
         }(
@@ -1023,10 +1043,12 @@ end
     names_of_variables(transformation)
 
 Return the names that the variables of `transformation`, the transformation of a
-[`ParameterRegression`](@ref), have under the name of the parameter, as a `NamedTuple` with
-what each is the name of, such as `"the values of the sessions"`, for the errors: those of a
-[`DistributionFamily`](@ref) and of a [`RegressionSubmodel`](@ref), and none for a function.
-Used by [`check_no_varying_effects_named_as`](@ref).
+[`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref), have under the name of
+the parameter, as a `NamedTuple` with what each is the name of, such as
+`"the values of the sessions"`, for the errors: those of a [`DistributionFamily`](@ref) and
+of a [`RegressionSubmodel`](@ref), and none for a function. Used by
+[`check_no_varying_effects_named_as`](@ref), [`check_can_be_combined`](@ref) and
+[`places_of_regressions`](@ref).
 """
 names_of_variables(transformation) = (;)
 function names_of_variables(::DistributionFamily)
@@ -1059,17 +1081,327 @@ function check_no_varying_effects_named_as(terms_by_name::NamedTuple, transforma
 end
 
 """
+    check_names_of_regression(name, transformation)
+
+Throw an informative error if `name`, what the keyword argument `name` of a
+[`ParameterRegression`](@ref) was given, is an empty tuple or has a name twice, or if
+`transformation`, its transformation, is a `NamedTuple` that doesn't have one for each of
+several names. Used by the constructor of `ParameterRegression`.
+"""
+function check_names_of_regression(name::Union{Nothing,Symbol}, transformation)
+    transformation isa NamedTuple || return nothing
+    return throw(
+        ArgumentError(
+            "The transformation of a ParameterRegression is a NamedTuple with $(keys(transformation)), which gives each of several parameters its own, but the regression has $(name === nothing ? "no name" : "the one name $name"). Several names are given as in name = (:left, :right), or by a formula as in @formula(left + right ~ 1 + age).",
+        ),
+    )
+end
+function check_names_of_regression(names::Tuple{Vararg{Symbol}}, transformation)
+    if isempty(names) || !allunique(names)
+        throw(
+            ArgumentError(
+                "The names of a ParameterRegression are one or more different names, such as name = (:left, :right), but it was given $names.",
+            ),
+        )
+    end
+    if transformation isa NamedTuple && Set(keys(transformation)) != Set(names)
+        throw(
+            ArgumentError(
+                "The transformation of a ParameterRegression is a NamedTuple with $(keys(transformation)), but the regression is of the parameters $names. A NamedTuple of transformations has one for each of them.",
+            ),
+        )
+    end
+    return nothing
+end
+
+"""
+    split_by_name(parameter_regression)
+
+Return the regressions that `parameter_regression`, a [`ParameterRegression`](@ref) with
+several names, stands for, in a `NamedTuple` with each under its name: the same regression
+with one name, and with its transformation, or the one under its name in a `NamedTuple` of
+transformations. Used by the constructors of [`CombinedRegressions`](@ref) and
+[`HierarchicalRegressionParameters`](@ref).
+"""
+function split_by_name(parameter_regression::ParameterRegression)
+    (; terms, transformation, default_priors, default_settings) = parameter_regression
+    names = parameter_regression.name
+
+    #The transformation of each name, its own or the same for all
+    transformations = if transformation isa NamedTuple
+        map(name -> getproperty(transformation, name), names)
+    else
+        map(Returns(transformation), names)
+    end
+    regressions = map(
+        (name, transformation_of_name) -> ParameterRegression(
+            values(terms)...;
+            transformation=transformation_of_name,
+            default_priors,
+            default_settings,
+            name,
+        ),
+        names,
+        transformations,
+    )
+    return NamedTuple{names}(regressions)
+end
+
+"""
+    CombinedRegressions(regressions; transformation=identity, name=nothing)
+
+One parameter of a [`HierarchicalRegressionParameters`](@ref) that several regressions give
+to every session together, such as a vector of expected rewards with a regression for each
+option, the probabilities of several strategies, or a number which is sampled from a
+distribution whose mean and standard deviation have a regression each.
+
+`regressions` has a [`ParameterRegression`](@ref) for each part, in a vector, a `Tuple` or
+a `NamedTuple`. Each gives a value for every session, with a transformation of its own. The
+values of one session are put together in the form that the regressions are given in, and
+are the outcome that `transformation` gives the value of the parameter from. Regressions
+with the same terms can be given as one `ParameterRegression` with several names, which
+stands for a `NamedTuple` of them.
+
+A vector, a `Tuple`, a `NamedTuple` or a `ParameterRegression` with several names that a
+`HierarchicalRegressionParameters` is given for a parameter is combined without a
+transformation.
+
+# Keyword arguments
+- `transformation=identity`: how the values of the sessions are given from the values of the
+  regressions, as for a `ParameterRegression`: a function of those of one session, such as
+  `softmax`, a [`DistributionFamily`](@ref), whose [`RegressionOutcome`](@ref) is those of
+  one session, or a [`RegressionSubmodel`](@ref), which takes a vector with those of each
+  session.
+- `name=nothing`: the name of the parameter, which a `HierarchicalRegressionParameters`
+  needs when it isn't given under one, and checks otherwise. Regressions in a vector or a
+  `Tuple` that have a name give it, and each regression in a `NamedTuple` has the name it is
+  given under.
+
+The variables of each regression are named under the parameter and the name of the
+regression, as in `bias.mean.coef`, or its number in a vector or a `Tuple`, as in
+`expected_rewards[1].coef`. Those of the transformation are named as for a
+`ParameterRegression`, such as `bias.sessions` with a `DistributionFamily` and
+`bias.submodel.sd` with a `RegressionSubmodel`, so a regression can't have one of these
+names then. The numbers are under `regressions` with these two, as in
+`strategy.regressions[1].coef`, since one name can't have variables with numbers beside
+variables with names. Varying effects of one name are correlated across the regressions of
+a parameter, as across parameters.
+
+The regressions are kept in the field `regressions`, as a `Tuple` when they are given in a
+vector, and the transformation and the name in fields of the same name.
+
+# Examples
+```julia
+using LogExpFunctions: softmax
+
+terms = (Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5)))
+
+#A vector with the expected reward of each of three options
+expected_rewards = CombinedRegressions(fill(ParameterRegression(terms...), 3))
+
+#The probabilities of three strategies, which a regression for all but the first gives
+strategy_probabilities = CombinedRegressions(
+    fill(ParameterRegression(terms...), 2);
+    transformation = outcomes -> softmax([0.0; outcomes]),
+)
+
+#A bias from a normal distribution, whose mean depends on the age and whose standard deviation on the diagnosis
+bias = CombinedRegressions(
+    (;
+        mean = ParameterRegression(terms...),
+        sd = ParameterRegression(
+            Intercept(Normal(0, 1)), CategoricalPredictor(:diagnosis, Normal(0, 1));
+            transformation = exp,
+        ),
+    );
+    transformation = DistributionFamily(outcomes -> Normal(outcomes.mean, outcomes.sd)),
+)
+```
+"""
+struct CombinedRegressions{
+    Tform,Tregressions<:Union{Tuple,NamedTuple},Ttransformation,Tname<:Union{Nothing,Symbol}
+}
+    regressions::Tregressions
+    transformation::Ttransformation
+    name::Tname
+
+    #Takes the regressions in a vector, a Tuple or a NamedTuple, which is the form that the values of a session are put together in, and keeps those of a vector in a tuple, so that the type of each is known when a model is compiled
+    function CombinedRegressions(
+        regressions::Union{AbstractVector,Tuple,NamedTuple};
+        transformation=identity,
+        name::Union{Nothing,Symbol}=nothing,
+    )
+        kept_regressions = regressions isa AbstractVector ? Tuple(regressions) : regressions
+        check_can_be_combined(kept_regressions, transformation)
+        kept_name = name_of_combination(kept_regressions, name)
+        form = if regressions isa AbstractVector
+            Vector
+        elseif regressions isa Tuple
+            Tuple
+        else
+            NamedTuple
+        end
+        return new{form,typeof(kept_regressions),typeof(transformation),typeof(kept_name)}(
+            kept_regressions, transformation, kept_name
+        )
+    end
+
+    #The same combination of other regressions in the same form, those that the HierarchicalRegressionParameters gave their default priors and settings
+    function CombinedRegressions(
+        combined_regressions::CombinedRegressions{form,<:Any,Ttransformation,Tname},
+        regressions::Tregressions,
+    ) where {form,Ttransformation,Tname,Tregressions<:Union{Tuple,NamedTuple}}
+        return new{form,Tregressions,Ttransformation,Tname}(
+            regressions, combined_regressions.transformation, combined_regressions.name
+        )
+    end
+end
+
+#A regression with several names stands for a NamedTuple of regressions
+function CombinedRegressions(
+    parameter_regression::ParameterRegression; keyword_arguments...
+)
+    if !(parameter_regression.name isa Tuple)
+        throw(
+            ArgumentError(
+                "CombinedRegressions was given one ParameterRegression, which it only takes with several names, as in name = (:left, :right) or @formula(left + right ~ 1 + age). A single regression gives its parameter itself.",
+            ),
+        )
+    end
+    return CombinedRegressions(split_by_name(parameter_regression); keyword_arguments...)
+end
+
+"""
+    check_can_be_combined(regressions, transformation)
+
+Throw an informative error if `regressions`, those that a [`CombinedRegressions`](@ref) was
+given, in a tuple or a `NamedTuple`, are none, or include anything but a
+[`ParameterRegression`](@ref) with one name at most, if one in a `NamedTuple` has another
+name than the one it is given under, or the name of a variable of `transformation`, the
+transformation of the combination, as [`names_of_variables`](@ref) gives them, or if that is
+a `NamedTuple`. Used by the constructor of `CombinedRegressions`.
+"""
+function check_can_be_combined(regressions::Union{Tuple,NamedTuple}, transformation)
+
+    #It needs regressions, with one name each at most, since a regression with several names is a combination itself
+    can_be_part(regression) =
+        regression isa ParameterRegression && !(regression.name isa Tuple)
+    if isempty(regressions) || !all(can_be_part, values(regressions))
+        throw(
+            ArgumentError(
+                "CombinedRegressions takes a ParameterRegression for each part, with one name at most, in a vector, a Tuple or a NamedTuple, such as (; left = ParameterRegression(Intercept(Normal(0, 1))), right = ParameterRegression(Intercept(Normal(0, 1)))), but it was given $(describe_parts(regressions)).",
+            ),
+        )
+    end
+
+    #Each regression has its own transformation, and the combination one for their values together
+    if transformation isa NamedTuple
+        throw(
+            ArgumentError(
+                "The transformation of a CombinedRegressions is a NamedTuple with $(keys(transformation)), but it takes the values of all its regressions for a session together, such as softmax. The transformation of each regression is given to its ParameterRegression.",
+            ),
+        )
+    end
+    regressions isa NamedTuple || return nothing
+
+    #A regression in a NamedTuple is named there, and the names of the transformation's variables are taken
+    taken_names = names_of_variables(transformation)
+    for (name, regression) in pairs(regressions)
+        if !(regression.name === nothing || regression.name === name)
+            throw(
+                ArgumentError(
+                    "CombinedRegressions was given the regression of $(regression.name) under the name $name. The name of a ParameterRegression, which the left-hand side of its formula gives, must be the name it is given under.",
+                ),
+            )
+        end
+        if haskey(taken_names, name)
+            throw(
+                ArgumentError(
+                    "A regression of a CombinedRegressions whose transformation is a $(nameof(typeof(transformation))) can't be named $name, which is the name of $(getproperty(taken_names, name)). Give it another name.",
+                ),
+            )
+        end
+    end
+    return nothing
+end
+
+"""
+    describe_parts(parts)
+    describe_part(part)
+
+Return what `parts`, the parts that a [`CombinedRegressions`](@ref) was given, are, or what
+one of them is, as text such as `"a ParameterRegression and a value of type Int64"`, and
+`"none"` without any, for the errors. Used by [`check_can_be_combined`](@ref).
+"""
+function describe_parts(parts::Union{Tuple,NamedTuple})
+    isempty(parts) && return "none"
+    return join(map(describe_part, values(parts)), ", ", " and ")
+end
+function describe_part(part::ParameterRegression)
+    part.name isa Tuple || return "a ParameterRegression"
+    return "a ParameterRegression with the names $(part.name)"
+end
+describe_part(part) = "a value of type $(nameof(typeof(part)))"
+
+"""
+    name_of_combination(regressions, name)
+
+Return the name of the parameter that a [`CombinedRegressions`](@ref) of `regressions`
+gives: `name`, what it was given, or the name of its regressions when they are in a tuple
+and have one, which must then be the same, and `nothing` without either. Used by the
+constructor of `CombinedRegressions`.
+"""
+name_of_combination(regressions::NamedTuple, name::Union{Nothing,Symbol}) = name
+function name_of_combination(regressions::Tuple, name::Union{Nothing,Symbol})
+    names_of_parts = map(regression -> regression.name, regressions)
+    names = unique(filter(!isnothing, [name, names_of_parts...]))
+    if length(names) > 1
+        throw(
+            ArgumentError(
+                "The regressions of a CombinedRegressions in a vector or a Tuple have the name of the parameter that they give together, but the names given are $(join(names, ", ", " and ")). Regressions with names of their own are given in a NamedTuple.",
+            ),
+        )
+    end
+    return isempty(names) ? nothing : only(names)
+end
+
+"""
+    collect_values(combined_regressions, values_of_regressions)
+
+Return the values that the regressions of `combined_regressions`, a
+[`CombinedRegressions`](@ref), gave one session, `values_of_regressions`, a tuple in their
+order, in the form that the regressions were given in: a vector, the tuple itself, or a
+`NamedTuple` with each under the name of its regression. Used by the models of the inference
+backends.
+"""
+function collect_values(::CombinedRegressions{Vector}, values_of_regressions::Tuple)
+    return [values_of_regressions...]
+end
+function collect_values(::CombinedRegressions{Tuple}, values_of_regressions::Tuple)
+    return values_of_regressions
+end
+function collect_values(
+    ::CombinedRegressions{NamedTuple,<:NamedTuple{names}}, values_of_regressions::Tuple
+) where {names}
+    return NamedTuple{names}(values_of_regressions)
+end
+
+"""
     HierarchicalRegressionParameters(parameters; default_priors=DefaultRegressionPriors(),
                                      default_settings=DefaultRegressionSettings(),
                                      correlation_priors=(;))
+    HierarchicalRegressionParameters(regressions...; <keyword arguments>)
 
 The parameter model of a full model which gives each parameter of every session by a
 regression on columns of the table that the sessions were split from, such as the age and
 the diagnosis of a participant, with varying effects, which are also called random effects.
 `parameters` is a `NamedTuple` with a [`ParameterRegression`](@ref) for each parameter that
-is fitted, which has the terms of its regression and their priors. Useful for estimating the
-effect of a predictor on a parameter, or the difference between groups, together with the
-parameters of the sessions.
+is fitted, which has the terms of its regression and their priors, or with the several
+regressions that give the parameter together, as a [`CombinedRegressions`](@ref), or in a
+vector, a `Tuple` or a `NamedTuple` for one without a transformation. The second form takes
+regressions that have a name, such as those written as a formula, whose left-hand side is
+the name of the parameter. Useful for estimating the effect of a predictor on a parameter,
+or the difference between groups, together with the parameters of the sessions.
 
 # Keyword arguments
 - `default_priors=DefaultRegressionPriors()`: the priors of the terms of every regression
@@ -1105,13 +1437,14 @@ after the varying effects under `varying_effects`, as in
 names.
 
 The regressions are kept in the field `parameters`, each with its terms given their default
-priors and settings, and the default priors and settings and `correlation_priors` in fields
-of the same name.
+priors and settings and those of a parameter with several in a `CombinedRegressions`, and
+the default priors and settings and `correlation_priors` in fields of the same name.
 
 A full model builds the design of every regression once, before it is made, from the table
 that [`MultipleSessionsInfo`](@ref) keeps, so sessions that were prepared one at a time can
-only have an intercept. The field `designs` is `nothing` until then, and afterwards has, for
-each parameter:
+only have an intercept. The field `designs` is `nothing` until then, and afterwards has,
+for each parameter, the design of its regression, or those of the regressions of a
+`CombinedRegressions` in a `Tuple` or a `NamedTuple`, each with:
 - `coefficient_priors` and `design_columns`: the prior of each coefficient of the intercept,
   the predictors and the interactions, and the values it is multiplied by, one for every
   session, under the name of the coefficient: 1 for the intercept, the values of a
@@ -1136,11 +1469,13 @@ each parameter:
 The field `correlations` is `nothing` until then as well, and afterwards has, under the name
 of each of the correlated varying effects, their prior, `prior`, which is a `NamedTuple`
 with the prior under the symbol name of each group when the levels are grouped, the number
-of their coefficients, `n_coefficients`, the parameter and the name of each coefficient, in
+of their coefficients, `n_coefficients`, the regression and the name of each coefficient, in
 the order of the rows and columns of the correlation matrix, `coefficient_paths`, the names
-of the coefficients of each parameter, as the names of a `NamedTuple` without values,
-`coefficients_of_parameters`, the rows of each parameter's coefficients, `rows`, and their
-`levels`.
+of the coefficients of each regression, as the names of a `NamedTuple` without values,
+`coefficients_of_regressions`, the place of each regression among the parameters,
+`places_of_regressions`, the rows of each regression's coefficients, `rows`, and their
+`levels`. A regression has the name of its parameter there, and one of several the name that
+its variables are under, such as `Symbol("expected_rewards[1]")`.
 
 # Examples
 ```julia
@@ -1199,27 +1534,41 @@ struct HierarchicalRegressionParameters{
     correlation_priors::Tcorrelation_priors
     correlations::Tcorrelations
 
-    #Takes a ParameterRegression for each parameter, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet
+    #Takes a regression for each parameter, or several which are combined, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet
     function HierarchicalRegressionParameters(
         parameters::NamedTuple;
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
     )
-        foreach(check_is_parameter_regression, keys(parameters), values(parameters))
-        names = keys(parameters)
-        with_defaults = NamedTuple{names}(
+        #The regression of each parameter, or the combination of several
+        parameter_names = keys(parameters)
+        regressions_of_parameters = NamedTuple{parameter_names}(
+            map(regression_of_parameter, parameter_names, values(parameters))
+        )
+
+        #Every regression, whichever parameter it belongs to, with the defaults of its terms
+        (; regressions) = flatten_regressions(regressions_of_parameters)
+        regression_names = keys(regressions)
+        regressions_with_defaults = NamedTuple{regression_names}(
             map(
-                (name, parameter_regression) -> with_default_priors_and_settings(
-                    parameter_regression, default_priors, default_settings, name
+                (name, regression) -> with_default_priors_and_settings(
+                    regression, default_priors, default_settings, name
                 ),
-                names,
-                values(parameters),
+                regression_names,
+                values(regressions),
             ),
         )
 
         #The priors of correlations are given under the names of varying effects of the regressions
-        check_correlation_priors(correlation_priors, with_defaults)
+        check_correlation_priors(correlation_priors, regressions_with_defaults)
+
+        #The regressions of each parameter again, with their defaults
+        with_defaults = map(
+            with_regressions,
+            regressions_of_parameters,
+            regroup_by_parameter(regressions_of_parameters, regressions_with_defaults),
+        )
         return new{
             typeof(with_defaults),
             Nothing,
@@ -1262,7 +1611,18 @@ struct HierarchicalRegressionParameters{
     end
 end
 
-#It gives the parameters it has a ParameterRegression for
+#Regressions that have names are given for the parameters of those names, such as regressions written as formulas
+function HierarchicalRegressionParameters(
+    regression::Union{ParameterRegression,CombinedRegressions},
+    regressions::Union{ParameterRegression,CombinedRegressions}...;
+    keyword_arguments...,
+)
+    return HierarchicalRegressionParameters(
+        collect_regressions_by_name((regression, regressions...)); keyword_arguments...
+    )
+end
+
+#It gives the parameters it has regressions for
 function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)
 end
@@ -1271,46 +1631,236 @@ end
 function prepare_parameters_model(
     parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
 )
-    names = keys(parameters_model.parameters)
+    (; regressions) = flatten_regressions(parameters_model.parameters)
+    names = keys(regressions)
     designs = NamedTuple{names}(
         map(
-            (name, parameter_regression) ->
-                build_regression_design(sessions_info, parameter_regression, name),
+            (name, regression) -> build_regression_design(sessions_info, regression, name),
             names,
-            values(parameters_model.parameters),
+            values(regressions),
         ),
     )
     correlations = build_correlated_varying_effects(parameters_model, designs)
+    designs_of_parameters = regroup_by_parameter(
+        parameters_model.parameters, with_correlated_rows(designs, correlations)
+    )
     return HierarchicalRegressionParameters(
-        parameters_model, with_correlated_rows(designs, correlations), correlations
+        parameters_model, designs_of_parameters, correlations
     )
 end
 
 """
-    check_is_parameter_regression(name, parameter_regression)
+    regression_of_parameter(name, regression)
 
-Throw an informative error if what a [`HierarchicalRegressionParameters`](@ref) was given
-for the parameter `name` isn't a [`ParameterRegression`](@ref), or is one named after
-another parameter, as by the left-hand side of its formula. Used by the constructor of
+Return the regression of the parameter `name` from what a
+[`HierarchicalRegressionParameters`](@ref) was given for it: a
+[`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref) as it is, after checking
+that its name, when it has one, is the name it is given under, and a `CombinedRegressions`
+of several regressions in a vector, a `Tuple` or a `NamedTuple`, or of one with several
+names. Anything else is an informative error. Used by the constructor of
 `HierarchicalRegressionParameters`.
 """
-function check_is_parameter_regression(
-    name::Symbol, parameter_regression::ParameterRegression
+function regression_of_parameter(name::Symbol, regression::ParameterRegression)
+    #A regression with several names stands for several regressions, those of the parts of this parameter
+    regression.name isa Tuple && return CombinedRegressions(regression)
+    check_given_under_its_name(name, regression)
+    return regression
+end
+function regression_of_parameter(name::Symbol, combined_regressions::CombinedRegressions)
+    check_given_under_its_name(name, combined_regressions)
+    return combined_regressions
+end
+function regression_of_parameter(
+    name::Symbol, regressions::Union{AbstractVector,Tuple,NamedTuple}
 )
-    parameter_regression.name === nothing && return nothing
-    parameter_regression.name === name && return nothing
+    return regression_of_parameter(name, CombinedRegressions(regressions))
+end
+function regression_of_parameter(name::Symbol, given)
     return throw(
         ArgumentError(
-            "HierarchicalRegressionParameters was given the regression of $(parameter_regression.name) for the parameter $name. The name of a ParameterRegression, which the left-hand side of its formula gives, must be the name it is given under.",
+            "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), or several which are combined, in a CombinedRegressions, a vector, a Tuple or a NamedTuple, but for $name it was given $(repr(given)).",
         ),
     )
 end
-function check_is_parameter_regression(name::Symbol, parameter_regression)
+
+"""
+    check_given_under_its_name(name, regression)
+
+Throw an informative error if `regression`, a [`ParameterRegression`](@ref) or a
+[`CombinedRegressions`](@ref) that was given for the parameter `name`, has another name, as
+from the left-hand side of its formula. Used by [`regression_of_parameter`](@ref).
+"""
+function check_given_under_its_name(
+    name::Symbol, regression::Union{ParameterRegression,CombinedRegressions}
+)
+    regression.name === nothing && return nothing
+    regression.name === name && return nothing
     return throw(
         ArgumentError(
-            "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), but for $name it was given $(repr(parameter_regression)).",
+            "HierarchicalRegressionParameters was given the regression of $(regression.name) for the parameter $name. The name of a $(nameof(typeof(regression))), which the left-hand side of a formula gives, must be the name it is given under.",
         ),
     )
+end
+
+"""
+    collect_regressions_by_name(regressions)
+
+Return `regressions`, a tuple of [`ParameterRegression`](@ref)s and
+[`CombinedRegressions`](@ref), in a `NamedTuple` with each under its name, and those that a
+`ParameterRegression` with several names stands for under theirs. One without a name, and a
+name that is given twice, are informative errors. Used by the constructor of
+[`HierarchicalRegressionParameters`](@ref) that takes regressions without the names of their
+parameters.
+"""
+function collect_regressions_by_name(regressions::Tuple)
+    by_name = map(regressions) do regression
+        if regression.name === nothing
+            throw(
+                ArgumentError(
+                    "HierarchicalRegressionParameters was given a $(nameof(typeof(regression))) without a name. Give it under the name of its parameter in a NamedTuple, as in (; bias = ParameterRegression(Intercept(Normal(0, 1)))), or give it the name itself, as in name = :bias, or by the left-hand side of a formula.",
+                ),
+            )
+        end
+        regression.name isa Tuple && return split_by_name(regression)
+        return NamedTuple{(regression.name,)}((regression,))
+    end
+
+    #Each parameter has one regression, or one combination
+    names = collect(Iterators.flatten(map(keys, by_name)))
+    repeated_names = unique(name for name in names if count(==(name), names) > 1)
+    if !isempty(repeated_names)
+        throw(
+            ArgumentError(
+                "HierarchicalRegressionParameters was given more than one regression of $(join(repeated_names, ", ", " and ")). Several regressions that give one parameter together are given in a CombinedRegressions.",
+            ),
+        )
+    end
+    return merge(by_name...)
+end
+
+"""
+    places_of_regressions(Val(parameter_name), regression)
+
+Return the place among the parameters of `regression`, the [`ParameterRegression`](@ref) of
+the parameter `parameter_name`, a tuple with the name of the parameter,
+`(Val(parameter_name),)`, or those of the regressions of a [`CombinedRegressions`](@ref),
+in a tuple or a `NamedTuple`, as it keeps them: with the name of the regression after that
+of the parameter, as in `(Val(:bias), Val(:mean))`, or with its number, as in
+`(Val(:expected_rewards), 2)`. The variables of a regression are named after its place, as
+[`name_of_place`](@ref) writes it. One name can't have variables with numbers beside
+variables with names, so when the transformation of the combination has variables under the
+parameter's name, as [`names_of_variables`](@ref) says, the numbers are under
+`regressions`, as in `(Val(:strategy), Val(:regressions), 2)`. Used by
+[`flatten_regressions`](@ref), [`regroup_by_parameter`](@ref) and the models of the
+inference backends.
+"""
+places_of_regressions(parameter_name::Val, ::ParameterRegression) = (parameter_name,)
+function places_of_regressions(
+    parameter_name::Val, ::CombinedRegressions{NamedTuple,<:NamedTuple{names}}
+) where {names}
+    return NamedTuple{names}(map(name -> (parameter_name, name), map(Val, names)))
+end
+function places_of_regressions(
+    parameter_name::Val, combined_regressions::CombinedRegressions
+)
+    (; regressions, transformation) = combined_regressions
+    numbers = ntuple(identity, Val(length(regressions)))
+    if isempty(names_of_variables(transformation))
+        return map(number -> (parameter_name, number), numbers)
+    end
+    return map(number -> (parameter_name, Val(:regressions), number), numbers)
+end
+
+"""
+    name_of_place(place)
+
+Return the name of the regression at `place`, as [`places_of_regressions`](@ref) gives it,
+which is the name that its variables are under, such as `:bias`, `Symbol("bias.mean")`,
+`Symbol("expected_rewards[2]")` or `Symbol("strategy.regressions[2]")`. Used by
+[`flatten_regressions`](@ref) and [`regroup_by_parameter`](@ref).
+"""
+name_of_place(::Tuple{Val{name}}) where {name} = name
+function name_of_place(::Tuple{Val{name},Val{part}}) where {name,part}
+    return Symbol(name, ".", part)
+end
+function name_of_place(place::Tuple{Val{name},Integer}) where {name}
+    return Symbol(name, "[", last(place), "]")
+end
+function name_of_place(place::Tuple{Val{name},Val{group},Integer}) where {name,group}
+    return Symbol(name, ".", group, "[", last(place), "]")
+end
+
+"""
+    flatten_regressions(parameters)
+
+Return every regression in `parameters`, the [`ParameterRegression`](@ref) or the
+[`CombinedRegressions`](@ref) of each parameter, whichever parameter it belongs to, in the
+`NamedTuple` `regressions`, each under its name, as [`name_of_place`](@ref) gives it, and
+its place among the parameters, as [`places_of_regressions`](@ref) gives it, under the same
+name in `places`. The defaults, the design and the correlations of the varying effects of a
+regression are the same for one that gives a parameter on its own as for one of several, so
+they are worked out in this form. Used by the constructor of
+[`HierarchicalRegressionParameters`](@ref), by [`prepare_parameters_model`](@ref) and by
+[`build_correlated_varying_effects`](@ref).
+"""
+function flatten_regressions(parameters::NamedTuple)
+    regressions = ParameterRegression[]
+    places = Tuple[]
+    for (parameter_name, regression) in pairs(parameters)
+        places_of_parameter = places_of_regressions(Val(parameter_name), regression)
+        if regression isa CombinedRegressions
+            append!(regressions, values(regression.regressions))
+            append!(places, values(places_of_parameter))
+        else
+            push!(regressions, regression)
+            push!(places, places_of_parameter)
+        end
+    end
+    names = Tuple(map(name_of_place, places))
+    return (;
+        regressions=NamedTuple{names}(Tuple(regressions)),
+        places=NamedTuple{names}(Tuple(places)),
+    )
+end
+
+"""
+    regroup_by_parameter(parameters, values_of_regressions)
+
+Return `values_of_regressions`, a `NamedTuple` with something of every regression in
+`parameters` under its name, as [`flatten_regressions`](@ref) names them, such as its
+design, by parameter again: that of the one regression of a parameter, and those of a
+[`CombinedRegressions`](@ref) in a tuple or a `NamedTuple`, as it keeps its regressions.
+Used by the constructor of [`HierarchicalRegressionParameters`](@ref) and by
+[`prepare_parameters_model`](@ref).
+"""
+function regroup_by_parameter(parameters::NamedTuple, values_of_regressions::NamedTuple)
+    value_at(place) = getproperty(values_of_regressions, name_of_place(place))
+    parameter_names = keys(parameters)
+    return NamedTuple{parameter_names}(
+        map(parameter_names, values(parameters)) do parameter_name, regression
+            places = places_of_regressions(Val(parameter_name), regression)
+            return if regression isa CombinedRegressions
+                map(value_at, places)
+            else
+                value_at(places)
+            end
+        end,
+    )
+end
+
+"""
+    with_regressions(regression, regressions)
+
+Return `regression`, the [`ParameterRegression`](@ref) or the [`CombinedRegressions`](@ref)
+of a parameter, with `regressions` in the place of its own: the one regression itself, or
+the combination of the others in the same form. Used by the constructor of
+[`HierarchicalRegressionParameters`](@ref).
+"""
+with_regressions(::ParameterRegression, regression::ParameterRegression) = regression
+function with_regressions(
+    combined_regressions::CombinedRegressions, regressions::Union{Tuple,NamedTuple}
+)
+    return CombinedRegressions(combined_regressions, regressions)
 end
 
 """
@@ -2161,17 +2711,16 @@ function build_varying_effects_design(
 end
 
 """
-    varying_effects_names(parameters)
+    varying_effects_names(regressions)
 
-Return the names of the [`VaryingEffects`](@ref) of the regressions in `parameters`, the
-[`ParameterRegression`](@ref) of each parameter, each once, in the order in which they come
-first. Used by [`check_correlation_priors`](@ref) and
-[`build_correlated_varying_effects`](@ref).
+Return the names of the [`VaryingEffects`](@ref) of `regressions`, a `NamedTuple` of
+[`ParameterRegression`](@ref)s, each once, in the order in which they come first. Used by
+[`check_correlation_priors`](@ref) and [`build_correlated_varying_effects`](@ref).
 """
-function varying_effects_names(parameters::NamedTuple)
+function varying_effects_names(regressions::NamedTuple)
     names = Symbol[]
-    for parameter_regression in values(parameters)
-        for term in values(parameter_regression.terms)
+    for regression in values(regressions)
+        for term in values(regression.terms)
             term isa VaryingEffects && !(term.name in names) && push!(names, term.name)
         end
     end
@@ -2179,15 +2728,15 @@ function varying_effects_names(parameters::NamedTuple)
 end
 
 """
-    check_correlation_priors(correlation_priors, parameters)
+    check_correlation_priors(correlation_priors, regressions)
 
 Throw an informative error if `correlation_priors`, the priors of correlations given to a
 [`HierarchicalRegressionParameters`](@ref), names anything but the
-[`VaryingEffects`](@ref) of the regressions in `parameters`. Used by the constructor of
+[`VaryingEffects`](@ref) of `regressions`, its regressions. Used by the constructor of
 `HierarchicalRegressionParameters`.
 """
-function check_correlation_priors(correlation_priors::NamedTuple, parameters::NamedTuple)
-    names = varying_effects_names(parameters)
+function check_correlation_priors(correlation_priors::NamedTuple, regressions::NamedTuple)
+    names = varying_effects_names(regressions)
     for name in keys(correlation_priors)
         if !(name in names)
             throw(
@@ -2204,18 +2753,21 @@ end
     build_correlated_varying_effects(parameters_model, designs)
 
 Return the correlated [`VaryingEffects`](@ref) of `parameters_model`, a
-[`HierarchicalRegressionParameters`](@ref), whose regressions have the designs `designs`, as
-a `NamedTuple` with those of each name that are correlated under the name, as
+[`HierarchicalRegressionParameters`](@ref), whose regressions have the designs `designs`,
+each under its name, as [`flatten_regressions`](@ref) names them, as a `NamedTuple` with
+those of each name that are correlated under the name, as
 [`build_correlated_block`](@ref) gives them. Used by [`prepare_parameters_model`](@ref).
 """
 function build_correlated_varying_effects(
     parameters_model::HierarchicalRegressionParameters, designs::NamedTuple
 )
-    names = varying_effects_names(parameters_model.parameters)
+    (; regressions, places) = flatten_regressions(parameters_model.parameters)
+    names = varying_effects_names(regressions)
     blocks = map(
         name -> build_correlated_block(
             name,
-            parameters_model.parameters,
+            regressions,
+            places,
             designs,
             parameters_model.correlation_priors,
             parameters_model.default_priors.correlation,
@@ -2227,10 +2779,12 @@ function build_correlated_varying_effects(
 end
 
 """
-    build_correlated_block(name, parameters, designs, correlation_priors, default_prior)
+    build_correlated_block(name, regressions, places, designs, correlation_priors,
+                           default_prior)
 
-Return the correlated [`VaryingEffects`](@ref) named `name` in the regressions in
-`parameters`, whose designs are in `designs`, as
+Return the correlated [`VaryingEffects`](@ref) named `name` in `regressions`, whose places
+among the parameters are in `places` and whose designs are in `designs`, each under its
+name, as [`flatten_regressions`](@ref) gives them, as
 [`HierarchicalRegressionParameters`](@ref) keeps them in its field `correlations`, or
 `nothing` when they are independent. Their prior is the one `correlation_priors` gives under
 `name`, or else `default_prior`, and `nothing` makes them independent, as do centered
@@ -2242,24 +2796,26 @@ of one name in their columns, their groups or whether they are centered. Used by
 """
 function build_correlated_block(
     name::Symbol,
-    parameters::NamedTuple,
+    regressions::NamedTuple,
+    places::NamedTuple,
     designs::NamedTuple,
     correlation_priors::NamedTuple,
     default_prior,
 )
-    #The parameters whose regressions have varying effects of this name, with them and their designs
-    parameter_names = Tuple(
-        parameter_name for parameter_name in keys(parameters) if
-        get(getproperty(parameters, parameter_name).terms, name, nothing) isa VaryingEffects
+    #The regressions that have varying effects of this name, with them and their designs
+    regression_names = Tuple(
+        regression_name for (regression_name, regression) in pairs(regressions) if
+        get(regression.terms, name, nothing) isa VaryingEffects
     )
     varying_effects = map(
-        parameter_name -> getproperty(getproperty(parameters, parameter_name).terms, name),
-        parameter_names,
+        regression_name ->
+            getproperty(getproperty(regressions, regression_name).terms, name),
+        regression_names,
     )
     varying_designs = map(
-        parameter_name ->
-            getproperty(getproperty(designs, parameter_name).varying_effects, name),
-        parameter_names,
+        regression_name ->
+            getproperty(getproperty(designs, regression_name).varying_effects, name),
+        regression_names,
     )
 
     #The prior given under their name, or the default one, and nothing for independent deviations
@@ -2273,7 +2829,7 @@ function build_correlated_block(
         if !all(centered)
             throw(
                 ArgumentError(
-                    "The varying effects $name are centered in the regressions of $(join(parameter_names[collect(centered)], ", ")) and not in those of $(join(parameter_names[.!collect(centered)], ", ")), so their deviations can't be correlated. Give them the same centered, or give correlation_priors = (; $name = nothing) for independent deviations.",
+                    "The varying effects $name are centered in the regressions of $(join(regression_names[collect(centered)], ", ")) and not in those of $(join(regression_names[.!collect(centered)], ", ")), so their deviations can't be correlated. Give them the same centered, or give correlation_priors = (; $name = nothing) for independent deviations.",
                 ),
             )
         end
@@ -2287,19 +2843,19 @@ function build_correlated_block(
         return nothing
     end
 
-    #The coefficients of each parameter, in the order of the parameters, which are the rows and the columns of the correlation matrix. Their names are the names of a NamedTuple without values, so that an inference backend knows them when it compiles its model
-    coefficients_of_parameters = NamedTuple{parameter_names}(
+    #The coefficients of each regression, in the order of the regressions, which are the rows and the columns of the correlation matrix. Their names are the names of a NamedTuple without values, so that an inference backend knows them when it compiles its model
+    coefficients_of_regressions = NamedTuple{regression_names}(
         map(design -> map(Returns(nothing), design.coefficient_sd_priors), varying_designs)
     )
     coefficient_paths = Tuple(
-        (parameter_name, coefficient) for parameter_name in parameter_names for
-        coefficient in keys(getproperty(coefficients_of_parameters, parameter_name))
+        (regression_name, coefficient) for regression_name in regression_names for
+        coefficient in keys(getproperty(coefficients_of_regressions, regression_name))
     )
     n_coefficients = length(coefficient_paths)
     description = join(
         (
-            "$parameter_name.$coefficient" for
-            (parameter_name, coefficient) in coefficient_paths
+            "$regression_name.$coefficient" for
+            (regression_name, coefficient) in coefficient_paths
         ),
         ", ",
     )
@@ -2320,27 +2876,27 @@ function build_correlated_block(
     end
 
     #The varying effects of one name are over the same columns and in the same groups, which have a correlation matrix each
-    for (effects, parameter_name) in zip(varying_effects, parameter_names)
+    for (effects, regression_name) in zip(varying_effects, regression_names)
         if effects.columns != first(varying_effects).columns
             throw(
                 ArgumentError(
-                    "The varying effects $name are over $(describe_columns(first(varying_effects).columns)) in the regression of $(first(parameter_names)) and over $(describe_columns(effects.columns)) in that of $parameter_name, but correlated varying effects of one name must be over the same columns. Give them names of their own to keep them apart.",
+                    "The varying effects $name are over $(describe_columns(first(varying_effects).columns)) in the regression of $(first(regression_names)) and over $(describe_columns(effects.columns)) in that of $regression_name, but correlated varying effects of one name must be over the same columns. Give them names of their own to keep them apart.",
                 ),
             )
         end
         if effects.group_by != first(varying_effects).group_by
             throw(
                 ArgumentError(
-                    "The varying effects $name are $(describe_grouping(first(varying_effects).group_by)) in the regression of $(first(parameter_names)) and $(describe_grouping(effects.group_by)) in that of $parameter_name, but correlated varying effects of one name must be grouped alike, with a correlation matrix for each group. Give them names of their own to keep them apart.",
+                    "The varying effects $name are $(describe_grouping(first(varying_effects).group_by)) in the regression of $(first(regression_names)) and $(describe_grouping(effects.group_by)) in that of $regression_name, but correlated varying effects of one name must be grouped alike, with a correlation matrix for each group. Give them names of their own to keep them apart.",
                 ),
             )
         end
     end
 
-    #The rows of each parameter's coefficients
-    ends = cumsum(map(length, values(coefficients_of_parameters)))
-    starts = ends .- map(length, values(coefficients_of_parameters)) .+ 1
-    rows = NamedTuple{parameter_names}(
+    #The rows of each regression's coefficients
+    ends = cumsum(map(length, values(coefficients_of_regressions)))
+    starts = ends .- map(length, values(coefficients_of_regressions)) .+ 1
+    rows = NamedTuple{regression_names}(
         map((first_row, last_row) -> first_row:last_row, starts, ends)
     )
     #The prior of each group's correlation matrix under the symbol name of the group, when the levels are grouped
@@ -2349,7 +2905,10 @@ function build_correlated_block(
         prior=priors_of_groups(prior, levels.groups),
         n_coefficients,
         coefficient_paths,
-        coefficients_of_parameters,
+        coefficients_of_regressions,
+        places_of_regressions=map(
+            regression_name -> getproperty(places, regression_name), regression_names
+        ),
         rows,
         levels,
     )
@@ -2377,14 +2936,14 @@ as [`build_correlated_varying_effects`](@ref) gives them, under `correlated_rows
 `nothing` for independent varying effects. Used by [`prepare_parameters_model`](@ref).
 """
 function with_correlated_rows(designs::NamedTuple, correlations::NamedTuple)
-    parameter_names = keys(designs)
-    return NamedTuple{parameter_names}(
-        map(parameter_names, values(designs)) do parameter_name, design
+    regression_names = keys(designs)
+    return NamedTuple{regression_names}(
+        map(regression_names, values(designs)) do regression_name, design
             names = keys(design.varying_effects)
             varying_effects = NamedTuple{names}(
                 map(names, values(design.varying_effects)) do name, varying_design
                     rows = if haskey(correlations, name)
-                        getproperty(getproperty(correlations, name).rows, parameter_name)
+                        getproperty(getproperty(correlations, name).rows, regression_name)
                     else
                         nothing
                     end

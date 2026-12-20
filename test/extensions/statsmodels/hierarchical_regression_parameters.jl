@@ -303,6 +303,48 @@ end
         ))
     end
 
+    @testset "Names joined by + on the left-hand side are those of several parameters, which have the same regression each" begin
+        several = ParameterRegression(
+            @formula(left + middle + right ~ 1 + age);
+            transformation=(; left=exp, middle=identity, right=sqrt),
+            default_priors=FORMULA_PRIORS,
+        )
+        @test several === ParameterRegression(
+            Intercept(),
+            ContinuousPredictor(:age);
+            transformation=(; left=exp, middle=identity, right=sqrt),
+            default_priors=FORMULA_PRIORS,
+            name=(:left, :middle, :right),
+        )
+        #Given without the names of the parameters, it gives each parameter its regression, beside regressions of one name
+        parameters = HierarchicalRegressionParameters(
+            several,
+            ParameterRegression(@formula(bias ~ 0 + age); default_priors=FORMULA_PRIORS),
+        ).parameters
+        @test keys(parameters) === (:left, :middle, :right, :bias)
+        @test parameters.right === HierarchicalRegressionParameters((;
+            right=ParameterRegression(
+                @formula(right ~ 1 + age);
+                transformation=sqrt,
+                default_priors=FORMULA_PRIORS,
+            )
+        )).parameters.right
+        #Given for one parameter, they are the regressions of its parts, and so in a CombinedRegressions
+        for given in (several, CombinedRegressions(several))
+            bias = HierarchicalRegressionParameters((; bias=given)).parameters.bias
+            @test bias isa CombinedRegressions
+            @test keys(bias.regressions) === (:left, :middle, :right)
+            @test bias.regressions.left.transformation === exp
+        end
+        #Regressions in a vector have the name of the parameter that they give together
+        repeated = ParameterRegression(
+            @formula(expected_rewards ~ 1 + age); default_priors=FORMULA_PRIORS
+        )
+        @test CognitiveModeling.parameter_names(
+            HierarchicalRegressionParameters(CombinedRegressions(fill(repeated, 3)))
+        ) === (:expected_rewards,)
+    end
+
     @testset "What a regression can't take is an error which says what it takes" begin
         #A name that isn't a predictor, as when it is misspelled, and a column that is given twice
         @test_throws "categorical_predictors names diagnosis, which isn't a predictor of the formula of learning_rate. Its predictors are (:age,)." regression_terms_of(
@@ -346,9 +388,10 @@ end
             @formula(learning_rate ~ (1 | participant)); priors=(; participant=(; age=0.5))
         )
         #A left-hand side that isn't a name, constants other than 0, -1 and 1, and terms that aren't terms of a regression
-        @test_throws "The left-hand side of the formula of a ParameterRegression is the name of the parameter, as in @formula(learning_rate ~ 1 + age), but it is 0." regression_terms_of(
+        @test_throws "The left-hand side of the formula of a ParameterRegression is the name of the parameter, as in @formula(learning_rate ~ 1 + age), or the names of several joined by +, as in @formula(left + right ~ 1 + age), but it is 0." regression_terms_of(
             @formula(0 ~ age)
         )
+        @test_throws "but it is left + 1." ParameterRegression(@formula(left + 1 ~ age))
         @test_throws "The sum of the formula of learning_rate has the constant 2, but a constant in a formula is 1 for an intercept, or 0 or -1 for none, as in @formula(learning_rate ~ 0 + age)." regression_terms_of(
             @formula(learning_rate ~ 2 + age)
         )
