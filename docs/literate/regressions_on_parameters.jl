@@ -125,7 +125,15 @@ sessions_info = MultipleSessionsInfo(
 # treatment here, and varies between the participants beyond that, and the inverse
 # temperature is the same in every session. `transformation` maps the outcome of a
 # regression, the sum of its effects on a session, to the values that the parameter can
-# have:
+# have.
+#
+# The `~` of a formula doesn't mean that the learning rate is sampled around its outcome, as
+# the data are around the predictions of a regression of data. The learning rate of a session
+# is the logistic of its outcome itself, as if drawn from a distribution with all of its mass
+# there, a Dirac delta. So the learning rates differ beyond the age and the treatment only by
+# the varying intercepts of the participants, who have one session each here, as the
+# residuals of a regression of data do. A [`DistributionFamily`](@ref), below, is the other
+# way:
 
 parameters_model = HierarchicalRegressionParameters(
     ParameterRegression(

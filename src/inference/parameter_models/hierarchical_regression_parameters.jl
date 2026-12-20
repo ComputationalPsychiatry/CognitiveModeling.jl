@@ -868,18 +868,22 @@ With StatsModels.jl loaded, the terms can be written as a `@formula`, in the syn
 MixedModels.jl, such as
 `@formula(learning_rate ~ 1 + age + diagnosis + (1 + condition | participant))`. Its
 left-hand side is the name of the parameter, or the names of several joined by `+`, as in
-`@formula(left + right ~ 1 + age)`. An intercept is included unless the formula has
-`0 +`, and the same holds within varying effects. Columns joined by `&` are an
-`Interaction`, and `a * b` gives `a`, `b` and their interaction. A column of an interaction
-that isn't a term of its own in the same sum is given to the `Interaction` itself, so that
-`age & diagnosis` on its own is the interaction without the main effects.
-`(terms | columns)` are `VaryingEffects` over `columns`, or over the combinations of the
-values of several columns joined by `&`, as in `(1 | participant & block)`, whose
-deviations are correlated with those of all varying effects of the same name, as
-[`HierarchicalRegressionParameters`](@ref) describes, where MixedModels.jl correlates those
-within one bar. Terms
-that a formula can't express, such as `VaryingEffects` with `group_by`, are given after the
-formula.
+`@formula(left + right ~ 1 + age)`. Its `~` joins the name to the terms, and doesn't mean
+that the value of a session is sampled around its outcome, as data are around the
+predictions of a regression of data: unless `transformation` is a
+[`DistributionFamily`](@ref), the value of a session is what the transformation gives from
+its outcome, as from a distribution with all of its mass there, a Dirac delta, so the
+sessions differ only as far as their predictors and their varying effects do. An intercept
+is included unless the formula has `0 +`, and the same holds within varying effects. Columns
+joined by `&` are an `Interaction`, and `a * b` gives `a`, `b` and their interaction. A
+column of an interaction that isn't a term of its own in the same sum is given to the
+`Interaction` itself, so that `age & diagnosis` on its own is the interaction without the
+main effects. `(terms | columns)` are `VaryingEffects` over `columns`, or over the
+combinations of the values of several columns joined by `&`, as in
+`(1 | participant & block)`, whose deviations are correlated with those of all varying
+effects of the same name, as [`HierarchicalRegressionParameters`](@ref) describes, where
+MixedModels.jl correlates those within one bar. Terms that a formula can't express, such as
+`VaryingEffects` with `group_by`, are given after the formula.
 
 A column is a `ContinuousPredictor`, unless `categorical_predictors` has it, which makes it
 a `CategoricalPredictor`. `categorical_predictors` takes the name of a column, such as
