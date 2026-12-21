@@ -95,6 +95,7 @@ const KNOWN_FAILURES = [
             "A regression with every kind of term, without missing values",
             "Regressions combined into a vector, and into a distribution, without missing values",
             "Regressions with submodels, without missing values",
+            "Regressions in a matrix, with a distribution each, without missing values",
             "Composite parameters, without missing values",
             "Environment parameters estimated, without missing values",
             "A parameter that is a vector, without missing values",

@@ -601,18 +601,27 @@ end
         first_regression = ParameterRegression(Intercept(1))
         second_regression = ParameterRegression(Intercept(2); transformation=exp)
         collect_values = CognitiveModeling.collect_values
-        #A vector keeps its regressions in a tuple, so that the type of each is known
+        #A vector keeps its regressions in a tuple, so that the type of each is known, with its size
         from_vector = CombinedRegressions([first_regression, second_regression])
         @test from_vector.regressions === (first_regression, second_regression)
         @test from_vector.transformation === identity && from_vector.name === nothing
+        @test from_vector.dimensions === (2,)
         @test (@inferred collect_values(from_vector, (0.1, 0.2))) == [0.1, 0.2]
         @test collect_values(from_vector, (0.1, 2)) isa Vector{Float64}
+        #So does any other array, in the order of its elements, and a session gets an array of its size
+        in_matrix = [first_regression second_regression; second_regression first_regression]
+        from_matrix = CombinedRegressions(in_matrix)
+        @test from_matrix.regressions === Tuple(in_matrix)
+        @test from_matrix.dimensions === (2, 2)
+        @test (@inferred collect_values(from_matrix, (0.1, 0.2, 0.3, 0.4))) ==
+            [0.1 0.3; 0.2 0.4]
         #A tuple and a NamedTuple are kept as they are
         from_tuple = CombinedRegressions(
             (first_regression, second_regression); transformation=sum, name=:bias
         )
         @test from_tuple.regressions === (first_regression, second_regression)
         @test from_tuple.transformation === sum && from_tuple.name === :bias
+        @test from_tuple.dimensions === nothing
         @test (@inferred collect_values(from_tuple, (0.1, 2))) === (0.1, 2)
         from_named_tuple = CombinedRegressions((;
             left=first_regression, right=second_regression
@@ -638,7 +647,7 @@ end
 
     @testset "What can't be combined is an error which says what can" begin
         regression = ParameterRegression(Intercept(1))
-        @test_throws "CombinedRegressions takes a ParameterRegression for each part, with one name at most, in a vector, a Tuple or a NamedTuple, such as (; left = ParameterRegression(Intercept(Normal(0, 1))), right = ParameterRegression(Intercept(Normal(0, 1)))), but it was given none." CombinedRegressions([])
+        @test_throws "CombinedRegressions takes a ParameterRegression for each part, with one name at most, in an array, a Tuple or a NamedTuple, such as (; left = ParameterRegression(Intercept(Normal(0, 1))), right = ParameterRegression(Intercept(Normal(0, 1)))), but it was given none." CombinedRegressions([])
         @test_throws "but it was given a ParameterRegression and a value of type Int64." CombinedRegressions((
             regression, 1
         ))
@@ -661,7 +670,7 @@ end
         @test_throws "CombinedRegressions was given the regression of middle under the name left. The name of a ParameterRegression, which the left-hand side of its formula gives, must be the name it is given under." CombinedRegressions((;
             left=ParameterRegression(Intercept(1); name=:middle)
         ))
-        @test_throws "The regressions of a CombinedRegressions in a vector or a Tuple have the name of the parameter that they give together, but the names given are left and right. Regressions with names of their own are given in a NamedTuple." CombinedRegressions([
+        @test_throws "The regressions of a CombinedRegressions in an array or a Tuple have the name of the parameter that they give together, but the names given are left and right. Regressions with names of their own are given in a NamedTuple." CombinedRegressions([
             ParameterRegression(Intercept(1); name=:left),
             ParameterRegression(Intercept(1); name=:right),
         ])
@@ -712,6 +721,11 @@ end
             @test bias isa CombinedRegressions && bias.transformation === identity
             @test bias.regressions === regressions
         end
+        #A matrix is combined too, and keeps its size
+        from_matrix = HierarchicalRegressionParameters(
+            (; bias=[regression regression]); default_priors
+        ).parameters.bias
+        @test from_matrix isa CombinedRegressions && from_matrix.dimensions === (1, 2)
         #A CombinedRegressions keeps its form and its transformation
         combined = CombinedRegressions([with_defaults, regression]; transformation=sum)
         kept =
@@ -752,8 +766,11 @@ end
             ParameterRegression(Intercept(1); name=:left),
         )
         #The regressions of a combination are named in the errors as their variables are
-        @test_throws "The term age of the regression of bias[2] has no prior." HierarchicalRegressionParameters((;
+        @test_throws "The term age of the regression of bias.regressions[2] has no prior." HierarchicalRegressionParameters((;
             bias=[regression, ParameterRegression(ContinuousPredictor(:age))]
+        ))
+        @test_throws "The term age of the regression of bias.regressions[1, 2] has no prior." HierarchicalRegressionParameters((;
+            bias=[regression ParameterRegression(ContinuousPredictor(:age))]
         ))
         @test_throws "The term age of the regression of bias.right has no prior." HierarchicalRegressionParameters((;
             bias=(; left=regression, right=ParameterRegression(ContinuousPredictor(:age)))
@@ -891,7 +908,7 @@ end
         @test ParameterRegression(
             ContinuousPredictor(:sessions, 1); transformation=family
         ) isa ParameterRegression
-        @test_throws "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), or several which are combined, in a CombinedRegressions, a vector, a Tuple or a NamedTuple, but for probability it was given 1." HierarchicalRegressionParameters((;
+        @test_throws "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), or several which are combined, in a CombinedRegressions, an array, a Tuple or a NamedTuple, but for probability it was given 1." HierarchicalRegressionParameters((;
             probability=1
         ))
         @test_throws MethodError HierarchicalRegressionParameters([1])
@@ -1082,15 +1099,15 @@ end
         participant = prepared.correlations.participant
         @test participant.coefficient_paths === (
             (:probability, :intercept),
-            (Symbol("rewards[1]"), :intercept),
+            (Symbol("rewards.regressions[1]"), :intercept),
             (Symbol("bias.mean"), :intercept),
             (Symbol("strategy.regressions[1]"), :intercept),
         )
         @test participant.places_of_regressions === (
             (Val(:probability),),
-            (Val(:rewards), 1),
+            (Val(:rewards), Val(:regressions), (1,)),
             (Val(:bias), Val(:mean)),
-            (Val(:strategy), Val(:regressions), 1),
+            (Val(:strategy), Val(:regressions), (1,)),
         )
         @test designs.probability.varying_effects.participant.correlated_rows === 1:1
         @test designs.rewards[1].varying_effects.participant.correlated_rows === 2:2

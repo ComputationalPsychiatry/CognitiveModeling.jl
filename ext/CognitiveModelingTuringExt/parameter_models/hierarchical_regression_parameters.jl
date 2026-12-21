@@ -130,8 +130,9 @@ end
 Return `model`, the Turing.jl model of a regression, as a submodel whose variables are
 named under its place among the parameters, `place`, as
 [`CognitiveModeling.places_of_regressions`](@ref) gives it, and return that name, a
-`VarName` such as `bias`, `bias.mean`, `expected_rewards[2]` or `strategy.regressions[2]`.
-Used by [`submodel_of_parameter`](@ref) and [`turing_correlation_block`](@ref).
+`VarName` such as `bias`, `bias.mean`, `expected_rewards.regressions[2]` or
+`transition_probabilities.regressions[2, 1]`. Used by [`submodel_of_parameter`](@ref) and
+[`turing_correlation_block`](@ref).
 """
 function submodel_under_place(model, place::Tuple)
     return to_submodel(prefix(model, variable_name_of_place(place)), false)
@@ -140,13 +141,10 @@ variable_name_of_place(::Tuple{Val{name}}) where {name} = VarName{name}()
 function variable_name_of_place(::Tuple{Val{name},Val{part}}) where {name,part}
     return VarName{name}(Property{part}(Iden()))
 end
-function variable_name_of_place(place::Tuple{Val{name},Integer}) where {name}
-    return VarName{name}(Index((last(place),), (;), Iden()))
-end
 function variable_name_of_place(
-    place::Tuple{Val{name},Val{group},Integer}
+    place::Tuple{Val{name},Val{group},Tuple{Vararg{Int}}}
 ) where {name,group}
-    return VarName{name}(Property{group}(Index((last(place),), (;), Iden())))
+    return VarName{name}(Property{group}(Index(last(place), (;), Iden())))
 end
 
 """
