@@ -2702,6 +2702,27 @@ end
         @test posterior.learner ≈ by_hand
         @test posterior.learner .+ posterior.reactive ≈ ones(3)
 
+        #A downstream model which reads the posterior of the learner, which the sessions of its fit save, doesn't run when the posterior is read, which is then that of the model without it
+        runs = Ref(0)
+        with_downstream = full_model(
+            TuringBackend(),
+            MultipleSessionsInfo(
+                sessions_info;
+                save_cognitive_trajectories=SaveTrajectories(;
+                    states=:log_model_selection_posterior
+                ),
+            ),
+            IndependentParameters(priors_of_models);
+            downstream_model=CountsItsRuns(
+                runs, saved -> exp(saved.states[end].log_model_selection_posterior.learner)
+            ),
+        )
+        fitted = sample(Xoshiro(1), with_downstream, NUTS(), 20; progress=false)
+        runs[] = 0
+        @test model_selection_posterior(with_downstream, fitted) ==
+            model_selection_posterior(model, fitted)
+        @test runs[] == 0
+
         #How common each model is, as a Dirichlet prior shared by the sessions, which NUTS samples with the rest
         how_common = full_model(
             TuringBackend(),

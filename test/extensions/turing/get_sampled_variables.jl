@@ -391,6 +391,61 @@ end
         )
     end
 
+    @testset "The functions that read a fit run the full model again without its downstream model, which can then read a state that they don't save" begin
+        #The downstream model reads the last expected reward of each session, which the sessions of the fit save
+        saving = sessions_for_test(;
+            impute_missing_actions=false,
+            save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+        )
+        runs = Ref(0)
+        with_downstream = full_model(
+            TuringBackend(),
+            saving,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=CountsItsRuns(
+                runs, saved -> saved.states[end].expected_reward
+            ),
+        )
+        fitted = sample(Xoshiro(1), with_downstream, NUTS(), 20; progress=false)
+        @test runs[] > 0
+        runs[] = 0
+        #What they read is that of the same model without a downstream model, and the downstream model doesn't run
+        without_downstream = saving_full_model(saving, IndependentParameters(FULL_PRIORS))
+        choices = SaveTrajectories(; outputs=:choice)
+        @test vec(
+            sampled_session_trajectories(
+                with_downstream, fitted; save_cognitive_trajectories=choices
+            )[@varname(S2.choice)],
+        ) == vec(
+            sampled_session_trajectories(
+                without_downstream, fitted; save_cognitive_trajectories=choices
+            )[@varname(S2.choice)],
+        )
+        @test all(
+            vec(
+                sampled_session_trajectories(with_downstream, fitted)[@varname(
+                    S3.parameters_valid
+                )],
+            ),
+        )
+        @test vec(
+            sampled_session_parameters(with_downstream, fitted)[@varname(S1.learning_rate)]
+        ) == vec(
+            sampled_session_parameters(without_downstream, fitted)[@varname(
+                S1.learning_rate
+            )],
+        )
+        @test vec(
+            sampled_parameters_model(with_downstream, fitted)[@varname(
+                learning_rate.sessions
+            )],
+        ) == vec(fitted[@varname(parameters_model.learning_rate.sessions)])
+        @test runs[] == 0
+        #The model itself still has its downstream model
+        @test returned(with_downstream, fitted)[1].downstream_values isa Vector{Float64}
+        @test runs[] == 20
+    end
+
     @testset "A model of one's own is an error" begin
         Turing.@model own_model() = (x ~ Normal(); return x)
         @test_throws "sampled_session_trajectories(model, chain; save_cognitive_trajectories) takes a model made by full_model" sampled_session_trajectories(
