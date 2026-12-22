@@ -1802,6 +1802,7 @@ function reports_along_log_density(model)
 end
 
 @testset "The compiler follows the Turing.jl model of each kind of parameter model" begin
+    extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     sessions_info = sessions_for_test(
         WithDefaultParameters(DistributionsJl()),
         REGRESSION_FULL_TABLE;
@@ -1879,6 +1880,20 @@ end
             regressions_of_participants(;
                 correlation_priors=(; participant=LKJCholeskyPrior(2.0))
             ),
+        #As many regressions with correlated varying effects as the models of the correlated effects have a statement for each of
+        "HierarchicalRegressionParameters with as many correlated regressions as are written out" =>
+            HierarchicalRegressionParameters(
+                (;
+                    learning_rates=fill(
+                        ParameterRegression(
+                            Intercept(Normal(0, 1)),
+                            VaryingEffects(:participant, Intercept(Exponential(1))),
+                        ),
+                        extension.MOST_CORRELATED_WRITTEN_OUT,
+                    ),
+                );
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            ),
         #Several combinations, of every form and with every kind of transformation, whose regressions have correlated varying effects
         "HierarchicalRegressionParameters with combined regressions" =>
             HierarchicalRegressionParameters(
@@ -1906,17 +1921,8 @@ end
                         fill(ParameterRegression(Intercept(Normal(0, 1))), 2);
                         transformation=RegressionSubmodel(correlated_around_outcomes),
                     ),
-                    #Without varying effects, since the regressions above already have as many correlated ones as the models write out
                     from_matrix=CombinedRegressions(
-                        fill(
-                            ParameterRegression(
-                                Intercept(Normal(0, 1)),
-                                ContinuousPredictor(:age, Normal(0, 1)),
-                            ),
-                            2,
-                            2,
-                        );
-                        transformation=sum,
+                        fill(regression_of_learning_rate, 2, 2); transformation=sum
                     ),
                     on_its_own=regression_of_learning_rate,
                 );

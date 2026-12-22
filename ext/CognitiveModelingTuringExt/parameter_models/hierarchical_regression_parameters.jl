@@ -927,7 +927,7 @@ of one name, and of coefficients of one regression, for which
 [`turing_standard_normals_of_regressions`](@ref) and
 `turing_standard_normals_of_coefficients` have a method with a statement for each.
 """
-const MOST_CORRELATED_WRITTEN_OUT = 8
+const MOST_CORRELATED_WRITTEN_OUT = 16
 
 #A Turing.jl model which calls itself, as the three above do for what comes after the first, hides the types of what it returns from the compiler. The regressions, which take the correlated values, were then called without their types known, on every evaluation. So the three have a method for each number up to MOST_CORRELATED_WRITTEN_OUT, made here, in which each name, each regression and each coefficient has a statement of its own
 for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
