@@ -322,6 +322,11 @@ function parameter_domains(model::ModelSelection)
     )
 end
 
+#The selected model is the number of one of the models
+function state_domains(model::ModelSelection)
+    return (; selected_model=Domain(; possible_values=1:n_models(model)))
+end
+
 #The domains of the inputs and of the outputs are those that the models give, under the names of the selection
 function input_domains(model::ModelSelection)
     return domains_of_combined_model(

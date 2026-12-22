@@ -92,6 +92,16 @@ end
 function CognitiveModeling.output_domains(model::ModelWithInputAndOutputDomains)
     return (; choice=Domain(; possible_values=(1, 2)))
 end
+#A model with a domain for one of its two states
+struct ModelWithStateDomains <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::ModelWithStateDomains)
+    return ModelAttributes(;
+        parameters=(), states=(:strategy, :expected_reward), inputs=:reward, outputs=()
+    )
+end
+function CognitiveModeling.state_domains(model::ModelWithStateDomains)
+    return (; strategy=Domain(; possible_values=(:explore, :exploit)))
+end
 struct ModelWithInputDomainsInAVector <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(model::ModelWithInputDomainsInAVector)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=())
@@ -230,6 +240,20 @@ Outputs: none"""
         )
         @test CognitiveModeling.input_domains(ModelWithFields(3, 1.0)) === (;) &&
             CognitiveModeling.output_domains(ModelWithFields(3, 1.0)) === (;)
+    end
+
+    @testset "The REPL lists the states one on a line when any has a domain" begin
+        @test repr("text/plain", ModelWithStateDomains()) == """
+            -- Cognitive model --
+            Type: ModelWithStateDomains
+            Parameters: none
+            States:
+              strategy ∈ {:explore, :exploit}
+              expected_reward
+            Inputs: reward
+            Outputs: none"""
+        #A model gives no domains of its states unless it has a method for them
+        @test CognitiveModeling.state_domains(ModelWithFields(3, 1.0)) === (;)
     end
 
     @testset "The REPL lists at most ten parameters one on a line, and says how many more there are" begin

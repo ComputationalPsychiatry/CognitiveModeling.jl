@@ -414,21 +414,20 @@ end
 """
     check_data_domains_fit_model(model, domains, attribute)
 
-Throw an `ArgumentError` if `domains`, what [`input_domains`](@ref) or
-[`output_domains`](@ref) returns for `model`, as `attribute`, `:inputs` or `:outputs`, says,
-isn't a `NamedTuple` of [`Domain`](@ref)s, or names an input or an output that isn't in the
-model's attributes, from [`attribute_names`](@ref). Used by
-[`check_data_in_domains`](@ref).
+Throw an `ArgumentError` if `domains`, what [`input_domains`](@ref),
+[`output_domains`](@ref) or [`state_domains`](@ref) returns for `model`, as `attribute`,
+`:inputs`, `:outputs` or `:states`, says, isn't a `NamedTuple` of [`Domain`](@ref)s, or
+names an input, an output or a state that isn't in the model's attributes, from
+[`attribute_names`](@ref). Used by [`check_data_in_domains`](@ref) and
+[`check_state_domains_fit_model`](@ref).
 """
 function check_data_domains_fit_model(
-    ::AbstractTimestepModel, ::NamedTuple{()}, attribute::Symbol
+    ::AbstractSubmodel, ::NamedTuple{()}, attribute::Symbol
 )
     return nothing
 end
 function check_data_domains_fit_model(
-    model::AbstractTimestepModel,
-    ::NamedTuple{names,<:Tuple{Vararg{Domain}}},
-    attribute::Symbol,
+    model::AbstractSubmodel, ::NamedTuple{names,<:Tuple{Vararg{Domain}}}, attribute::Symbol
 ) where {names}
     attributes = check_type_attribute_names(attribute_names(model), model)
     names_in_attributes = getproperty(attributes, attribute)
@@ -441,9 +440,7 @@ function check_data_domains_fit_model(
     end
     return nothing
 end
-function check_data_domains_fit_model(
-    model::AbstractTimestepModel, domains, attribute::Symbol
-)
+function check_data_domains_fit_model(model::AbstractSubmodel, domains, attribute::Symbol)
     return throw(
         ArgumentError(
             "$(domains_function_name(attribute)) of $(describe_model(model)) returns $(repr(domains)), but it must return a NamedTuple with a Domain under the name of each of its $attribute that has a domain, such as (; choice = Domain(; possible_values = (1, 2))).",
@@ -454,9 +451,31 @@ end
 """
     domains_function_name(attribute)
 
-Return the name of the function that gives the domains of `attribute`, `:inputs` or
-`:outputs`, as errors write it. Used by [`check_data_domains_fit_model`](@ref).
+Return the name of the function that gives the domains of `attribute`, `:inputs`,
+`:outputs` or `:states`, as errors write it. Used by [`check_data_domains_fit_model`](@ref).
 """
 function domains_function_name(attribute::Symbol)
-    return attribute === :inputs ? "input_domains" : "output_domains"
+    attribute === :inputs && return "input_domains"
+    attribute === :outputs && return "output_domains"
+    return "state_domains"
 end
+
+## Checking the domains of the states against the names of the models ##
+"""
+    check_state_domains_fit_model(model)
+
+Throw an `ArgumentError` if the domains of the states of `model`, a cognitive model or an
+environment model, from [`state_domains`](@ref), aren't a `NamedTuple` of [`Domain`](@ref)s,
+or name a state that isn't in the model's attributes, from [`attribute_names`](@ref), as
+[`check_data_domains_fit_model`](@ref) checks them. The domains of the states of each of its
+submodels are checked in the same way, against the submodel's own states. Used by
+[`SessionInfo`](@ref).
+"""
+function check_state_domains_fit_model(model::AbstractSubmodel)
+    check_data_domains_fit_model(model, state_domains(model), :states)
+    foreach(check_state_domains_fit_model, values(submodels(model)))
+    return nothing
+end
+
+#A session without an environment model has no states of one
+check_state_domains_fit_model(::NoEnvironment) = nothing

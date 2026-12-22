@@ -57,6 +57,47 @@ function CognitiveModeling.attribute_names(::DomainForAnotherInput)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
 end
 CognitiveModeling.input_domains(::DomainForAnotherInput) = (; cue=Domain(; lower=0))
+struct DomainForAnotherState <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(::DomainForAnotherState)
+    return ModelAttributes(;
+        parameters=(), states=:expected_reward, inputs=:reward, outputs=:choice
+    )
+end
+CognitiveModeling.state_domains(::DomainForAnotherState) = (; value=Domain(; lower=0))
+
+#A submodel and an environment model with a domain for a state that they don't have, and a model with that submodel
+struct SubmodelWithDomainForAnotherState <: AbstractSubmodel end
+function CognitiveModeling.attribute_names(::SubmodelWithDomainForAnotherState)
+    return ModelAttributes(; parameters=(), states=:expected_reward, inputs=(), outputs=())
+end
+function CognitiveModeling.state_domains(::SubmodelWithDomainForAnotherState)
+    return (; value=Domain(; lower=0))
+end
+struct HasSubmodelWithDomainForAnotherState <: AbstractCognitiveModel
+    perception::SubmodelWithDomainForAnotherState
+end
+function CognitiveModeling.submodel_fields(::HasSubmodelWithDomainForAnotherState)
+    return (:perception,)
+end
+function CognitiveModeling.attribute_names(::HasSubmodelWithDomainForAnotherState)
+    return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
+end
+struct EnvironmentWithDomainForAnotherState <: AbstractEnvironmentModel end
+function CognitiveModeling.attribute_names(::EnvironmentWithDomainForAnotherState)
+    return ModelAttributes(;
+        parameters=:scale, states=:n_rewards, inputs=:choice, outputs=:reward
+    )
+end
+function CognitiveModeling.state_domains(::EnvironmentWithDomainForAnotherState)
+    return (; value=Domain(; lower=0))
+end
+struct StateDomainsNotDomains <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(::StateDomainsNotDomains)
+    return ModelAttributes(;
+        parameters=(), states=:expected_reward, inputs=:reward, outputs=:choice
+    )
+end
+CognitiveModeling.state_domains(::StateDomainsNotDomains) = (; expected_reward=(0, 1))
 struct OutputDomainsNotDomains <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(::OutputDomainsNotDomains)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
@@ -651,6 +692,34 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         @test_throws "output_domains of a cognitive model of type OutputDomainsNotDomains returns (choice = (1, 2),), but it must return a NamedTuple with a Domain under the name of each of its outputs that has a domain" SessionInfo(
             OutputDomainsNotDomains(), [0.5, 1.0], [1, 2]; who_starts=EnvironmentStarts()
+        )
+        #So must the domains of its states, under the names of its states
+        @test_throws ArgumentError(
+            "state_domains of a cognitive model of type DomainForAnotherState has domains for (:value,), but the states in its attributes are (:expected_reward,).",
+        ) SessionInfo(
+            DomainForAnotherState(), [0.5, 1.0], [1, 2]; who_starts=EnvironmentStarts()
+        )
+        #Those of a submodel must be under the names of the submodel's own states, and those of the environment model under the names of its states
+        @test_throws ArgumentError(
+            "state_domains of a submodel of type SubmodelWithDomainForAnotherState has domains for (:value,), but the states in its attributes are (:expected_reward,).",
+        ) SessionInfo(
+            HasSubmodelWithDomainForAnotherState(SubmodelWithDomainForAnotherState()),
+            [0.5, 1.0],
+            [1, 2];
+            who_starts=EnvironmentStarts(),
+        )
+        @test_throws ArgumentError(
+            "state_domains of an environment model of type EnvironmentWithDomainForAnotherState has domains for (:value,), but the states in its attributes are (:n_rewards,).",
+        ) SessionInfo(
+            SessionCounter(),
+            COUNTER_REWARDS,
+            COUNTER_CHOICES;
+            who_starts=EnvironmentStarts(),
+            environment=EnvironmentWithDomainForAnotherState(),
+        )
+        #Domains that aren't Domains are refused in the same way
+        @test_throws "state_domains of a cognitive model of type StateDomainsNotDomains returns (expected_reward = (0, 1),), but it must return a NamedTuple with a Domain under the name of each of its states that has a domain" SessionInfo(
+            StateDomainsNotDomains(), [0.5, 1.0], [1, 2]; who_starts=EnvironmentStarts()
         )
     end
 

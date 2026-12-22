@@ -524,6 +524,10 @@ function prepare_session(
         cognitive_model, environment, observations, observation_map, action_map
     )
 
+    #Check that the domains of the states are under names of states in the attributes of the models and of their submodels
+    check_state_domains_fit_model(cognitive_model)
+    check_state_domains_fit_model(environment)
+
     #Check that the SaveTrajectories select names in the models' attributes
     check_savetrajectories_selection_names(save_cognitive_trajectories, cognitive_model)
     check_savetrajectories_selection_names(save_environment_trajectories, environment)
