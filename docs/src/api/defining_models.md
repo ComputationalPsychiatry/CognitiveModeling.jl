@@ -62,6 +62,7 @@ CognitiveModeling.get_attribute_names
 CognitiveModeling.get_parameter_names
 CognitiveModeling.get_default_parameters
 CognitiveModeling.get_parameter_domains
+CognitiveModeling.get_state_domains
 CognitiveModeling.discrete_parameter_names
 CognitiveModeling.continuous_parameter_names
 ```

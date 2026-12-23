@@ -211,6 +211,8 @@ struct NoEnvironment end
 
 #A session without an environment has no trajectories of an environment whose names could be checked
 check_savetrajectories_selection_names(::SaveTrajectories, ::NoEnvironment) = nothing
+#A session without an environment has no states of an environment whose domains could be checked
+check_state_domains_fit_model(::NoEnvironment) = nothing
 #A session without an environment has no environment whose stopping criterion could be met
 stopping_criterion(::NoEnvironment, state, parameters) = NoStoppingCriterion()
 

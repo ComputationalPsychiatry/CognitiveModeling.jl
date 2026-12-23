@@ -337,9 +337,11 @@ has one. A state without a domain can take any value.
 
 The domains tell which values the states of a model take, such as those of a state with a
 few possible values. The states of a model aren't checked against them while it runs. A
-domain under a name that isn't one of the model's states throws an `ArgumentError` when a
-fitted session is prepared. The display of a model shows each domain after the name of its
-state.
+domain under a name that isn't one of the model's states throws an `ArgumentError` when the
+model is first used: when it is instantiated or simulated, and when a fitted session is
+prepared. The display of a model shows each domain after the name of its state, and
+[`CognitiveModeling.get_state_domains`](@ref) gives the domains of a model together with
+those of its submodels.
 
 # Implementation
 A model can add a method of this function. The default is an empty `NamedTuple`, `(;)`, so

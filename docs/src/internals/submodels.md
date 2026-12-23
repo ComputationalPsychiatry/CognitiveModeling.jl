@@ -27,3 +27,11 @@ Modules = [CognitiveModeling]
 Public = false
 Pages = ["defining_models/utility_functions/collect_submodel_parameters.jl"]
 ```
+
+## The domains of the states of a model with submodels
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["defining_models/utility_functions/collect_submodel_state_domains.jl"]
+```

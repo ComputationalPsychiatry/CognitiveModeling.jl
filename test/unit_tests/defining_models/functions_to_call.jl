@@ -170,6 +170,34 @@ function CognitiveModeling.attribute_names(model::ModelWithTwoPerceptions)
     return ModelAttributes(; parameters=(), states=(), inputs=(), outputs=())
 end
 
+#A submodel and a model with a domain for a state each, and a model with a domain under a name that isn't one of its states
+struct PerceptionWithStateDomainToRead <: AbstractSubmodel end
+function CognitiveModeling.attribute_names(model::PerceptionWithStateDomainToRead)
+    return ModelAttributes(; parameters=(), states=:expected_reward, inputs=(), outputs=())
+end
+function CognitiveModeling.state_domains(model::PerceptionWithStateDomainToRead)
+    return (; expected_reward=Domain(; lower=0, upper=1))
+end
+struct ModelWithStateDomainsToRead <: AbstractCognitiveModel
+    perception::PerceptionWithStateDomainToRead
+end
+CognitiveModeling.submodel_fields(model::ModelWithStateDomainsToRead) = (:perception,)
+function CognitiveModeling.attribute_names(model::ModelWithStateDomainsToRead)
+    return ModelAttributes(;
+        parameters=(), states=(:strategy, :n_timesteps), inputs=(), outputs=()
+    )
+end
+function CognitiveModeling.state_domains(model::ModelWithStateDomainsToRead)
+    return (; strategy=Domain(; possible_values=(:explore, :exploit)))
+end
+struct ModelWithDomainForUnknownState <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(model::ModelWithDomainForUnknownState)
+    return ModelAttributes(; parameters=(), states=:expected_reward, inputs=(), outputs=())
+end
+function CognitiveModeling.state_domains(model::ModelWithDomainForUnknownState)
+    return (; value=Domain(; lower=0))
+end
+
 @testset "Functions that users call to read a model" begin
     @testset "The parameters of a model, and those without a default, which a fit needs priors for" begin
         @test CognitiveModeling.get_parameter_names(ModelWithDefaultParameter()) ===
@@ -265,6 +293,31 @@ end
             twice
         )
         @test_throws "has two parameters with the flat name :learning_rate" CognitiveModeling.discrete_parameter_names(
+            twice
+        )
+    end
+
+    @testset "The domains of the states of a model are read together with those of its submodels, laid out as its state is" begin
+        model = ModelWithStateDomainsToRead(PerceptionWithStateDomainToRead())
+        @test CognitiveModeling.get_state_domains(model) === (;
+            strategy=Domain(; possible_values=(:explore, :exploit)),
+            perception=(; expected_reward=Domain(; lower=0, upper=1)),
+        )
+        #The model's own are what it implements, without those of its submodels
+        @test keys(CognitiveModeling.state_domains(model)) === (:strategy,)
+        #A submodel is read on its own, and a model without domains has none
+        @test CognitiveModeling.get_state_domains(PerceptionWithStateDomainToRead()) ===
+            (; expected_reward=Domain(; lower=0, upper=1))
+        @test CognitiveModeling.get_state_domains(ModelWithoutDomains()) === (;)
+        @test CognitiveModeling.get_state_domains(ModelWithSubmodelsToRead()) === (;)
+    end
+
+    @testset "The domains of the states are read after they and the submodels are checked" begin
+        @test_throws ArgumentError(
+            "state_domains of a cognitive model of type ModelWithDomainForUnknownState has domains for (:value,), but the states in its attributes are (:expected_reward,).",
+        ) CognitiveModeling.get_state_domains(ModelWithDomainForUnknownState())
+        twice = ModelWithTwoPerceptions(PerceptionWithDefault(), PerceptionWithDefault())
+        @test_throws "has two parameters with the flat name :learning_rate" CognitiveModeling.get_state_domains(
             twice
         )
     end

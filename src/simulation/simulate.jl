@@ -1568,6 +1568,10 @@ function simulate_session(
     )
     check_names_fit(cognitive_model, environment, observation_map, action_map)
 
+    #Check that the domains of the states are under the names of states of each model
+    check_state_domains_fit_model(cognitive_model)
+    check_state_domains_fit_model(environment)
+
     #Check that each parameter is within its domain, unless the check is left out
     if check_parameter_domains
         check_parameters_in_domains(cognitive_model, cognitive_parameters)
@@ -2039,8 +2043,9 @@ state
     #Fill in the default parameters
     parameters = merge_default_parameters(model, parameters)
 
-    #Check the names of the parameters, the state and the previous output against attribute_names, and that each parameter is within its domain, unless that check is left out
+    #Check the names of the parameters, the state and the previous output against attribute_names, that the domains of the states are under the names of states, and that each parameter is within its domain, unless that check is left out
     check_match_attribute_names(model, parameters, previous_state, previous_output)
+    check_state_domains_fit_model(model)
     check_parameter_domains && check_parameters_in_domains(model, parameters)
 
     #Simulate the timestep, where nothing is selected for saving, since everything is returned, with the parameters of a model with submodels bundled

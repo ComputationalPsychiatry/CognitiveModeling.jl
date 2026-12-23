@@ -26,9 +26,11 @@ end
     include("selecting_models.jl")
     include("check_attributes_against_names.jl")
     include("check_parameters_in_domains.jl")
+    include("check_domains_against_names.jl")
     include("outputs_and_inputs_before_first_timestep.jl")
     include("complete_initial_state.jl")
     include("display_models.jl")
     include("bundle_submodel_parameters.jl")
     include("collect_submodel_names.jl")
+    include("collect_submodel_state_domains.jl")
 end

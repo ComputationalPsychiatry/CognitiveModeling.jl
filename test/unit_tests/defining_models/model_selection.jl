@@ -450,6 +450,9 @@ end
         #The selected model is the number of one of the models
         @test CognitiveModeling.state_domains(select(learner_and_reactive)) ===
             (; selected_model=Domain(; possible_values=1:2))
+        #Read with those of its models, which have none
+        @test CognitiveModeling.get_state_domains(select(learner_and_reactive)) ===
+            (; selected_model=Domain(; possible_values=1:2))
         @test_throws "The models first and second of a ModelSelection of the models first and second give the output choice different domains, Domain(; possible_values = (1, 2)) and Domain(; possible_values = (0, 1)), but each output has the same domain in every model." select((;
             first=HasDomainsOfData((;), (; choice=choices)),
             second=HasDomainsOfData((;), (; choice=Domain(; possible_values=(0, 1)))),
