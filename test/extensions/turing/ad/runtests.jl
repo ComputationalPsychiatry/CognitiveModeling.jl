@@ -94,6 +94,7 @@ const KNOWN_FAILURES = [
             "Hierarchical parameters, centered and non-centered, without missing values",
             "A regression with every kind of term, without missing values",
             "A regression conditioned on a column, without missing values",
+            "A regression with data for two of three sessions, without missing values",
             "Regressions combined into a vector, and into a distribution, without missing values",
             "Regressions with submodels, without missing values",
             "Regressions in a matrix, with a distribution each, without missing values",

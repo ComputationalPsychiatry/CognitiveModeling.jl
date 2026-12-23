@@ -536,20 +536,26 @@ end
             tuple, (; mean=RegressionOutcome(), sd=RegressionOutcome())
         )
 
-        #A family is conditioned on nothing unless it is given a column or a vector of values, which it keeps, and it has no values before it is prepared for sessions
-        @test family.condition_on === nothing && family.conditioned_values === nothing
-        on_column = DistributionFamily(tuple; condition_on=:measured)
-        @test on_column.condition_on === :measured &&
-            on_column.conditioned_values === nothing
+        #A family has no data unless it is given a column or a vector of values, which it keeps, with the values that stand for a missing one, and it has no values of sessions before it is prepared for them
+        @test family.data === nothing && family.data_values === nothing
+        @test family.missing_data_values === (missing,) && family.values_in_data === nothing
+        @test family.sessions_with_data === nothing &&
+            family.sessions_without_data === nothing
+        on_column = DistributionFamily(tuple; data=:measured)
+        @test on_column.data === :measured && on_column.data_values === nothing
         on_vector = DistributionFamily(
-            value_and_spread,
-            (; value=RegressionOutcome(), spread=2);
-            condition_on=[0.1, 0.2],
+            value_and_spread, (; value=RegressionOutcome(), spread=2); data=[0.1, 0.2]
         )
-        @test on_vector.condition_on == [0.1, 0.2] && on_vector.priors === (; spread=2)
+        @test on_vector.data == [0.1, 0.2] && on_vector.priors === (; spread=2)
+        #The values that stand for a missing one are a value or several
+        @test DistributionFamily(tuple; data=:measured, missing_data_values=-1).missing_data_values ===
+            (-1,)
+        @test DistributionFamily(
+            tuple; data=:measured, missing_data_values=(missing, -1)
+        ).missing_data_values === (missing, -1)
         @test_throws ArgumentError(
-            "A DistributionFamily is conditioned on the values of a column of the sessions' table, given by its name, as in condition_on = :measured_bias, or on a vector with the value of each session, but it was given condition_on = \"measured\".",
-        ) DistributionFamily(tuple; condition_on="measured")
+            "The data of a DistributionFamily is a column of the sessions' table, given by its name, as in data = :measured_bias, or a vector with the value of each session, but it was given data = \"measured\".",
+        ) DistributionFamily(tuple; data="measured")
     end
 
     @testset "A regression with a name must be given for the parameter of that name" begin
@@ -1123,7 +1129,7 @@ end
         )
     end
 
-    @testset "The values that a DistributionFamily is conditioned on are read for the sessions when the model is prepared" begin
+    @testset "The values of the data of a DistributionFamily are read for the sessions when the model is prepared, with the missing ones marked" begin
         sessions_info = grouped_sessions(REGRESSION_TABLE)
         prepare = CognitiveModeling.prepare_parameters_model
         function prepared_probability(transformation; sessions=sessions_info)
@@ -1135,30 +1141,33 @@ end
             ).parameters.probability
         end
         #The value of a column in each session, in the order of the sessions, is kept in the family, with the name of the column
-        on_column = prepared_probability(DistributionFamily(tuple; condition_on=:age))
-        @test on_column.transformation.conditioned_values == [30, 40, 50, 60]
-        @test on_column.transformation.condition_on === :age
+        on_column = prepared_probability(DistributionFamily(tuple; data=:age))
+        @test on_column.transformation.data_values == [30, 40, 50, 60]
+        @test on_column.transformation.data === :age
         @test on_column.terms === ParameterRegression(Intercept(1)).terms
         #A vector has the value of each session already
         ratings = [0.1, 0.2, 0.3, 0.4]
-        on_vector = prepared_probability(DistributionFamily(tuple; condition_on=ratings))
-        @test on_vector.transformation.conditioned_values === ratings
+        on_vector = prepared_probability(DistributionFamily(tuple; data=ratings))
+        @test on_vector.transformation.data_values == ratings
+        #Every session has a value, so the values in the data are all of them
+        @test on_vector.transformation.values_in_data ===
+            on_vector.transformation.data_values
+        @test on_vector.transformation.sessions_with_data == 1:4 &&
+            isempty(on_vector.transformation.sessions_without_data)
         #A model that is prepared again reads the column again, for other sessions
         again = prepare(
             prepare(
                 HierarchicalRegressionParameters((;
                     probability=ParameterRegression(
-                        Intercept(1);
-                        transformation=DistributionFamily(tuple; condition_on=:age),
+                        Intercept(1); transformation=DistributionFamily(tuple; data=:age)
                     )
                 )),
                 sessions_info,
             ),
             grouped_sessions(merge(REGRESSION_TABLE, (; age=[31, 31, 41, 41, 51, 61]))),
         )
-        @test again.parameters.probability.transformation.conditioned_values ==
-            [31, 41, 51, 61]
-        #A regression whose family is conditioned on nothing, and one without a family, are kept as they are
+        @test again.parameters.probability.transformation.data_values == [31, 41, 51, 61]
+        #A regression whose family has no data, and one without a family, are kept as they are
         model = HierarchicalRegressionParameters((;
             probability=ParameterRegression(
                 Intercept(1); transformation=DistributionFamily(tuple)
@@ -1166,41 +1175,80 @@ end
             scale=ParameterRegression(Intercept(1); transformation=exp),
         ))
         @test prepare(model, sessions_info).parameters === model.parameters
-        #The family of a combination and those of its regressions are each conditioned on their own values, and the other regressions are kept
+        #The family of a combination and those of its regressions each have their own values, and the other regressions are kept
         combined = prepare(
             HierarchicalRegressionParameters((;
                 probability=CombinedRegressions(
                     (;
                         mean=ParameterRegression(
                             Intercept(1);
-                            transformation=DistributionFamily(tuple; condition_on=:site),
+                            transformation=DistributionFamily(tuple; data=:site),
                         ),
                         sd=ParameterRegression(Intercept(2); transformation=exp),
                     );
-                    transformation=DistributionFamily(tuple; condition_on=:age),
+                    transformation=DistributionFamily(tuple; data=:age),
                 ),
             )),
             sessions_info,
         ).parameters.probability
-        @test combined.transformation.conditioned_values == [30, 40, 50, 60]
-        @test combined.regressions.mean.transformation.conditioned_values == [1, 1, 2, 2]
+        @test combined.transformation.data_values == [30, 40, 50, 60]
+        @test combined.regressions.mean.transformation.data_values == [1, 1, 2, 2]
         @test combined.regressions.sd.transformation === exp
         @test combined.form === CognitiveModeling.NamedTupleForm()
-        #A column must have one value in each session, and a vector a value for each session, none of them missing
-        @test_throws "HierarchicalRegressionParameters conditions probability on the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." prepared_probability(
-            DistributionFamily(tuple; condition_on=:wave)
+        #A column must have one value in each session, and a vector a value for each session
+        @test_throws "HierarchicalRegressionParameters reads the data of probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." prepared_probability(
+            DistributionFamily(tuple; data=:wave)
         )
         @test_throws "The table that the sessions were split from has no column iq." prepared_probability(
-            DistributionFamily(tuple; condition_on=:iq)
+            DistributionFamily(tuple; data=:iq)
         )
         @test_throws ArgumentError(
-            "HierarchicalRegressionParameters conditions probability on a vector of 3 values, but there are 4 sessions. A DistributionFamily is conditioned on the value of each session, in the order of the sessions.",
-        ) prepared_probability(DistributionFamily(tuple; condition_on=[0.1, 0.2, 0.3]))
+            "HierarchicalRegressionParameters was given the data of probability as a vector of 3 values, but there are 4 sessions. The data of a DistributionFamily has the value of each session, in the order of the sessions.",
+        ) prepared_probability(DistributionFamily(tuple; data=[0.1, 0.2, 0.3]))
+
+        #A value that stands for a missing one is marked as a missing action of a session is, and the family keeps the values of the sessions that have one beside all of them, and the numbers of the sessions with and without one
+        with_missing =
+            prepared_probability(DistributionFamily(tuple; data=[0.1, 0.2, missing, 0.4])).transformation
+        @test with_missing.data_values isa
+            CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
+        @test with_missing.data_values[3] === ImputedMissingValue()
+        @test with_missing.data_values[[1, 2, 4]] == [0.1, 0.2, 0.4]
+        @test with_missing.values_in_data == [0.1, 0.2, 0.4]
+        @test with_missing.sessions_with_data == [1, 2, 4] &&
+            with_missing.sessions_without_data == [3]
+        #In a column, a session has the value on each of its rows
+        from_column = prepared_probability(
+            DistributionFamily(tuple; data=:rating);
+            sessions=grouped_sessions(
+                merge(REGRESSION_TABLE, (; rating=[0.1, 0.1, missing, missing, 0.3, 0.4])),
+            ),
+        ).transformation
+        @test from_column.values_in_data == [0.1, 0.3, 0.4]
+        @test from_column.sessions_with_data == [1, 3, 4] &&
+            from_column.sessions_without_data == [2]
+        #Another value can stand for a missing one, and missing is then a value like any other
+        by_marker = prepared_probability(
+            DistributionFamily(tuple; data=[0.1, -1.0, 0.3, 0.4], missing_data_values=-1),
+        ).transformation
+        @test by_marker.values_in_data == [0.1, 0.3, 0.4] &&
+            by_marker.sessions_without_data == [2]
+        without_markers = prepared_probability(
+            DistributionFamily(
+                tuple; data=[0.1, 0.2, missing, 0.4], missing_data_values=()
+            ),
+        ).transformation
+        @test isequal(without_markers.data_values, [0.1, 0.2, missing, 0.4]) &&
+            isempty(without_markers.sessions_without_data)
+        #A column that can hold a missing value and has none gives the values as they are
+        all_there = prepared_probability(
+            DistributionFamily(tuple; data=Union{Missing,Float64}[0.1, 0.2, 0.3, 0.4])
+        ).transformation
+        @test all_there.data_values isa Vector{Float64} &&
+            all_there.values_in_data === all_there.data_values
+        #Data without a value for any session is an error
         @test_throws ArgumentError(
-            "HierarchicalRegressionParameters conditions probability on a vector whose value of the session \"S3\" is missing. A DistributionFamily is conditioned on a value of every session.",
-        ) prepared_probability(
-            DistributionFamily(tuple; condition_on=[0.1, 0.2, missing, 0.4])
-        )
+            "HierarchicalRegressionParameters reads the data of probability from a vector of values, which has no value for any session. A DistributionFamily without data samples the value of every session.",
+        ) prepared_probability(DistributionFamily(tuple; data=fill(missing, 4)))
     end
 
     @testset "The varying effects of one name are correlated across the regressions, with the prior given for them or the default one" begin

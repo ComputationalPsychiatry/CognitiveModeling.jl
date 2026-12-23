@@ -642,7 +642,7 @@ struct RegressionOutcome end
 """
     DistributionFamily(distribution,
                        distribution_parameters=(; outcome=RegressionOutcome());
-                       condition_on=nothing)
+                       data=nothing, missing_data_values=(missing,))
 
 The `transformation` of a [`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref)
 which samples the value of each session from a distribution, with one of its parameters
@@ -665,19 +665,30 @@ its parameters, as in a distributional regression.
   for `BernoulliLogit`.
 
 # Keyword arguments
-- `condition_on=nothing`: the values of the sessions that the distribution is conditioned
-  on, for a parameter whose value is known for every session: the name of a column of the
-  table that the sessions were split from, which has one value in each session, or a vector
-  with the value of each session, in the order of the sessions. The value of each session
-  is then its value there, in the place of a sampled one, and the distribution gives the
-  density of the values, as the likelihood of a regression of data does.
+- `data=nothing`: the data that the distribution is fitted to, for a parameter whose value
+  was measured in the sessions: the name of a column of the table that the sessions were
+  split from, which has one value in each session, or a vector with the value of each
+  session, in the order of the sessions. The value of a session is then its value there, in
+  the place of a sampled one, and the distribution gives the density of the values, as the
+  likelihood of a regression of data does.
+- `missing_data_values=(missing,)`: the values in `data` that stand for a missing one, a
+  value or a tuple of values, as `missing_action_values` of [`SessionInfo`](@ref) gives
+  those of the actions. A session whose value is missing has it sampled from the
+  distribution, as every session has without data, in a variable of its own which is named
+  after the number of the session, such as `learning_rate.sessions[3].imputed`. It has no
+  effect without `data`.
 
 The distribution is kept in the field `distribution`, inside a function which makes it when
 it is given as a type, and the parameters in `distribution_parameters`. The field `priors`
 has the priors among the parameters, without the outcome of the regression. From a
 distribution of vectors or matrices, such as `Dirichlet` or `MvNormal`, each session gets
-one. What the family is conditioned on is kept in `condition_on`, and the values of the
-sessions that it is prepared for in `conditioned_values`, which is `nothing` before that.
+one. The data is kept in `data` as it was given, and the values that stand for a missing
+one in `missing_data_values`, as a tuple. The values of the sessions that the family is
+prepared for are in `data_values`, which is `nothing` before that, with
+[`ImputedMissingValue`](@ref) for a session whose value is missing. Beside them it keeps
+the values of the sessions that have one in `values_in_data`, and the numbers of the
+sessions with a value and of those without one in `sessions_with_data` and
+`sessions_without_data`, which are `nothing` before it is prepared too.
 
 # Examples
 ```jldoctest
@@ -693,30 +704,39 @@ struct DistributionFamily{
     Tdistribution,
     Tdistribution_parameters<:NamedTuple,
     Tpriors<:NamedTuple,
-    Tcondition_on<:Union{Nothing,Symbol,AbstractVector},
-    Tconditioned_values<:Union{Nothing,AbstractVector},
+    Tdata<:Union{Nothing,Symbol,AbstractVector},
+    Tmissing_data_values<:Tuple,
+    Tdata_values<:Union{Nothing,AbstractVector},
+    Tvalues_in_data<:Union{Nothing,AbstractVector},
+    Tsessions<:Union{Nothing,Vector{Int}},
 }
     distribution::Tdistribution
     distribution_parameters::Tdistribution_parameters
     priors::Tpriors
-    condition_on::Tcondition_on
-    conditioned_values::Tconditioned_values
+    data::Tdata
+    missing_data_values::Tmissing_data_values
+    data_values::Tdata_values
+    values_in_data::Tvalues_in_data
+    sessions_with_data::Tsessions
+    sessions_without_data::Tsessions
 
-    #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order, and what the family is conditioned on
+    #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order, and the data that the family is fitted to
     function DistributionFamily(
         distribution,
         distribution_parameters=(; outcome=RegressionOutcome());
-        condition_on=nothing,
+        data=nothing,
+        missing_data_values=(missing,),
     )
 
-        #The values that it is conditioned on are those of a column, or come in a vector
-        if !(condition_on isa Union{Nothing,Symbol,AbstractVector})
+        #The data are the values of a column, or come in a vector
+        if !(data isa Union{Nothing,Symbol,AbstractVector})
             throw(
                 ArgumentError(
-                    "A DistributionFamily is conditioned on the values of a column of the sessions' table, given by its name, as in condition_on = :measured_bias, or on a vector with the value of each session, but it was given condition_on = $(repr(condition_on)).",
+                    "The data of a DistributionFamily is a column of the sessions' table, given by its name, as in data = :measured_bias, or a vector with the value of each session, but it was given data = $(repr(data)).",
                 ),
             )
         end
+        missing_values = as_tuple(missing_data_values)
 
         #The parameters of the distribution must be given in a NamedTuple
         if !(distribution_parameters isa NamedTuple) || isempty(distribution_parameters)
@@ -757,34 +777,69 @@ struct DistributionFamily{
             typeof(kept_distribution),
             typeof(distribution_parameters),
             typeof(priors),
-            typeof(condition_on),
+            typeof(data),
+            typeof(missing_values),
+            Nothing,
+            Nothing,
             Nothing,
         }(
-            kept_distribution, distribution_parameters, priors, condition_on, nothing
+            kept_distribution,
+            distribution_parameters,
+            priors,
+            data,
+            missing_values,
+            nothing,
+            nothing,
+            nothing,
+            nothing,
         )
     end
 
-    #The same family with the values that it is conditioned on, for the sessions that it is prepared for
+    #The same family with the values of the sessions that it is prepared for, in which those that stand for a missing one are marked: all of them, those of the sessions that have one, and the numbers of the sessions with and without one
     function DistributionFamily(
         family::DistributionFamily{
-            Tdistribution,Tdistribution_parameters,Tpriors,Tcondition_on
+            Tdistribution,Tdistribution_parameters,Tpriors,Tdata,Tmissing_data_values
         },
-        conditioned_values::Tconditioned_values,
+        data_values::AbstractVector,
     ) where {
         Tdistribution,
         Tdistribution_parameters,
         Tpriors,
-        Tcondition_on<:Union{Symbol,AbstractVector},
-        Tconditioned_values<:AbstractVector,
+        Tdata<:Union{Symbol,AbstractVector},
+        Tmissing_data_values,
     }
+        sessions_without_data = findall(
+            session -> data_values[session] isa ImputedMissingValue, eachindex(data_values)
+        )
+        sessions_with_data = setdiff(eachindex(data_values), sessions_without_data)
+
+        #When every session has a value, the values are a vector of them, and otherwise the values of the sessions that have one are kept beside all of them
+        if isempty(sessions_without_data)
+            kept_values = data_values isa DataColumn ? data_values.values : data_values
+            values_in_data = kept_values
+        else
+            kept_values = data_values
+            values_in_data = map(session -> data_values[session], sessions_with_data)
+        end
         return new{
-            Tdistribution,Tdistribution_parameters,Tpriors,Tcondition_on,Tconditioned_values
+            Tdistribution,
+            Tdistribution_parameters,
+            Tpriors,
+            Tdata,
+            Tmissing_data_values,
+            typeof(kept_values),
+            typeof(values_in_data),
+            Vector{Int},
         }(
             family.distribution,
             family.distribution_parameters,
             family.priors,
-            family.condition_on,
-            conditioned_values,
+            family.data,
+            family.missing_data_values,
+            kept_values,
+            values_in_data,
+            sessions_with_data,
+            sessions_without_data,
         )
     end
 end
@@ -1844,7 +1899,7 @@ function prepare_parameters_model(
     parameter_names = keys(parameters_model.parameters)
     parameters = NamedTuple{parameter_names}(
         map(
-            (name, regression) -> with_conditioned_values(sessions_info, regression, name),
+            (name, regression) -> with_data_values(sessions_info, regression, name),
             parameter_names,
             values(parameters_model.parameters),
         ),
@@ -1855,36 +1910,36 @@ function prepare_parameters_model(
 end
 
 """
-    with_conditioned_values(sessions_info, regression, parameter_name)
+    with_data_values(sessions_info, regression, parameter_name)
 
 Return `regression`, the [`ParameterRegression`](@ref) or the [`CombinedRegressions`](@ref)
-of the parameter `parameter_name`, with the values that its [`DistributionFamily`](@ref) is
-conditioned on for the sessions in `sessions_info` kept in the family, as
-[`conditioned_transformation`](@ref) gives it, and the regressions of a combination in the
-same way. A regression without a family that is conditioned is returned as it is. Used by
+of the parameter `parameter_name`, with the values of the data of its
+[`DistributionFamily`](@ref) for the sessions in `sessions_info` kept in the family, as
+[`transformation_with_data_values`](@ref) gives it, and the regressions of a combination in
+the same way. A regression without a family that has data is returned as it is. Used by
 [`prepare_parameters_model`](@ref).
 """
-function with_conditioned_values(
+function with_data_values(
     sessions_info::MultipleSessionsInfo,
     parameter_regression::ParameterRegression,
     parameter_name::Symbol,
 )
-    transformation = conditioned_transformation(
+    transformation = transformation_with_data_values(
         sessions_info, parameter_regression.transformation, parameter_name
     )
     transformation === parameter_regression.transformation && return parameter_regression
     return ParameterRegression(parameter_regression, transformation)
 end
-function with_conditioned_values(
+function with_data_values(
     sessions_info::MultipleSessionsInfo,
     combined_regressions::CombinedRegressions,
     parameter_name::Symbol,
 )
     regressions = map(
-        regression -> with_conditioned_values(sessions_info, regression, parameter_name),
+        regression -> with_data_values(sessions_info, regression, parameter_name),
         combined_regressions.regressions,
     )
-    transformation = conditioned_transformation(
+    transformation = transformation_with_data_values(
         sessions_info, combined_regressions.transformation, parameter_name
     )
     if transformation === combined_regressions.transformation
@@ -1894,63 +1949,101 @@ function with_conditioned_values(
 end
 
 """
-    conditioned_transformation(sessions_info, transformation, parameter_name)
+    transformation_with_data_values(sessions_info, transformation, parameter_name)
 
 Return `transformation`, the transformation of a regression of the parameter
-`parameter_name`, as it is, unless it is a [`DistributionFamily`](@ref) that is conditioned
-on values, which is returned with the values of the sessions in `sessions_info` in its field
-`conditioned_values`, as [`read_conditioned_values`](@ref) reads them. Used by
-[`with_conditioned_values`](@ref).
+`parameter_name`, as it is, unless it is a [`DistributionFamily`](@ref) with data, which is
+returned with the values of the sessions in `sessions_info` in its field `data_values`, as
+[`read_data_values`](@ref) reads them. Used by [`with_data_values`](@ref).
 """
-function conditioned_transformation(::MultipleSessionsInfo, transformation, ::Symbol)
+function transformation_with_data_values(::MultipleSessionsInfo, transformation, ::Symbol)
     return transformation
 end
-function conditioned_transformation(
+function transformation_with_data_values(
     sessions_info::MultipleSessionsInfo, family::DistributionFamily, parameter_name::Symbol
 )
-    family.condition_on === nothing && return family
+    family.data === nothing && return family
     return DistributionFamily(
-        family, read_conditioned_values(sessions_info, family.condition_on, parameter_name)
+        family,
+        read_data_values(
+            sessions_info, family.data, family.missing_data_values, parameter_name
+        ),
     )
 end
 
+#The values that stand for a missing one are marked as those of the actions of a session are, so that the same values are missing in both, and a session without one gets its value sampled
 """
-    read_conditioned_values(sessions_info, condition_on, parameter_name)
+    read_data_values(sessions_info, data, missing_data_values, parameter_name)
 
-Return the values that a [`DistributionFamily`](@ref) of the parameter `parameter_name` is
-conditioned on, as a vector with the value of each session in `sessions_info`: the value of
-the column `condition_on` in every session, from [`read_one_value_of_each_session`](@ref),
-or the vector `condition_on` itself, which must have a value for each session, none of them
-missing. Used by [`conditioned_transformation`](@ref).
+Return the values of the data of a [`DistributionFamily`](@ref) of the parameter
+`parameter_name`, as a vector with the value of each session in `sessions_info`: the value
+of the column `data` in every session, from [`read_one_value_of_each_session`](@ref), or the
+vector `data` itself, which must have a value for each session. The values that stand for a
+missing one, in the tuple `missing_data_values`, are [`ImputedMissingValue`](@ref), as
+[`mark_missing_values`](@ref) marks them. Data without a value for any session is an error.
+Used by [`transformation_with_data_values`](@ref).
 """
-function read_conditioned_values(
-    sessions_info::MultipleSessionsInfo, column::Symbol, parameter_name::Symbol
+function read_data_values(
+    sessions_info::MultipleSessionsInfo,
+    column::Symbol,
+    missing_data_values::Tuple,
+    parameter_name::Symbol,
 )
-    return read_one_value_of_each_session(
+    values = read_one_value_of_each_session(
         sessions_info,
         column,
-        "HierarchicalRegressionParameters conditions $parameter_name on",
+        "HierarchicalRegressionParameters reads the data of $parameter_name from";
+        missing_allowed=true,
+    )
+    return mark_missing_data_values(
+        values, missing_data_values, parameter_name, "the column $column"
     )
 end
-function read_conditioned_values(
-    sessions_info::MultipleSessionsInfo, values::AbstractVector, parameter_name::Symbol
+function read_data_values(
+    sessions_info::MultipleSessionsInfo,
+    values::AbstractVector,
+    missing_data_values::Tuple,
+    parameter_name::Symbol,
 )
     if length(values) != n_sessions(sessions_info)
         throw(
             ArgumentError(
-                "HierarchicalRegressionParameters conditions $parameter_name on a vector of $(length(values)) values, but there are $(n_sessions(sessions_info)) sessions. A DistributionFamily is conditioned on the value of each session, in the order of the sessions.",
+                "HierarchicalRegressionParameters was given the data of $parameter_name as a vector of $(length(values)) values, but there are $(n_sessions(sessions_info)) sessions. The data of a DistributionFamily has the value of each session, in the order of the sessions.",
             ),
         )
     end
-    missing_index = findfirst(ismissing, values)
-    if missing_index !== nothing
+    return mark_missing_data_values(
+        values, missing_data_values, parameter_name, "a vector of values"
+    )
+end
+
+"""
+    mark_missing_data_values(values, missing_data_values, parameter_name, described_data)
+
+Return `values`, the value of each session in the data of a [`DistributionFamily`](@ref) of
+the parameter `parameter_name`, with those that stand for a missing one, in the tuple
+`missing_data_values`, as [`ImputedMissingValue`](@ref), as
+[`mark_missing_values`](@ref) marks them. It is an error when no session has a value, which
+says what the data is with `described_data`, as in `"the column measured_bias"`. Used by
+[`read_data_values`](@ref).
+"""
+function mark_missing_data_values(
+    values::AbstractVector,
+    missing_data_values::Tuple,
+    parameter_name::Symbol,
+    described_data::String,
+)
+    marked = mark_missing_values(values, missing_data_values, true)
+
+    #Asserted to be a Bool, since for an AbstractVector of unknown type all could return something else, which JET reports
+    if all(value -> value isa ImputedMissingValue, marked)::Bool
         throw(
             ArgumentError(
-                "HierarchicalRegressionParameters conditions $parameter_name on a vector whose value of the session $(repr(sessions_info.session_ids[missing_index])) is missing. A DistributionFamily is conditioned on a value of every session.",
+                "HierarchicalRegressionParameters reads the data of $parameter_name from $described_data, which has no value for any session. A DistributionFamily without data samples the value of every session.",
             ),
         )
     end
-    return values
+    return marked
 end
 
 """

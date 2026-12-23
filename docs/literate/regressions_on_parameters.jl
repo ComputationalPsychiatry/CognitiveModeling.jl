@@ -229,16 +229,19 @@ memory_span = ParameterRegression(
     transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
 );
 
-# When the value of a parameter is known for every session, such as a memory span that was
-# measured in another task, the family is conditioned on it: `condition_on` names the column
-# of the table with the value of each session, or takes a vector with them. Every session
-# then runs with its own value, which isn't sampled, and the regression is fitted to the
-# values, as a regression of data is:
+# When the value of a parameter was measured in the sessions, such as a memory span from
+# another task, the measurements are the `data` of the family: `data` names the column of
+# the table with the value of each session, or takes a vector with them. Every session then
+# runs with its own value, which isn't sampled, and the regression is fitted to the values,
+# as a regression of data is. A session whose value is `missing` has it sampled, as every
+# session has without data, in a variable named after its number, such as
+# `memory_span.sessions[3].imputed`, and `missing_data_values` gives other values that stand
+# for a missing one:
 
 measured_memory_span = ParameterRegression(
     @formula(memory_span ~ 1 + age);
     transformation=DistributionFamily(
-        outcome -> Poisson(exp(outcome)); condition_on=:measured_span
+        outcome -> Poisson(exp(outcome)); data=:measured_span
     ),
 );
 
