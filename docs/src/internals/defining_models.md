@@ -86,12 +86,20 @@ Public = false
 Pages = ["defining_models/utility_functions/check_parameters_in_domains.jl"]
 ```
 
-### Checking the domains of the inputs, the outputs and the states against a model's names
+### Checking the domains against a model's names
 
 ```@autodocs
 Modules = [CognitiveModeling]
 Public = false
 Pages = ["defining_models/utility_functions/check_domains_against_names.jl"]
+```
+
+### Checking the default values of the parameters against a model's names
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["defining_models/utility_functions/check_default_parameters_against_names.jl"]
 ```
 
 ### Outputs and inputs before the first timestep

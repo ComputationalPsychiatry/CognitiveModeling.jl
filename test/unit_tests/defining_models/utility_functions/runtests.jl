@@ -27,6 +27,7 @@ end
     include("check_attributes_against_names.jl")
     include("check_parameters_in_domains.jl")
     include("check_domains_against_names.jl")
+    include("check_default_parameters_against_names.jl")
     include("outputs_and_inputs_before_first_timestep.jl")
     include("complete_initial_state.jl")
     include("display_models.jl")

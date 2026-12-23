@@ -211,8 +211,8 @@ struct NoEnvironment end
 
 #A session without an environment has no trajectories of an environment whose names could be checked
 check_savetrajectories_selection_names(::SaveTrajectories, ::NoEnvironment) = nothing
-#A session without an environment has no states of an environment whose domains could be checked
-check_state_domains_fit_model(::NoEnvironment) = nothing
+#A session without an environment has no environment model to check
+check_timestep_model(::NoEnvironment) = nothing
 #A session without an environment has no environment whose stopping criterion could be met
 stopping_criterion(::NoEnvironment, state, parameters) = NoStoppingCriterion()
 
@@ -507,6 +507,10 @@ function prepare_session(
     previous_action=output_before_first_timestep(cognitive_model),
 )
 
+    #Check what can be checked of each model alone, before its data is read: its attributes, its submodels, and that its domains and its default parameters are under names in its attributes
+    check_timestep_model(cognitive_model)
+    check_timestep_model(environment)
+
     #A single vector is the data of the observation or the action, when the model has only one kind of them in its attributes
     observations = named_data(observations, cognitive_model, ObservationKind())
     actions = named_data(actions, cognitive_model, ActionKind())
@@ -525,10 +529,6 @@ function prepare_session(
     check_environment_fits(
         cognitive_model, environment, observations, observation_map, action_map
     )
-
-    #Check that the domains of the states are under names of states in the attributes of the models and of their submodels
-    check_state_domains_fit_model(cognitive_model)
-    check_state_domains_fit_model(environment)
 
     #Check that the SaveTrajectories select names in the models' attributes
     check_savetrajectories_selection_names(save_cognitive_trajectories, cognitive_model)
@@ -819,6 +819,9 @@ function MultipleSessionsInfo(
     impute_missing_actions::Bool=true,
     keywords...,
 )
+
+    #Check what can be checked of the cognitive model alone, before the table is read
+    check_timestep_model(cognitive_model)
 
     #A table of another kind, such as a DataFrame, is read as a NamedTuple of its columns
     table = column_table(table)

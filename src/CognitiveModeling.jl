@@ -24,6 +24,7 @@ include("defining_models/utility_functions/selecting_models.jl")
 include("defining_models/utility_functions/check_attributes_against_names.jl")
 include("defining_models/utility_functions/check_parameters_in_domains.jl")
 include("defining_models/utility_functions/check_domains_against_names.jl")
+include("defining_models/utility_functions/check_default_parameters_against_names.jl")
 include("defining_models/utility_functions/outputs_and_inputs_before_first_timestep.jl")
 include("defining_models/utility_functions/complete_initial_state.jl")
 include("defining_models/utility_functions/display_models.jl")
@@ -145,6 +146,7 @@ public parameter_domains, state_domains, input_domains, output_domains
 public submodel_fields, submodels, uses_submodel_prefixes, get_attribute_names
 public get_parameter_names, get_default_parameters, get_parameter_domains
 public get_state_domains
+public check_timestep_model
 public discrete_parameter_names, continuous_parameter_names
 public bundle_parameters, flatten_parameters
 public turing_timestep_model,

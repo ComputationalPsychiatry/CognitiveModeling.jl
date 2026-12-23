@@ -69,6 +69,7 @@ julia> CognitiveModeling.get_default_parameters(PerceivesAndLapses(Perception())
 """
 function get_default_parameters(model::AbstractSubmodel)
     check_submodels(model)
+    check_default_parameter_names(model)
     return collected_default_parameters(model)
 end
 
@@ -155,7 +156,7 @@ julia> keys(domains.perception)
 """
 function get_state_domains(model::AbstractSubmodel)
     check_submodels(model)
-    check_state_domains_fit_model(model)
+    check_domain_names(model)
     return collected_state_domains(model)
 end
 
@@ -199,4 +200,61 @@ function continuous_parameter_names(
     names = get_parameter_names(model; with_default_parameters)
     discrete_names = discrete_parameter_names(model)
     return Tuple(name for name in names if !(name in discrete_names))
+end
+
+## Function that users call to check a model ##
+
+"""
+    check_timestep_model(model)
+
+Check what can be checked of `model`, a cognitive model, an environment model or a submodel,
+from the model alone, and throw an informative error when its parts don't fit each other:
+
+- [`attribute_names`](@ref) must return a [`ModelAttributes`](@ref), whose names are each
+  used once.
+- Its submodels must be declared and named as [`CognitiveModeling.submodel_fields`](@ref)
+  and [`CognitiveModeling.submodels`](@ref) describe.
+- The domains of its parameters, its states, its inputs and its outputs, from
+  [`parameter_domains`](@ref), [`state_domains`](@ref), [`input_domains`](@ref) and
+  [`output_domains`](@ref), must be [`Domain`](@ref)s under names in its attributes.
+- The default values of its parameters, from [`default_parameters`](@ref), must be under
+  names of parameters in its attributes.
+
+Its submodels are checked in the same way, and `nothing` is returned when everything fits.
+What the methods of the model return for parameters and inputs is checked when the model
+runs.
+
+Every model is checked like this when it is first used: by [`InstantiatedModel`](@ref),
+[`simulate_session`](@ref) and [`simulate_timestep`](@ref), and when a fitted session is
+prepared, by [`SessionInfo`](@ref) and [`MultipleSessionsInfo`](@ref). A
+[`ModelSelection`](@ref) is checked when it is made too, with its models. Useful right after
+defining a model, to find a misspelled name before the model is used.
+
+# Examples
+```jldoctest
+julia> struct Learner <: AbstractCognitiveModel end
+
+julia> CognitiveModeling.attribute_names(::Learner) = ModelAttributes(;
+           parameters = :learning_rate, states = :expected_reward, inputs = :reward, outputs = :choice);
+
+julia> CognitiveModeling.parameter_domains(::Learner) = (; learning_rate = Domain(; lower = 0, upper = 1));
+
+julia> CognitiveModeling.check_timestep_model(Learner())
+
+julia> struct MisspelledLearner <: AbstractCognitiveModel end
+
+julia> CognitiveModeling.attribute_names(::MisspelledLearner) = ModelAttributes(;
+           parameters = :learning_rate, states = :expected_reward, inputs = :reward, outputs = :choice);
+
+julia> CognitiveModeling.default_parameters(::MisspelledLearner) = (; learning_rte = 0.1);
+
+julia> CognitiveModeling.check_timestep_model(MisspelledLearner())
+ERROR: ArgumentError: default_parameters of a cognitive model of type MisspelledLearner has values for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).
+```
+"""
+function check_timestep_model(model::AbstractSubmodel)
+    check_submodels(model)
+    check_domain_names(model)
+    check_default_parameter_names(model)
+    return nothing
 end

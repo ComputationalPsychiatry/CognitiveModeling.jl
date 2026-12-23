@@ -67,6 +67,15 @@ CognitiveModeling.discrete_parameter_names
 CognitiveModeling.continuous_parameter_names
 ```
 
+## Checking a model
+
+This checks the parts of a model against each other, as every model is checked when it is
+first used.
+
+```@docs
+CognitiveModeling.check_timestep_model
+```
+
 ## Bundling the parameters of submodels
 
 A model is given its parameters and those of its submodels in one flat `NamedTuple`, and

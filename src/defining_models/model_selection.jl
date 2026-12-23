@@ -240,9 +240,10 @@ struct ModelSelection{
             models, input_maps, output_maps, timing, fitting
         )
 
-        #The names of the models and of their parameters are checked as those of any submodels, and the domains of their inputs and outputs agree. A selection per session which a fit sums out can't be a model of a selection per timestep
+        #The names of the models and of their parameters are checked as those of any submodels, and the domains of their inputs and outputs agree. The selection and its models are then checked as any model that is first used, so that the domains and the default parameters of each model are under its own names. A selection per session which a fit sums out can't be a model of a selection per timestep
         check_submodels(selection)
         check_domains_of_models_agree(selection)
+        check_timestep_model(selection)
         check_no_selection_summed_out_per_session(models, timing)
 
         #A model with a stopping criterion and no method of invalid_timestep is warned of
@@ -338,6 +339,9 @@ function output_domains(model::ModelSelection)
         model, output_domains, model.output_maps, combined_output_name, "output"
     )
 end
+
+#The domains of the inputs and the outputs of a selection are worked out from those of its models, under names that come from its maps, and checked when the selection is made, with check_domains_of_models_agree. Working them out again is more than the compiler follows, so the check of a model that is first used leaves them out for the selection itself, and checks those of its models, each against its own names
+check_input_and_output_domain_names(::ModelSelection) = nothing
 
 ## Running the models in a simulation ##
 #A selection per session draws its model before the first timestep, and its state has the state of each model that has one, under the model's name. No model is ruled out yet
