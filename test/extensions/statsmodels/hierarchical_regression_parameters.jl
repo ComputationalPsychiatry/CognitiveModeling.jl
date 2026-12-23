@@ -289,6 +289,23 @@ end
         )
         @test keys(grouped.terms) === (:intercept, :age, :participant) &&
             grouped.terms.participant.group_by === (:diagnosis,)
+        #So is a predictor whose column goes through a function first, and a CategoricalPredictor of a column of the formula keeps the one it has
+        age_squared(ages) = ages .^ 2
+        clinical_or_not(diagnoses) = diagnoses .== "clinical"
+        with_functions = ParameterRegression(
+            @formula(learning_rate ~ 1 + age + diagnosis),
+            ContinuousPredictor(:age; name=:age_squared, preprocessing=age_squared);
+            categorical_predictors=CategoricalPredictor(
+                :diagnosis; preprocessing=clinical_or_not
+            ),
+            default_priors=FORMULA_PRIORS,
+        )
+        terms =
+            HierarchicalRegressionParameters((; learning_rate=with_functions)).parameters.learning_rate.terms
+        @test keys(terms) === (:intercept, :age, :diagnosis, :age_squared)
+        @test terms.age.preprocessing === identity &&
+            terms.age_squared.preprocessing === age_squared &&
+            terms.diagnosis.preprocessing === clinical_or_not
     end
 
     @testset "The name of the parameter is checked against the name the regression is given under" begin

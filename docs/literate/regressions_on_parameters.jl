@@ -164,6 +164,25 @@ effects = (;
 
 # [`sampled_session_parameters`](@ref) gives the learning rate of every session itself.
 
+# ## A function of a predictor
+#
+# The values of a predictor's column can go through a function before they are used, which
+# its `preprocessing` gives. The function takes the column, a vector with the value of each
+# session, and returns the values to use in their place, so it can use those of all sessions
+# together, as to standardize them. A regression takes terms beside its formula, such as the
+# square of the age, which is a predictor with a name of its own:
+
+age_squared = ContinuousPredictor(:age; name=:age_squared, preprocessing=ages -> ages .^ 2)
+learning_rate_with_curve = ParameterRegression(
+    @formula(learning_rate ~ 1 + age + treatment),
+    age_squared;
+    categorical_predictors=:treatment,
+    transformation=logistic,
+);
+
+# The function of a [`CategoricalPredictor`](@ref) takes the level of each session, and can
+# put levels together.
+
 # ## From the outcome to the parameter
 #
 # `transformation` takes one of three kinds of things. A function, such as `logistic` above,

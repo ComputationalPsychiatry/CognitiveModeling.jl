@@ -214,6 +214,13 @@ end
             diagnosis.coding === nothing &&
             diagnosis.name === :diagnosis
         @test CategoricalPredictor(:diagnosis, 3; coding=:full_dummy).coding === :full_dummy
+        #A predictor keeps the function that its column goes through, which changes nothing unless one is given
+        @test age.preprocessing === identity && diagnosis.preprocessing === identity
+        in_decades(ages) = ages ./ 10
+        @test ContinuousPredictor(:age; preprocessing=in_decades).preprocessing ===
+            in_decades
+        @test CategoricalPredictor(:site; preprocessing=in_decades).preprocessing ===
+            in_decades
         #Several columns give a name like the symbol name of a session, and an interaction is named after its predictors
         cell = CategoricalPredictor(
             [:diagnosis, :site],
@@ -1005,6 +1012,100 @@ end
         @test CognitiveModeling.prepare_parameters_model(
             CompositeParameters(regression), sessions_info
         ).parts[1].designs == prepared.designs
+    end
+
+    @testset "The column of a predictor goes through its preprocessing before the design is built" begin
+        sessions_info = grouped_sessions(REGRESSION_TABLE)
+        function design_of(terms...)
+            return CognitiveModeling.build_regression_design(
+                sessions_info, ParameterRegression(terms...), :probability
+            )
+        end
+        #The function of a continuous predictor takes the value of each session, in the order of the sessions, and what it returns is the column of the design
+        received = Ref{Any}(nothing)
+        function in_decades(ages)
+            received[] = ages
+            return ages ./ 10
+        end
+        design = design_of(ContinuousPredictor(:age, 2; preprocessing=in_decades))
+        @test received[] == [30, 40, 50, 60]
+        @test design.design_columns == (; age=[3.0, 4.0, 5.0, 6.0])
+        #It can take the values of every session together, as to center them
+        centered(ages) = ages .- sum(ages) / length(ages)
+        @test design_of(ContinuousPredictor(:age, 2; preprocessing=centered)).design_columns ==
+            (; age=[-15.0, -5.0, 5.0, 15.0])
+        #The function of a categorical predictor takes the level of each session, and what it returns are the levels that have coefficients
+        site_names(sites) = ifelse.(sites .== 1, "first", "second")
+        design = design_of(CategoricalPredictor(:site, 3; preprocessing=site_names))
+        @test design.design_columns == (; site_second=[0.0, 0.0, 1.0, 1.0])
+        @test design.reference_levels == (; site="first")
+        #The reference level is one of the levels that it returns
+        design = design_of(
+            CategoricalPredictor(
+                :site, 3; preprocessing=site_names, reference_level="second"
+            ),
+        )
+        @test design.design_columns == (; site_first=[1.0, 1.0, 0.0, 0.0])
+        #With several columns, the level of a session is a NamedTuple of its values, and the function can make one level of several
+        clinical_at_first_site(levels) =
+            map(level -> level.diagnosis == "clinical" && level.site == 1, levels)
+        design = design_of(
+            CategoricalPredictor(
+                (:diagnosis, :site), 3; preprocessing=clinical_at_first_site
+            ),
+        )
+        @test design.design_columns == (; var"false"=[0.0, 1.0, 1.0, 1.0])
+        @test design.reference_levels == (; diagnosis__site=true)
+        #A predictor that an interaction was given itself, and a varying slope, go through their preprocessing too
+        design = design_of(
+            CategoricalPredictor(:diagnosis, 3),
+            Interaction(
+                (:diagnosis, ContinuousPredictor(:age; preprocessing=in_decades)), 4
+            ),
+            VaryingEffects(
+                :participant,
+                Intercept(5),
+                ContinuousPredictor(:age, 6; preprocessing=in_decades),
+            ),
+        )
+        @test design.design_columns.diagnosis_control_by_age == [0.0, 4.0, 0.0, 6.0]
+        @test design.varying_effects.participant.design_columns.age == [3.0, 4.0, 5.0, 6.0]
+        #The default priors and settings of a HierarchicalRegressionParameters leave the preprocessing of a predictor as it is
+        prepared = CognitiveModeling.prepare_parameters_model(
+            HierarchicalRegressionParameters(
+                (;
+                    probability=ParameterRegression(
+                        ContinuousPredictor(:age; preprocessing=in_decades),
+                        CategoricalPredictor(:site; preprocessing=site_names),
+                    )
+                );
+                default_priors=DefaultRegressionPriors(;
+                    continuous_predictor=2, categorical_predictor=3
+                ),
+                default_settings=DefaultRegressionSettings(; coding=:effects),
+            ),
+            sessions_info,
+        )
+        @test prepared.designs.probability.coefficient_priors === (; age=2, site_second=3)
+        @test prepared.designs.probability.design_columns ==
+            (; age=[3.0, 4.0, 5.0, 6.0], site_second=[-1.0, -1.0, 1.0, 1.0])
+        #What the function returns must be a vector with an element for each session
+        @test_throws ArgumentError(
+            "The preprocessing of the predictor age of probability takes a vector with the value of each of the 4 sessions and must return a vector with one for each of them, but it returned Float64.",
+        ) design_of(ContinuousPredictor(:age, 2; preprocessing=ages -> sum(ages) / 4))
+        @test_throws "The preprocessing of the predictor site of probability takes a vector with the value of each of the 4 sessions and must return a vector with one for each of them, but it returned 2-element Vector{Int64}." design_of(
+            CategoricalPredictor(:site, 3; preprocessing=unique)
+        )
+        #The values of a continuous predictor must be numbers after it, and a categorical one needs two levels and its reference level after it
+        @test_throws "HierarchicalRegressionParameters predicts probability from the column age as a continuous predictor, but it has the value \"30\" after its preprocessing, which isn't a number. Give it as a CategoricalPredictor instead." design_of(
+            ContinuousPredictor(:age, 2; preprocessing=ages -> string.(ages))
+        )
+        @test_throws "HierarchicalRegressionParameters predicts probability from the column site as a categorical predictor, but every session has the value \"any\" after its preprocessing, so there is no difference between levels to estimate." design_of(
+            CategoricalPredictor(:site, 3; preprocessing=sites -> fill("any", 4))
+        )
+        @test_throws "The reference level of the categorical predictor site of probability is 1, which isn't a value of the column site after its preprocessing. Its values are [\"first\", \"second\"]." design_of(
+            CategoricalPredictor(:site, 3; preprocessing=site_names, reference_level=1)
+        )
     end
 
     @testset "The varying effects of one name are correlated across the regressions, with the prior given for them or the default one" begin

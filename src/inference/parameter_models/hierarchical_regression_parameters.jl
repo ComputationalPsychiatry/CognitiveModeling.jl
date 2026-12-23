@@ -39,7 +39,7 @@ struct Intercept{Tprior} <: AbstractRegressionTerm
 end
 
 """
-    ContinuousPredictor(column, prior=nothing; name=column)
+    ContinuousPredictor(column, prior=nothing; name=column, preprocessing=identity)
 
 A continuous predictor of a [`ParameterRegression`](@ref): a coefficient which is multiplied
 by the value of `column` in each session, a column of the table that the sessions were split
@@ -47,8 +47,14 @@ from whose values are numbers, with `prior` as its prior, such as `Normal(0, 0.5
 `nothing` the regression's default prior for a continuous predictor, from its
 [`DefaultRegressionPriors`](@ref). In [`VaryingEffects`](@ref) it is a varying slope, a
 deviation of the coefficient for each level, and `prior` is the prior of the standard
-deviation of the deviations. The predictor and its coefficient are named `name`. Each
-argument is kept in a field of the same name.
+deviation of the deviations. The predictor and its coefficient are named `name`.
+
+`preprocessing` is a function that the values of the column go through before they are
+used. It takes the column, a vector with the value of each session in the order of the
+sessions, and returns the vector to use in its place, with a number for each session, such
+as `ages -> (ages .- mean(ages)) ./ std(ages)`, which standardizes them.
+
+Each argument is kept in a field of the same name.
 
 # Examples
 ```jldoctest
@@ -56,16 +62,26 @@ julia> using Distributions: Normal
 
 julia> ContinuousPredictor(:age, Normal(0, 0.5); name = :years).column
 :age
+
+julia> in_decades = ContinuousPredictor(:age; preprocessing = ages -> ages ./ 10);
+
+julia> in_decades.preprocessing([30, 40])
+2-element Vector{Float64}:
+ 3.0
+ 4.0
 ```
 """
-struct ContinuousPredictor{Tprior} <: AbstractRegressionTerm
+struct ContinuousPredictor{Tprior,Tpreprocessing} <: AbstractRegressionTerm
     column::Symbol
     prior::Tprior
     name::Symbol
+    preprocessing::Tpreprocessing
 
-    #Takes one column and the prior, and is named after the column unless another name is given
-    function ContinuousPredictor(column::Symbol, prior=nothing; name::Symbol=column)
-        return new{typeof(prior)}(column, prior, name)
+    #Takes one column, the prior and the function that its values go through, and is named after the column unless another name is given
+    function ContinuousPredictor(
+        column::Symbol, prior=nothing; name::Symbol=column, preprocessing=identity
+    )
+        return new{typeof(prior),typeof(preprocessing)}(column, prior, name, preprocessing)
     end
 end
 
@@ -80,7 +96,7 @@ end
 
 """
     CategoricalPredictor(columns, prior=nothing; reference_level=nothing, coding=nothing,
-                         name)
+                         name, preprocessing=identity)
 
 A categorical predictor of a [`ParameterRegression`](@ref): a coefficient for each level
 other than the reference level, or for every level with the coding `:full_dummy`, with
@@ -113,6 +129,12 @@ effects, and `prior` is the prior of the standard deviation of the deviations.
   that of a level of several columns after the level alone, by its symbol name, made as
   [`session_id_to_symbol`](@ref) makes that of a session, such as
   `diagnosis_clinical__site_2`.
+- `preprocessing=identity`: a function that the levels go through before they are used. It
+  takes a vector with the level of each session in the order of the sessions, its value of
+  one column or a `NamedTuple` of its values of several, and returns the vector to use in
+  its place, with a level for each session, such as
+  `sites -> ifelse.(sites .== 1, "main site", "other sites")`, which puts levels together.
+  The reference level is one of the levels that it returns.
 
 Each argument is kept in a field of the same name, with `columns` as a tuple of names.
 
@@ -124,13 +146,15 @@ julia> CategoricalPredictor((:diagnosis, :site), Normal(0, 1); coding = :effects
 :diagnosis__site
 ```
 """
-struct CategoricalPredictor{Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_level} <:
-       AbstractRegressionTerm
+struct CategoricalPredictor{
+    Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_level,Tpreprocessing
+} <: AbstractRegressionTerm
     columns::Tcolumns
     prior::Tprior
     reference_level::Treference_level
     coding::Union{Nothing,Symbol}
     name::Symbol
+    preprocessing::Tpreprocessing
 
     #Takes one column or several, the prior and the settings, checks the coding when it is given, and is named after the columns unless another name is given
     function CategoricalPredictor(
@@ -139,6 +163,7 @@ struct CategoricalPredictor{Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_le
         reference_level=nothing,
         coding::Union{Nothing,Symbol}=nothing,
         name::Union{Nothing,Symbol}=nothing,
+        preprocessing=identity,
     )
         columns_tuple = as_tuple(columns)::Tuple{Vararg{Symbol}}
         check_has_columns(columns_tuple, "A CategoricalPredictor")
@@ -153,8 +178,13 @@ struct CategoricalPredictor{Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_le
             )
         end
         predictor_name = something(name, name_of_columns(columns_tuple))
-        return new{typeof(columns_tuple),typeof(prior),typeof(reference_level)}(
-            columns_tuple, prior, reference_level, coding, predictor_name
+        return new{
+            typeof(columns_tuple),
+            typeof(prior),
+            typeof(reference_level),
+            typeof(preprocessing),
+        }(
+            columns_tuple, prior, reference_level, coding, predictor_name, preprocessing
         )
     end
 end
@@ -2131,6 +2161,7 @@ function with_default_settings(
         reference_level=predictor.reference_level,
         coding=default_settings.coding,
         name=predictor.name,
+        preprocessing=predictor.preprocessing,
     )
 end
 function with_default_settings(
@@ -2232,7 +2263,9 @@ Return `term` with `prior` as its prior, and its other settings as they are. Use
 """
 with_prior(term::Intercept, prior) = Intercept(prior; name=term.name)
 function with_prior(term::ContinuousPredictor, prior)
-    return ContinuousPredictor(term.column, prior; name=term.name)
+    return ContinuousPredictor(
+        term.column, prior; name=term.name, preprocessing=term.preprocessing
+    )
 end
 function with_prior(term::CategoricalPredictor, prior)
     return CategoricalPredictor(
@@ -2241,6 +2274,7 @@ function with_prior(term::CategoricalPredictor, prior)
         reference_level=term.reference_level,
         coding=term.coding,
         name=term.name,
+        preprocessing=term.preprocessing,
     )
 end
 function with_prior(term::Interaction, prior)
@@ -2509,7 +2543,7 @@ end
 function build_term_columns(
     sessions_info::MultipleSessionsInfo, term::ContinuousPredictor, parameter_name::Symbol
 )
-    values = read_predictor_values(sessions_info, term.column, parameter_name)
+    values = read_predictor_values(sessions_info, term, parameter_name)
     return (; names=[term.name], columns=[values])
 end
 function build_term_columns(
@@ -2519,30 +2553,75 @@ function build_term_columns(
 end
 
 """
-    read_predictor_values(sessions_info, column, parameter_name)
+    read_predictor_values(sessions_info, predictor, parameter_name)
 
-Return the value of the column `column` of a continuous predictor in every session, as a
-vector of `Float64`, for the regression of the parameter `parameter_name`. A value that
-isn't a number is an error. Used by [`build_term_columns`](@ref).
+Return the value of the column of `predictor`, a [`ContinuousPredictor`](@ref), in every
+session, as a vector of `Float64`, for the regression of the parameter `parameter_name`,
+after the values went through the predictor's preprocessing, with
+[`preprocess_column`](@ref). A value that isn't a number is an error. Used by
+[`build_term_columns`](@ref).
 """
 function read_predictor_values(
-    sessions_info::MultipleSessionsInfo, column::Symbol, parameter_name::Symbol
+    sessions_info::MultipleSessionsInfo,
+    predictor::ContinuousPredictor,
+    parameter_name::Symbol,
 )
-    values = read_one_value_of_each_session(
-        sessions_info,
-        column,
-        "HierarchicalRegressionParameters predicts $parameter_name from",
+    column = predictor.column
+    values = preprocess_column(
+        predictor,
+        read_one_value_of_each_session(
+            sessions_info,
+            column,
+            "HierarchicalRegressionParameters predicts $parameter_name from",
+        ),
+        parameter_name,
     )
     for value in values
         if !(value isa Real)
             throw(
                 ArgumentError(
-                    "HierarchicalRegressionParameters predicts $parameter_name from the column $column as a continuous predictor, but it has the value $(repr(value)), which isn't a number. Give it as a CategoricalPredictor instead.",
+                    "HierarchicalRegressionParameters predicts $parameter_name from the column $column as a continuous predictor, but it has the value $(repr(value))$(describe_preprocessed(predictor)), which isn't a number. Give it as a CategoricalPredictor instead.",
                 ),
             )
         end
     end
     return Float64[value for value in values]
+end
+
+"""
+    preprocess_column(predictor, column, parameter_name)
+
+Return what the preprocessing of `predictor`, a [`ContinuousPredictor`](@ref) or a
+[`CategoricalPredictor`](@ref) in the regression of the parameter `parameter_name`, makes of
+`column`, a vector with its value or its level in every session. It is an error when the
+function doesn't return a vector with an element for each session. Used by
+[`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
+"""
+function preprocess_column(
+    predictor::Union{ContinuousPredictor,CategoricalPredictor},
+    column::AbstractVector,
+    parameter_name::Symbol,
+)
+    preprocessed = predictor.preprocessing(column)
+    if !(preprocessed isa AbstractVector) || length(preprocessed) != length(column)
+        throw(
+            ArgumentError(
+                "The preprocessing of the predictor $(predictor.name) of $parameter_name takes a vector with the value of each of the $(length(column)) sessions and must return a vector with one for each of them, but it returned $(summary(preprocessed)).",
+            ),
+        )
+    end
+    return preprocessed
+end
+
+"""
+    describe_preprocessed(predictor)
+
+Return `" after its preprocessing"` for a predictor with a preprocessing of its own, and an
+empty string for one without, for the errors about the values of its column. Used by
+[`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
+"""
+function describe_preprocessed(predictor::Union{ContinuousPredictor,CategoricalPredictor})
+    return predictor.preprocessing === identity ? "" : " after its preprocessing"
 end
 
 """
@@ -2556,7 +2635,8 @@ and a vector with 1 for the sessions of that level and 0 for the others. The lev
 values of a single column, whose coefficients are named after the predictor and the level,
 as in `diagnosis_clinical`, or the `NamedTuple`s of the values of several, whose
 coefficients are named by the symbol name of the level alone, as in
-`diagnosis_clinical__site_2`. With the coding `:effects`, the sessions of the reference
+`diagnosis_clinical__site_2`, after they went through the predictor's preprocessing, with
+[`preprocess_column`](@ref). With the coding `:effects`, the sessions of the reference
 level have -1 in every column. The reference level is the predictor's, or the level of the
 first session, and `nothing` with the coding `:full_dummy`. It is an error when there is one
 level only, and when the reference level isn't one of them. Used by
@@ -2568,10 +2648,14 @@ function build_contrast_columns(
     parameter_name::Symbol,
 )
     columns = predictor.columns
-    level_of_each_session = read_level_of_each_session(
-        sessions_info,
-        columns,
-        "HierarchicalRegressionParameters predicts $parameter_name from",
+    level_of_each_session = preprocess_column(
+        predictor,
+        read_level_of_each_session(
+            sessions_info,
+            columns,
+            "HierarchicalRegressionParameters predicts $parameter_name from",
+        ),
+        parameter_name,
     )
 
     #The levels are the values of the columns, in the order of their first session
@@ -2579,7 +2663,7 @@ function build_contrast_columns(
     if length(levels) < 2
         throw(
             ArgumentError(
-                "HierarchicalRegressionParameters predicts $parameter_name from $(describe_columns(columns)) as a categorical predictor, but every session has the value $(repr(only(levels))), so there is no difference between levels to estimate.",
+                "HierarchicalRegressionParameters predicts $parameter_name from $(describe_columns(columns)) as a categorical predictor, but every session has the value $(repr(only(levels)))$(describe_preprocessed(predictor)), so there is no difference between levels to estimate.",
             ),
         )
     end
@@ -2595,7 +2679,7 @@ function build_contrast_columns(
     if reference_level !== nothing && !any(isequal(reference_level), levels)
         throw(
             ArgumentError(
-                "The reference level of the categorical predictor $(predictor.name) of $parameter_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns)). Its values are $levels.",
+                "The reference level of the categorical predictor $(predictor.name) of $parameter_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns))$(describe_preprocessed(predictor)). Its values are $levels.",
             ),
         )
     end
