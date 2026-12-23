@@ -377,7 +377,8 @@ full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, parameters_mode
 """
     turing_full_model(sessions_info::MultipleSessionsInfo, prepared_parameters_model;
                       prepared_downstream_model=NoDownstreamModel(),
-                      parallelization=SerialSessions())
+                      parallelization=SerialSessions(),
+                      unprepared_parameters_model=prepared_parameters_model)
 
 Create the Turing.jl model of a full model from parts that [`prepare_full_model`](@ref)
 prepared: the parameter model gives or samples the parameters of every session, which its
@@ -385,6 +386,9 @@ prepared: the parameter model gives or samples the parameters of every session, 
 the environment model, the sessions run with them as
 [`turing_multiple_behavioral_sessions`](@ref), and the downstream model runs after them, as
 [`full_model`](@ref) with [`TuringBackend`](@ref) describes, which prepares the parts and
-returns this model. This needs Turing.jl to be loaded.
+returns this model. `unprepared_parameters_model` is the parameter model as it was before it
+was prepared, which the model keeps without reading it, so that
+[`condition_sessions`](@ref) can prepare it again for the sessions of another table. This
+needs Turing.jl to be loaded.
 """
 function turing_full_model end

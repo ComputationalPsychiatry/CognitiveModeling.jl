@@ -44,6 +44,7 @@ using CognitiveModeling:
     include_environments_if_estimated,
     collect_parameters_in_session_order,
     prepare_full_model,
+    prepare_parameters_model_again,
     parameter_names,
     merge_outputs_of_parts,
     check_is_parameters_model_output,

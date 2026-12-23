@@ -26,6 +26,19 @@ function sessions_to_prepare(cognitive_model=SessionCounter(); keywords...)
     )
 end
 
+#A parameter model of one's own which reads the site of every session when it is prepared, as a model of another type
+struct ReadsSites <: AbstractParametersModel end
+struct HasSitesOfSessions <: AbstractParametersModel
+    sites::Vector{Int}
+end
+function CognitiveModeling.prepare_parameters_model(
+    ::ReadsSites, sessions_info::MultipleSessionsInfo
+)
+    return HasSitesOfSessions(
+        map(first, CognitiveModeling.session_column_values(sessions_info, :site))
+    )
+end
+
 @testset "prepare_full_model" begin
     sampled = IndependentParameters((; probability=1))
 
@@ -38,7 +51,14 @@ end
             S4=(; probability=0.4),
         ))
         prepared = CognitiveModeling.prepare_full_model(sessions_info, by_session)
-        @test keys(prepared) == (:sessions_info, :parameters_model, :downstream_model)
+        @test keys(prepared) == (
+            :sessions_info,
+            :parameters_model,
+            :downstream_model,
+            :unprepared_parameters_model,
+        )
+        #The parameter model is kept as it was before it was prepared too
+        @test prepared.unprepared_parameters_model === by_session
         @test prepared.parameters_model.parameters_by_session ==
             (; probability=[0.1, 0.2, 0.3, 0.4])
         @test prepared.downstream_model === NoDownstreamModel()
@@ -211,5 +231,166 @@ end
         @test_throws "A parameter of the environment model is named with the prefix environment__, as in environment__scale." CognitiveModeling.prepare_full_model(
             with_environment, sampled; fixed_parameters=(; scale=1.0)
         )
+    end
+end
+
+@testset "Preparing the parameter model again for the sessions of another table" begin
+    sessions_info = grouped_sessions(REGRESSION_TABLE)
+    regression = HierarchicalRegressionParameters(
+        (;
+            probability=ParameterRegression(
+                Intercept(1),
+                ContinuousPredictor(:age, 2),
+                CategoricalPredictor(:diagnosis, 3),
+                VaryingEffects(:participant, Intercept(4)),
+            ),
+        );
+        default_priors=DefaultRegressionPriors(; correlation=nothing),
+    )
+    grouped = HierarchicalGroupedParameters((;
+        probability=HierarchicalParameter((; mean=1, sd=2); group_by=:diagnosis)
+    ))
+    prepared_regression = CognitiveModeling.prepare_parameters_model(
+        regression, sessions_info
+    )
+    prepared_grouped = CognitiveModeling.prepare_parameters_model(grouped, sessions_info)
+    explanation = "A parameter model takes the levels of its categorical predictors and of its varying effects, and its groups, from the table, in the order of their first session, and the variables of the model are named and numbered after them, so a copy of the model for another table needs the same ones in the same order. For a table with others, make a new model with full_model."
+
+    @testset "The full model keeps the parameter model as it was before it was prepared, combined with the fixed values" begin
+        prepared = CognitiveModeling.prepare_full_model(sessions_info, regression)
+        @test prepared.unprepared_parameters_model === regression
+        @test prepared.parameters_model.designs !== nothing
+        with_fixed = CognitiveModeling.prepare_full_model(
+            grouped_sessions(), NoParameters(); fixed_parameters=(; probability=0.5)
+        )
+        @test with_fixed.unprepared_parameters_model == FixedParameters((; probability=0.5))
+    end
+
+    @testset "The names that a prepared parameter model took from the table are those of its coefficients, its reference levels, its levels and its groups, each with its place" begin
+        @test CognitiveModeling.names_from_table(prepared_regression) == [
+            (:probability, :coefficient_priors) => (:intercept, :age, :diagnosis_control),
+            (:probability, :reference_levels) => (; diagnosis="clinical"),
+            (:probability, :varying_effects, :participant, :coefficient_sd_priors) =>
+                (:intercept,),
+            (:probability, :varying_effects, :participant, :reference_levels) => (;),
+            (:probability, :varying_effects, :participant, :levels, :level_symbol_names) =>
+                [:P1, :P2],
+        ]
+        @test CognitiveModeling.names_from_table(prepared_grouped) ==
+            [(:probability, :group_symbol_names) => [:clinical, :control]]
+        #A composite has those of its parts, each under the place of its part
+        composite = CognitiveModeling.prepare_parameters_model(
+            CognitiveModeling.as_parameters_model((
+                FixedParameters((; other=1.0)), grouped
+            )),
+            sessions_info,
+        )
+        @test CognitiveModeling.names_from_table(composite) ==
+            [(Symbol("2"), :probability, :group_symbol_names) => [:clinical, :control]]
+        #The other parameter models take none, and neither does a model that isn't prepared
+        @test isempty(
+            CognitiveModeling.names_from_table(IndependentParameters((; probability=1)))
+        )
+        @test isempty(CognitiveModeling.names_from_table(regression))
+        @test isempty(CognitiveModeling.names_from_table(HasSitesOfSessions([1, 2])))
+    end
+
+    @testset "A table with other predictors gives the parameter model the predictors of that table" begin
+        other_ages = merge(REGRESSION_TABLE, (; age=[31, 31, 41, 41, 51, 61]))
+        again = CognitiveModeling.prepare_parameters_model_again(
+            regression, prepared_regression, grouped_sessions(other_ages)
+        )
+        @test again.designs.probability.design_columns.age == [31.0, 41.0, 51.0, 61.0]
+        #The model that was prepared before keeps its own
+        @test prepared_regression.designs.probability.design_columns.age ==
+            [30.0, 40.0, 50.0, 60.0]
+        #Sessions can be in other groups, as long as the groups are the same in the same order
+        other_groups = merge(
+            REGRESSION_TABLE,
+            (;
+                diagnosis=[
+                    "clinical", "clinical", "control", "control", "control", "clinical"
+                ],
+            ),
+        )
+        regrouped = CognitiveModeling.prepare_parameters_model_again(
+            grouped, prepared_grouped, grouped_sessions(other_groups)
+        )
+        @test prepared_grouped.groups.probability.group_of_each_session == [1, 2, 1, 2]
+        @test regrouped.groups.probability.group_of_each_session == [1, 2, 2, 1]
+    end
+
+    @testset "A table with other levels or groups, or the same in another order, is an error, which names the first that differs" begin
+        #The groups in another order, since the first session is in the other group
+        swapped = merge(
+            REGRESSION_TABLE,
+            (;
+                diagnosis=[
+                    "control", "control", "clinical", "clinical", "clinical", "control"
+                ],
+            ),
+        )
+        @test_throws ArgumentError(
+            "The table gives the parameter model other names than the table that the model was made with: probability.group_symbol_names is [:clinical, :control] in the model and [:control, :clinical] from the table. $explanation",
+        ) CognitiveModeling.prepare_parameters_model_again(
+            grouped, prepared_grouped, grouped_sessions(swapped)
+        )
+        #The levels of varying effects in another order
+        other_participants = merge(
+            REGRESSION_TABLE, (; participant=["P2", "P2", "P1", "P1", "P2", "P2"])
+        )
+        @test_throws ArgumentError(
+            "The table gives the parameter model other names than the table that the model was made with: probability.varying_effects.participant.levels.level_symbol_names is [:P1, :P2] in the model and [:P2, :P1] from the table. $explanation",
+        ) CognitiveModeling.prepare_parameters_model_again(
+            regression, prepared_regression, grouped_sessions(other_participants)
+        )
+        #A level that the model doesn't have, which gives the regression another coefficient
+        third_level = merge(
+            REGRESSION_TABLE,
+            (;
+                diagnosis=[
+                    "clinical", "clinical", "control", "control", "other", "control"
+                ],
+            ),
+        )
+        @test_throws ArgumentError(
+            "The table gives the parameter model other names than the table that the model was made with: probability.coefficient_priors is (:intercept, :age, :diagnosis_control) in the model and (:intercept, :age, :diagnosis_control, :diagnosis_other) from the table. $explanation",
+        ) CognitiveModeling.prepare_parameters_model_again(
+            regression, prepared_regression, grouped_sessions(third_level)
+        )
+        #A table without a column that the parameter model reads is the error of its preparation
+        @test_throws "The table that the sessions were split from has no column age." CognitiveModeling.prepare_parameters_model_again(
+            regression, prepared_regression, grouped_sessions(GROUPS_TABLE)
+        )
+    end
+
+    @testset "The first difference between the names is described by its place, or by how many there are" begin
+        before = Pair{Tuple{Vararg{Symbol}},Any}[(:probability, :group_symbol_names) => [
+            :clinical, :control
+        ]]
+        other_place = Pair{Tuple{Vararg{Symbol}},Any}[(:scale, :group_symbol_names) => [
+            :clinical, :control
+        ]]
+        @test CognitiveModeling.describe_first_difference(before, other_place) ==
+            "the model has probability.group_symbol_names where the table gives scale.group_symbol_names"
+        @test CognitiveModeling.describe_first_difference(
+            before, vcat(before, other_place)
+        ) == "the model has 1 of them and the table gives 2"
+        @test CognitiveModeling.check_same_names_from_table(
+            prepared_grouped, prepared_grouped
+        ) === nothing
+    end
+
+    @testset "A parameter model of one's own is prepared again from what it was before it was prepared" begin
+        prepared = CognitiveModeling.prepare_parameters_model(ReadsSites(), sessions_info)
+        @test prepared isa HasSitesOfSessions && prepared.sites == [1, 1, 2, 2]
+        other_sites = merge(REGRESSION_TABLE, (; site=[3, 3, 4, 4, 5, 6]))
+        @test CognitiveModeling.prepare_parameters_model_again(
+            ReadsSites(), prepared, grouped_sessions(other_sites)
+        ).sites == [3, 4, 5, 6]
+        #Preparing what was prepared would keep the sites of the first table
+        @test CognitiveModeling.prepare_parameters_model(
+            prepared, grouped_sessions(other_sites)
+        ).sites == [1, 1, 2, 2]
     end
 end

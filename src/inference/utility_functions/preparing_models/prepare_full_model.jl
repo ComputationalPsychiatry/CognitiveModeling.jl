@@ -5,9 +5,11 @@
                        downstream_model=NoDownstreamModel(), fixed_parameters=(;))
 
 Prepare the parts of a full model once, before an inference backend makes its model of
-them, and return them in a `NamedTuple` with `sessions_info`, `parameters_model` and
-`downstream_model`. Useful for an inference backend, whose full model calls it, so that what
-doesn't change between the evaluations of the model is worked out once.
+them, and return them in a `NamedTuple` with `sessions_info`, `parameters_model`,
+`downstream_model` and `unprepared_parameters_model`, the parameter model as it was before
+it was prepared for the sessions, which [`prepare_parameters_model_again`](@ref) prepares
+for the sessions of another table. Useful for an inference backend, whose full model calls
+it, so that what doesn't change between the evaluations of the model is worked out once.
 
 The parameter model gives the parameters of the cognitive model and those of the environment
 model, whose names start with `environment__`, as in `environment__reward_probability`. Its
@@ -72,13 +74,158 @@ function prepare_full_model(
     #Saving adds a cost to every evaluation of a model, which nothing in it uses without a downstream model
     warn_if_saving_without_downstream_model(sessions_info, downstream_model)
 
-    #Prepare the parameter model for the sessions
+    #Prepare the parameter model for the sessions, and keep it as it was before too, so that it can be prepared again when the sessions get another table
     return (;
         sessions_info,
         parameters_model=prepare_parameters_model(parameters_model, sessions_info),
         downstream_model,
+        unprepared_parameters_model=parameters_model,
     )
 end
+
+## Preparing the parameter model again for the sessions of another table ##
+
+#A parameter model reads its predictors and the groups of its sessions from the table when it is prepared, so a model whose sessions get another table would otherwise keep those of the first
+"""
+    prepare_parameters_model_again(unprepared_parameters_model, prepared_parameters_model,
+                                   sessions_info)
+
+Return `unprepared_parameters_model`, the parameter model of a full model as
+[`prepare_full_model`](@ref) keeps it, prepared with [`prepare_parameters_model`](@ref) for
+the sessions in `sessions_info`, which were read from another table than those that
+`prepared_parameters_model` was prepared for. The names that the parameter model takes from
+the table must be those it took before, as [`check_same_names_from_table`](@ref) checks.
+Used by an inference backend's method of [`condition_sessions`](@ref) for a table.
+"""
+function prepare_parameters_model_again(
+    unprepared_parameters_model,
+    prepared_parameters_model,
+    sessions_info::MultipleSessionsInfo,
+)
+    prepared_again = prepare_parameters_model(unprepared_parameters_model, sessions_info)
+    check_same_names_from_table(prepared_parameters_model, prepared_again)
+    return prepared_again
+end
+
+#The variables of a parameter model are named and numbered after the levels and the groups that it finds in the table, so a copy of a model for a table with others would have other variables than the model, and than a chain of it
+"""
+    check_same_names_from_table(prepared_before, prepared_again)
+
+Throw an `ArgumentError` if `prepared_again`, a parameter model prepared for the sessions of
+another table, took other names from that table than `prepared_before`, the same parameter
+model prepared for the sessions of the first table, as [`names_from_table`](@ref) gives
+those of each: other coefficients, reference levels, levels of varying effects or groups, or
+the same in another order. The error names the first that differs. Used by
+[`prepare_parameters_model_again`](@ref).
+"""
+function check_same_names_from_table(prepared_before, prepared_again)
+    names_before = names_from_table(prepared_before)
+    names_again = names_from_table(prepared_again)
+    isequal(names_before, names_again) && return nothing
+    return throw(
+        ArgumentError(
+            "The table gives the parameter model other names than the table that the model was made with: $(describe_first_difference(names_before, names_again)). A parameter model takes the levels of its categorical predictors and of its varying effects, and its groups, from the table, in the order of their first session, and the variables of the model are named and numbered after them, so a copy of the model for another table needs the same ones in the same order. For a table with others, make a new model with full_model.",
+        ),
+    )
+end
+
+"""
+    describe_first_difference(names_before, names_again)
+
+Return a description of the first place where `names_again` differs from `names_before`,
+both from [`names_from_table`](@ref): the place, such as
+`learning_rate.varying_effects.participant.levels.level_symbol_names`, what the model has
+there, and what the table gives. Used by [`check_same_names_from_table`](@ref).
+"""
+function describe_first_difference(names_before::Vector, names_again::Vector)
+    for (before, again) in zip(names_before, names_again)
+        isequal(before, again) && continue
+        place = join(first(before), ".")
+        if !isequal(first(before), first(again))
+            return "the model has $place where the table gives $(join(first(again), "."))"
+        end
+        return "$place is $(last(before)) in the model and $(last(again)) from the table"
+    end
+    return "the model has $(length(names_before)) of them and the table gives $(length(names_again))"
+end
+
+"""
+    names_from_table(prepared_parameters_model)
+
+Return the names that `prepared_parameters_model`, a parameter model prepared for sessions,
+took from the table of the sessions, which name and number the variables of its model, as a
+vector with the place of each in the prepared model and what is there: the names of the
+coefficients of each regression of a [`HierarchicalRegressionParameters`](@ref), which
+include the levels of its categorical predictors, its reference levels, the levels and the
+groups of its varying effects, the groups of each parameter of a
+[`HierarchicalGroupedParameters`](@ref), and those of every part of a
+[`CompositeParameters`](@ref). Every other parameter model takes none. Used by
+[`check_same_names_from_table`](@ref).
+"""
+function names_from_table(prepared_parameters_model)
+    names = Pair{Tuple{Vararg{Symbol}},Any}[]
+    collect_names_from_table!(names, (), prepared_parameters_model)
+    return names
+end
+
+"""
+    collect_names_from_table!(names, place, prepared)
+
+Add to `names` the names that `prepared`, a prepared parameter model or a part of what it
+was prepared with, took from the table of its sessions, each as a pair of its place and what
+is there, where `place` is a tuple with the names that lead to `prepared`, and return
+`names`. What a parameter model was prepared with is searched through its `NamedTuple`s,
+tuples and arrays, for the names of its coefficients and its reference levels, and for the
+names of its levels and its groups. Used by [`names_from_table`](@ref).
+"""
+function collect_names_from_table!(
+    names::Vector, place::Tuple, parameters_model::HierarchicalRegressionParameters
+)
+    collect_names_from_table!(names, place, parameters_model.designs)
+    return names
+end
+function collect_names_from_table!(
+    names::Vector, place::Tuple, parameters_model::HierarchicalGroupedParameters
+)
+    collect_names_from_table!(names, place, parameters_model.groups)
+    return names
+end
+function collect_names_from_table!(
+    names::Vector, place::Tuple, parameters_model::CompositeParameters
+)
+    collect_names_from_table!(names, place, parameters_model.parts)
+    return names
+end
+function collect_names_from_table!(names::Vector, place::Tuple, prepared::NamedTuple)
+    for (name, entry) in pairs(prepared)
+        place_of_entry = (place..., name)
+        if name === :coefficient_priors || name === :coefficient_sd_priors
+            #The coefficients are named after their terms and the levels of their categorical predictors
+            push!(names, place_of_entry => keys(entry))
+        elseif name === :reference_levels ||
+            name === :level_symbol_names ||
+            name === :group_symbol_names
+            push!(names, place_of_entry => entry)
+        else
+            collect_names_from_table!(names, place_of_entry, entry)
+        end
+    end
+    return names
+end
+function collect_names_from_table!(
+    names::Vector, place::Tuple, prepared::Union{Tuple,AbstractArray}
+)
+    for (index, entry) in pairs(prepared)
+        collect_names_from_table!(names, (place..., Symbol(index)), entry)
+    end
+    return names
+end
+
+#The values of the predictors and the level of every session are numbers, which may differ between tables
+function collect_names_from_table!(names::Vector, place::Tuple, ::AbstractArray{<:Number})
+    return names
+end
+collect_names_from_table!(names::Vector, place::Tuple, prepared) = names
 
 #The trajectories are read after a fit with sampled_session_trajectories instead, from sessions that save nothing
 """
