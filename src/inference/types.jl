@@ -211,6 +211,8 @@ struct NoEnvironment end
 
 #A session without an environment has no trajectories of an environment whose names could be checked
 check_savetrajectories_selection_names(::SaveTrajectories, ::NoEnvironment) = nothing
+#A session without an environment has no states of an environment whose domains could be checked
+check_state_domains_fit_model(::NoEnvironment) = nothing
 #A session without an environment has no environment whose stopping criterion could be met
 stopping_criterion(::NoEnvironment, state, parameters) = NoStoppingCriterion()
 
@@ -523,6 +525,10 @@ function prepare_session(
     check_environment_fits(
         cognitive_model, environment, observations, observation_map, action_map
     )
+
+    #Check that the domains of the states are under names of states in the attributes of the models and of their submodels
+    check_state_domains_fit_model(cognitive_model)
+    check_state_domains_fit_model(environment)
 
     #Check that the SaveTrajectories select names in the models' attributes
     check_savetrajectories_selection_names(save_cognitive_trajectories, cognitive_model)

@@ -127,8 +127,9 @@ function InstantiatedModel(
     #Fill in the default parameters
     parameters = merge_default_parameters(model, parameters)
 
-    #Check that the parameters, the state and the previous output have the names in the model's attributes, and that each parameter is within its domain, unless that check is left out
+    #Check that the parameters, the state and the previous output have the names in the model's attributes, that the domains of the states are under the names of states, and that each parameter is within its domain, unless that check is left out
     check_match_attribute_names(model, parameters, state, previous_output)
+    check_state_domains_fit_model(model)
     check_parameter_domains && check_parameters_in_domains(model, parameters)
 
     #Put the parameters in the order of the model's attributes, whichever of them were given and whichever are defaults

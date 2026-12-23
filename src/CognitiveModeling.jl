@@ -15,6 +15,7 @@ include("defining_models/utility_functions/read_stopping_criterion.jl")
 include("defining_models/utility_functions/bundle_submodel_parameters.jl")
 include("defining_models/utility_functions/collect_submodel_names.jl")
 include("defining_models/utility_functions/collect_submodel_parameters.jl")
+include("defining_models/utility_functions/collect_submodel_state_domains.jl")
 include("defining_models/utility_functions/compare_names.jl")
 include("defining_models/utility_functions/lazy_messages.jl")
 include("defining_models/utility_functions/leave_out_outputs.jl")
@@ -22,6 +23,7 @@ include("defining_models/utility_functions/map_names.jl")
 include("defining_models/utility_functions/selecting_models.jl")
 include("defining_models/utility_functions/check_attributes_against_names.jl")
 include("defining_models/utility_functions/check_parameters_in_domains.jl")
+include("defining_models/utility_functions/check_domains_against_names.jl")
 include("defining_models/utility_functions/outputs_and_inputs_before_first_timestep.jl")
 include("defining_models/utility_functions/complete_initial_state.jl")
 include("defining_models/utility_functions/display_models.jl")
@@ -139,9 +141,10 @@ public timestep_model, initialize_state, attribute_names
 public prepare_state_for_saving, default_parameters, stopping_criterion, invalid_timestep
 public is_stochastic
 public is_stochastic_at_initialization
-public parameter_domains, input_domains, output_domains
+public parameter_domains, state_domains, input_domains, output_domains
 public submodel_fields, submodels, uses_submodel_prefixes, get_attribute_names
 public get_parameter_names, get_default_parameters, get_parameter_domains
+public get_state_domains
 public discrete_parameter_names, continuous_parameter_names
 public bundle_parameters, flatten_parameters
 public turing_timestep_model,

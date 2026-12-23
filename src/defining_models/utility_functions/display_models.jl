@@ -5,10 +5,11 @@
 Print a line for each kind of attribute in `attributes`, a [`ModelAttributes`](@ref), with
 `none` if it has no names of that kind. With `shorten`, a kind with more names than
 [`shows_every_name`](@ref) allows shows only how many there are. `domains` has the
-[`Domain`](@ref)s of the parameters, the inputs and the outputs, under `parameters`,
-`inputs` and `outputs`, and `defaults` the default values of the parameters. When one of the
-attributes of a kind has a domain or a default value, the attributes of that kind are listed
-one on a line instead, as [`print_attribute_lines`](@ref) writes them.
+[`Domain`](@ref)s of the parameters, the states, the inputs and the outputs, under
+`parameters`, `states`, `inputs` and `outputs`, and `defaults` the default values of the
+parameters. When one of the attributes of a kind has a domain or a default value, the
+attributes of that kind are listed one on a line instead, as
+[`print_attribute_lines`](@ref) writes them.
 
 The `show` methods of a `ModelAttributes`, of a cognitive model and of an environment model
 each print a header of their own, and then these lines. Only those of the models shorten
@@ -24,7 +25,7 @@ function print_attribute_names(
 )
     for (kind, names, kind_domains, kind_defaults) in (
         ("Parameters", attributes.parameters, get(domains, :parameters, (;)), defaults),
-        ("States", attributes.states, (;), (;)),
+        ("States", attributes.states, get(domains, :states, (;)), (;)),
         ("Inputs", attributes.inputs, get(domains, :inputs, (;)), (;)),
         ("Outputs", attributes.outputs, get(domains, :outputs, (;)), (;)),
     )
@@ -287,6 +288,7 @@ function Base.show(io::IO, ::MIME"text/plain", model::AbstractSubmodel)
             shorten=true,
             domains=(;
                 parameters=domains_to_display(parameter_domains(model)),
+                states=domains_to_display(state_domains(model)),
                 inputs=input_domains_to_display(model),
                 outputs=output_domains_to_display(model),
             ),
@@ -309,11 +311,12 @@ end
     domains_to_display(domains)
     defaults_to_display(model)
 
-Return `domains`, what [`parameter_domains`](@ref), [`input_domains`](@ref) or
-[`output_domains`](@ref) return for a model, and the default values of the parameters of
-`model`, from [`default_parameters`](@ref), for the display of the model: each as it is when
-it is a `NamedTuple`, and none otherwise, so that a model whose domains or default values
-aren't right is still shown. Used by the `show` method of a model.
+Return `domains`, what [`parameter_domains`](@ref), [`state_domains`](@ref),
+[`input_domains`](@ref) or [`output_domains`](@ref) return for a model, and the default
+values of the parameters of `model`, from [`default_parameters`](@ref), for the display of
+the model: each as it is when it is a `NamedTuple`, and none otherwise, so that a model
+whose domains or default values aren't right is still shown. Used by the `show` method of a
+model.
 """
 domains_to_display(domains) = domains isa NamedTuple ? domains : (;)
 

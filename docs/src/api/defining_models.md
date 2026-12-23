@@ -32,6 +32,7 @@ CognitiveModeling.attribute_names
 CognitiveModeling.prepare_state_for_saving
 CognitiveModeling.default_parameters
 CognitiveModeling.parameter_domains
+CognitiveModeling.state_domains
 CognitiveModeling.input_domains
 CognitiveModeling.output_domains
 CognitiveModeling.stopping_criterion
@@ -61,6 +62,7 @@ CognitiveModeling.get_attribute_names
 CognitiveModeling.get_parameter_names
 CognitiveModeling.get_default_parameters
 CognitiveModeling.get_parameter_domains
+CognitiveModeling.get_state_domains
 CognitiveModeling.discrete_parameter_names
 CognitiveModeling.continuous_parameter_names
 ```

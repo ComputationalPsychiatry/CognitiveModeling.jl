@@ -637,7 +637,7 @@ function log_likelihood_by_hand(
     )
 end
 
-#The baseline with domains for its parameters, its reward and its choice
+#The baseline with domains for its parameters, its state, its reward and its choice
 struct WithDomains{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
 end
@@ -656,6 +656,9 @@ function CognitiveModeling.parameter_domains(model::WithDomains)
     return (;
         learning_rate=Domain(; lower=0, upper=1), inverse_temperature=Domain(; lower=0)
     )
+end
+function CognitiveModeling.state_domains(model::WithDomains)
+    return (; expected_reward=Domain(; lower=0, upper=1))
 end
 CognitiveModeling.input_domains(model::WithDomains) = (; reward=Domain(; lower=0, upper=1))
 CognitiveModeling.output_domains(model::WithDomains) = (; choice=Domain(; type=Bool))

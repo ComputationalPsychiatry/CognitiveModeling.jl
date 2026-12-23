@@ -447,6 +447,12 @@ end
         @test CognitiveModeling.output_domains(selected) === (; choice=choices)
         @test CognitiveModeling.input_domains(select(learner_and_reactive)) === (;)
         @test CognitiveModeling.output_domains(select(learner_and_reactive)) === (;)
+        #The selected model is the number of one of the models
+        @test CognitiveModeling.state_domains(select(learner_and_reactive)) ===
+            (; selected_model=Domain(; possible_values=1:2))
+        #Read with those of its models, which have none
+        @test CognitiveModeling.get_state_domains(select(learner_and_reactive)) ===
+            (; selected_model=Domain(; possible_values=1:2))
         @test_throws "The models first and second of a ModelSelection of the models first and second give the output choice different domains, Domain(; possible_values = (1, 2)) and Domain(; possible_values = (0, 1)), but each output has the same domain in every model." select((;
             first=HasDomainsOfData((;), (; choice=choices)),
             second=HasDomainsOfData((;), (; choice=Domain(; possible_values=(0, 1)))),
@@ -1383,7 +1389,11 @@ end
               learner__learning_rate
               learner__inverse_temperature
               reactive__inverse_temperature
-            States: selected_model, log_model_selection_posterior, invalid_models, learner
+            States:
+              selected_model ∈ {1, 2}
+              log_model_selection_posterior
+              invalid_models
+              learner
             Inputs: reward
             Outputs: choice"""
         @test repr(selection) == "ModelSelection (selection of models)"

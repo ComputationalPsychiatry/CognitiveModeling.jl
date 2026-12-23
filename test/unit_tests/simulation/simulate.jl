@@ -826,6 +826,103 @@ end
     end
 end
 
+#The baseline with a domain under a name that isn't one of its states, and an environment with one
+struct BaselineWithMisnamedStateDomain <: AbstractCognitiveModel end
+function CognitiveModeling.initialize_state(
+    ::BaselineWithMisnamedStateDomain, context::InitializationContext
+)
+    return (; expected_reward=0.5)
+end
+function CognitiveModeling.timestep_model(
+    ::BaselineWithMisnamedStateDomain, context::ModelContext
+)
+    return CognitiveModeling.timestep_model(Baseline(ByHand()), context)
+end
+function CognitiveModeling.attribute_names(::BaselineWithMisnamedStateDomain)
+    return CognitiveModeling.attribute_names(Baseline(ByHand()))
+end
+function CognitiveModeling.state_domains(::BaselineWithMisnamedStateDomain)
+    return (; value=Domain(; lower=0))
+end
+struct RewardsWithMisnamedStateDomain <: AbstractEnvironmentModel end
+function CognitiveModeling.initialize_state(
+    ::RewardsWithMisnamedStateDomain, context::InitializationContext
+)
+    return (;)
+end
+function CognitiveModeling.timestep_model(
+    ::RewardsWithMisnamedStateDomain, context::ModelContext
+)
+    return ModelOutput((; reward=Deterministic(1.0)))
+end
+function CognitiveModeling.attribute_names(::RewardsWithMisnamedStateDomain)
+    return ModelAttributes(; parameters=(), states=(), inputs=:choice, outputs=:reward)
+end
+function CognitiveModeling.state_domains(::RewardsWithMisnamedStateDomain)
+    return (; n_rewards=Domain(; lower=0))
+end
+
+@testset "A domain under a name that isn't a state of its model is an error before anything is simulated" begin
+    misnamed = ArgumentError(
+        "state_domains of a cognitive model of type BaselineWithMisnamedStateDomain has domains for (:value,), but the states in its attributes are (:expected_reward,).",
+    )
+
+    @testset "A single timestep checks the domains of the states of its model" begin
+        @test_throws misnamed simulate_timestep(
+            BaselineWithMisnamedStateDomain(),
+            (; reward=1.0);
+            parameters=BASELINE_PARAMETERS,
+        )
+    end
+
+    @testset "A whole simulation checks those of both models" begin
+        @test_throws misnamed simulate_session(
+            BaselineWithMisnamedStateDomain(),
+            RewardsWithinDomain();
+            who_starts=EnvironmentStarts(),
+            n_steps=2,
+            cognitive_parameters=BASELINE_PARAMETERS,
+            environment_parameters=(; reward_probability=0.5),
+        )
+        @test_throws ArgumentError(
+            "state_domains of an environment model of type RewardsWithMisnamedStateDomain has domains for (:n_rewards,), but the states in its attributes are ().",
+        ) simulate_session(
+            WithDomains(ByHand()),
+            RewardsWithMisnamedStateDomain();
+            who_starts=EnvironmentStarts(),
+            n_steps=2,
+            cognitive_parameters=BASELINE_PARAMETERS,
+            environment_parameters=(;),
+        )
+    end
+
+    @testset "An instantiated model checks them when it is created" begin
+        @test_throws misnamed InstantiatedModel(
+            BaselineWithMisnamedStateDomain(), BASELINE_PARAMETERS
+        )
+        @test_throws misnamed InstantiatedModel(
+            BaselineWithMisnamedStateDomain(),
+            BASELINE_PARAMETERS,
+            (; expected_reward=0.0),
+            (; choice=NoInitialValue()),
+        )
+    end
+
+    @testset "A model with a domain under the name of its state is simulated, also when its state leaves the domain" begin
+        simulation = simulate_session(
+            WithDomains(ByHand()),
+            RewardsWithinDomain();
+            who_starts=EnvironmentStarts(),
+            n_steps=2,
+            cognitive_parameters=(; learning_rate=1.5, inverse_temperature=2.0),
+            environment_parameters=(; reward_probability=0.5),
+            save_cognitive_trajectories=EVERY_TIMESTEP,
+            check_parameter_domains=false,
+        )
+        @test simulation.states == [(; expected_reward=1.25), (; expected_reward=0.875)]
+    end
+end
+
 @testset "A parameter that is a vector is simulated with, and checked against its domain" begin
     #EveryFeatureWithoutSampling has a learning rate for each of three options, a vector with a domain, and chooses an
     #option in proportion to its expected reward. It is given the rewards of the options only

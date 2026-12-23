@@ -857,15 +857,16 @@ given_name(names::Pair{Symbol,Symbol}) = first(names)
 received_name(name::Symbol) = name
 received_name(names::Pair{Symbol,Symbol}) = last(names)
 
-## The values a parameter, an input or an output can take ##
+## The values a parameter, a state, an input or an output can take ##
 
 """
     Domain(; type, lower=-Inf, upper=Inf, possible_values=nothing, constraint=nothing)
 
-The values that a parameter, an input or an output of a cognitive model or an environment
-model can take, which the model gives for it in [`parameter_domains`](@ref),
-[`input_domains`](@ref) or [`output_domains`](@ref): values of `type`, with the numbers in
-them between `lower` and `upper`, or among `possible_values`, which satisfy `constraint`.
+The values that a parameter, a state, an input or an output of a cognitive model or an
+environment model can take, which the model gives for it in [`parameter_domains`](@ref),
+[`state_domains`](@ref), [`input_domains`](@ref) or [`output_domains`](@ref): values of
+`type`, with the numbers in them between `lower` and `upper`, or among `possible_values`,
+which satisfy `constraint`.
 
 # Keyword arguments
 - `type`: the type of the values, `Real` unless it is given, or the type of the possible

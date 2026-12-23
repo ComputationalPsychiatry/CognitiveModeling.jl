@@ -329,6 +329,55 @@ function output_domains(model::AbstractTimestepModel)
 end
 
 """
+    state_domains(model::AbstractSubmodel)
+
+Return the values that the states of `model`, a cognitive model, an environment model or a
+submodel, can take: a `NamedTuple` with a [`Domain`](@ref) under the name of each state that
+has one. A state without a domain can take any value.
+
+The domains tell which values the states of a model take, such as those of a state with a
+few possible values. The states of a model aren't checked against them while it runs. A
+domain under a name that isn't one of the model's states throws an `ArgumentError` when the
+model is first used: when it is instantiated or simulated, and when a fitted session is
+prepared. The display of a model shows each domain after the name of its state, and
+[`CognitiveModeling.get_state_domains`](@ref) gives the domains of a model together with
+those of its submodels.
+
+# Implementation
+A model can add a method of this function. The default is an empty `NamedTuple`, `(;)`, so
+that every state can take any value.
+
+# Examples
+```jldoctest
+julia> struct SwitchesStrategy <: AbstractCognitiveModel end
+
+julia> function CognitiveModeling.attribute_names(model::SwitchesStrategy)
+           return ModelAttributes(; parameters = (), states = (:strategy, :expected_reward), inputs = :reward, outputs = :choice)
+       end;
+
+julia> function CognitiveModeling.state_domains(model::SwitchesStrategy)
+           return (;
+               strategy = Domain(; possible_values = (:explore, :exploit)),
+               expected_reward = Domain(; lower = 0, upper = 1),
+           )
+       end;
+
+julia> SwitchesStrategy()
+-- Cognitive model --
+Type: SwitchesStrategy
+Parameters: none
+States:
+  strategy ∈ {:explore, :exploit}
+  expected_reward ∈ [0, 1]
+Inputs: reward
+Outputs: choice
+```
+"""
+function state_domains(model::AbstractSubmodel)
+    return (;)
+end
+
+"""
     stopping_criterion(model::AbstractTimestepModel, state, parameters)
 
 Return whether `model`, a cognitive model or an environment model, with `state` as its state

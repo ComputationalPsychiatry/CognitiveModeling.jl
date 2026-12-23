@@ -113,6 +113,53 @@ function get_parameter_domains(model::AbstractSubmodel)
 end
 
 """
+    get_state_domains(model)
+
+Return the [`Domain`](@ref)s of the states of `model` and of its submodels, in a
+`NamedTuple` laid out as the state of the model is: the domains that
+[`state_domains`](@ref) gives for the model's own states, under their names, followed by
+those of each submodel that has any, under the submodel's name, in the same way down
+through its submodels. A state without a domain isn't in it, and neither is a submodel
+without any.
+
+# Examples
+```jldoctest
+julia> struct Perception <: AbstractSubmodel end
+
+julia> CognitiveModeling.attribute_names(::Perception) = ModelAttributes(;
+           parameters = :learning_rate, states = :expected_reward, inputs = (), outputs = ());
+
+julia> CognitiveModeling.state_domains(::Perception) = (;
+           expected_reward = Domain(; lower = 0, upper = 1));
+
+julia> struct PerceivesAndSwitches <: AbstractCognitiveModel
+           perception::Perception
+       end
+
+julia> CognitiveModeling.submodel_fields(::PerceivesAndSwitches) = (:perception,);
+
+julia> CognitiveModeling.attribute_names(::PerceivesAndSwitches) = ModelAttributes(;
+           parameters = (), states = :strategy, inputs = (), outputs = ());
+
+julia> CognitiveModeling.state_domains(::PerceivesAndSwitches) = (;
+           strategy = Domain(; possible_values = (:explore, :exploit)));
+
+julia> domains = CognitiveModeling.get_state_domains(PerceivesAndSwitches(Perception()));
+
+julia> keys(domains)
+(:strategy, :perception)
+
+julia> keys(domains.perception)
+(:expected_reward,)
+```
+"""
+function get_state_domains(model::AbstractSubmodel)
+    check_submodels(model)
+    check_state_domains_fit_model(model)
+    return collected_state_domains(model)
+end
+
+"""
     discrete_parameter_names(model; with_default_parameters=true)
 
 Return the names of the parameters of `model` and of its submodels that are discrete in
