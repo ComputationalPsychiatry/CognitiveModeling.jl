@@ -70,6 +70,22 @@ function CognitiveModeling.trajectories_to_save(
     return SaveTrajectories(; states=:n_timesteps)
 end
 
+#Whether the sessions of a prepared full model, which come without their table, are those of the sessions it was given:
+#the same data identifiers, and in each session the same data and the same settings of what it saves and runs
+function has_sessions_of(prepared_sessions_info, sessions_info)
+    return prepared_sessions_info.session_ids == sessions_info.session_ids && all(
+        zip(prepared_sessions_info.sessions, sessions_info.sessions)
+    ) do (prepared_session, session)
+        return prepared_session.observations == session.observations &&
+               prepared_session.actions == session.actions &&
+               prepared_session.includes_environment == session.includes_environment &&
+               prepared_session.save_cognitive_trajectories ===
+               session.save_cognitive_trajectories &&
+               prepared_session.save_environment_trajectories ===
+               session.save_environment_trajectories
+    end
+end
+
 @testset "prepare_full_model" begin
     sampled = IndependentParameters((; probability=1))
 
@@ -82,7 +98,8 @@ end
             S4=(; probability=0.4),
         ))
         prepared = CognitiveModeling.prepare_full_model(sessions_info, by_session)
-        @test keys(prepared) == (
+        @test prepared isa CognitiveModeling.PreparedFullModel
+        @test fieldnames(typeof(prepared)) == (
             :sessions_info,
             :parameters_model,
             :downstream_model,
@@ -95,18 +112,40 @@ end
         @test prepared.parameters_model.parameters_by_session ==
             (; probability=[0.1, 0.2, 0.3, 0.4])
         @test prepared.downstream_model === NoDownstreamModel()
-        @test prepared.sessions_info === sessions_info
+        @test has_sessions_of(prepared.sessions_info, sessions_info)
     end
 
-    @testset "When the parameter model samples a parameter of the environment, named with the prefix environment__, every session runs its environment, and keeps the table" begin
+    @testset "The prepared sessions come without the table, which the two models read when they were prepared" begin
+        sessions_info = sessions_to_prepare()
+        prepared = CognitiveModeling.prepare_full_model(sessions_info, ReadsSites())
+        @test prepared.parameters_model.sites == [1, 1, 2, 2]
+        @test prepared.sessions_info.table === CognitiveModeling.LeftOutTable()
+        @test prepared.sessions_info.session_rows === nothing
+        @test prepared.sessions_info.column_settings === sessions_info.column_settings
+        #The sessions that were given keep their table
+        @test sessions_info.table === GROUPS_TABLE
+        #A model that reads a column of the prepared sessions, as while the full model runs, is told where to read it
+        @test_throws ArgumentError(
+            "The sessions of a full model come without their table while the model runs, so they have no column site. A parameter model or a downstream model reads the columns it needs once, when the full model is prepared, in a method of CognitiveModeling.prepare_parameters_model or CognitiveModeling.prepare_downstream_model, and keeps their values.",
+        ) CognitiveModeling.session_column_values(prepared.sessions_info, :site)
+        #Sessions that were given without a table are kept as they are
+        without_table = MultipleSessionsInfo(
+            sessions_info.sessions, sessions_info.session_ids
+        )
+        @test CognitiveModeling.without_table(without_table) === without_table
+        @test CognitiveModeling.prepare_full_model(
+            without_table, IndependentParameters((; probability=1))
+        ).sessions_info === without_table
+    end
+
+    @testset "When the parameter model samples a parameter of the environment, named with the prefix environment__, every session runs its environment" begin
         sessions_info = sessions_to_prepare(; environment=GivesReward())
         @test !any(session -> session.includes_environment, sessions_info.sessions)
         prepared = CognitiveModeling.prepare_full_model(
             sessions_info, (sampled, IdenticalParameters((; environment__scale=1)))
         )
         @test all(session -> session.includes_environment, prepared.sessions_info.sessions)
-        @test prepared.sessions_info.table === sessions_info.table
-        @test prepared.sessions_info.session_rows == sessions_info.session_rows
+        @test prepared.sessions_info.session_ids == sessions_info.session_ids
         #A parameter of the environment that is given, and not sampled, doesn't make them run it
         given = CognitiveModeling.prepare_full_model(
             sessions_info, (sampled, FixedParameters((; environment__scale=2.0)))
@@ -444,7 +483,7 @@ end
         ) === NoDownstreamModel()
         #Without anything to read, the sessions are those that were given, and nothing warns
         prepared = @test_logs CognitiveModeling.prepare_full_model(sessions_info, sampled)
-        @test prepared.sessions_info === sessions_info
+        @test has_sessions_of(prepared.sessions_info, sessions_info)
     end
 
     @testset "The sessions of a full model save what the downstream model reads, with a warning when they weren't made to" begin
@@ -462,18 +501,18 @@ end
             session -> session.save_cognitive_trajectories === saved_counts,
             prepared.sessions_info.sessions,
         )
-        #The sessions that were given are as they were, and the table stays with the new ones
+        #The sessions that were given are as they were
         @test CognitiveModeling.saves_nothing(
             first(sessions_info.sessions).save_cognitive_trajectories
         )
-        @test prepared.sessions_info.table === sessions_info.table
+        @test sessions_info.table === GROUPS_TABLE
 
         #Sessions that are made to save it are kept as they are, without a warning
         saving = sessions_to_prepare(; save_cognitive_trajectories=saved_counts)
         prepared_saving = @test_logs CognitiveModeling.prepare_full_model(
             saving, sampled; downstream_model=ReadsCountAndSites()
         )
-        @test prepared_saving.sessions_info === saving
+        @test has_sessions_of(prepared_saving.sessions_info, saving)
 
         #What the sessions save already stays, beside what the downstream model reads
         saving_choices = sessions_to_prepare(;
@@ -538,5 +577,98 @@ end
             save_environment_trajectories=SaveTrajectories(; outputs=:reward),
         )) ==
             "of the cognitive model, the states n_timesteps; of the environment model, the outputs reward"
+    end
+end
+
+@testset "A prepared full model with other sessions, without its downstream model, and for another table" begin
+    saved_counts = SaveTrajectories(; states=:n_timesteps, save_initial_timestep=false)
+    prepared = @test_logs (:warn, r"^The downstream model") CognitiveModeling.prepare_full_model(
+        sessions_to_prepare(), ReadsSites(); downstream_model=ReadsCountAndSites()
+    )
+
+    @testset "with_sessions_info gives it other sessions, without their table, and keeps both models as they were prepared" begin
+        saved_choices = SaveTrajectories(; outputs=:choice)
+        other_sessions = sessions_to_prepare(; save_cognitive_trajectories=saved_choices)
+        copy = CognitiveModeling.with_sessions_info(prepared, other_sessions)
+        @test copy.sessions_info.table === CognitiveModeling.LeftOutTable()
+        @test all(
+            session -> session.save_cognitive_trajectories === saved_choices,
+            copy.sessions_info.sessions,
+        )
+        @test copy.parameters_model === prepared.parameters_model
+        @test copy.downstream_model === prepared.downstream_model
+        @test copy.unprepared_parameters_model === ReadsSites()
+        @test copy.unprepared_downstream_model === ReadsCountAndSites()
+        #The model it was copied from keeps its sessions
+        @test all(
+            session -> session.save_cognitive_trajectories === saved_counts,
+            prepared.sessions_info.sessions,
+        )
+    end
+
+    @testset "with_sessions_info makes the sessions run their environment when the parameter model samples a parameter of it" begin
+        sessions_info = sessions_to_prepare(; environment=GivesReward())
+        sampling_scale = CognitiveModeling.prepare_full_model(
+            sessions_info,
+            (
+                IndependentParameters((; probability=1)),
+                IdenticalParameters((; environment__scale=1)),
+            ),
+        )
+        @test !any(session -> session.includes_environment, sessions_info.sessions)
+        copy = CognitiveModeling.with_sessions_info(sampling_scale, sessions_info)
+        @test all(session -> session.includes_environment, copy.sessions_info.sessions)
+    end
+
+    @testset "without_downstream_model leaves the downstream model out, prepared and as it was before" begin
+        left_out = CognitiveModeling.without_downstream_model(prepared)
+        @test left_out.downstream_model === NoDownstreamModel()
+        @test left_out.unprepared_downstream_model === NoDownstreamModel()
+        @test left_out.parameters_model === prepared.parameters_model
+        @test left_out.unprepared_parameters_model === ReadsSites()
+        @test left_out.sessions_info === prepared.sessions_info
+        #The model it was copied from keeps its downstream model
+        @test prepared.downstream_model isa HasSitesToRegressOn
+    end
+
+    @testset "prepare_full_model_again prepares both models for the sessions of another table, which are kept without it" begin
+        other_sites = merge(GROUPS_TABLE, (; site=[3, 3, 4, 4, 5, 6]))
+        #The table is read with the settings of the prepared sessions, which save what the downstream model reads already, so nothing warns
+        again = @test_logs CognitiveModeling.prepare_full_model_again(
+            prepared, condition_sessions(prepared.sessions_info, other_sites)
+        )
+        @test again.parameters_model.sites == [3, 4, 5, 6]
+        @test again.downstream_model.sites == [3, 4, 5, 6]
+        @test again.unprepared_parameters_model === ReadsSites()
+        @test again.unprepared_downstream_model === ReadsCountAndSites()
+        @test again.sessions_info.table === CognitiveModeling.LeftOutTable()
+        @test all(
+            session -> session.save_cognitive_trajectories === saved_counts,
+            again.sessions_info.sessions,
+        )
+        #The model that was prepared first is as it was
+        @test prepared.parameters_model.sites == [1, 1, 2, 2]
+        @test prepared.downstream_model.sites == [1, 1, 2, 2]
+    end
+
+    @testset "prepare_full_model_again refuses a table that gives a model other names" begin
+        grouped = HierarchicalGroupedParameters((;
+            probability=HierarchicalParameter((; mean=1, sd=2); group_by=:diagnosis)
+        ))
+        prepared_grouped = CognitiveModeling.prepare_full_model(
+            sessions_to_prepare(), grouped
+        )
+        other_order = merge(
+            GROUPS_TABLE,
+            (;
+                diagnosis=[
+                    "control", "control", "clinical", "clinical", "control", "clinical"
+                ]
+            ),
+        )
+        @test_throws "The table gives the parameter model other names than the table that the model was made with: probability.group_symbol_names is [:clinical, :control] in the model and [:control, :clinical] from the table." CognitiveModeling.prepare_full_model_again(
+            prepared_grouped,
+            condition_sessions(prepared_grouped.sessions_info, other_order),
+        )
     end
 end

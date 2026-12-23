@@ -28,7 +28,7 @@ writes a distribution which scores a response by the part of it that is there.
 Modules = [CognitiveModeling]
 Private = false
 Pages = ["inference/types.jl"]
-Filter = t -> t !== AbstractParametersModel && t !== ParametersModelOutput
+Filter = t -> t !== AbstractParametersModel && t !== ParametersModelOutput && t !== CognitiveModeling.PreparedFullModel
 ```
 
 ## The models of an inference backend
@@ -46,13 +46,19 @@ Pages = ["inference/full_model.jl"]
 
 ## Preparing a full model
 
-This is what an inference backend calls before it makes its full model. It is public, but
-not exported.
+This is what an inference backend calls before it makes its full model, and what it
+returns, which the backend's full model takes as one argument. The parameter model and the
+downstream model read the table of the sessions here, once, and the full model runs the
+sessions without it. They are public, but not exported.
 
 ```@autodocs
 Modules = [CognitiveModeling]
 Private = false
 Pages = ["inference/utility_functions/preparing_models/prepare_full_model.jl"]
+```
+
+```@docs
+CognitiveModeling.PreparedFullModel
 ```
 
 ## Functions that a downstream model can implement

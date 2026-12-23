@@ -159,6 +159,7 @@ public TrajectoryHistory,
     n_sessions, session_index, session_id_to_symbol, session_column_values
 public DataColumn
 public parameter_names, estimates_parameters, prepare_parameters_model, prepare_full_model
+public PreparedFullModel
 public prepare_downstream_model, trajectories_to_save
 
 end

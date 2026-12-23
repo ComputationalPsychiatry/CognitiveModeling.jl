@@ -11,16 +11,9 @@ function CognitiveModeling.full_model(
     parallelization=SerialSessions(),
 )
 
-    #Prepare the parts once, as every inference backend does: the parameter model for the sessions, with the values that are fixed, and the sessions with their environment running when its parameters are sampled
-    prepared = prepare_full_model(
+    #Prepare the parts once, as every inference backend does: the parameter model and the downstream model for the sessions, with the values that are fixed and what they read from the table, and the sessions with their environment running when its parameters are sampled
+    prepared_full_model = prepare_full_model(
         sessions_info, parameters_model; downstream_model, fixed_parameters
     )
-    return CognitiveModeling.turing_full_model(
-        prepared.sessions_info,
-        prepared.parameters_model;
-        prepared_downstream_model=prepared.downstream_model,
-        parallelization,
-        unprepared_parameters_model=prepared.unprepared_parameters_model,
-        unprepared_downstream_model=prepared.unprepared_downstream_model,
-    )
+    return CognitiveModeling.turing_full_model(prepared_full_model; parallelization)
 end

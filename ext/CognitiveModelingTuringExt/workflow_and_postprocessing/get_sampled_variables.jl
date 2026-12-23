@@ -140,12 +140,13 @@ function with_session_info(
     elseif model.f === CognitiveModeling.turing_multiple_behavioral_sessions
         new_args = merge(args, (; sessions_info=change(args.sessions_info)))
     elseif model.f === CognitiveModeling.turing_full_model
-        #The sessions of a full model run their environment when its parameters are sampled, as when the model was made
+        #The sessions of a full model run their environment when its parameters are sampled, as when the model was made, and its two models stay as they were prepared
+        prepared_full_model = args.prepared_full_model::PreparedFullModel
         new_args = merge(
             args,
             (;
-                sessions_info=include_environments_if_estimated(
-                    args.prepared_parameters_model, change(args.sessions_info)
+                prepared_full_model=with_sessions_info(
+                    prepared_full_model, change(prepared_full_model.sessions_info)
                 ),
             ),
         )
@@ -166,24 +167,37 @@ end
     without_downstream_model(model)
 
 Return a copy of `model`, a Turing.jl model made by `turing_full_model`, with
-[`NoDownstreamModel`](@ref) in the place of its downstream model, and everything else the
-same, also whether it is marked thread-safe, or `model` itself when it is made by
-`turing_multiple_behavioral_sessions` or `turing_behavioral_session`, which have none. Used
-by `sampled_session_trajectories`, `sampled_session_parameters`,
-`model_selection_posterior`, `predict_session_trajectories` and `sampled_parameters_model`.
+[`NoDownstreamModel`](@ref) in the place of its downstream model, prepared and as it was
+before, as [`CognitiveModeling.without_downstream_model`](@ref) leaves it out of the
+prepared parts, and everything else the same, also whether it is marked thread-safe, or
+`model` itself when it is made by `turing_multiple_behavioral_sessions` or
+`turing_behavioral_session`, which have none. Used by `sampled_session_trajectories`,
+`sampled_session_parameters`, `model_selection_posterior`, `predict_session_trajectories`
+and `sampled_parameters_model`.
 """
-function without_downstream_model(
-    model::DynamicPPL.Model{F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
-) where {F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
+function without_downstream_model(model::DynamicPPL.Model)
     model.f === CognitiveModeling.turing_full_model || return model
-    defaults = merge(
-        model.defaults,
-        (;
-            prepared_downstream_model=NoDownstreamModel(),
-            unprepared_downstream_model=NoDownstreamModel(),
-        ),
+    prepared_full_model = model.args.prepared_full_model::PreparedFullModel
+    return with_prepared_full_model(
+        model, CognitiveModeling.without_downstream_model(prepared_full_model)
     )
-    return DynamicPPL.Model{Threaded,missings}(model.f, model.args, defaults, model.context)
+end
+
+"""
+    with_prepared_full_model(model, prepared_full_model)
+
+Return a copy of `model`, a Turing.jl model made by `turing_full_model`, with
+`prepared_full_model`, a `PreparedFullModel`, in place of its own, and everything else the
+same: its keyword arguments, its context and whether it is marked thread-safe. Used by
+`without_downstream_model` and `condition_sessions`.
+"""
+function with_prepared_full_model(
+    model::DynamicPPL.Model{F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded},
+    prepared_full_model::PreparedFullModel,
+) where {F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
+    return DynamicPPL.Model{Threaded,missings}(
+        model.f, merge(model.args, (; prepared_full_model)), model.defaults, model.context
+    )
 end
 
 """
@@ -198,6 +212,8 @@ of several. Used by `sampled_session_trajectories`, `sampled_session_parameters`
 function info_of(model::DynamicPPL.Model)
     if model.f === CognitiveModeling.turing_behavioral_session
         return model.args.session_info
+    elseif model.f === CognitiveModeling.turing_full_model
+        return model.args.prepared_full_model.sessions_info
     else
         return model.args.sessions_info
     end
@@ -233,7 +249,7 @@ function CognitiveModeling.sampled_parameters_model(
         nothing
     end
     return CognitiveModeling.variables_of_parameters_model(
-        chain, model.args.prepared_parameters_model, additional_outputs
+        chain, model.args.prepared_full_model.parameters_model, additional_outputs
     )
 end
 
@@ -275,7 +291,7 @@ function CognitiveModeling.sampled_downstream_model(
 )
     check_is_full_model(model, "sampled_downstream_model")
     return CognitiveModeling.variables_of_downstream_model(
-        chain, model.defaults.prepared_downstream_model
+        chain, model.args.prepared_full_model.downstream_model
     )
 end
 

@@ -12,8 +12,9 @@ when the sessions of a full model get another table, by
 
 # Implementation
 A downstream model of one's own can add a method of this function, which returns a
-downstream model that the inference backends have methods for. The default returns
-`downstream_model` as it is.
+downstream model that the inference backends have methods for. A full model runs its
+sessions without their table, so a downstream model that reads a column reads it here, and
+keeps its values. The default returns `downstream_model` as it is.
 """
 function prepare_downstream_model(
     downstream_model::AbstractDownstreamModel, sessions_info::MultipleSessionsInfo

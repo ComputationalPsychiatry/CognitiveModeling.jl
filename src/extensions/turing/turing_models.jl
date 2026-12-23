@@ -375,21 +375,20 @@ full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, parameters_mode
 
 #The parts are prepared by full_model, outside the model's body, which is differentiated
 """
-    turing_full_model(sessions_info::MultipleSessionsInfo, prepared_parameters_model;
-                      prepared_downstream_model=NoDownstreamModel(),
-                      parallelization=SerialSessions(),
-                      unprepared_parameters_model=prepared_parameters_model,
-                      unprepared_downstream_model=prepared_downstream_model)
+    turing_full_model(prepared_full_model::PreparedFullModel;
+                      parallelization=SerialSessions())
 
-Create the Turing.jl model of a full model from parts that [`prepare_full_model`](@ref)
-prepared: the parameter model gives or samples the parameters of every session, which its
+Create the Turing.jl model of a full model from `prepared_full_model`, the parts that
+[`prepare_full_model`](@ref) prepared, a [`CognitiveModeling.PreparedFullModel`](@ref): the
+parameter model gives or samples the parameters of every session, which its
 [`ParametersModelOutput`](@ref) has split into those of the cognitive model and those of
 the environment model, the sessions run with them as
 [`turing_multiple_behavioral_sessions`](@ref), and the downstream model runs after them, as
 [`full_model`](@ref) with [`TuringBackend`](@ref) describes, which prepares the parts and
-returns this model. `unprepared_parameters_model` and `unprepared_downstream_model` are the
-two models as they were before they were prepared, which the model keeps without reading
-them, so that [`condition_sessions`](@ref) can prepare them again for the sessions of
+returns this model. The sessions come without the table they were split from, which the
+parameter model and the downstream model read when they were prepared. The two models as
+they were before they were prepared are kept in `prepared_full_model` too, and the model
+doesn't read them: [`condition_sessions`](@ref) prepares them again for the sessions of
 another table. This needs Turing.jl to be loaded.
 """
 function turing_full_model end

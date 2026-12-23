@@ -5,13 +5,12 @@
                        downstream_model=NoDownstreamModel(), fixed_parameters=(;))
 
 Prepare the parts of a full model once, before an inference backend makes its model of
-them, and return them in a `NamedTuple` with `sessions_info`, `parameters_model` and
-`downstream_model`, and with `unprepared_parameters_model` and `unprepared_downstream_model`,
-the two models as they were before they were prepared for the sessions, which
-[`prepare_parameters_model_again`](@ref) and [`prepare_downstream_model_again`](@ref)
-prepare for the sessions of another table. Useful for an inference backend, whose full
-model calls it, so that what doesn't change between the evaluations of the model is worked
-out once.
+them, and return them as a [`PreparedFullModel`](@ref): the sessions without their table,
+the parameter model and the downstream model prepared for the sessions, and the two models
+as they were before, which [`prepare_full_model_again`](@ref) prepares for the sessions of
+another table. Useful for an inference backend, whose full model takes what it returns, so
+that what doesn't change between the evaluations of the model is worked out once, and the
+table is read here and nowhere after.
 
 The parameter model gives the parameters of the cognitive model and those of the environment
 model, whose names start with `environment__`, as in `environment__reward_probability`. Its
@@ -33,10 +32,10 @@ session runs. It prepares the parameter model for the sessions with
 [`CognitiveModeling.prepare_parameters_model`](@ref), and the downstream model with
 [`CognitiveModeling.prepare_downstream_model`](@ref). When the parameter model estimates a
 parameter of the environment, every session with an environment includes it in the returned
-`sessions_info`, whose sessions also save the trajectories that the downstream model reads,
-from [`CognitiveModeling.trajectories_to_save`](@ref), with a warning when they weren't made
-to save them. It warns when the sessions save anything and there is no downstream model to
-use what they save.
+sessions, which also save the trajectories that the downstream model reads, from
+[`CognitiveModeling.trajectories_to_save`](@ref), with a warning when they weren't made to
+save them. It warns when the sessions save anything and there is no downstream model to use
+what they save.
 """
 function prepare_full_model(
     sessions_info::MultipleSessionsInfo,
@@ -82,13 +81,104 @@ function prepare_full_model(
     #The sessions save the trajectories that the downstream model reads, beside what they save already
     sessions_info = with_trajectories_of_downstream_model(sessions_info, downstream_model)
 
-    #Prepare the two models for the sessions, and keep them as they were before too, so that they can be prepared again when the sessions get another table
-    return (;
+    #Prepare the two models for the sessions, which read what they need from the table here, and keep them as they were before too, so that they can be prepared again when the sessions get another table. The sessions are kept without the table
+    return PreparedFullModel(
         sessions_info,
-        parameters_model=prepare_parameters_model(parameters_model, sessions_info),
-        downstream_model=prepare_downstream_model(downstream_model, sessions_info),
-        unprepared_parameters_model=parameters_model,
-        unprepared_downstream_model=downstream_model,
+        prepare_parameters_model(parameters_model, sessions_info),
+        prepare_downstream_model(downstream_model, sessions_info),
+        parameters_model,
+        downstream_model,
+    )
+end
+
+## A prepared full model with other sessions ##
+
+#The functions that read or simulate a fit again, and those that give the sessions values, change the sessions and nothing that was read from the table, so the two models stay as they were prepared
+"""
+    with_sessions_info(prepared_full_model, sessions_info)
+
+Return a copy of `prepared_full_model`, a [`PreparedFullModel`](@ref), with the sessions in
+`sessions_info` in place of its own, without their table, and with both models as they were
+prepared. The sessions include their environment when the parameter model estimates a
+parameter of it, as [`include_environments_if_estimated`](@ref) decides, as when the model
+was prepared. Useful for an inference backend's functions that change the sessions of a full
+model, such as [`decondition_sessions`](@ref).
+"""
+function with_sessions_info(
+    prepared_full_model::PreparedFullModel, sessions_info::MultipleSessionsInfo
+)
+    return PreparedFullModel(
+        include_environments_if_estimated(
+            prepared_full_model.parameters_model, sessions_info
+        ),
+        prepared_full_model.parameters_model,
+        prepared_full_model.downstream_model,
+        prepared_full_model.unprepared_parameters_model,
+        prepared_full_model.unprepared_downstream_model,
+    )
+end
+
+#The functions that read or simulate a fit again run the model for what the parameter model and the sessions give, which the downstream model comes after, so it is left out: it would run for nothing, and throw when it reads a state that the sessions of the copy don't save
+"""
+    without_downstream_model(prepared_full_model)
+
+Return a copy of `prepared_full_model`, a [`PreparedFullModel`](@ref), with
+[`NoDownstreamModel`](@ref) in the place of its downstream model, prepared and as it was
+before, and everything else the same. Useful for an inference backend's functions that run a
+full model again for what its parameter model and its sessions give, such as
+[`sampled_session_trajectories`](@ref).
+"""
+function without_downstream_model(prepared_full_model::PreparedFullModel)
+    return PreparedFullModel(
+        prepared_full_model.sessions_info,
+        prepared_full_model.parameters_model,
+        NoDownstreamModel(),
+        prepared_full_model.unprepared_parameters_model,
+        NoDownstreamModel(),
+    )
+end
+
+## Preparing a full model again for the sessions of another table ##
+
+#The two models read their predictors, and the groups and the rows of the sessions, from the table when they are prepared, so a model whose sessions get another table would otherwise keep those of the first
+"""
+    prepare_full_model_again(prepared_full_model, sessions_info)
+
+Return a [`PreparedFullModel`](@ref) for the sessions in `sessions_info`, which were read
+from another table than those of `prepared_full_model`, with the parameter model and the
+downstream model that it keeps as they were before they were prepared, prepared for these
+sessions with [`prepare_parameters_model_again`](@ref) and
+[`prepare_downstream_model_again`](@ref). The sessions include their environment when the
+parameter model estimates a parameter of it, and save the trajectories that the downstream
+model reads, as when [`prepare_full_model`](@ref) prepared the model, and are kept without
+their table. Useful for an inference backend's method of [`condition_sessions`](@ref) for a
+table.
+"""
+function prepare_full_model_again(
+    prepared_full_model::PreparedFullModel, sessions_info::MultipleSessionsInfo
+)
+    unprepared_parameters_model = prepared_full_model.unprepared_parameters_model
+    unprepared_downstream_model = prepared_full_model.unprepared_downstream_model
+
+    #The sessions run their environment when its parameters are sampled, and save what the downstream model reads, as when the model was first prepared
+    sessions_info = include_environments_if_estimated(
+        unprepared_parameters_model, sessions_info
+    )
+    sessions_info = with_trajectories_of_downstream_model(
+        sessions_info, unprepared_downstream_model
+    )
+
+    #Both models are prepared for the sessions of this table, which must give them the names that the first table gave them
+    return PreparedFullModel(
+        sessions_info,
+        prepare_parameters_model_again(
+            unprepared_parameters_model, prepared_full_model.parameters_model, sessions_info
+        ),
+        prepare_downstream_model_again(
+            unprepared_downstream_model, prepared_full_model.downstream_model, sessions_info
+        ),
+        unprepared_parameters_model,
+        unprepared_downstream_model,
     )
 end
 
@@ -203,9 +293,6 @@ function describe_selections(save_trajectories::SaveTrajectories)
     return join(described, ", ", " and ")
 end
 
-## Preparing the parameter model again for the sessions of another table ##
-
-#A parameter model reads its predictors and the groups of its sessions from the table when it is prepared, so a model whose sessions get another table would otherwise keep those of the first
 """
     prepare_parameters_model_again(unprepared_parameters_model, prepared_parameters_model,
                                    sessions_info)
@@ -215,7 +302,7 @@ Return `unprepared_parameters_model`, the parameter model of a full model as
 the sessions in `sessions_info`, which were read from another table than those that
 `prepared_parameters_model` was prepared for. The names that the parameter model takes from
 the table must be those it took before, as [`check_same_names_from_table`](@ref) checks.
-Used by an inference backend's method of [`condition_sessions`](@ref) for a table.
+Used by [`prepare_full_model_again`](@ref).
 """
 function prepare_parameters_model_again(
     unprepared_parameters_model,
@@ -237,8 +324,8 @@ Return `unprepared_downstream_model`, the downstream model of a full model as
 [`prepare_full_model`](@ref) keeps it, prepared with [`prepare_downstream_model`](@ref) for
 the sessions in `sessions_info`, which were read from another table than those that
 `prepared_downstream_model` was prepared for. The names that it takes from the table must be
-those it took before, as [`check_same_names_from_table`](@ref) checks. Used by an inference
-backend's method of [`condition_sessions`](@ref) for a table.
+those it took before, as [`check_same_names_from_table`](@ref) checks. Used by
+[`prepare_full_model_again`](@ref).
 """
 function prepare_downstream_model_again(
     unprepared_downstream_model,

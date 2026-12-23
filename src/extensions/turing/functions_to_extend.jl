@@ -152,11 +152,12 @@ comes with CognitiveModeling.jl has a method.
 # Implementation
 A parameter model of another kind, such as a regression, is a subtype of
 `AbstractParametersModel` with a method of this function. It can read [`n_sessions`](@ref)
-and the data identifiers of the sessions from `sessions_info`, the columns of the table that
-the sessions were split from, when there is one, with
-[`CognitiveModeling.session_column_values`](@ref), such as the covariates of a regression,
-and anything else from its own fields. What it reads from the table is best read once, in a
-method of [`CognitiveModeling.prepare_parameters_model`](@ref). When it gives parameters of
+and the data identifiers of the sessions from `sessions_info`, and anything else from its
+own fields. The sessions of a full model come without the table they were split from, so
+what it needs from the table, such as the covariates of a regression, it reads when the
+full model is prepared, with [`CognitiveModeling.session_column_values`](@ref) in a method
+of [`CognitiveModeling.prepare_parameters_model`](@ref), which returns the parameter model
+that this function then receives. When it gives parameters of
 the environment, a method of [`CognitiveModeling.parameter_names`](@ref) which names them
 lets the full model run the environment of every session, so that the observations in the
 data inform them.

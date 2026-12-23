@@ -1160,6 +1160,53 @@ const COUNTER_TABLE = (;
         )
     end
 
+    @testset "The table can be left out of sessions that were split from one, which keep the settings that read it" begin
+        sessions_info = MultipleSessionsInfo(
+            SessionCounter(),
+            COUNTER_TABLE;
+            observation_columns=:outcome,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+        )
+        left_out = CognitiveModeling.without_table(sessions_info)
+        @test left_out.table === CognitiveModeling.LeftOutTable()
+        @test fieldtype(typeof(left_out), :table) === CognitiveModeling.LeftOutTable
+        @test left_out.session_rows === nothing
+        @test left_out.column_settings === sessions_info.column_settings
+        @test left_out.session_ids == sessions_info.session_ids
+        @test map(session -> session.actions, left_out.sessions) ==
+            map(session -> session.actions, sessions_info.sessions)
+        #The sessions that were given keep their table
+        @test sessions_info.table === COUNTER_TABLE
+        #Leaving it out again changes nothing, and neither does it for sessions that were given without a table
+        @test CognitiveModeling.without_table(left_out) === left_out
+        prepared = MultipleSessionsInfo(sessions_info.sessions, sessions_info.session_ids)
+        @test CognitiveModeling.without_table(prepared) === prepared
+        #Reading a column is an error which says where a model reads its columns
+        @test_throws "The sessions of a full model come without their table while the model runs, so they have no column block. A parameter model or a downstream model reads the columns it needs once, when the full model is prepared, in a method of CognitiveModeling.prepare_parameters_model or CognitiveModeling.prepare_downstream_model, and keeps their values." CognitiveModeling.session_column_values(
+            left_out, :block
+        )
+        #The copies with other SaveTrajectories and for prediction stay without it, and another table is read as the first was
+        for copy in (
+            MultipleSessionsInfo(
+                left_out; save_cognitive_trajectories=SaveTrajectories(SaveEverything())
+            ),
+            decondition_sessions(left_out),
+        )
+            @test copy.table === CognitiveModeling.LeftOutTable()
+            @test copy.session_rows === nothing
+        end
+        @test condition_sessions(left_out, COUNTER_TABLE).table === COUNTER_TABLE
+        #A table that was left out has no rows of the sessions
+        @test_throws "A table must come with the rows of each session in it, as session_rows, and the rows with the table." MultipleSessionsInfo(
+            sessions_info.sessions,
+            sessions_info.session_ids;
+            table=CognitiveModeling.LeftOutTable(),
+            session_rows=[1:2, 3:5],
+        )
+    end
+
     @testset "Prepared sessions can be given directly, and must have one type" begin
         session = SessionInfo(
             SessionCounter(),
@@ -1199,6 +1246,42 @@ end
     @test NoDownstreamModel() isa AbstractDownstreamModel
     @test isbitstype(NoDownstreamModel) && isbitstype(NoEnvironment)
     @test isbitstype(SerialSessions) && isbitstype(ParallelSessions)
+
+    @testset "A PreparedFullModel keeps the sessions without their table, and the two models prepared and as they were before" begin
+        sessions_info = MultipleSessionsInfo(
+            SessionCounter(),
+            COUNTER_TABLE;
+            observation_columns=:outcome,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+        )
+        prepared_parameters = FixedParameters((; probability=0.5))
+        unprepared_parameters = IdenticalParameters((; probability=1))
+        prepared = CognitiveModeling.PreparedFullModel(
+            sessions_info,
+            prepared_parameters,
+            NoDownstreamModel(),
+            unprepared_parameters,
+            NoDownstreamModel(),
+        )
+        @test fieldnames(CognitiveModeling.PreparedFullModel) == (
+            :sessions_info,
+            :parameters_model,
+            :downstream_model,
+            :unprepared_parameters_model,
+            :unprepared_downstream_model,
+        )
+        @test prepared.sessions_info.table === CognitiveModeling.LeftOutTable()
+        @test prepared.sessions_info.session_ids == sessions_info.session_ids
+        @test prepared.parameters_model === prepared_parameters
+        @test prepared.unprepared_parameters_model === unprepared_parameters
+        @test prepared.downstream_model === NoDownstreamModel()
+        @test prepared.unprepared_downstream_model === NoDownstreamModel()
+        #Every field has the type of what it holds
+        @test isconcretetype(typeof(prepared))
+        @test all(isconcretetype, fieldtypes(typeof(prepared)))
+    end
 end
 
 @testset "ParametersModelOutput" begin

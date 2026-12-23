@@ -1271,7 +1271,8 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
             fixed_parameters=(; inverse_temperature=2.0),
         )
         @test all(
-            session -> session.includes_environment, model.args.sessions_info.sessions
+            session -> session.includes_environment,
+            model.args.prepared_full_model.sessions_info.sessions,
         )
         factor = cholesky_factor([1.0 0.6; 0.6 1.0])
         values = Dict(

@@ -614,6 +614,19 @@ function prepare_session(
     )
 end
 
+#A full model reads the table of its sessions once, when its parts are prepared, and runs the sessions without it
+"""
+    LeftOutTable()
+
+Marker in the field `table` of a [`MultipleSessionsInfo`](@ref) whose sessions were split
+from a table that isn't kept with them: the sessions of a [`PreparedFullModel`](@ref), which
+an inference backend's full model runs. They keep the settings that read the table, so that
+another table can be read in the same way, and reading a column of theirs with
+[`CognitiveModeling.session_column_values`](@ref) is an error which says where a model reads
+its columns instead.
+"""
+struct LeftOutTable end
+
 """
     MultipleSessionsInfo(cognitive_model, table; observation_columns, action_columns,
                          session_columns, <keyword arguments>)
@@ -640,7 +653,10 @@ a [`HierarchicalRegressionParameters`](@ref). The keyword arguments that say how
 is read, `observation_columns`, `action_columns`, `session_columns`, `timestep_sizes`,
 `missing_observation_values`, `missing_action_values`, `impute_missing_observations` and
 `impute_missing_actions`, are kept in a `NamedTuple` in the field `column_settings`, so that
-[`condition_sessions`](@ref) reads another table with the same sessions in the same way.
+[`condition_sessions`](@ref) reads another table with the same sessions in the same way. An
+inference backend's full model reads the table when its parts are prepared, and runs the
+sessions without it: the sessions of its [`PreparedFullModel`](@ref) have
+[`LeftOutTable`](@ref) in the field `table`, no `session_rows`, and the column settings.
 
     MultipleSessionsInfo(sessions_info; save_cognitive_trajectories,
                          save_environment_trajectories)
@@ -744,7 +760,7 @@ julia> sessions_info.sessions[1].actions
 struct MultipleSessionsInfo{
     Tsessions<:AbstractVector{<:SessionInfo},
     Tsession_ids<:AbstractVector,
-    Ttable<:Union{Nothing,NamedTuple},
+    Ttable<:Union{Nothing,NamedTuple,LeftOutTable},
     Tcolumn_settings<:Union{Nothing,NamedTuple},
 }
     sessions::Tsessions
@@ -759,7 +775,7 @@ struct MultipleSessionsInfo{
     function MultipleSessionsInfo(
         sessions::AbstractVector{<:SessionInfo},
         session_ids::AbstractVector;
-        table::Union{Nothing,NamedTuple}=nothing,
+        table::Union{Nothing,NamedTuple,LeftOutTable}=nothing,
         session_rows::Union{Nothing,AbstractVector{<:AbstractVector{Int}}}=nothing,
         column_settings::Union{Nothing,NamedTuple}=nothing,
     )
@@ -771,7 +787,7 @@ struct MultipleSessionsInfo{
                 ),
             )
         end
-        if (table === nothing) != (session_rows === nothing)
+        if (table isa NamedTuple) != (session_rows !== nothing)
             throw(
                 ArgumentError(
                     "A table must come with the rows of each session in it, as session_rows, and the rows with the table.",
@@ -918,6 +934,27 @@ function with_sessions(
     )
 end
 
+"""
+    without_table(sessions_info)
+
+Return a copy of `sessions_info`, a [`MultipleSessionsInfo`](@ref), without the table that
+its sessions were split from and the rows of each session in it, with
+[`LeftOutTable`](@ref) in the place of the table, and with its sessions, its data
+identifiers and its column settings kept. Sessions without a table are returned as they
+are. Used by [`PreparedFullModel`](@ref), whose sessions an inference backend's full model
+runs.
+"""
+function without_table(sessions_info::MultipleSessionsInfo)
+    sessions_info.table isa NamedTuple || return sessions_info
+    return MultipleSessionsInfo(
+        sessions_info.sessions,
+        sessions_info.session_ids;
+        table=LeftOutTable(),
+        session_rows=nothing,
+        sessions_info.column_settings,
+    )
+end
+
 ## Types for what gives the parameters of the sessions in a full model ##
 
 """
@@ -1054,6 +1091,71 @@ The `downstream_model` of a full model that has no third part, so that nothing r
 the sessions. This is the default.
 """
 struct NoDownstreamModel <: AbstractDownstreamModel end
+
+## The parts of a full model, prepared for an inference backend ##
+
+#The table is read when the parts are prepared, and isn't among what the model then holds: nothing that the model runs can read a value of the table that no longer fits its sessions, and an inference backend doesn't carry columns that nothing reads through every evaluation and every gradient
+"""
+    PreparedFullModel(sessions_info, parameters_model, downstream_model,
+                      unprepared_parameters_model, unprepared_downstream_model)
+
+The parts of a full model as [`prepare_full_model`](@ref) prepares them, which an inference
+backend's full model takes as one argument, such as [`turing_full_model`](@ref). Each
+argument is kept in a field of the same name:
+
+- `sessions_info`: the [`MultipleSessionsInfo`](@ref) of the sessions as the full model runs
+  them, without the table they were split from, as [`without_table`](@ref) leaves it out.
+  The parameter model and the downstream model are given these sessions while the full
+  model runs.
+- `parameters_model`: the parameter model prepared for the sessions, by
+  [`CognitiveModeling.prepare_parameters_model`](@ref), with what it reads from the table.
+- `downstream_model`: the downstream model prepared for the sessions, by
+  [`CognitiveModeling.prepare_downstream_model`](@ref), with what it reads from the table.
+- `unprepared_parameters_model` and `unprepared_downstream_model`: the two models as they
+  were before they were prepared, which [`prepare_full_model_again`](@ref) prepares for the
+  sessions of another table.
+
+The table is read once, when the two models are prepared, so a parameter model or a
+downstream model of one's own reads the columns it needs in its method of
+`prepare_parameters_model` or `prepare_downstream_model`, and keeps their values.
+"""
+struct PreparedFullModel{
+    Tsessions_info<:MultipleSessionsInfo,
+    Tparameters_model,
+    Tdownstream_model,
+    Tunprepared_parameters_model,
+    Tunprepared_downstream_model,
+}
+    sessions_info::Tsessions_info
+    parameters_model::Tparameters_model
+    downstream_model::Tdownstream_model
+    unprepared_parameters_model::Tunprepared_parameters_model
+    unprepared_downstream_model::Tunprepared_downstream_model
+
+    #The sessions are kept without their table
+    function PreparedFullModel(
+        sessions_info::MultipleSessionsInfo,
+        parameters_model,
+        downstream_model,
+        unprepared_parameters_model,
+        unprepared_downstream_model,
+    )
+        sessions_without_table = without_table(sessions_info)
+        return new{
+            typeof(sessions_without_table),
+            typeof(parameters_model),
+            typeof(downstream_model),
+            typeof(unprepared_parameters_model),
+            typeof(unprepared_downstream_model),
+        }(
+            sessions_without_table,
+            parameters_model,
+            downstream_model,
+            unprepared_parameters_model,
+            unprepared_downstream_model,
+        )
+    end
+end
 
 ## Types for how the models of several sessions run ##
 
