@@ -55,6 +55,17 @@ Private = false
 Pages = ["inference/utility_functions/preparing_models/prepare_full_model.jl"]
 ```
 
+## Functions that a downstream model can implement
+
+A downstream model of one's own can add methods of these: one for what it reads from the
+table of the sessions, once, when the full model is prepared, and one for the trajectories
+that the sessions must save for it. They are public, but not exported.
+
+```@docs
+CognitiveModeling.prepare_downstream_model
+CognitiveModeling.trajectories_to_save
+```
+
 ## Reading the sessions
 
 A session is identified in three ways: by its order among the sessions, by its data

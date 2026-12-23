@@ -186,7 +186,11 @@ A downstream model is a subtype of [`AbstractDownstreamModel`](@ref) with a meth
 function, which can ignore any of the arguments. A regression of some measurement on a state
 of the cognitive model, for instance, reads the state from `saved_trajectories`, a vector
 with the [`SessionTrajectories`](@ref) of each session, as
-[`turing_behavioral_session`](@ref) returns them, so the `save_cognitive_trajectories` of
-the sessions must select that state.
+[`turing_behavioral_session`](@ref) returns them, so the sessions must save that state: a
+method of [`CognitiveModeling.trajectories_to_save`](@ref) for the downstream model says
+which trajectories it reads, and the full model makes its sessions save them. What it reads
+from the table of the sessions, it reads when the full model is prepared, in a method of
+[`CognitiveModeling.prepare_downstream_model`](@ref), which returns the downstream model
+that this function then receives.
 """
 function turing_downstream_model end

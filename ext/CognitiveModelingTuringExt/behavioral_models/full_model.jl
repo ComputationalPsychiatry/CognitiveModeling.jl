@@ -1,13 +1,14 @@
 ### MODEL OF THE FULL MODEL ###
 
 #The Turing.jl model of a full model, from the parts that full_model prepared, outside this model's body, with the variables of the parameter model under parameters_model and those of the downstream model under downstream_model. Turing.jl doesn't sample a model that is conditioned on a variable whose name starts with the name of one of its arguments, so no argument has one of those two names. Its docstring is in the package, beside full_model
-#The parameter model as it was before it was prepared is kept as an argument that the body doesn't read, for condition_sessions, which prepares it again when the sessions get another table
+#The parameter model and the downstream model as they were before they were prepared are kept as arguments that the body doesn't read, for condition_sessions, which prepares them again when the sessions get another table
 Turing.@model function CognitiveModeling.turing_full_model(
     sessions_info::MultipleSessionsInfo,
     prepared_parameters_model;
     prepared_downstream_model=NoDownstreamModel(),
     parallelization=SerialSessions(),
     unprepared_parameters_model=prepared_parameters_model,
+    unprepared_downstream_model=prepared_downstream_model,
 )
 
     #Give or sample the parameters of every session, for the cognitive model and for the environment, with the variables under parameters_model

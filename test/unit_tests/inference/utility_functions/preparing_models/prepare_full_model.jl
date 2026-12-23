@@ -39,6 +39,37 @@ function CognitiveModeling.prepare_parameters_model(
     )
 end
 
+#A downstream model of one's own which reads the number of timesteps that the sessions count, and the site of every session, which it reads when it is prepared, as a model of another type
+struct ReadsCountAndSites <: AbstractDownstreamModel end
+struct HasSitesToRegressOn <: AbstractDownstreamModel
+    sites::Vector{Int}
+end
+function CognitiveModeling.trajectories_to_save(
+    ::ReadsCountAndSites, sessions_info::MultipleSessionsInfo
+)
+    return (;
+        save_cognitive_trajectories=SaveTrajectories(;
+            states=:n_timesteps, save_initial_timestep=false
+        ),
+        save_environment_trajectories=SaveTrajectories(; save_initial_timestep=false),
+    )
+end
+function CognitiveModeling.prepare_downstream_model(
+    ::ReadsCountAndSites, sessions_info::MultipleSessionsInfo
+)
+    return HasSitesToRegressOn(
+        map(first, CognitiveModeling.session_column_values(sessions_info, :site))
+    )
+end
+
+#A downstream model whose trajectories_to_save returns a SaveTrajectories alone
+struct ReturnsOneSaveTrajectories <: AbstractDownstreamModel end
+function CognitiveModeling.trajectories_to_save(
+    ::ReturnsOneSaveTrajectories, sessions_info::MultipleSessionsInfo
+)
+    return SaveTrajectories(; states=:n_timesteps)
+end
+
 @testset "prepare_full_model" begin
     sampled = IndependentParameters((; probability=1))
 
@@ -56,9 +87,11 @@ end
             :parameters_model,
             :downstream_model,
             :unprepared_parameters_model,
+            :unprepared_downstream_model,
         )
-        #The parameter model is kept as it was before it was prepared too
+        #The two models are kept as they were before they were prepared too
         @test prepared.unprepared_parameters_model === by_session
+        @test prepared.unprepared_downstream_model === NoDownstreamModel()
         @test prepared.parameters_model.parameters_by_session ==
             (; probability=[0.1, 0.2, 0.3, 0.4])
         @test prepared.downstream_model === NoDownstreamModel()
@@ -377,7 +410,7 @@ end
             before, vcat(before, other_place)
         ) == "the model has 1 of them and the table gives 2"
         @test CognitiveModeling.check_same_names_from_table(
-            prepared_grouped, prepared_grouped
+            prepared_grouped, prepared_grouped, "parameter model"
         ) === nothing
     end
 
@@ -392,5 +425,118 @@ end
         @test CognitiveModeling.prepare_parameters_model(
             prepared, grouped_sessions(other_sites)
         ).sites == [1, 1, 2, 2]
+    end
+end
+
+@testset "What a downstream model reads and is prepared with" begin
+    sampled = IndependentParameters((; probability=1))
+    saved_counts = SaveTrajectories(; states=:n_timesteps, save_initial_timestep=false)
+
+    @testset "A downstream model reads nothing and is prepared as it is, unless it has methods of its own" begin
+        sessions_info = sessions_to_prepare()
+        @test CognitiveModeling.trajectories_to_save(NoDownstreamModel(), sessions_info) ===
+            (;
+            save_cognitive_trajectories=SaveTrajectories(),
+            save_environment_trajectories=SaveTrajectories(),
+        )
+        @test CognitiveModeling.prepare_downstream_model(
+            NoDownstreamModel(), sessions_info
+        ) === NoDownstreamModel()
+        #Without anything to read, the sessions are those that were given, and nothing warns
+        prepared = @test_logs CognitiveModeling.prepare_full_model(sessions_info, sampled)
+        @test prepared.sessions_info === sessions_info
+    end
+
+    @testset "The sessions of a full model save what the downstream model reads, with a warning when they weren't made to" begin
+        sessions_info = sessions_to_prepare()
+        @test CognitiveModeling.saves_nothing(
+            first(sessions_info.sessions).save_cognitive_trajectories
+        )
+        prepared = @test_logs (
+            :warn,
+            "The downstream model, a ReadsCountAndSites, reads trajectories that the sessions weren't made to save, so the sessions of the full model save them too: of the cognitive model, the states n_timesteps. Saving adds a cost to each gradient. Sessions that are made to save them, with save_cognitive_trajectories and save_environment_trajectories, give no warning.",
+        ) CognitiveModeling.prepare_full_model(
+            sessions_info, sampled; downstream_model=ReadsCountAndSites()
+        )
+        @test all(
+            session -> session.save_cognitive_trajectories === saved_counts,
+            prepared.sessions_info.sessions,
+        )
+        #The sessions that were given are as they were, and the table stays with the new ones
+        @test CognitiveModeling.saves_nothing(
+            first(sessions_info.sessions).save_cognitive_trajectories
+        )
+        @test prepared.sessions_info.table === sessions_info.table
+
+        #Sessions that are made to save it are kept as they are, without a warning
+        saving = sessions_to_prepare(; save_cognitive_trajectories=saved_counts)
+        prepared_saving = @test_logs CognitiveModeling.prepare_full_model(
+            saving, sampled; downstream_model=ReadsCountAndSites()
+        )
+        @test prepared_saving.sessions_info === saving
+
+        #What the sessions save already stays, beside what the downstream model reads
+        saving_choices = sessions_to_prepare(;
+            save_cognitive_trajectories=SaveTrajectories(; outputs=:choice)
+        )
+        prepared_both = @test_logs (:warn, r"^The downstream model, a ReadsCountAndSites") CognitiveModeling.prepare_full_model(
+            saving_choices, sampled; downstream_model=ReadsCountAndSites()
+        )
+        @test first(prepared_both.sessions_info.sessions).save_cognitive_trajectories ===
+            SaveTrajectories(; states=:n_timesteps, outputs=:choice)
+    end
+
+    @testset "The downstream model is prepared for the sessions, and kept as it was before too" begin
+        prepared = @test_logs (:warn, r"^The downstream model") CognitiveModeling.prepare_full_model(
+            sessions_to_prepare(), sampled; downstream_model=ReadsCountAndSites()
+        )
+        @test prepared.downstream_model isa HasSitesToRegressOn
+        @test prepared.downstream_model.sites == [1, 1, 2, 2]
+        @test prepared.unprepared_downstream_model === ReadsCountAndSites()
+    end
+
+    @testset "A downstream model is prepared again for the sessions of another table, from what it was before" begin
+        prepared = CognitiveModeling.prepare_downstream_model(
+            ReadsCountAndSites(), sessions_to_prepare()
+        )
+        other_sites = merge(GROUPS_TABLE, (; site=[3, 3, 4, 4, 5, 6]))
+        @test CognitiveModeling.prepare_downstream_model_again(
+            ReadsCountAndSites(), prepared, grouped_sessions(other_sites)
+        ).sites == [3, 4, 5, 6]
+    end
+
+    @testset "What trajectories_to_save returns must be a NamedTuple with a SaveTrajectories for each model" begin
+        @test_throws ArgumentError(
+            "trajectories_to_save of a downstream model of type ReturnsOneSaveTrajectories returned $(repr(SaveTrajectories(; states=:n_timesteps))), but it must return a NamedTuple with a SaveTrajectories for each model, such as (; save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward), save_environment_trajectories = SaveTrajectories()).",
+        ) CognitiveModeling.prepare_full_model(
+            sessions_to_prepare(), sampled; downstream_model=ReturnsOneSaveTrajectories()
+        )
+        @test CognitiveModeling.check_trajectories_to_save(
+            (;
+                save_cognitive_trajectories=saved_counts,
+                save_environment_trajectories=SaveTrajectories(),
+            ),
+            ReadsCountAndSites(),
+        ) === nothing
+    end
+
+    @testset "What a downstream model reads is described for each model that it reads something of, kind by kind" begin
+        @test CognitiveModeling.describe_selections(
+            SaveTrajectories(;
+                states=(:surprise, :perception => :expected_reward), outputs=:choice
+            ),
+        ) == "the states surprise, perception.expected_reward and the outputs choice"
+        @test CognitiveModeling.describe_selections(
+            SaveTrajectories(;
+                states=SaveEverything(),
+                inputs=:reward,
+                output_distributions=SaveEverything(),
+            ),
+        ) == "every state, the inputs reward and every output distribution"
+        @test CognitiveModeling.describe_trajectories_to_save((;
+            save_cognitive_trajectories=saved_counts,
+            save_environment_trajectories=SaveTrajectories(; outputs=:reward),
+        )) ==
+            "of the cognitive model, the states n_timesteps; of the environment model, the outputs reward"
     end
 end

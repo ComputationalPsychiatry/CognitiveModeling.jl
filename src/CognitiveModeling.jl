@@ -29,6 +29,7 @@ include("defining_models/utility_functions/complete_initial_state.jl")
 include("defining_models/utility_functions/display_models.jl")
 include("saving_trajectories/types.jl")
 include("saving_trajectories/utility_functions/read_selection.jl")
+include("saving_trajectories/utility_functions/combine_selections.jl")
 include("saving_trajectories/utility_functions/select_values_to_save.jl")
 include("saving_trajectories/utility_functions/check_selection_names.jl")
 include("saving_trajectories/utility_functions/timestep_sizes.jl")
@@ -52,6 +53,7 @@ include("inference/parameter_models/hierarchical_grouped_parameters.jl")
 include("inference/parameter_models/hierarchical_regression_parameters.jl")
 include("inference/parameter_models/composite_parameters.jl")
 include("inference/parameter_models/functions_to_extend.jl")
+include("inference/downstream_models/functions_to_extend.jl")
 include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_full_model.jl")
@@ -157,5 +159,6 @@ public TrajectoryHistory,
     n_sessions, session_index, session_id_to_symbol, session_column_values
 public DataColumn
 public parameter_names, estimates_parameters, prepare_parameters_model, prepare_full_model
+public prepare_downstream_model, trajectories_to_save
 
 end

@@ -21,5 +21,6 @@ function CognitiveModeling.full_model(
         prepared_downstream_model=prepared.downstream_model,
         parallelization,
         unprepared_parameters_model=prepared.unprepared_parameters_model,
+        unprepared_downstream_model=prepared.unprepared_downstream_model,
     )
 end

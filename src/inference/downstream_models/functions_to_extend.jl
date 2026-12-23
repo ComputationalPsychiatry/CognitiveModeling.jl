@@ -1,0 +1,57 @@
+## Functions that a downstream model can extend ##
+
+"""
+    prepare_downstream_model(downstream_model, sessions_info)
+
+Return `downstream_model` prepared for the sessions in `sessions_info`, with what doesn't
+change between the evaluations of an inference backend's model worked out once, before the
+model is made, such as the columns that it reads from the table of the sessions, with
+[`CognitiveModeling.session_column_values`](@ref). Used by [`prepare_full_model`](@ref), and
+when the sessions of a full model get another table, by
+[`prepare_downstream_model_again`](@ref).
+
+# Implementation
+A downstream model of one's own can add a method of this function, which returns a
+downstream model that the inference backends have methods for. The default returns
+`downstream_model` as it is.
+"""
+function prepare_downstream_model(
+    downstream_model::AbstractDownstreamModel, sessions_info::MultipleSessionsInfo
+)
+    return downstream_model
+end
+
+"""
+    trajectories_to_save(downstream_model, sessions_info)
+
+Return the trajectories of the sessions in `sessions_info` that `downstream_model` reads, as
+a `NamedTuple` with a [`SaveTrajectories`](@ref) for the cognitive model,
+`save_cognitive_trajectories`, and one for the environment model,
+`save_environment_trajectories`. A full model makes its sessions save them, beside what they
+save already, and warns when they then save more than they were made to. Used by
+[`prepare_full_model`](@ref).
+
+# Implementation
+A downstream model of one's own can add a method of this function. The default selects
+nothing, so that the sessions save what they were made to save.
+
+# Examples
+```jldoctest
+julia> struct ReadsExpectedReward <: AbstractDownstreamModel end
+
+julia> function CognitiveModeling.trajectories_to_save(::ReadsExpectedReward, sessions_info)
+           return (;
+               save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward),
+               save_environment_trajectories = SaveTrajectories(),
+           )
+       end;
+```
+"""
+function trajectories_to_save(
+    downstream_model::AbstractDownstreamModel, sessions_info::MultipleSessionsInfo
+)
+    return (;
+        save_cognitive_trajectories=SaveTrajectories(),
+        save_environment_trajectories=SaveTrajectories(),
+    )
+end
