@@ -1150,6 +1150,49 @@ function split_by_name(parameter_regression::ParameterRegression)
     return NamedTuple{names}(regressions)
 end
 
+#Which form a combination has is in its type, so that the values of a session are put together in it without a branch when a model runs
+"""
+    ArrayForm(dimensions)
+
+The form of a [`CombinedRegressions`](@ref) whose regressions were given in an array of the
+size `dimensions`, a tuple with the length of each of its dimensions: the values that the
+regressions give one session are put together in an array of that size. Kept in the field
+`form` of the combination.
+"""
+struct ArrayForm{Tdimensions<:Tuple{Vararg{Int}}}
+    dimensions::Tdimensions
+end
+
+"""
+    TupleForm()
+
+The form of a [`CombinedRegressions`](@ref) whose regressions were given in a `Tuple`: the
+values that the regressions give one session are put together in a `Tuple`. Kept in the
+field `form` of the combination.
+"""
+struct TupleForm end
+
+"""
+    NamedTupleForm()
+
+The form of a [`CombinedRegressions`](@ref) whose regressions were given in a `NamedTuple`:
+the values that the regressions give one session are put together in a `NamedTuple`, each
+under the name of its regression. Kept in the field `form` of the combination.
+"""
+struct NamedTupleForm end
+
+"""
+    form_of_regressions(regressions)
+
+Return the form that `regressions`, the regressions that a [`CombinedRegressions`](@ref) is
+given, are in: an [`ArrayForm`](@ref) with the size of an array, a [`TupleForm`](@ref) for a
+`Tuple` and a [`NamedTupleForm`](@ref) for a `NamedTuple`. Used by the constructor of
+`CombinedRegressions`.
+"""
+form_of_regressions(regressions::AbstractArray) = ArrayForm(size(regressions))
+form_of_regressions(::Tuple) = TupleForm()
+form_of_regressions(::NamedTuple) = NamedTupleForm()
+
 """
     CombinedRegressions(regressions; transformation=identity, name=nothing)
 
@@ -1193,8 +1236,9 @@ a `NamedTuple` can't have one of these names then. Varying effects of one name a
 correlated across the regressions of a parameter, as across parameters.
 
 The regressions are kept in the field `regressions`, as a `Tuple` when they are given in an
-array, with the size of the array in the field `dimensions`, which is `nothing` otherwise,
-and the transformation and the name in fields of the same name.
+array, and the form that they are given in is kept in the field `form`: an `ArrayForm` with
+the size of the array in its field `dimensions`, a `TupleForm` or a `NamedTupleForm`. The
+transformation and the name are kept in fields of the same name.
 
 # Examples
 ```julia
@@ -1231,16 +1275,15 @@ bias = CombinedRegressions(
 ```
 """
 struct CombinedRegressions{
-    Tform,
+    Tform<:Union{ArrayForm,TupleForm,NamedTupleForm},
     Tregressions<:Union{Tuple,NamedTuple},
     Ttransformation,
     Tname<:Union{Nothing,Symbol},
-    Tdimensions<:Union{Nothing,Tuple{Vararg{Int}}},
 }
     regressions::Tregressions
     transformation::Ttransformation
     name::Tname
-    dimensions::Tdimensions
+    form::Tform
 
     #Takes the regressions in an array, a Tuple or a NamedTuple, which is the form that the values of a session are put together in, and keeps those of an array in a tuple, in the order of the array's elements, with its size, so that the type of each is known when a model is compiled
     function CombinedRegressions(
@@ -1251,37 +1294,24 @@ struct CombinedRegressions{
         kept_regressions = regressions isa AbstractArray ? Tuple(regressions) : regressions
         check_can_be_combined(kept_regressions, transformation)
         kept_name = name_of_combination(kept_regressions, name)
-        form = if regressions isa AbstractArray
-            Array
-        elseif regressions isa Tuple
-            Tuple
-        else
-            NamedTuple
-        end
-        dimensions = regressions isa AbstractArray ? size(regressions) : nothing
+        form = form_of_regressions(regressions)
         return new{
-            form,
-            typeof(kept_regressions),
-            typeof(transformation),
-            typeof(kept_name),
-            typeof(dimensions),
+            typeof(form),typeof(kept_regressions),typeof(transformation),typeof(kept_name)
         }(
-            kept_regressions, transformation, kept_name, dimensions
+            kept_regressions, transformation, kept_name, form
         )
     end
 
     #The same combination of other regressions in the same form, those that the HierarchicalRegressionParameters gave their default priors and settings
     function CombinedRegressions(
-        combined_regressions::CombinedRegressions{
-            form,<:Any,Ttransformation,Tname,Tdimensions
-        },
+        combined_regressions::CombinedRegressions{Tform,<:Any,Ttransformation,Tname},
         regressions::Tregressions,
-    ) where {form,Ttransformation,Tname,Tdimensions,Tregressions<:Union{Tuple,NamedTuple}}
-        return new{form,Tregressions,Ttransformation,Tname,Tdimensions}(
+    ) where {Tform,Ttransformation,Tname,Tregressions<:Union{Tuple,NamedTuple}}
+        return new{Tform,Tregressions,Ttransformation,Tname}(
             regressions,
             combined_regressions.transformation,
             combined_regressions.name,
-            combined_regressions.dimensions,
+            combined_regressions.form,
         )
     end
 end
@@ -1404,16 +1434,15 @@ itself, or a `NamedTuple` with each under the name of its regression. Used by th
 the inference backends.
 """
 function collect_values(
-    combined_regressions::CombinedRegressions{Array,<:Any,<:Any,<:Any,<:Tuple},
-    values_of_regressions::Tuple,
+    combined_regressions::CombinedRegressions{<:ArrayForm}, values_of_regressions::Tuple
 )
-    return reshape([values_of_regressions...], combined_regressions.dimensions)
+    return reshape([values_of_regressions...], combined_regressions.form.dimensions)
 end
-function collect_values(::CombinedRegressions{Tuple}, values_of_regressions::Tuple)
+function collect_values(::CombinedRegressions{TupleForm}, values_of_regressions::Tuple)
     return values_of_regressions
 end
 function collect_values(
-    ::CombinedRegressions{NamedTuple,<:NamedTuple{names}}, values_of_regressions::Tuple
+    ::CombinedRegressions{NamedTupleForm,<:NamedTuple{names}}, values_of_regressions::Tuple
 ) where {names}
     return NamedTuple{names}(values_of_regressions)
 end
@@ -1787,7 +1816,7 @@ inference backends.
 """
 places_of_regressions(parameter_name::Val, ::ParameterRegression) = (parameter_name,)
 function places_of_regressions(
-    parameter_name::Val, ::CombinedRegressions{NamedTuple,<:NamedTuple{names}}
+    parameter_name::Val, ::CombinedRegressions{NamedTupleForm,<:NamedTuple{names}}
 ) where {names}
     return NamedTuple{names}(map(name -> (parameter_name, name), map(Val, names)))
 end
@@ -1809,16 +1838,14 @@ numbers, in the order that it keeps the regressions in: its index in the array, 
 `(2, 1)` in a matrix, or its number in the `Tuple`, such as `(2,)`. Used by
 [`places_of_regressions`](@ref).
 """
-function indices_of_regressions(
-    combined_regressions::CombinedRegressions{Array,<:Any,<:Any,<:Any,<:Tuple}
-)
-    cartesian_indices = CartesianIndices(combined_regressions.dimensions)
+function indices_of_regressions(combined_regressions::CombinedRegressions{<:ArrayForm})
+    cartesian_indices = CartesianIndices(combined_regressions.form.dimensions)
     return ntuple(
         number -> Tuple(cartesian_indices[number]),
         Val(length(combined_regressions.regressions)),
     )
 end
-function indices_of_regressions(combined_regressions::CombinedRegressions{Tuple})
+function indices_of_regressions(combined_regressions::CombinedRegressions{TupleForm})
     return ntuple(number -> (number,), Val(length(combined_regressions.regressions)))
 end
 

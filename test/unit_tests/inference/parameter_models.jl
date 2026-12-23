@@ -601,33 +601,34 @@ end
         first_regression = ParameterRegression(Intercept(1))
         second_regression = ParameterRegression(Intercept(2); transformation=exp)
         collect_values = CognitiveModeling.collect_values
-        #A vector keeps its regressions in a tuple, so that the type of each is known, with its size
+        #A vector keeps its regressions in a tuple, so that the type of each is known, with its size in its form
         from_vector = CombinedRegressions([first_regression, second_regression])
         @test from_vector.regressions === (first_regression, second_regression)
         @test from_vector.transformation === identity && from_vector.name === nothing
-        @test from_vector.dimensions === (2,)
+        @test from_vector.form === CognitiveModeling.ArrayForm((2,))
         @test (@inferred collect_values(from_vector, (0.1, 0.2))) == [0.1, 0.2]
         @test collect_values(from_vector, (0.1, 2)) isa Vector{Float64}
         #So does any other array, in the order of its elements, and a session gets an array of its size
         in_matrix = [first_regression second_regression; second_regression first_regression]
         from_matrix = CombinedRegressions(in_matrix)
         @test from_matrix.regressions === Tuple(in_matrix)
-        @test from_matrix.dimensions === (2, 2)
+        @test from_matrix.form === CognitiveModeling.ArrayForm((2, 2))
         @test (@inferred collect_values(from_matrix, (0.1, 0.2, 0.3, 0.4))) ==
             [0.1 0.3; 0.2 0.4]
-        #A tuple and a NamedTuple are kept as they are
+        #A tuple and a NamedTuple are kept as they are, each with a form of its own
         from_tuple = CombinedRegressions(
             (first_regression, second_regression); transformation=sum, name=:bias
         )
         @test from_tuple.regressions === (first_regression, second_regression)
         @test from_tuple.transformation === sum && from_tuple.name === :bias
-        @test from_tuple.dimensions === nothing
+        @test from_tuple.form === CognitiveModeling.TupleForm()
         @test (@inferred collect_values(from_tuple, (0.1, 2))) === (0.1, 2)
         from_named_tuple = CombinedRegressions((;
             left=first_regression, right=second_regression
         ))
         @test from_named_tuple.regressions ===
             (; left=first_regression, right=second_regression)
+        @test from_named_tuple.form === CognitiveModeling.NamedTupleForm()
         @test (@inferred collect_values(from_named_tuple, (0.1, 2))) ===
             (; left=0.1, right=2)
         #A regression with several names is a NamedTuple of regressions
@@ -725,7 +726,8 @@ end
         from_matrix = HierarchicalRegressionParameters(
             (; bias=[regression regression]); default_priors
         ).parameters.bias
-        @test from_matrix isa CombinedRegressions && from_matrix.dimensions === (1, 2)
+        @test from_matrix isa CombinedRegressions &&
+            from_matrix.form === CognitiveModeling.ArrayForm((1, 2))
         #A CombinedRegressions keeps its form and its transformation
         combined = CombinedRegressions([with_defaults, regression]; transformation=sum)
         kept =
