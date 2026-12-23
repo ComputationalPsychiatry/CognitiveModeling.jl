@@ -641,7 +641,8 @@ struct RegressionOutcome end
 
 """
     DistributionFamily(distribution,
-                       distribution_parameters=(; outcome=RegressionOutcome()))
+                       distribution_parameters=(; outcome=RegressionOutcome());
+                       condition_on=nothing)
 
 The `transformation` of a [`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref)
 which samples the value of each session from a distribution, with one of its parameters
@@ -663,11 +664,20 @@ its parameters, as in a distributional regression.
   isn't given, the outcome of the regression is the only parameter of the distribution, as
   for `BernoulliLogit`.
 
+# Keyword arguments
+- `condition_on=nothing`: the values of the sessions that the distribution is conditioned
+  on, for a parameter whose value is known for every session: the name of a column of the
+  table that the sessions were split from, which has one value in each session, or a vector
+  with the value of each session, in the order of the sessions. The value of each session
+  is then its value there, in the place of a sampled one, and the distribution gives the
+  density of the values, as the likelihood of a regression of data does.
+
 The distribution is kept in the field `distribution`, inside a function which makes it when
 it is given as a type, and the parameters in `distribution_parameters`. The field `priors`
 has the priors among the parameters, without the outcome of the regression. From a
 distribution of vectors or matrices, such as `Dirichlet` or `MvNormal`, each session gets
-one.
+one. What the family is conditioned on is kept in `condition_on`, and the values of the
+sessions that it is prepared for in `conditioned_values`, which is `nothing` before that.
 
 # Examples
 ```jldoctest
@@ -680,16 +690,33 @@ julia> keys(family.priors)
 ```
 """
 struct DistributionFamily{
-    Tdistribution,Tdistribution_parameters<:NamedTuple,Tpriors<:NamedTuple
+    Tdistribution,
+    Tdistribution_parameters<:NamedTuple,
+    Tpriors<:NamedTuple,
+    Tcondition_on<:Union{Nothing,Symbol,AbstractVector},
+    Tconditioned_values<:Union{Nothing,AbstractVector},
 }
     distribution::Tdistribution
     distribution_parameters::Tdistribution_parameters
     priors::Tpriors
+    condition_on::Tcondition_on
+    conditioned_values::Tconditioned_values
 
-    #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order
+    #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order, and what the family is conditioned on
     function DistributionFamily(
-        distribution, distribution_parameters=(; outcome=RegressionOutcome())
+        distribution,
+        distribution_parameters=(; outcome=RegressionOutcome());
+        condition_on=nothing,
     )
+
+        #The values that it is conditioned on are those of a column, or come in a vector
+        if !(condition_on isa Union{Nothing,Symbol,AbstractVector})
+            throw(
+                ArgumentError(
+                    "A DistributionFamily is conditioned on the values of a column of the sessions' table, given by its name, as in condition_on = :measured_bias, or on a vector with the value of each session, but it was given condition_on = $(repr(condition_on)).",
+                ),
+            )
+        end
 
         #The parameters of the distribution must be given in a NamedTuple
         if !(distribution_parameters isa NamedTuple) || isempty(distribution_parameters)
@@ -726,8 +753,38 @@ struct DistributionFamily{
         else
             distribution
         end
-        return new{typeof(kept_distribution),typeof(distribution_parameters),typeof(priors)}(
-            kept_distribution, distribution_parameters, priors
+        return new{
+            typeof(kept_distribution),
+            typeof(distribution_parameters),
+            typeof(priors),
+            typeof(condition_on),
+            Nothing,
+        }(
+            kept_distribution, distribution_parameters, priors, condition_on, nothing
+        )
+    end
+
+    #The same family with the values that it is conditioned on, for the sessions that it is prepared for
+    function DistributionFamily(
+        family::DistributionFamily{
+            Tdistribution,Tdistribution_parameters,Tpriors,Tcondition_on
+        },
+        conditioned_values::Tconditioned_values,
+    ) where {
+        Tdistribution,
+        Tdistribution_parameters,
+        Tpriors,
+        Tcondition_on<:Union{Symbol,AbstractVector},
+        Tconditioned_values<:AbstractVector,
+    }
+        return new{
+            Tdistribution,Tdistribution_parameters,Tpriors,Tcondition_on,Tconditioned_values
+        }(
+            family.distribution,
+            family.distribution_parameters,
+            family.priors,
+            family.condition_on,
+            conditioned_values,
         )
     end
 end
@@ -1053,6 +1110,25 @@ struct ParameterRegression{
         )
     end
 
+    #The same regression with another transformation, its DistributionFamily with the values that it is conditioned on
+    function ParameterRegression(
+        parameter_regression::ParameterRegression, transformation::DistributionFamily
+    )
+        return new{
+            typeof(parameter_regression.terms),
+            typeof(transformation),
+            typeof(parameter_regression.name),
+            typeof(parameter_regression.default_priors),
+            typeof(parameter_regression.default_settings),
+        }(
+            parameter_regression.terms,
+            transformation,
+            parameter_regression.name,
+            parameter_regression.default_priors,
+            parameter_regression.default_settings,
+        )
+    end
+
     #The same regression with other terms, those that the HierarchicalRegressionParameters gave their default priors and settings
     function ParameterRegression(
         parameter_regression::ParameterRegression, terms::NamedTuple
@@ -1340,6 +1416,25 @@ struct CombinedRegressions{
         return new{Tform,Tregressions,Ttransformation,Tname}(
             regressions,
             combined_regressions.transformation,
+            combined_regressions.name,
+            combined_regressions.form,
+        )
+    end
+
+    #The same combination of other regressions with another transformation, its DistributionFamily with the values that it is conditioned on
+    function CombinedRegressions(
+        combined_regressions::CombinedRegressions{Tform,<:Any,<:Any,Tname},
+        regressions::Tregressions,
+        transformation::Ttransformation,
+    ) where {
+        Tform,
+        Tname,
+        Tregressions<:Union{Tuple,NamedTuple},
+        Ttransformation<:DistributionFamily,
+    }
+        return new{Tform,Tregressions,Ttransformation,Tname}(
+            regressions,
+            transformation,
             combined_regressions.name,
             combined_regressions.form,
         )
@@ -1677,13 +1772,13 @@ struct HierarchicalRegressionParameters{
         )
     end
 
-    #The same model with the designs of its regressions and its correlated varying effects, for the sessions it is prepared for
+    #The same model with the designs of its regressions and its correlated varying effects, for the sessions it is prepared for, and with its regressions as they are prepared for them, with the values that their distribution families are conditioned on
     function HierarchicalRegressionParameters(
         parameters_model::HierarchicalRegressionParameters,
+        parameters::NamedTuple,
         designs::NamedTuple,
         correlations::NamedTuple,
     )
-        parameters = parameters_model.parameters
         return new{
             typeof(parameters),
             typeof(designs),
@@ -1718,7 +1813,7 @@ function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)
 end
 
-#The design of every regression is built once, when a full model is prepared, and kept in the field for the designs, with the correlated varying effects, whose coefficients come from the designs
+#The design of every regression is built once, when a full model is prepared, and kept in the field for the designs, with the correlated varying effects, whose coefficients come from the designs. The values that distribution families are conditioned on are read then too, and kept in the families
 function prepare_parameters_model(
     parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
 )
@@ -1735,9 +1830,116 @@ function prepare_parameters_model(
     designs_of_parameters = regroup_by_parameter(
         parameters_model.parameters, with_correlated_rows(designs, correlations)
     )
-    return HierarchicalRegressionParameters(
-        parameters_model, designs_of_parameters, correlations
+    parameter_names = keys(parameters_model.parameters)
+    parameters = NamedTuple{parameter_names}(
+        map(
+            (name, regression) -> with_conditioned_values(sessions_info, regression, name),
+            parameter_names,
+            values(parameters_model.parameters),
+        ),
     )
+    return HierarchicalRegressionParameters(
+        parameters_model, parameters, designs_of_parameters, correlations
+    )
+end
+
+"""
+    with_conditioned_values(sessions_info, regression, parameter_name)
+
+Return `regression`, the [`ParameterRegression`](@ref) or the [`CombinedRegressions`](@ref)
+of the parameter `parameter_name`, with the values that its [`DistributionFamily`](@ref) is
+conditioned on for the sessions in `sessions_info` kept in the family, as
+[`conditioned_transformation`](@ref) gives it, and the regressions of a combination in the
+same way. A regression without a family that is conditioned is returned as it is. Used by
+[`prepare_parameters_model`](@ref).
+"""
+function with_conditioned_values(
+    sessions_info::MultipleSessionsInfo,
+    parameter_regression::ParameterRegression,
+    parameter_name::Symbol,
+)
+    transformation = conditioned_transformation(
+        sessions_info, parameter_regression.transformation, parameter_name
+    )
+    transformation === parameter_regression.transformation && return parameter_regression
+    return ParameterRegression(parameter_regression, transformation)
+end
+function with_conditioned_values(
+    sessions_info::MultipleSessionsInfo,
+    combined_regressions::CombinedRegressions,
+    parameter_name::Symbol,
+)
+    regressions = map(
+        regression -> with_conditioned_values(sessions_info, regression, parameter_name),
+        combined_regressions.regressions,
+    )
+    transformation = conditioned_transformation(
+        sessions_info, combined_regressions.transformation, parameter_name
+    )
+    if transformation === combined_regressions.transformation
+        return CombinedRegressions(combined_regressions, regressions)
+    end
+    return CombinedRegressions(combined_regressions, regressions, transformation)
+end
+
+"""
+    conditioned_transformation(sessions_info, transformation, parameter_name)
+
+Return `transformation`, the transformation of a regression of the parameter
+`parameter_name`, as it is, unless it is a [`DistributionFamily`](@ref) that is conditioned
+on values, which is returned with the values of the sessions in `sessions_info` in its field
+`conditioned_values`, as [`read_conditioned_values`](@ref) reads them. Used by
+[`with_conditioned_values`](@ref).
+"""
+function conditioned_transformation(::MultipleSessionsInfo, transformation, ::Symbol)
+    return transformation
+end
+function conditioned_transformation(
+    sessions_info::MultipleSessionsInfo, family::DistributionFamily, parameter_name::Symbol
+)
+    family.condition_on === nothing && return family
+    return DistributionFamily(
+        family, read_conditioned_values(sessions_info, family.condition_on, parameter_name)
+    )
+end
+
+"""
+    read_conditioned_values(sessions_info, condition_on, parameter_name)
+
+Return the values that a [`DistributionFamily`](@ref) of the parameter `parameter_name` is
+conditioned on, as a vector with the value of each session in `sessions_info`: the value of
+the column `condition_on` in every session, from [`read_one_value_of_each_session`](@ref),
+or the vector `condition_on` itself, which must have a value for each session, none of them
+missing. Used by [`conditioned_transformation`](@ref).
+"""
+function read_conditioned_values(
+    sessions_info::MultipleSessionsInfo, column::Symbol, parameter_name::Symbol
+)
+    return read_one_value_of_each_session(
+        sessions_info,
+        column,
+        "HierarchicalRegressionParameters conditions $parameter_name on",
+    )
+end
+function read_conditioned_values(
+    sessions_info::MultipleSessionsInfo, values::AbstractVector, parameter_name::Symbol
+)
+    if length(values) != n_sessions(sessions_info)
+        throw(
+            ArgumentError(
+                "HierarchicalRegressionParameters conditions $parameter_name on a vector of $(length(values)) values, but there are $(n_sessions(sessions_info)) sessions. A DistributionFamily is conditioned on the value of each session, in the order of the sessions.",
+            ),
+        )
+    end
+    missing_index = findfirst(ismissing, values)
+    if missing_index !== nothing
+        throw(
+            ArgumentError(
+                "HierarchicalRegressionParameters conditions $parameter_name on a vector whose value of the session $(repr(sessions_info.session_ids[missing_index])) is missing. A DistributionFamily is conditioned on a value of every session.",
+            ),
+        )
+    end
+    return values
 end
 
 """

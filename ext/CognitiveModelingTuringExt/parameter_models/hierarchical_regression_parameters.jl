@@ -307,15 +307,14 @@ end
 Turing.jl model which gives the value of a parameter for every session, in a vector, from
 `outcomes`, the outcome of its regression for each session, as `transformation`, the
 transformation of its [`ParameterRegression`](@ref), says. A function is applied to each
-outcome, without sampling anything. For a [`DistributionFamily`](@ref), the other parameters
-of its distribution are sampled once as one variable `family`, named like
-`learning_rate.family.sd` under the parameter's name, and the values of the sessions as the
-variable `sessions`, named like `learning_rate.sessions`, from the distributions that
-[`family_distributions`](@ref) makes of their outcomes. A [`RegressionSubmodel`](@ref) gives
-them with the model that it makes of the outcomes, whose variables are named under
-`submodel`, like `learning_rate.submodel.sd`. The outcomes can be those of several
-regressions together, with the transformation of their [`CombinedRegressions`](@ref). Used
-by [`turing_hierarchical_regression_parameter`](@ref) and
+outcome, without sampling anything. For a [`DistributionFamily`](@ref), it is
+[`turing_distribution_family`](@ref), which samples the values of the sessions, or
+conditioned on the values of the sessions that the family has, with
+[`conditioned_on_values`](@ref). A [`RegressionSubmodel`](@ref) gives them with the model
+that it makes of the outcomes, whose variables are named under `submodel`, like
+`learning_rate.submodel.sd`. The outcomes can be those of several regressions together,
+with the transformation of their [`CombinedRegressions`](@ref). Used by
+[`turing_hierarchical_regression_parameter`](@ref) and
 [`turing_combined_regressions`](@ref).
 """
 Turing.@model function turing_regression_transformation(transformation, outcomes)
@@ -324,8 +323,25 @@ Turing.@model function turing_regression_transformation(transformation, outcomes
     return transformed_outcomes
 end
 
-#A family samples the other parameters of its distribution once, and the value of every session from the distribution of its outcome
-Turing.@model function turing_regression_transformation(
+#A family is its model, which is conditioned on the values of the sessions when the family has them
+function turing_regression_transformation(distribution_family::DistributionFamily, outcomes)
+    return conditioned_on_values(
+        turing_distribution_family(distribution_family, outcomes), distribution_family
+    )
+end
+
+"""
+    turing_distribution_family(distribution_family, outcomes)
+
+Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref): it samples the
+other parameters of its distribution once as one variable `family`, named like
+`learning_rate.family.sd` under the parameter's name, and the values of the sessions as the
+variable `sessions`, named like `learning_rate.sessions`, from the distributions that
+[`family_distributions`](@ref) makes of `outcomes`, the outcome of the regression for each
+session, and returns the value of each session. Used by
+[`turing_regression_transformation`](@ref).
+"""
+Turing.@model function turing_distribution_family(
     distribution_family::DistributionFamily, outcomes
 )
     family_priors = distribution_family.priors
@@ -339,6 +355,61 @@ Turing.@model function turing_regression_transformation(
     #A value that is a vector or a matrix is a vector or a matrix of its own for each session
     return values_of_sessions(sessions)
 end
+
+#The values are in the place of the variable sessions, so that Turing.jl adds their log density to that of the model, and nothing is sampled for them
+"""
+    conditioned_on_values(model, distribution_family)
+
+Return `model`, the Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref),
+as [`turing_distribution_family`](@ref) makes it, conditioned on the values of the sessions
+in the family's field `conditioned_values`: its variable `sessions` has those values, as
+[`sessions_as_sampled`](@ref) arranges them, and isn't sampled. A family that isn't
+conditioned on values leaves the model as it is. One that is, but wasn't prepared for the
+sessions, is an error. Used by [`turing_regression_transformation`](@ref).
+"""
+function conditioned_on_values(
+    model, ::DistributionFamily{<:Any,<:Any,<:Any,Nothing,Nothing}
+)
+    return model
+end
+function conditioned_on_values(
+    model, distribution_family::DistributionFamily{<:Any,<:Any,<:Any,<:Any,<:AbstractVector}
+)
+    return model | (; sessions=sessions_as_sampled(distribution_family.conditioned_values))
+end
+function conditioned_on_values(
+    model,
+    distribution_family::DistributionFamily{
+        <:Any,<:Any,<:Any,<:Union{Symbol,AbstractVector},Nothing
+    },
+)
+    return throw(
+        ArgumentError(
+            "A DistributionFamily is conditioned on $(describe_condition_on(distribution_family.condition_on)), whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
+        ),
+    )
+end
+
+"""
+    describe_condition_on(condition_on)
+
+Return what a [`DistributionFamily`](@ref) is conditioned on, as errors write it:
+`the column measured_bias` for the name of a column, and `a vector of values` for a vector.
+Used by [`conditioned_on_values`](@ref).
+"""
+describe_condition_on(column::Symbol) = "the column $column"
+describe_condition_on(::AbstractVector) = "a vector of values"
+
+"""
+    sessions_as_sampled(values)
+
+Return `values`, a vector with the value of each session, as the variable `sessions` of
+[`turing_distribution_family`](@ref) has them: the vector itself, and for values that are
+vectors or matrices one array with the sessions along its last dimension, which
+[`values_of_sessions`](@ref) takes apart again. Used by [`conditioned_on_values`](@ref).
+"""
+sessions_as_sampled(values::AbstractVector) = values
+sessions_as_sampled(values::AbstractVector{<:AbstractArray}) = stack(values)
 
 #A submodel is the model that its function makes of the outcomes, with its variables under submodel
 function turing_regression_transformation(regression_submodel::RegressionSubmodel, outcomes)

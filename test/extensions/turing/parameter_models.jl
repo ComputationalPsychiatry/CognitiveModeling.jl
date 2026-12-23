@@ -1801,6 +1801,228 @@ function reports_along_log_density(model)
     return JET.get_reports(result)
 end
 
+@testset "A DistributionFamily conditioned on the values of the sessions" begin
+    #The three sessions, of age 20, 30 and 40, with a column that has a measured inverse temperature of each, one with whether each uses its rewards, and one with a vector of probabilities of each
+    measured_probabilities = [[0.6, 0.3, 0.1], [0.2, 0.2, 0.6], [0.3, 0.5, 0.2]]
+    rows_of_sessions = [1, 1, 1, 2, 2, 3, 3, 3, 3]
+    sessions_info = sessions_for_test(
+        WithDefaultParameters(DistributionsJl()),
+        merge(
+            REGRESSION_FULL_TABLE,
+            (;
+                measured=[1.5, 2.0, 2.5][rows_of_sessions],
+                uses_rewards=[true, false, true][rows_of_sessions],
+                probabilities=measured_probabilities[rows_of_sessions],
+            ),
+        );
+        impute_missing_actions=false,
+    )
+    terms = (Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.05)))
+    coefficients = (; intercept=0.5, age=-0.01)
+    outcomes = 0.5 .- 0.01 .* [20, 30, 40]
+    log_prior_of_coefficients = logpdf(Normal(0, 1), 0.5) + logpdf(Normal(0, 0.05), -0.01)
+
+    @testset "The sessions have the values, which aren't sampled, and the log density of the values under the distribution of each session is added" begin
+        function inverse_temperature_with(condition_on)
+            return HierarchicalRegressionParameters((;
+                inverse_temperature=ParameterRegression(
+                    terms...;
+                    transformation=DistributionFamily(
+                        LogNormal,
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        condition_on,
+                    ),
+                ),
+            ))
+        end
+        sampled = prepared_turing_model(inverse_temperature_with(nothing), sessions_info)
+        given = Dict(
+            @varname(inverse_temperature.coef) => coefficients,
+            @varname(inverse_temperature.family) => (; sd=0.4),
+        )
+        #The values of a column and those of a vector are conditioned on alike
+        @testset "$(condition_on isa Symbol ? "a column" : "a vector")" for condition_on in
+                                                                            (
+            :measured, [1.5, 2.0, 2.5]
+        )
+            model = prepared_turing_model(
+                inverse_temperature_with(condition_on), sessions_info
+            )
+            #The values of the sessions aren't a variable, and the other parameters of the distribution still are
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+            @test returned(model, given).cognitive_parameters ==
+                (; inverse_temperature=[1.5, 2.0, 2.5])
+            @test logjoint(model, given) ≈
+                log_prior_of_coefficients +
+                  logpdf(Exponential(1), 0.4) +
+                  sum(logpdf.(LogNormal.(outcomes, 0.4), [1.5, 2.0, 2.5]))
+            #That is the log density of the model which samples the values, at these values
+            @test logjoint(model, given) ≈ logjoint(
+                sampled,
+                merge(
+                    given, Dict(@varname(inverse_temperature.sessions) => [1.5, 2.0, 2.5])
+                ),
+            )
+        end
+    end
+
+    @testset "A discrete parameter that is conditioned on leaves only continuous variables" begin
+        model = prepared_turing_model(
+            HierarchicalRegressionParameters((;
+                uses_rewards=ParameterRegression(
+                    terms...;
+                    transformation=DistributionFamily(
+                        BernoulliLogit; condition_on=:uses_rewards
+                    ),
+                ),
+            )),
+            sessions_info,
+        )
+        given = Dict(@varname(uses_rewards.coef) => coefficients)
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        @test returned(model, given).cognitive_parameters ==
+            (; uses_rewards=[true, false, true])
+        @test logjoint(model, given) ≈
+            log_prior_of_coefficients +
+              sum(logpdf.(BernoulliLogit.(outcomes), [true, false, true]))
+    end
+
+    @testset "The family of a combination, the family of one of its regressions, and a family of vectors are conditioned on their own values" begin
+        of_age = ParameterRegression(terms...)
+        of_intercept = ParameterRegression(Intercept(Normal(0, 2)); transformation=exp)
+        model = prepared_turing_model(
+            HierarchicalRegressionParameters((;
+                #The mean and the standard deviation of the distribution of the measured values, from a regression each
+                bias=CombinedRegressions(
+                    (; mean=of_age, sd=of_intercept);
+                    transformation=DistributionFamily(
+                        outcomes -> Normal(outcomes.mean, outcomes.sd);
+                        condition_on=:measured,
+                    ),
+                ),
+                #The first of two values of each session is measured, and the second is sampled
+                both=CombinedRegressions([
+                    ParameterRegression(
+                        terms...;
+                        transformation=DistributionFamily(
+                            Normal,
+                            (; mean=RegressionOutcome(), sd=Exponential(1));
+                            condition_on=:measured,
+                        ),
+                    ),
+                    ParameterRegression(
+                        Intercept(Normal(0, 2));
+                        transformation=DistributionFamily(
+                            Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                        ),
+                    ),
+                ]),
+                #The probabilities of three options of each session are measured
+                probabilities=CombinedRegressions(
+                    [of_age, of_intercept];
+                    transformation=DistributionFamily(
+                        (outcomes, concentration) -> Dirichlet(
+                            concentration .* probabilities_with_reference(outcomes)
+                        ),
+                        (; outcomes=RegressionOutcome(), concentration=Gamma(2, 2));
+                        condition_on=:probabilities,
+                    ),
+                ),
+            )),
+            sessions_info,
+        )
+        given = Dict(
+            @varname(bias.mean.coef) => coefficients,
+            @varname(bias.sd.coef) => (; intercept=0.2),
+            @varname(both.regressions[1].coef) => coefficients,
+            @varname(both.regressions[1].family) => (; sd=0.4),
+            @varname(both.regressions[2].coef) => (; intercept=0.2),
+            @varname(both.regressions[2].family) => (; sd=0.3),
+            @varname(both.regressions[2].sessions) => [0.4, -1.0, 0.1],
+            @varname(probabilities.regressions[1].coef) => coefficients,
+            @varname(probabilities.regressions[2].coef) => (; intercept=0.2),
+            @varname(probabilities.family) => (; concentration=5.0),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        #Each session has its measured value, also as one of two values and as a vector
+        parameters = returned(model, given).cognitive_parameters
+        @test parameters == (;
+            bias=[1.5, 2.0, 2.5],
+            both=[[1.5, 0.4], [2.0, -1.0], [2.5, 0.1]],
+            probabilities=measured_probabilities,
+        )
+        probabilities_of_sessions = [
+            probabilities_with_reference([outcome, exp(0.2)]) for outcome in outcomes
+        ]
+        @test logjoint(model, given) ≈
+            3 * log_prior_of_coefficients +
+              3 * logpdf(Normal(0, 2), 0.2) +
+              sum(logpdf.(Normal.(outcomes, exp(0.2)), [1.5, 2.0, 2.5])) +
+              logpdf(Exponential(1), 0.4) +
+              sum(logpdf.(Normal.(outcomes, 0.4), [1.5, 2.0, 2.5])) +
+              logpdf(Exponential(1), 0.3) +
+              sum(logpdf.(Normal(0.2, 0.3), [0.4, -1.0, 0.1])) +
+              logpdf(Gamma(2, 2), 5.0) +
+              sum(
+                  logpdf(
+                      Dirichlet(5.0 .* probabilities_of_sessions[session]),
+                      measured_probabilities[session],
+                  ) for session in 1:3
+              )
+    end
+
+    @testset "The full model runs the sessions with the values, and a fit samples the other variables" begin
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            HierarchicalRegressionParameters((;
+                learning_rate=ParameterRegression(
+                    Intercept(Normal(0, 1)); transformation=to_unit_interval
+                ),
+                inverse_temperature=ParameterRegression(
+                    terms...;
+                    transformation=DistributionFamily(
+                        LogNormal,
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        condition_on=:measured,
+                    ),
+                ),
+            )),
+        )
+        given = Dict(
+            @varname(parameters_model.learning_rate.coef) => (; intercept=0.0),
+            @varname(parameters_model.inverse_temperature.coef) => coefficients,
+            @varname(parameters_model.inverse_temperature.family) => (; sd=0.4),
+        )
+        @test logjoint(model, given) ≈
+            logpdf(Normal(0, 1), 0.0) +
+              log_prior_of_coefficients +
+              logpdf(Exponential(1), 0.4) +
+              sum(logpdf.(LogNormal.(outcomes, 0.4), [1.5, 2.0, 2.5])) +
+              sessions_by_hand(FULL_TABLE, fill(0.5, 3), [1.5, 2.0, 2.5])
+        chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
+        @test Set(Turing.FlexiChains.parameters(chain)) == Set(keys(given))
+        #Every draw gives each session its measured inverse temperature
+        parameters = sampled_session_parameters(model, chain)
+        @test all(==(1.5), parameters[@varname(S1.inverse_temperature)])
+        @test all(==(2.0), parameters[@varname(S2.inverse_temperature)])
+        @test all(==(2.5), parameters[@varname(S3.inverse_temperature)])
+    end
+
+    @testset "A family whose values weren't read for the sessions is an error when its model is made" begin
+        @test_throws ArgumentError(
+            "A DistributionFamily is conditioned on the column measured, whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
+        ) Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt).turing_regression_transformation(
+            DistributionFamily(Normal; condition_on=:measured), [0.0]
+        )
+        @test_throws "A DistributionFamily is conditioned on a vector of values, whose values weren't read for the sessions." Base.get_extension(
+            CognitiveModeling, :CognitiveModelingTuringExt
+        ).turing_regression_transformation(
+            DistributionFamily(Normal; condition_on=[0.5]), [0.0]
+        )
+    end
+end
+
 @testset "The compiler follows the Turing.jl model of each kind of parameter model" begin
     extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     sessions_info = sessions_for_test(
@@ -1863,6 +2085,28 @@ end
                 uses_rewards=ParameterRegression(
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(BernoulliLogit),
+                ),
+            )),
+        #Families that are conditioned on the values of the sessions: one of a regression, and one of a combination
+        "HierarchicalRegressionParameters with families conditioned on values" =>
+            HierarchicalRegressionParameters((;
+                inverse_temperature=ParameterRegression(
+                    Intercept(Normal(0, 1));
+                    transformation=DistributionFamily(
+                        LogNormal,
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        condition_on=[1.5, 2.0, 2.5],
+                    ),
+                ),
+                bias=CombinedRegressions(
+                    (;
+                        mean=ParameterRegression(Intercept(Normal(0, 1))),
+                        sd=ParameterRegression(Intercept(Normal(0, 1)); transformation=exp),
+                    );
+                    transformation=DistributionFamily(
+                        outcomes -> Normal(outcomes.mean, outcomes.sd);
+                        condition_on=[0.1, -0.4, 0.3],
+                    ),
                 ),
             )),
         "HierarchicalRegressionParameters with submodels" =>

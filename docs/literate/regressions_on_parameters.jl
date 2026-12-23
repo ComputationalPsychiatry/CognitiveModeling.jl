@@ -215,6 +215,19 @@ memory_span = ParameterRegression(
     transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
 );
 
+# When the value of a parameter is known for every session, such as a memory span that was
+# measured in another task, the family is conditioned on it: `condition_on` names the column
+# of the table with the value of each session, or takes a vector with them. Every session
+# then runs with its own value, which isn't sampled, and the regression is fitted to the
+# values, as a regression of data is:
+
+measured_memory_span = ParameterRegression(
+    @formula(memory_span ~ 1 + age);
+    transformation=DistributionFamily(
+        outcome -> Poisson(exp(outcome)); condition_on=:measured_span
+    ),
+);
+
 # A [`RegressionSubmodel`](@ref) gives the values of all sessions with a Turing.jl model,
 # which takes a vector with the outcome of each. It can sample anything, such as the same
 # normal distribution around the outcomes as a `DistributionFamily` could, but non-centered,
@@ -383,7 +396,8 @@ correlated_rewards = CombinedRegressions(
 # | several in a matrix | `bias.regressions[2, 1].coef` |
 #
 # Varying effects are under their name, such as `bias.participant.intercept.sd`. With a
-# [`DistributionFamily`](@ref), the values of the sessions are `bias.sessions`, and the
-# other parameters of the distribution are under `bias.family`. The variables of a
-# [`RegressionSubmodel`](@ref) are under `bias.submodel`. Those of a regression's own
-# transformation are under its name or its number, as in `bias.regressions[1].sessions`.
+# [`DistributionFamily`](@ref), the values of the sessions are `bias.sessions`, unless it
+# is conditioned on them, and the other parameters of the distribution are under
+# `bias.family`. The variables of a [`RegressionSubmodel`](@ref) are under `bias.submodel`.
+# Those of a regression's own transformation are under its name or its number, as in
+# `bias.regressions[1].sessions`.
