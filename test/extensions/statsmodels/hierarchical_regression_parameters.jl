@@ -245,6 +245,115 @@ end
             (ContinuousPredictor(:age), CategoricalPredictor(:condition; coding=:dummy))
     end
 
+    @testset "A function of a column is a continuous predictor of the column, whose preprocessing applies it to the value of each session" begin
+        terms = regression_terms_of(
+            @formula(learning_rate ~ 1 + log(age) + age^2 + log(1 + age) + (age - 30) / 10)
+        )
+        #Each is named after what is written, with words for the arithmetic operators, and an underscore in the place of what else isn't a letter, a digit or an underscore
+        @test keys(terms) ===
+            (:intercept, :log_age, :age_power_2, :log_1_plus_age, :age_minus_30_over_10)
+        @test keys(
+            regression_terms_of(@formula(learning_rate ~ 0 + -age + sqrt(age * 2)))
+        ) === (:minus_age, :sqrt_age_times_2)
+        @test all(
+            term -> term isa ContinuousPredictor && term.column === :age && term.prior == 2,
+            Base.tail(values(terms)),
+        )
+        #The preprocessing takes the column and gives the value of the function for each session
+        ages = [23.0, 41.0]
+        @test terms.log_age.preprocessing(ages) == log.(ages)
+        @test terms.age_power_2.preprocessing(ages) == ages .^ 2
+        @test terms.log_1_plus_age.preprocessing(ages) == log.(1 .+ ages)
+        @test terms.age_minus_30_over_10.preprocessing(ages) == (ages .- 30) ./ 10
+        #A column and a function of it are predictors of their own, and a prior is given by the name
+        with_prior = regression_terms_of(
+            @formula(learning_rate ~ age + log(age)); priors=(; log_age=7)
+        )
+        @test keys(with_prior) === (:intercept, :age, :log_age)
+        @test with_prior.age === ContinuousPredictor(:age, 2)
+        @test with_prior.log_age.prior == 7
+
+        #The design of the sessions has the values of the function
+        sessions_info = MultipleSessionsInfo(
+            LearnsWithPredictors(),
+            FORMULA_TABLE;
+            observation_columns=:reward,
+            action_columns=:choice,
+            session_columns=(:participant, :block),
+            who_starts=EnvironmentStarts(),
+        )
+        prepared = CognitiveModeling.prepare_parameters_model(
+            HierarchicalRegressionParameters(
+                (;
+                    learning_rate=ParameterRegression(
+                        @formula(
+                            learning_rate ~
+                                1 +
+                            log(age) +
+                            log(age) & diagnosis +
+                            (1 + block^2 | participant)
+                        );
+                        categorical_predictors=:diagnosis,
+                        default_priors=FORMULA_PRIORS,
+                    ),
+                );
+                default_priors=DefaultRegressionPriors(; correlation=nothing),
+            ),
+            sessions_info,
+        )
+        design = prepared.designs.learning_rate
+        @test keys(design.design_columns) ===
+            (:intercept, :log_age, :log_age_by_diagnosis_clinical)
+        @test design.design_columns.log_age == log.([23.0, 23.0, 41.0, 41.0])
+        #The diagnosis isn't a term of its own, so the interaction has it with a dummy coding
+        @test design.design_columns.log_age_by_diagnosis_clinical ==
+            log.([23.0, 23.0, 41.0, 41.0]) .* [0.0, 0.0, 1.0, 1.0]
+        @test design.varying_effects.participant.design_columns.block_power_2 ==
+            [1.0, 4.0, 1.0, 4.0]
+
+        #In an interaction, a function that is a term of its own in the sum is given by its name, and otherwise as the predictor itself, which then comes without that main effect
+        with_main_effect = regression_terms_of(
+            @formula(learning_rate ~ log(age) * diagnosis);
+            categorical_predictors=:diagnosis,
+        )
+        @test keys(with_main_effect) ===
+            (:intercept, :log_age, :diagnosis, :log_age_by_diagnosis)
+        @test with_main_effect.log_age_by_diagnosis.predictors === (:log_age, :diagnosis)
+        without_main_effect = regression_terms_of(
+            @formula(learning_rate ~ diagnosis + log(age) & diagnosis);
+            categorical_predictors=:diagnosis,
+        )
+        @test keys(without_main_effect) === (:intercept, :diagnosis, :log_age_by_diagnosis)
+        predictor_of_log, diagnosis = without_main_effect.log_age_by_diagnosis.predictors
+        @test predictor_of_log isa ContinuousPredictor &&
+            predictor_of_log.name === :log_age &&
+            predictor_of_log.preprocessing(ages) == log.(ages)
+        @test diagnosis === :diagnosis
+        #Within varying effects, a function gives a varying slope
+        varying =
+            regression_terms_of(@formula(learning_rate ~ (1 + log(age) | participant))).participant
+        @test keys(varying.terms) === (:intercept, :log_age)
+        @test varying.terms.log_age.preprocessing(ages) == log.(ages)
+
+        #A function of several columns, of none, or of a categorical predictor is an error
+        @test_throws "The term :(log(age * block)) of the formula of learning_rate is a function of the columns age and block, but a function in a formula is a function of one column, such as log(age), which is applied to the value of each session. A predictor made from several columns is given as a column of the table with its values." regression_terms_of(
+            @formula(learning_rate ~ log(age * block))
+        )
+        @test_throws "The term :(log(2)) of the formula of learning_rate is a function of no column, but a function in a formula is a function of one column" regression_terms_of(
+            @formula(learning_rate ~ log(2))
+        )
+        @test_throws "The term :(uppercase(diagnosis)) of the formula of learning_rate is a function of the column diagnosis, which categorical_predictors has as a categorical predictor, but a function in a formula gives the values of a continuous predictor. A CategoricalPredictor whose levels go through a function has it as its preprocessing." regression_terms_of(
+            @formula(learning_rate ~ diagnosis + uppercase(diagnosis));
+            categorical_predictors=:diagnosis,
+        )
+        #A function that is written twice is one term, as StatsModels.jl reads it, and two terms that are named the same are an error of the regression, as for terms given by hand
+        @test keys(regression_terms_of(@formula(learning_rate ~ log(age) + log(age)))) ===
+            (:intercept, :log_age)
+        @test_throws ArgumentError ParameterRegression(
+            @formula(learning_rate ~ log_age + log(age))
+        )
+    end
+
     @testset "Priors are given by the names of the terms, with a NamedTuple for varying effects, and the other terms have the default priors" begin
         terms = regression_terms_of(
             @formula(learning_rate ~ age + iq + age & iq + (1 + age | participant));
@@ -412,15 +521,11 @@ end
         @test_throws "The sum of the formula of learning_rate has the constant 2, but a constant in a formula is 1 for an intercept, or 0 or -1 for none, as in @formula(learning_rate ~ 0 + age)." regression_terms_of(
             @formula(learning_rate ~ 2 + age)
         )
-        @test_throws "The term :(log(age)) of the formula of learning_rate isn't a term of a ParameterRegression." regression_terms_of(
-            @formula(learning_rate ~ log(age))
+        @test_throws "An interaction in the formula of learning_rate multiplies columns, as in diagnosis & condition, and functions of a column, as in log(age) & condition, but it has :(1 | participant)." regression_terms_of(
+            @formula(learning_rate ~ (1 | participant) & age)
         )
         @test_throws "The varying effects of the formula of learning_rate are over :(participant / block), but varying effects are over a column, as in (1 | participant), or over the combinations of the values of several, as in (1 | participant & block)." regression_terms_of(
             @formula(learning_rate ~ (1 | participant / block))
-        )
-        #An interaction of something other than columns
-        @test_throws "An interaction in the formula of learning_rate multiplies columns, as in diagnosis & condition, but it has" regression_terms_of(
-            @formula(learning_rate ~ age & log(iq))
         )
     end
 end

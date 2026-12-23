@@ -972,6 +972,17 @@ effects of the same name, as [`HierarchicalRegressionParameters`](@ref) describe
 MixedModels.jl correlates those within one bar. Terms that a formula can't express, such as
 `VaryingEffects` with `group_by`, are given after the formula.
 
+A function of a column, such as `log(age)` or `age^2`, is a `ContinuousPredictor` of that
+column whose `preprocessing` applies the function to the value of each session, as
+StatsModels.jl applies it to each row. It is named after what is written, with `plus`,
+`minus`, `times`, `over` and `power` for the arithmetic operators and an underscore in the
+place of everything else that isn't a letter, a digit or an underscore, as in `log_age`,
+`age_power_2` and `age_minus_30_over_10` for `(age - 30) / 10`, and it can be part of an
+interaction and of varying effects, as in `log(age) & diagnosis`. A function of the values
+of all sessions together, such as one that standardizes them, is the `preprocessing` of a
+predictor that is given after the formula, and a predictor made from several columns is a
+column of the table.
+
 A column is a `ContinuousPredictor`, unless `categorical_predictors` has it, which makes it
 a `CategoricalPredictor`. `categorical_predictors` takes the name of a column, such as
 `:diagnosis`, or a tuple of names, such as `(:diagnosis, :site)`. A column that is named has

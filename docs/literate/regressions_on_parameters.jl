@@ -166,16 +166,30 @@ effects = (;
 
 # ## A function of a predictor
 #
-# The values of a predictor's column can go through a function before they are used, which
-# its `preprocessing` gives. The function takes the column, a vector with the value of each
-# session, and returns the values to use in their place, so it can use those of all sessions
-# together, as to standardize them. A regression takes terms beside its formula, such as the
-# square of the age, which is a predictor with a name of its own:
+# A function of a column in the formula, such as `log(age)` or `age^2`, is applied to the
+# value of each session, as StatsModels.jl applies it to each row. It is a predictor of its
+# own, named after what is written: `age_power_2` here, which is also the name that its
+# prior is given under.
 
-age_squared = ContinuousPredictor(:age; name=:age_squared, preprocessing=ages -> ages .^ 2)
 learning_rate_with_curve = ParameterRegression(
-    @formula(learning_rate ~ 1 + age + treatment),
-    age_squared;
+    @formula(learning_rate ~ 1 + age + age^2 + treatment);
+    categorical_predictors=:treatment,
+    priors=(; age_power_2=Normal(0, 0.01)),
+    transformation=logistic,
+);
+
+# The function is the `preprocessing` of that predictor. A predictor which is given beside
+# the formula takes a `preprocessing` of its own: a function of the whole column, a vector
+# with the value of each session, which returns the values to use in their place. It can
+# use those of all sessions together, as to standardize them, and the predictor has a name
+# of its own:
+
+standardized_age = ContinuousPredictor(
+    :age; name=:standardized_age, preprocessing=ages -> (ages .- mean(ages)) ./ std(ages)
+)
+learning_rate_with_standardized_age = ParameterRegression(
+    @formula(learning_rate ~ 1 + treatment),
+    standardized_age;
     categorical_predictors=:treatment,
     transformation=logistic,
 );
