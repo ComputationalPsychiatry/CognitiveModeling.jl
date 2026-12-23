@@ -313,4 +313,20 @@ end
         rng = GivenUniformNumbers([0.25, 0.75])
         @test [rand(rng) for _ in 1:5] == [0.25, 0.75, 0.25, 0.75, 0.25]
     end
+
+    @testset "A script run in a new process gives what it printed, and whether it ended without an error" begin
+        folder = mktempdir()
+        #A script that prints its arguments
+        printing_script = joinpath(folder, "printing.jl")
+        write(printing_script, "println(\"given \", join(ARGS, \" and \"))")
+        printed = run_script_in_new_process(printing_script, "one", "two")
+        @test printed.succeeded
+        @test occursin("given one and two", printed.output)
+        #A script that throws, whose error is in the output
+        throwing_script = joinpath(folder, "throwing.jl")
+        write(throwing_script, "error(\"stopped here\")")
+        thrown = run_script_in_new_process(throwing_script)
+        @test !thrown.succeeded
+        @test occursin("stopped here", thrown.output)
+    end
 end
