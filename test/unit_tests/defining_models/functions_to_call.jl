@@ -477,50 +477,48 @@ end
 
 @testset "The function that users call to check a model" begin
     @testset "A model whose parts fit each other passes, with its submodels" begin
-        @test CognitiveModeling.check_timestep_model(ModelToCheck(ResponseToCheck())) ===
-            nothing
-        @test CognitiveModeling.check_timestep_model(ResponseToCheck()) === nothing
-        @test CognitiveModeling.check_timestep_model(ModelWithoutDomains()) === nothing
+        @test CognitiveModeling.check_model(ModelToCheck(ResponseToCheck())) === nothing
+        @test CognitiveModeling.check_model(ResponseToCheck()) === nothing
+        @test CognitiveModeling.check_model(ModelWithoutDomains()) === nothing
     end
 
     @testset "A default value or a domain under a name that the model doesn't have is an error, which names the function that gave it" begin
         described = "a cognitive model of type ModelWithMisnamedPart"
         @test_throws ArgumentError(
             "default_parameters of $described{:default} has values for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).",
-        ) CognitiveModeling.check_timestep_model(ModelWithMisnamedPart{:default}())
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:default}())
         @test_throws ArgumentError(
             "parameter_domains of $described{:parameter_domain} has domains for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).",
-        ) CognitiveModeling.check_timestep_model(ModelWithMisnamedPart{:parameter_domain}())
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:parameter_domain}())
         @test_throws ArgumentError(
             "state_domains of $described{:state_domain} has domains for (:value,), but the states in its attributes are (:expected_reward,).",
-        ) CognitiveModeling.check_timestep_model(ModelWithMisnamedPart{:state_domain}())
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:state_domain}())
         @test_throws ArgumentError(
             "input_domains of $described{:input_domain} has domains for (:rewrd,), but the inputs in its attributes are (:reward,).",
-        ) CognitiveModeling.check_timestep_model(ModelWithMisnamedPart{:input_domain}())
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:input_domain}())
         @test_throws ArgumentError(
             "output_domains of $described{:output_domain} has domains for (:choise,), but the outputs in its attributes are (:choice,).",
-        ) CognitiveModeling.check_timestep_model(ModelWithMisnamedPart{:output_domain}())
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:output_domain}())
     end
 
     @testset "The attributes and the submodels are checked too" begin
-        @test_throws "There is no attribute_names method for a cognitive model of type ModelWithoutAttributeNames" CognitiveModeling.check_timestep_model(
+        @test_throws "There is no attribute_names method for a cognitive model of type ModelWithoutAttributeNames" CognitiveModeling.check_model(
             ModelWithoutAttributeNames()
         )
         twice = ModelWithTwoPerceptions(PerceptionWithDefault(), PerceptionWithDefault())
-        @test_throws "has two parameters with the flat name :learning_rate" CognitiveModeling.check_timestep_model(
+        @test_throws "has two parameters with the flat name :learning_rate" CognitiveModeling.check_model(
             twice
         )
     end
 
     @testset "The values of the default parameters are left to the check of the parameters when the model runs" begin
-        @test CognitiveModeling.check_timestep_model(ModelWithDefaultOutsideDomain()) ===
-            nothing
+        @test CognitiveModeling.check_model(ModelWithDefaultOutsideDomain()) === nothing
     end
 
     @testset "The check of a model whose parts fit is decided when the code is compiled" begin
         model = ModelToCheck(ResponseToCheck())
-        CognitiveModeling.check_timestep_model(model)
-        @test (@allocated CognitiveModeling.check_timestep_model(model)) == 0
-        @test @inferred(CognitiveModeling.check_timestep_model(model)) === nothing
+        CognitiveModeling.check_model(model)
+        @test (@allocated CognitiveModeling.check_model(model)) == 0
+        @test @inferred(CognitiveModeling.check_model(model)) === nothing
     end
 end

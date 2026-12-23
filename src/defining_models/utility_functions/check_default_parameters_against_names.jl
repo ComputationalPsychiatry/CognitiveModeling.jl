@@ -9,7 +9,7 @@ model, an environment model or a submodel, from [`default_parameters`](@ref), ar
 `NamedTuple`, or are under a name that isn't a parameter in the model's attributes, from
 [`attribute_names`](@ref), as [`check_defaults_fit_model`](@ref) checks them. The default
 values of each of its submodels are checked in the same way, against the submodel's own
-parameters. Used by [`check_timestep_model`](@ref) and [`get_default_parameters`](@ref).
+parameters. Used by [`check_model`](@ref) and [`get_default_parameters`](@ref).
 """
 function check_default_parameter_names(model::AbstractSubmodel)
     check_defaults_fit_model(model, default_parameters(model))

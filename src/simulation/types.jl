@@ -103,7 +103,7 @@ function InstantiatedModel(
 )
 
     #Check what can be checked of the model alone, before it gives its initial state
-    check_timestep_model(model)
+    check_model(model)
     parameters = merge_default_parameters(model, parameters)
     return InstantiatedModel(
         model,
@@ -128,7 +128,7 @@ function InstantiatedModel(
 )
 
     #Check what can be checked of the model alone: its attributes, its submodels, and that its domains and its default parameters are under names in its attributes
-    check_timestep_model(model)
+    check_model(model)
 
     #Fill in the default parameters
     parameters = merge_default_parameters(model, parameters)

@@ -243,7 +243,7 @@ struct ModelSelection{
         #The names of the models and of their parameters are checked as those of any submodels, and the domains of their inputs and outputs agree. The selection and its models are then checked as any model that is first used, so that the domains and the default parameters of each model are under its own names. A selection per session which a fit sums out can't be a model of a selection per timestep
         check_submodels(selection)
         check_domains_of_models_agree(selection)
-        check_timestep_model(selection)
+        check_model(selection)
         check_no_selection_summed_out_per_session(models, timing)
 
         #A model with a stopping criterion and no method of invalid_timestep is warned of

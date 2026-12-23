@@ -146,7 +146,7 @@ public parameter_domains, state_domains, input_domains, output_domains
 public submodel_fields, submodels, uses_submodel_prefixes, get_attribute_names
 public get_parameter_names, get_default_parameters, get_parameter_domains
 public get_state_domains
-public check_timestep_model
+public check_model
 public discrete_parameter_names, continuous_parameter_names
 public bundle_parameters, flatten_parameters
 public turing_timestep_model,

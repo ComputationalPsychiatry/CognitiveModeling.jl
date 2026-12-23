@@ -484,15 +484,14 @@ end
             second=HasDomainsOfData((;), (;)),
         ))
         @test CognitiveModeling.check_input_and_output_domain_names(selected) === nothing
-        @test CognitiveModeling.check_timestep_model(selected) === nothing
+        @test CognitiveModeling.check_model(selected) === nothing
 
         #The check is decided when the code is compiled, as for any model, and allocates nothing itself: at most the vector of the default probabilities of the selection, when the compiler keeps it, as it does when the tests run with coverage
-        CognitiveModeling.check_timestep_model(selected)
+        CognitiveModeling.check_model(selected)
         CognitiveModeling.default_parameters(selected)
         allocated_by_defaults = @allocated CognitiveModeling.default_parameters(selected)
-        @test (@allocated CognitiveModeling.check_timestep_model(selected)) <=
-            allocated_by_defaults
-        @test @inferred(CognitiveModeling.check_timestep_model(selected)) === nothing
+        @test (@allocated CognitiveModeling.check_model(selected)) <= allocated_by_defaults
+        @test @inferred(CognitiveModeling.check_model(selected)) === nothing
     end
 
     @testset "A ModelSelection $form has the selection probabilities as its own parameter, equal by default, and the selected model, the posterior and the invalid models as its own states" for (

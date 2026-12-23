@@ -205,7 +205,7 @@ end
 ## Function that users call to check a model ##
 
 """
-    check_timestep_model(model)
+    check_model(model)
 
 Check what can be checked of `model`, a cognitive model, an environment model or a submodel,
 from the model alone, and throw an informative error when its parts don't fit each other:
@@ -239,7 +239,7 @@ julia> CognitiveModeling.attribute_names(::Learner) = ModelAttributes(;
 
 julia> CognitiveModeling.parameter_domains(::Learner) = (; learning_rate = Domain(; lower = 0, upper = 1));
 
-julia> CognitiveModeling.check_timestep_model(Learner())
+julia> CognitiveModeling.check_model(Learner())
 
 julia> struct MisspelledLearner <: AbstractCognitiveModel end
 
@@ -248,11 +248,11 @@ julia> CognitiveModeling.attribute_names(::MisspelledLearner) = ModelAttributes(
 
 julia> CognitiveModeling.default_parameters(::MisspelledLearner) = (; learning_rte = 0.1);
 
-julia> CognitiveModeling.check_timestep_model(MisspelledLearner())
+julia> CognitiveModeling.check_model(MisspelledLearner())
 ERROR: ArgumentError: default_parameters of a cognitive model of type MisspelledLearner has values for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).
 ```
 """
-function check_timestep_model(model::AbstractSubmodel)
+function check_model(model::AbstractSubmodel)
     check_submodels(model)
     check_domain_names(model)
     check_default_parameter_names(model)

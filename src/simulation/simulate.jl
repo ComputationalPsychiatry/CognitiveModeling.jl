@@ -1553,8 +1553,8 @@ function simulate_session(
 )
 
     #Check what can be checked of each model alone: its attributes, its submodels, and that its domains and its default parameters are under names in its attributes
-    check_timestep_model(cognitive_model)
-    check_timestep_model(environment)
+    check_model(cognitive_model)
+    check_model(environment)
 
     #Fill in the default parameters
     cognitive_parameters = merge_default_parameters(cognitive_model, cognitive_parameters)
@@ -2041,7 +2041,7 @@ state
 )
 
     #Check what can be checked of the model alone: its attributes, its submodels, and that its domains and its default parameters are under names in its attributes
-    check_timestep_model(model)
+    check_model(model)
 
     #Fill in the default parameters
     parameters = merge_default_parameters(model, parameters)

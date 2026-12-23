@@ -212,7 +212,7 @@ struct NoEnvironment end
 #A session without an environment has no trajectories of an environment whose names could be checked
 check_savetrajectories_selection_names(::SaveTrajectories, ::NoEnvironment) = nothing
 #A session without an environment has no environment model to check
-check_timestep_model(::NoEnvironment) = nothing
+check_model(::NoEnvironment) = nothing
 #A session without an environment has no environment whose stopping criterion could be met
 stopping_criterion(::NoEnvironment, state, parameters) = NoStoppingCriterion()
 
@@ -508,8 +508,8 @@ function prepare_session(
 )
 
     #Check what can be checked of each model alone, before its data is read: its attributes, its submodels, and that its domains and its default parameters are under names in its attributes
-    check_timestep_model(cognitive_model)
-    check_timestep_model(environment)
+    check_model(cognitive_model)
+    check_model(environment)
 
     #A single vector is the data of the observation or the action, when the model has only one kind of them in its attributes
     observations = named_data(observations, cognitive_model, ObservationKind())
@@ -821,7 +821,7 @@ function MultipleSessionsInfo(
 )
 
     #Check what can be checked of the cognitive model alone, before the table is read
-    check_timestep_model(cognitive_model)
+    check_model(cognitive_model)
 
     #A table of another kind, such as a DataFrame, is read as a NamedTuple of its columns
     table = column_table(table)

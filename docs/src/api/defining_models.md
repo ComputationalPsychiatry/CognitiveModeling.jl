@@ -73,7 +73,7 @@ This checks the parts of a model against each other, as every model is checked w
 first used.
 
 ```@docs
-CognitiveModeling.check_timestep_model
+CognitiveModeling.check_model
 ```
 
 ## Bundling the parameters of submodels

@@ -62,7 +62,7 @@ states, from [`state_domains`](@ref), as [`check_data_domains_fit_model`](@ref) 
 and those of the inputs and the outputs of a cognitive model or an environment model, with
 [`check_input_and_output_domain_names`](@ref). The domains of each of its submodels are
 checked in the same way, against the submodel's own names. Used by
-[`check_timestep_model`](@ref) and [`get_state_domains`](@ref).
+[`check_model`](@ref) and [`get_state_domains`](@ref).
 """
 function check_domain_names(model::AbstractSubmodel)
     check_input_and_output_domain_names(model)
