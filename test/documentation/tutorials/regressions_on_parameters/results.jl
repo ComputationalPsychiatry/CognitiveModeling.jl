@@ -28,13 +28,21 @@ end
     end
 
     parameters = drawn_parameters(
-        learning_rate_from_beta, memory_span, starting_rewards, selection_probabilities
+        learning_rate_from_beta,
+        memory_span,
+        starting_rewards,
+        selection_probabilities,
+        transition_probabilities,
     )
     @test all(value -> 0 <= value <= 1, parameters.learning_rate)
     @test parameters.memory_span isa Vector{Int}
     @test all(value -> length(value) == 2, parameters.starting_rewards)
     @test all(
         value -> length(value) == 3 && sum(value) ≈ 1, parameters.selection_probabilities
+    )
+    @test all(
+        value -> size(value) == (2, 2) && all(sum(value; dims=2) .≈ 1),
+        parameters.transition_probabilities,
     )
 
     parameters = drawn_parameters(learning_rate_from_submodel, correlated_rewards)

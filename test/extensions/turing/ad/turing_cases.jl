@@ -243,6 +243,35 @@ const TURING_FULL_MODEL_CASES = [
             ),
         )),
     ),
+    #Regressions in a matrix of one column, each with a distribution of its own, whose variables are named under regressions and the index of each, and a transformation of the matrix
+    full_model_case(
+        "Regressions in a matrix, with a distribution each, without missing values",
+        DistributionsJl();
+        pair=pair_named("VectorAttributes"),
+        missing_values=false,
+        parameters_model=HierarchicalRegressionParameters(
+            (;
+                learning_rates=CombinedRegressions(
+                    fill(
+                        ParameterRegression(
+                            Intercept(Normal(0, 1)),
+                            VaryingEffects(:participant, Intercept(Exponential(1)));
+                            transformation=DistributionFamily(
+                                LogitNormal,
+                                (; mean=RegressionOutcome(), sd=Exponential(0.5)),
+                            ),
+                        ),
+                        3,
+                        1,
+                    );
+                    transformation=vec,
+                ),
+                noise=ParameterRegression(Intercept(Normal(-1, 0.5)); transformation=exp),
+            );
+            #The varying intercepts of the participants are correlated across the three regressions
+            default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+        ),
+    ),
 ]
 
 #Every case whose variables are continuous, and which has variables

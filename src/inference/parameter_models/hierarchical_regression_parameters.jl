@@ -868,18 +868,22 @@ With StatsModels.jl loaded, the terms can be written as a `@formula`, in the syn
 MixedModels.jl, such as
 `@formula(learning_rate ~ 1 + age + diagnosis + (1 + condition | participant))`. Its
 left-hand side is the name of the parameter, or the names of several joined by `+`, as in
-`@formula(left + right ~ 1 + age)`. An intercept is included unless the formula has
-`0 +`, and the same holds within varying effects. Columns joined by `&` are an
-`Interaction`, and `a * b` gives `a`, `b` and their interaction. A column of an interaction
-that isn't a term of its own in the same sum is given to the `Interaction` itself, so that
-`age & diagnosis` on its own is the interaction without the main effects.
-`(terms | columns)` are `VaryingEffects` over `columns`, or over the combinations of the
-values of several columns joined by `&`, as in `(1 | participant & block)`, whose
-deviations are correlated with those of all varying effects of the same name, as
-[`HierarchicalRegressionParameters`](@ref) describes, where MixedModels.jl correlates those
-within one bar. Terms
-that a formula can't express, such as `VaryingEffects` with `group_by`, are given after the
-formula.
+`@formula(left + right ~ 1 + age)`. Its `~` joins the name to the terms, and doesn't mean
+that the value of a session is sampled around its outcome, as data are around the
+predictions of a regression of data: unless `transformation` is a
+[`DistributionFamily`](@ref), the value of a session is what the transformation gives from
+its outcome, as from a distribution with all of its mass there, a Dirac delta, so the
+sessions differ only as far as their predictors and their varying effects do. An intercept
+is included unless the formula has `0 +`, and the same holds within varying effects. Columns
+joined by `&` are an `Interaction`, and `a * b` gives `a`, `b` and their interaction. A
+column of an interaction that isn't a term of its own in the same sum is given to the
+`Interaction` itself, so that `age & diagnosis` on its own is the interaction without the
+main effects. `(terms | columns)` are `VaryingEffects` over `columns`, or over the
+combinations of the values of several columns joined by `&`, as in
+`(1 | participant & block)`, whose deviations are correlated with those of all varying
+effects of the same name, as [`HierarchicalRegressionParameters`](@ref) describes, where
+MixedModels.jl correlates those within one bar. Terms that a formula can't express, such as
+`VaryingEffects` with `group_by`, are given after the formula.
 
 A column is a `ContinuousPredictor`, unless `categorical_predictors` has it, which makes it
 a `CategoricalPredictor`. `categorical_predictors` takes the name of a column, such as
@@ -1047,8 +1051,7 @@ Return the names that the variables of `transformation`, the transformation of a
 the parameter, as a `NamedTuple` with what each is the name of, such as
 `"the values of the sessions"`, for the errors: those of a [`DistributionFamily`](@ref) and
 of a [`RegressionSubmodel`](@ref), and none for a function. Used by
-[`check_no_varying_effects_named_as`](@ref), [`check_can_be_combined`](@ref) and
-[`places_of_regressions`](@ref).
+[`check_no_varying_effects_named_as`](@ref) and [`check_can_be_combined`](@ref).
 """
 names_of_variables(transformation) = (;)
 function names_of_variables(::DistributionFamily)
@@ -1152,17 +1155,19 @@ end
 
 One parameter of a [`HierarchicalRegressionParameters`](@ref) that several regressions give
 to every session together, such as a vector of expected rewards with a regression for each
-option, the probabilities of several strategies, or a number which is sampled from a
-distribution whose mean and standard deviation have a regression each.
+option, a matrix of the probabilities of moving from each state to each other, the
+probabilities of several strategies, or a number which is sampled from a distribution whose
+mean and standard deviation have a regression each.
 
-`regressions` has a [`ParameterRegression`](@ref) for each part, in a vector, a `Tuple` or
-a `NamedTuple`. Each gives a value for every session, with a transformation of its own. The
-values of one session are put together in the form that the regressions are given in, and
-are the outcome that `transformation` gives the value of the parameter from. Regressions
-with the same terms can be given as one `ParameterRegression` with several names, which
-stands for a `NamedTuple` of them.
+`regressions` has a [`ParameterRegression`](@ref) for each part, in an array, such as a
+vector or a matrix, a `Tuple` or a `NamedTuple`. Each gives a value for every session, with a
+transformation of its own. The values of one session are put together in the form that the
+regressions are given in, an array of the same size, a `Tuple` or a `NamedTuple`, and are
+the outcome that `transformation` gives the value of the parameter from. Regressions with
+the same terms can be given as one `ParameterRegression` with several names, which stands
+for a `NamedTuple` of them.
 
-A vector, a `Tuple`, a `NamedTuple` or a `ParameterRegression` with several names that a
+An array, a `Tuple`, a `NamedTuple` or a `ParameterRegression` with several names that a
 `HierarchicalRegressionParameters` is given for a parameter is combined without a
 transformation.
 
@@ -1173,22 +1178,23 @@ transformation.
   one session, or a [`RegressionSubmodel`](@ref), which takes a vector with those of each
   session.
 - `name=nothing`: the name of the parameter, which a `HierarchicalRegressionParameters`
-  needs when it isn't given under one, and checks otherwise. Regressions in a vector or a
+  needs when it isn't given under one, and checks otherwise. Regressions in an array or a
   `Tuple` that have a name give it, and each regression in a `NamedTuple` has the name it is
   given under.
 
 The variables of each regression are named under the parameter and the name of the
-regression, as in `bias.mean.coef`, or its number in a vector or a `Tuple`, as in
-`expected_rewards[1].coef`. Those of the transformation are named as for a
-`ParameterRegression`, such as `bias.sessions` with a `DistributionFamily` and
-`bias.submodel.sd` with a `RegressionSubmodel`, so a regression can't have one of these
-names then. The numbers are under `regressions` with these two, as in
-`strategy.regressions[1].coef`, since one name can't have variables with numbers beside
-variables with names. Varying effects of one name are correlated across the regressions of
-a parameter, as across parameters.
+regression, as in `bias.mean.coef`, or under `regressions` and its index in an array or a
+`Tuple`, as in `expected_rewards.regressions[1].coef` and
+`transition_probabilities.regressions[2, 1].coef`, also those of its own transformation,
+such as `expected_rewards.regressions[1].sessions`. Those of the transformation of the
+combination are named as for a `ParameterRegression`, such as `bias.sessions` with a
+`DistributionFamily` and `bias.submodel.sd` with a `RegressionSubmodel`, so a regression in
+a `NamedTuple` can't have one of these names then. Varying effects of one name are
+correlated across the regressions of a parameter, as across parameters.
 
-The regressions are kept in the field `regressions`, as a `Tuple` when they are given in a
-vector, and the transformation and the name in fields of the same name.
+The regressions are kept in the field `regressions`, as a `Tuple` when they are given in an
+array, with the size of the array in the field `dimensions`, which is `nothing` otherwise,
+and the transformation and the name in fields of the same name.
 
 # Examples
 ```julia
@@ -1198,6 +1204,12 @@ terms = (Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5)))
 
 #A vector with the expected reward of each of three options
 expected_rewards = CombinedRegressions(fill(ParameterRegression(terms...), 3))
+
+#The probabilities of moving from each of two states to each, from a matrix of regressions, with a softmax over each row
+transition_probabilities = CombinedRegressions(
+    fill(ParameterRegression(terms...), 2, 2);
+    transformation = outcomes -> stack(softmax.(eachrow(outcomes)); dims = 1),
+)
 
 #The probabilities of three strategies, which a regression for all but the first gives
 strategy_probabilities = CombinedRegressions(
@@ -1219,40 +1231,57 @@ bias = CombinedRegressions(
 ```
 """
 struct CombinedRegressions{
-    Tform,Tregressions<:Union{Tuple,NamedTuple},Ttransformation,Tname<:Union{Nothing,Symbol}
+    Tform,
+    Tregressions<:Union{Tuple,NamedTuple},
+    Ttransformation,
+    Tname<:Union{Nothing,Symbol},
+    Tdimensions<:Union{Nothing,Tuple{Vararg{Int}}},
 }
     regressions::Tregressions
     transformation::Ttransformation
     name::Tname
+    dimensions::Tdimensions
 
-    #Takes the regressions in a vector, a Tuple or a NamedTuple, which is the form that the values of a session are put together in, and keeps those of a vector in a tuple, so that the type of each is known when a model is compiled
+    #Takes the regressions in an array, a Tuple or a NamedTuple, which is the form that the values of a session are put together in, and keeps those of an array in a tuple, in the order of the array's elements, with its size, so that the type of each is known when a model is compiled
     function CombinedRegressions(
-        regressions::Union{AbstractVector,Tuple,NamedTuple};
+        regressions::Union{AbstractArray,Tuple,NamedTuple};
         transformation=identity,
         name::Union{Nothing,Symbol}=nothing,
     )
-        kept_regressions = regressions isa AbstractVector ? Tuple(regressions) : regressions
+        kept_regressions = regressions isa AbstractArray ? Tuple(regressions) : regressions
         check_can_be_combined(kept_regressions, transformation)
         kept_name = name_of_combination(kept_regressions, name)
-        form = if regressions isa AbstractVector
-            Vector
+        form = if regressions isa AbstractArray
+            Array
         elseif regressions isa Tuple
             Tuple
         else
             NamedTuple
         end
-        return new{form,typeof(kept_regressions),typeof(transformation),typeof(kept_name)}(
-            kept_regressions, transformation, kept_name
+        dimensions = regressions isa AbstractArray ? size(regressions) : nothing
+        return new{
+            form,
+            typeof(kept_regressions),
+            typeof(transformation),
+            typeof(kept_name),
+            typeof(dimensions),
+        }(
+            kept_regressions, transformation, kept_name, dimensions
         )
     end
 
     #The same combination of other regressions in the same form, those that the HierarchicalRegressionParameters gave their default priors and settings
     function CombinedRegressions(
-        combined_regressions::CombinedRegressions{form,<:Any,Ttransformation,Tname},
+        combined_regressions::CombinedRegressions{
+            form,<:Any,Ttransformation,Tname,Tdimensions
+        },
         regressions::Tregressions,
-    ) where {form,Ttransformation,Tname,Tregressions<:Union{Tuple,NamedTuple}}
-        return new{form,Tregressions,Ttransformation,Tname}(
-            regressions, combined_regressions.transformation, combined_regressions.name
+    ) where {form,Ttransformation,Tname,Tdimensions,Tregressions<:Union{Tuple,NamedTuple}}
+        return new{form,Tregressions,Ttransformation,Tname,Tdimensions}(
+            regressions,
+            combined_regressions.transformation,
+            combined_regressions.name,
+            combined_regressions.dimensions,
         )
     end
 end
@@ -1289,7 +1318,7 @@ function check_can_be_combined(regressions::Union{Tuple,NamedTuple}, transformat
     if isempty(regressions) || !all(can_be_part, values(regressions))
         throw(
             ArgumentError(
-                "CombinedRegressions takes a ParameterRegression for each part, with one name at most, in a vector, a Tuple or a NamedTuple, such as (; left = ParameterRegression(Intercept(Normal(0, 1))), right = ParameterRegression(Intercept(Normal(0, 1)))), but it was given $(describe_parts(regressions)).",
+                "CombinedRegressions takes a ParameterRegression for each part, with one name at most, in an array, a Tuple or a NamedTuple, such as (; left = ParameterRegression(Intercept(Normal(0, 1))), right = ParameterRegression(Intercept(Normal(0, 1)))), but it was given $(describe_parts(regressions)).",
             ),
         )
     end
@@ -1347,8 +1376,8 @@ describe_part(part) = "a value of type $(nameof(typeof(part)))"
     name_of_combination(regressions, name)
 
 Return the name of the parameter that a [`CombinedRegressions`](@ref) of `regressions`
-gives: `name`, what it was given, or the name of its regressions when they are in a tuple
-and have one, which must then be the same, and `nothing` without either. Used by the
+gives: `name`, what it was given, or the name of its regressions when they are in an array
+or a tuple and have one, which must then be the same, and `nothing` without either. Used by the
 constructor of `CombinedRegressions`.
 """
 name_of_combination(regressions::NamedTuple, name::Union{Nothing,Symbol}) = name
@@ -1358,7 +1387,7 @@ function name_of_combination(regressions::Tuple, name::Union{Nothing,Symbol})
     if length(names) > 1
         throw(
             ArgumentError(
-                "The regressions of a CombinedRegressions in a vector or a Tuple have the name of the parameter that they give together, but the names given are $(join(names, ", ", " and ")). Regressions with names of their own are given in a NamedTuple.",
+                "The regressions of a CombinedRegressions in an array or a Tuple have the name of the parameter that they give together, but the names given are $(join(names, ", ", " and ")). Regressions with names of their own are given in a NamedTuple.",
             ),
         )
     end
@@ -1370,12 +1399,15 @@ end
 
 Return the values that the regressions of `combined_regressions`, a
 [`CombinedRegressions`](@ref), gave one session, `values_of_regressions`, a tuple in their
-order, in the form that the regressions were given in: a vector, the tuple itself, or a
-`NamedTuple` with each under the name of its regression. Used by the models of the inference
-backends.
+order, in the form that the regressions were given in: an array of the same size, the tuple
+itself, or a `NamedTuple` with each under the name of its regression. Used by the models of
+the inference backends.
 """
-function collect_values(::CombinedRegressions{Vector}, values_of_regressions::Tuple)
-    return [values_of_regressions...]
+function collect_values(
+    combined_regressions::CombinedRegressions{Array,<:Any,<:Any,<:Any,<:Tuple},
+    values_of_regressions::Tuple,
+)
+    return reshape([values_of_regressions...], combined_regressions.dimensions)
 end
 function collect_values(::CombinedRegressions{Tuple}, values_of_regressions::Tuple)
     return values_of_regressions
@@ -1397,8 +1429,8 @@ regression on columns of the table that the sessions were split from, such as th
 the diagnosis of a participant, with varying effects, which are also called random effects.
 `parameters` is a `NamedTuple` with a [`ParameterRegression`](@ref) for each parameter that
 is fitted, which has the terms of its regression and their priors, or with the several
-regressions that give the parameter together, as a [`CombinedRegressions`](@ref), or in a
-vector, a `Tuple` or a `NamedTuple` for one without a transformation. The second form takes
+regressions that give the parameter together, as a [`CombinedRegressions`](@ref), or in an
+array, a `Tuple` or a `NamedTuple` for one without a transformation. The second form takes
 regressions that have a name, such as those written as a formula, whose left-hand side is
 the name of the parameter. Useful for estimating the effect of a predictor on a parameter,
 or the difference between groups, together with the parameters of the sessions.
@@ -1475,7 +1507,7 @@ of the coefficients of each regression, as the names of a `NamedTuple` without v
 `coefficients_of_regressions`, the place of each regression among the parameters,
 `places_of_regressions`, the rows of each regression's coefficients, `rows`, and their
 `levels`. A regression has the name of its parameter there, and one of several the name that
-its variables are under, such as `Symbol("expected_rewards[1]")`.
+its variables are under, such as `Symbol("expected_rewards.regressions[1]")`.
 
 # Examples
 ```julia
@@ -1656,7 +1688,7 @@ Return the regression of the parameter `name` from what a
 [`HierarchicalRegressionParameters`](@ref) was given for it: a
 [`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref) as it is, after checking
 that its name, when it has one, is the name it is given under, and a `CombinedRegressions`
-of several regressions in a vector, a `Tuple` or a `NamedTuple`, or of one with several
+of several regressions in an array, a `Tuple` or a `NamedTuple`, or of one with several
 names. Anything else is an informative error. Used by the constructor of
 `HierarchicalRegressionParameters`.
 """
@@ -1671,14 +1703,14 @@ function regression_of_parameter(name::Symbol, combined_regressions::CombinedReg
     return combined_regressions
 end
 function regression_of_parameter(
-    name::Symbol, regressions::Union{AbstractVector,Tuple,NamedTuple}
+    name::Symbol, regressions::Union{AbstractArray,Tuple,NamedTuple}
 )
     return regression_of_parameter(name, CombinedRegressions(regressions))
 end
 function regression_of_parameter(name::Symbol, given)
     return throw(
         ArgumentError(
-            "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), or several which are combined, in a CombinedRegressions, a vector, a Tuple or a NamedTuple, but for $name it was given $(repr(given)).",
+            "HierarchicalRegressionParameters takes a ParameterRegression for each parameter, such as ParameterRegression(Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(Exponential(1)))), or several which are combined, in a CombinedRegressions, an array, a Tuple or a NamedTuple, but for $name it was given $(repr(given)).",
         ),
     )
 end
@@ -1745,12 +1777,11 @@ Return the place among the parameters of `regression`, the [`ParameterRegression
 the parameter `parameter_name`, a tuple with the name of the parameter,
 `(Val(parameter_name),)`, or those of the regressions of a [`CombinedRegressions`](@ref),
 in a tuple or a `NamedTuple`, as it keeps them: with the name of the regression after that
-of the parameter, as in `(Val(:bias), Val(:mean))`, or with its number, as in
-`(Val(:expected_rewards), 2)`. The variables of a regression are named after its place, as
-[`name_of_place`](@ref) writes it. One name can't have variables with numbers beside
-variables with names, so when the transformation of the combination has variables under the
-parameter's name, as [`names_of_variables`](@ref) says, the numbers are under
-`regressions`, as in `(Val(:strategy), Val(:regressions), 2)`. Used by
+of the parameter, as in `(Val(:bias), Val(:mean))`, or with `regressions` and its index in
+an array or a `Tuple`, a tuple of numbers, as in
+`(Val(:expected_rewards), Val(:regressions), (2,))` and
+`(Val(:transition_probabilities), Val(:regressions), (2, 1))`. The variables of a regression
+are named after its place, as [`name_of_place`](@ref) writes it. Used by
 [`flatten_regressions`](@ref), [`regroup_by_parameter`](@ref) and the models of the
 inference backends.
 """
@@ -1763,12 +1794,32 @@ end
 function places_of_regressions(
     parameter_name::Val, combined_regressions::CombinedRegressions
 )
-    (; regressions, transformation) = combined_regressions
-    numbers = ntuple(identity, Val(length(regressions)))
-    if isempty(names_of_variables(transformation))
-        return map(number -> (parameter_name, number), numbers)
-    end
-    return map(number -> (parameter_name, Val(:regressions), number), numbers)
+    return map(
+        index -> (parameter_name, Val(:regressions), index),
+        indices_of_regressions(combined_regressions),
+    )
+end
+
+"""
+    indices_of_regressions(combined_regressions)
+
+Return the index of each regression of `combined_regressions`, a
+[`CombinedRegressions`](@ref) of regressions in an array or a `Tuple`, as a tuple of
+numbers, in the order that it keeps the regressions in: its index in the array, such as
+`(2, 1)` in a matrix, or its number in the `Tuple`, such as `(2,)`. Used by
+[`places_of_regressions`](@ref).
+"""
+function indices_of_regressions(
+    combined_regressions::CombinedRegressions{Array,<:Any,<:Any,<:Any,<:Tuple}
+)
+    cartesian_indices = CartesianIndices(combined_regressions.dimensions)
+    return ntuple(
+        number -> Tuple(cartesian_indices[number]),
+        Val(length(combined_regressions.regressions)),
+    )
+end
+function indices_of_regressions(combined_regressions::CombinedRegressions{Tuple})
+    return ntuple(number -> (number,), Val(length(combined_regressions.regressions)))
 end
 
 """
@@ -1776,18 +1827,18 @@ end
 
 Return the name of the regression at `place`, as [`places_of_regressions`](@ref) gives it,
 which is the name that its variables are under, such as `:bias`, `Symbol("bias.mean")`,
-`Symbol("expected_rewards[2]")` or `Symbol("strategy.regressions[2]")`. Used by
+`Symbol("expected_rewards.regressions[2]")` or
+`Symbol("transition_probabilities.regressions[2, 1]")`. Used by
 [`flatten_regressions`](@ref) and [`regroup_by_parameter`](@ref).
 """
 name_of_place(::Tuple{Val{name}}) where {name} = name
 function name_of_place(::Tuple{Val{name},Val{part}}) where {name,part}
     return Symbol(name, ".", part)
 end
-function name_of_place(place::Tuple{Val{name},Integer}) where {name}
-    return Symbol(name, "[", last(place), "]")
-end
-function name_of_place(place::Tuple{Val{name},Val{group},Integer}) where {name,group}
-    return Symbol(name, ".", group, "[", last(place), "]")
+function name_of_place(
+    place::Tuple{Val{name},Val{group},Tuple{Vararg{Int}}}
+) where {name,group}
+    return Symbol(name, ".", group, "[", join(last(place), ", "), "]")
 end
 
 """

@@ -182,8 +182,10 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         #The probabilities of each option are those of a softmax
         model = model_with(probabilities_with_reference)
         values = Dict(
-            @varname(parameters_model.choice_probabilities[1].coef) => coefficients[1],
-            @varname(parameters_model.choice_probabilities[2].coef) => coefficients[2],
+            @varname(parameters_model.choice_probabilities.regressions[1].coef) =>
+                coefficients[1],
+            @varname(parameters_model.choice_probabilities.regressions[2].coef) =>
+                coefficients[2],
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
         parameters = returned(model, values).parameters_model_output.cognitive_parameters

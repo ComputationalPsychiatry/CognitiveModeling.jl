@@ -1454,7 +1454,7 @@ end
         logpdf(Normal(0, 0.05), -0.01) +
         logpdf(Normal(0, 2), 0.2)
 
-    @testset "Without a transformation, the values of a session are in the form that the regressions are given in, each with its variables under its number or its name" begin
+    @testset "Without a transformation, the values of a session are in the form that the regressions are given in, each with its variables under its name, or under regressions and its number" begin
         combined = HierarchicalRegressionParameters((;
             from_vector=[of_age, of_intercept],
             from_tuple=(of_age, of_intercept),
@@ -1463,10 +1463,10 @@ end
         ))
         model = prepared_turing_model(combined, sessions_info)
         given = Dict(
-            @varname(from_vector[1].coef) => coefficients_of_age,
-            @varname(from_vector[2].coef) => coefficients_of_intercept,
-            @varname(from_tuple[1].coef) => coefficients_of_age,
-            @varname(from_tuple[2].coef) => coefficients_of_intercept,
+            @varname(from_vector.regressions[1].coef) => coefficients_of_age,
+            @varname(from_vector.regressions[2].coef) => coefficients_of_intercept,
+            @varname(from_tuple.regressions[1].coef) => coefficients_of_age,
+            @varname(from_tuple.regressions[2].coef) => coefficients_of_intercept,
             @varname(from_named_tuple.left.coef) => coefficients_of_age,
             @varname(from_named_tuple.right.coef) => coefficients_of_intercept,
             @varname(on_its_own.coef) => coefficients_of_age,
@@ -1500,8 +1500,8 @@ end
         ))
         model = prepared_turing_model(combined, sessions_info)
         given = Dict(
-            @varname(probabilities[1].coef) => coefficients_of_age,
-            @varname(probabilities[2].coef) => coefficients_of_intercept,
+            @varname(probabilities.regressions[1].coef) => coefficients_of_age,
+            @varname(probabilities.regressions[2].coef) => coefficients_of_intercept,
             @varname(total.left.coef) => coefficients_of_age,
             @varname(total.right.coef) => coefficients_of_intercept,
         )
@@ -1524,7 +1524,7 @@ end
                     outcomes -> Normal(outcomes.mean, outcomes.sd)
                 ),
             ),
-            #The probabilities of three options around those of the regressions. Its variables are named beside those of the regressions, whose numbers are under regressions then, since one name can't have both
+            #The probabilities of three options around those of the regressions. Its variables are named beside regressions, under which the regressions have their numbers
             probabilities=CombinedRegressions(
                 [of_age, of_intercept];
                 transformation=DistributionFamily(
@@ -1581,6 +1581,95 @@ end
                   log(probabilities_of_sessions[session][(1, 3, 2)[session]]) for
                   session in 1:3
               )
+    end
+
+    @testset "A regression in an array or a Tuple has its variables, also those of its own transformation, under regressions and its index, apart from those of the combination" begin
+        #A regression whose values are sampled around its outcomes, and one with a submodel, in a combination with a distribution of its own
+        with_noise = ParameterRegression(
+            Intercept(Normal(0, 1)),
+            ContinuousPredictor(:age, Normal(0, 0.05));
+            transformation=DistributionFamily(
+                Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+            ),
+        )
+        with_submodel = ParameterRegression(
+            Intercept(Normal(0, 2));
+            transformation=RegressionSubmodel(normal_around_outcomes),
+        )
+        combined = HierarchicalRegressionParameters((;
+            rewards=CombinedRegressions(
+                [with_noise, with_submodel];
+                transformation=DistributionFamily(
+                    (outcomes, sd) -> MvNormal(outcomes, sd^2 * I),
+                    (; outcomes=RegressionOutcome(), sd=Exponential(1)),
+                ),
+            ),
+        ))
+        model = prepared_turing_model(combined, sessions_info)
+        values_of_first = [0.4, 0.1, 0.3]
+        deviation_z = [0.5, -1.0, 0.2]
+        values_of_second = 0.2 .+ 0.8 .* deviation_z
+        sampled = [1.0 0.5 0.2; 0.3 -0.4 0.6]
+        given = Dict(
+            @varname(rewards.regressions[1].coef) => coefficients_of_age,
+            @varname(rewards.regressions[1].family) => (; sd=0.5),
+            @varname(rewards.regressions[1].sessions) => values_of_first,
+            @varname(rewards.regressions[2].coef) => coefficients_of_intercept,
+            @varname(rewards.regressions[2].submodel.sd) => 0.8,
+            @varname(rewards.regressions[2].submodel.deviation_z) => deviation_z,
+            @varname(rewards.family) => (; sd=0.3),
+            @varname(rewards.sessions) => sampled,
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        #Each session gets the vector that is sampled around the values of the two regressions
+        @test returned(model, given).cognitive_parameters.rewards ==
+            [sampled[:, session] for session in 1:3]
+        @test logjoint(model, given) ≈
+            log_prior_of_coefficients +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(values_of_age, 0.5), values_of_first)) +
+              logpdf(Exponential(1), 0.8) +
+              sum(logpdf.(Normal(), deviation_z)) +
+              logpdf(Exponential(1), 0.3) +
+              sum(
+                  logpdf(
+                      MvNormal(
+                          [values_of_first[session], values_of_second[session]], 0.3^2 * I
+                      ),
+                      sampled[:, session],
+                  ) for session in 1:3
+              )
+    end
+
+    @testset "Regressions in a matrix give each session a matrix, which the transformation takes, and are named by their row and column" begin
+        #The probabilities of moving from each of two states to each, with a softmax over each row, and a matrix without a transformation
+        softmax_rows(outcomes) =
+            stack(map(row -> exp.(row) ./ sum(exp.(row)), eachrow(outcomes)); dims=1)
+        combined = HierarchicalRegressionParameters((;
+            transitions=CombinedRegressions(
+                [of_age of_intercept; of_intercept of_age]; transformation=softmax_rows
+            ),
+            weights=[of_age of_intercept],
+        ))
+        model = prepared_turing_model(combined, sessions_info)
+        given = Dict(
+            @varname(transitions.regressions[1, 1].coef) => coefficients_of_age,
+            @varname(transitions.regressions[2, 1].coef) => coefficients_of_intercept,
+            @varname(transitions.regressions[1, 2].coef) => coefficients_of_intercept,
+            @varname(transitions.regressions[2, 2].coef) => coefficients_of_age,
+            @varname(weights.regressions[1, 1].coef) => coefficients_of_age,
+            @varname(weights.regressions[1, 2].coef) => coefficients_of_intercept,
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        #Each regression applies the transformation of its own first
+        parameters = returned(model, given).cognitive_parameters
+        @test parameters.weights ≈ [[value value_of_intercept] for value in values_of_age]
+        @test parameters.weights isa Vector{Matrix{Float64}}
+        @test parameters.transitions ≈ [
+            softmax_rows([value value_of_intercept; value_of_intercept value]) for
+            value in values_of_age
+        ]
+        @test logjoint(model, given) ≈ 3 * log_prior_of_coefficients
     end
 
     @testset "A RegressionSubmodel takes a vector with the values of each session" begin
@@ -1642,13 +1731,13 @@ end
             @varname(bias.coef) => (; intercept=0.1),
             @varname(bias.participant.intercept.sd) => 0.5,
             @varname(bias.participant.intercept.deviation_z) => standard_normals[1, :],
-            @varname(rewards[1].coef) => (; intercept=0.2),
-            @varname(rewards[1].participant.intercept.sd) => 1.5,
-            @varname(rewards[1].participant.intercept.deviation_z) =>
+            @varname(rewards.regressions[1].coef) => (; intercept=0.2),
+            @varname(rewards.regressions[1].participant.intercept.sd) => 1.5,
+            @varname(rewards.regressions[1].participant.intercept.deviation_z) =>
                 standard_normals[2, :],
-            @varname(rewards[2].coef) => (; intercept=0.3),
-            @varname(rewards[2].participant.intercept.sd) => 2.5,
-            @varname(rewards[2].participant.intercept.deviation_z) =>
+            @varname(rewards.regressions[2].coef) => (; intercept=0.3),
+            @varname(rewards.regressions[2].participant.intercept.sd) => 2.5,
+            @varname(rewards.regressions[2].participant.intercept.deviation_z) =>
                 standard_normals[3, :],
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
@@ -1713,6 +1802,7 @@ function reports_along_log_density(model)
 end
 
 @testset "The compiler follows the Turing.jl model of each kind of parameter model" begin
+    extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     sessions_info = sessions_for_test(
         WithDefaultParameters(DistributionsJl()),
         REGRESSION_FULL_TABLE;
@@ -1790,6 +1880,20 @@ end
             regressions_of_participants(;
                 correlation_priors=(; participant=LKJCholeskyPrior(2.0))
             ),
+        #As many regressions with correlated varying effects as the models of the correlated effects have a statement for each of
+        "HierarchicalRegressionParameters with as many correlated regressions as are written out" =>
+            HierarchicalRegressionParameters(
+                (;
+                    learning_rates=fill(
+                        ParameterRegression(
+                            Intercept(Normal(0, 1)),
+                            VaryingEffects(:participant, Intercept(Exponential(1))),
+                        ),
+                        extension.MOST_CORRELATED_WRITTEN_OUT,
+                    ),
+                );
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            ),
         #Several combinations, of every form and with every kind of transformation, whose regressions have correlated varying effects
         "HierarchicalRegressionParameters with combined regressions" =>
             HierarchicalRegressionParameters(
@@ -1816,6 +1920,9 @@ end
                     from_submodel=CombinedRegressions(
                         fill(ParameterRegression(Intercept(Normal(0, 1))), 2);
                         transformation=RegressionSubmodel(correlated_around_outcomes),
+                    ),
+                    from_matrix=CombinedRegressions(
+                        fill(regression_of_learning_rate, 2, 2); transformation=sum
                     ),
                     on_its_own=regression_of_learning_rate,
                 );

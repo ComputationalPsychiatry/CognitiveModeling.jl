@@ -130,8 +130,9 @@ end
 Return `model`, the Turing.jl model of a regression, as a submodel whose variables are
 named under its place among the parameters, `place`, as
 [`CognitiveModeling.places_of_regressions`](@ref) gives it, and return that name, a
-`VarName` such as `bias`, `bias.mean`, `expected_rewards[2]` or `strategy.regressions[2]`.
-Used by [`submodel_of_parameter`](@ref) and [`turing_correlation_block`](@ref).
+`VarName` such as `bias`, `bias.mean`, `expected_rewards.regressions[2]` or
+`transition_probabilities.regressions[2, 1]`. Used by [`submodel_of_parameter`](@ref) and
+[`turing_correlation_block`](@ref).
 """
 function submodel_under_place(model, place::Tuple)
     return to_submodel(prefix(model, variable_name_of_place(place)), false)
@@ -140,13 +141,10 @@ variable_name_of_place(::Tuple{Val{name}}) where {name} = VarName{name}()
 function variable_name_of_place(::Tuple{Val{name},Val{part}}) where {name,part}
     return VarName{name}(Property{part}(Iden()))
 end
-function variable_name_of_place(place::Tuple{Val{name},Integer}) where {name}
-    return VarName{name}(Index((last(place),), (;), Iden()))
-end
 function variable_name_of_place(
-    place::Tuple{Val{name},Val{group},Integer}
+    place::Tuple{Val{name},Val{group},Tuple{Vararg{Int}}}
 ) where {name,group}
-    return VarName{name}(Property{group}(Index((last(place),), (;), Iden())))
+    return VarName{name}(Property{group}(Index(last(place), (;), Iden())))
 end
 
 """
@@ -929,7 +927,7 @@ of one name, and of coefficients of one regression, for which
 [`turing_standard_normals_of_regressions`](@ref) and
 `turing_standard_normals_of_coefficients` have a method with a statement for each.
 """
-const MOST_CORRELATED_WRITTEN_OUT = 8
+const MOST_CORRELATED_WRITTEN_OUT = 16
 
 #A Turing.jl model which calls itself, as the three above do for what comes after the first, hides the types of what it returns from the compiler. The regressions, which take the correlated values, were then called without their types known, on every evaluation. So the three have a method for each number up to MOST_CORRELATED_WRITTEN_OUT, made here, in which each name, each regression and each coefficient has a statement of its own
 for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT

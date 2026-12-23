@@ -125,7 +125,15 @@ sessions_info = MultipleSessionsInfo(
 # treatment here, and varies between the participants beyond that, and the inverse
 # temperature is the same in every session. `transformation` maps the outcome of a
 # regression, the sum of its effects on a session, to the values that the parameter can
-# have:
+# have.
+#
+# The `~` of a formula doesn't mean that the learning rate is sampled around its outcome, as
+# the data are around the predictions of a regression of data. The learning rate of a session
+# is the logistic of its outcome itself, as if drawn from a distribution with all of its mass
+# there, a Dirac delta. So the learning rates differ beyond the age and the treatment only by
+# the varying intercepts of the participants, who have one session each here, as the
+# residuals of a regression of data do. A [`DistributionFamily`](@ref), below, is the other
+# way:
 
 parameters_model = HierarchicalRegressionParameters(
     ParameterRegression(
@@ -242,8 +250,9 @@ starting_rewards = CombinedRegressions(
     ),
 );
 
-# The variables of the regressions are numbered then, as in `starting_rewards[1].coef`.
-# Turing.jl warns that it creates a growable array for them, which does no harm here.
+# The variables of each regression are under `regressions` and its number then, as in
+# `starting_rewards.regressions[1].coef`. Turing.jl warns that it creates a growable array
+# for them, which does no harm here.
 #
 # A `transformation` of the combination takes the values of a session together. With a
 # softmax, regressions give the probabilities of several options, such as of each model in a
@@ -257,6 +266,17 @@ selection_probabilities = CombinedRegressions(
 
 # With `DistributionFamily(outcomes -> Categorical(softmax([0.0; outcomes])))`, the same
 # regressions give a discrete parameter, which of the three options a session uses.
+#
+# Regressions in a matrix, or in an array of more dimensions, give each session an array of
+# the same size, which the transformation takes. Here they give the probabilities of moving
+# from each of two states to each, with a softmax over each row. The variables of each
+# regression are under its row and column, as in
+# `transition_probabilities.regressions[2, 1].coef`:
+
+transition_probabilities = CombinedRegressions(
+    fill(ParameterRegression(@formula(transition_probabilities ~ 1 + age)), 2, 2);
+    transformation=outcomes -> stack(softmax.(eachrow(outcomes)); dims=1),
+);
 
 # ### A distributional regression
 #
@@ -340,12 +360,11 @@ correlated_rewards = CombinedRegressions(
 # |:---|:---|
 # | one | `bias.coef` |
 # | several in a `NamedTuple`, such as `mean` and `sd` | `bias.mean.coef` |
-# | several in a vector or a `Tuple` | `bias[1].coef` |
-# | the same, with a `DistributionFamily` or a `RegressionSubmodel` | `bias.regressions[1].coef` |
+# | several in a vector or a `Tuple` | `bias.regressions[1].coef` |
+# | several in a matrix | `bias.regressions[2, 1].coef` |
 #
 # Varying effects are under their name, such as `bias.participant.intercept.sd`. With a
 # [`DistributionFamily`](@ref), the values of the sessions are `bias.sessions`, and the
 # other parameters of the distribution are under `bias.family`. The variables of a
-# [`RegressionSubmodel`](@ref) are under `bias.submodel`. One name can't have variables with
-# numbers beside variables with names, so with these two the numbers are under
-# `regressions`.
+# [`RegressionSubmodel`](@ref) are under `bias.submodel`. Those of a regression's own
+# transformation are under its name or its number, as in `bias.regressions[1].sessions`.
