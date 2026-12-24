@@ -41,7 +41,7 @@ end
         @test deconditioned.f === imputing.f
         @test all(
             session -> all(==(SimulatedMissingValue()), session.actions.choice),
-            deconditioned.args.sessions_info.sessions,
+            deconditioned.args.prepared_full_model.sessions_info.sessions,
         )
         prior_predictions = @test_logs match_mode = :any sample(
             Xoshiro(1), deconditioned, Prior(), 5; progress=false
@@ -74,11 +74,11 @@ end
             keys(Turing.DynamicPPL.conditioned(deconditioned))
         @test all(
             session -> all(==(SimulatedMissingValue()), session.actions.choice),
-            deconditioned.args.sessions_info.sessions,
+            deconditioned.args.prepared_full_model.sessions_info.sessions,
         )
         unconditioned = decondition(conditioned)
         @test isempty(keys(Turing.DynamicPPL.conditioned(unconditioned)))
-        @test unconditioned.args.sessions_info === imputing.args.sessions_info
+        @test unconditioned.args.prepared_full_model === imputing.args.prepared_full_model
     end
 
     @testset "Turing.jl's condition conditions a variable within the deconditioned sessions, such as a simulated choice" begin

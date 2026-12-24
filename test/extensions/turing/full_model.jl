@@ -34,6 +34,19 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
     )
 end
 
+#A parameter model of its own which reads a column of the sessions' table while the full model runs, where it has none
+struct ReadsColumnWhileRunning <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    parameters_model::ReadsColumnWhileRunning, sessions_info::MultipleSessionsInfo
+)
+    rewards = CognitiveModeling.session_column_values(sessions_info, :reward)
+    learning_rate ~ Beta(2, 2)
+    return ParametersModelOutput((;
+        learning_rate=fill(learning_rate, length(rewards)),
+        inverse_temperature=fill(1.0, length(rewards)),
+    ))
+end
+
 #A downstream model of its own: a measurement around the mean that the parameter model computed beside the parameters
 struct MeasuredMean{T} <: AbstractDownstreamModel
     measurement::T
@@ -723,7 +736,7 @@ end
         )
         returned_value = returned(model, given)
         received = returned_value.downstream_values
-        @test received.sessions_info === model.args.sessions_info
+        @test received.sessions_info === model.args.prepared_full_model.sessions_info
         @test received.parameters_model_output isa ParametersModelOutput
         @test received.parameters_model_output.cognitive_parameters ==
             (; learning_rate=fill(0.3, 3), inverse_temperature=[1.0, 2.0, 3.0])
@@ -742,6 +755,35 @@ end
         )
         @test returned(without_more, given).downstream_values.parameters_model_output.additional_output ===
             (;)
+    end
+
+    @testset "The full model takes its prepared parts as one argument, and runs its sessions without their table" begin
+        sessions_info = sessions_for_test(; impute_missing_actions=false)
+        model = full_model(
+            TuringBackend(), sessions_info, IndependentParameters(FULL_PRIORS)
+        )
+        @test keys(model.args) == (:prepared_full_model,)
+        @test keys(model.defaults) == (:parallelization,)
+        prepared_full_model = model.args.prepared_full_model
+        @test prepared_full_model isa CognitiveModeling.PreparedFullModel
+        @test prepared_full_model.sessions_info.table === CognitiveModeling.LeftOutTable()
+        @test prepared_full_model.unprepared_parameters_model ==
+            IndependentParameters(FULL_PRIORS)
+        #The sessions that were given keep their table
+        @test sessions_info.table === FULL_TABLE
+        #turing_full_model takes what prepare_full_model returns, and gives the same model
+        by_hand = turing_full_model(
+            CognitiveModeling.prepare_full_model(
+                sessions_info, IndependentParameters(FULL_PRIORS)
+            ),
+        )
+        draw = rand(Xoshiro(1), model)
+        @test logjoint(by_hand, draw) == logjoint(model, draw)
+        #A parameter model that reads a column while the full model runs is told where to read it
+        reading = full_model(TuringBackend(), sessions_info, ReadsColumnWhileRunning())
+        @test_throws "The sessions of a full model come without their table while the model runs, so they have no column reward. A parameter model or a downstream model reads the columns it needs once, when the full model is prepared, in a method of CognitiveModeling.prepare_parameters_model or CognitiveModeling.prepare_downstream_model, and keeps their values." rand(
+            Xoshiro(1), reading
+        )
     end
 
     @testset "A parameter model returns a ParametersModelOutput, with a value of each parameter for every session" begin
@@ -1703,7 +1745,10 @@ end
             IdenticalParameters((; environment__mean_reward=Normal())),
         ),
     )
-    @test all(session -> session.includes_environment, model.args.sessions_info.sessions)
+    @test all(
+        session -> session.includes_environment,
+        model.args.prepared_full_model.sessions_info.sessions,
+    )
     saving = extension.with_session_info(
         model,
         info -> MultipleSessionsInfo(
@@ -1712,7 +1757,10 @@ end
         ),
         "sampled_session_trajectories",
     )
-    @test all(session -> session.includes_environment, saving.args.sessions_info.sessions)
+    @test all(
+        session -> session.includes_environment,
+        saving.args.prepared_full_model.sessions_info.sessions,
+    )
 end
 
 @testset "session_model and multiple_sessions_model make the Turing.jl models with TuringBackend()" begin

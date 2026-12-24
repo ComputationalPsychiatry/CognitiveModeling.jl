@@ -65,12 +65,23 @@ end
 
 Return the values of `column` in the table that the sessions in `sessions_info` were split
 from, as one vector for each session, of its rows in the table. It is an error when the
-sessions were given already prepared, without a table, and when the table has no such
-column. Useful for a parameter model that reads a column, such as one to group the sessions
-by, or the covariate of a regression. Used by [`read_one_value_of_each_session`](@ref).
+sessions were given already prepared, without a table, when the table has no such column,
+and for the sessions that a full model runs, which come without their table. Useful for a
+parameter model or a downstream model that reads a column, such as one to group the
+sessions by, or the covariate of a regression, in its method of
+[`CognitiveModeling.prepare_parameters_model`](@ref) or
+[`CognitiveModeling.prepare_downstream_model`](@ref). Used by
+[`read_one_value_of_each_session`](@ref).
 """
 function session_column_values(sessions_info::MultipleSessionsInfo, column::Symbol)
     table = sessions_info.table
+    if table isa LeftOutTable
+        throw(
+            ArgumentError(
+                "The sessions of a full model come without their table while the model runs, so they have no column $column. A parameter model or a downstream model reads the columns it needs once, when the full model is prepared, in a method of CognitiveModeling.prepare_parameters_model or CognitiveModeling.prepare_downstream_model, and keeps their values.",
+            ),
+        )
+    end
     if table === nothing
         throw(
             ArgumentError(

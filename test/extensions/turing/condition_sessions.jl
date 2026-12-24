@@ -72,7 +72,8 @@ end
         conditioned = condition_sessions(deconditioned, simulated_choices)
         @test conditioned.f === deconditioned.f
         for (i, n_timesteps) in enumerate((1, 2, 5))
-            @test conditioned.args.sessions_info.sessions[i].actions.choice == [
+            @test conditioned.args.prepared_full_model.sessions_info.sessions[i].actions.choice ==
+                [
                 draw[@varname(simulated_sessions[i].timesteps[t].choice.simulated)] for
                 t in 1:n_timesteps
             ]
@@ -83,8 +84,9 @@ end
         @test issetequal(Turing.FlexiChains.parameters(draws), parameter_names)
         #Their data isn't simulated any more, so the sessions are named as those of a fit again
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
-        @test extension.name_of_session(conditioned.args.sessions_info, 2) ==
-            @varname(sessions[2])
+        @test extension.name_of_session(
+            conditioned.args.prepared_full_model.sessions_info, 2
+        ) == @varname(sessions[2])
     end
 
     @testset "It gives the same log joint as Turing.jl's condition on the same variables" begin
@@ -130,7 +132,7 @@ end
             t in 1:2
         )
         conditioned = condition_sessions(deconditioned, values_of_second_session)
-        sessions = conditioned.args.sessions_info.sessions
+        sessions = conditioned.args.prepared_full_model.sessions_info.sessions
         @test all(==(SimulatedMissingValue()), sessions[1].actions.choice)
         @test all(==(SimulatedMissingValue()), sessions[3].actions.choice)
         @test sessions[2].actions.choice == [
@@ -162,7 +164,7 @@ end
         conditioned = condition_sessions(
             imputing, Dict(@varname(sessions[3].timesteps[5].choice.imputed) => true)
         )
-        sessions = conditioned.args.sessions_info.sessions
+        sessions = conditioned.args.prepared_full_model.sessions_info.sessions
         @test sessions[3].actions.choice[5] === true
         @test sessions[2].actions.choice[2] === ImputedMissingValue()
     end
@@ -178,7 +180,7 @@ end
             draw_with_environment, [@varname(simulated_sessions)]
         )
         conditioned = condition_sessions(deconditioned_with_environment, simulated_data)
-        sessions = conditioned.args.sessions_info.sessions
+        sessions = conditioned.args.prepared_full_model.sessions_info.sessions
         @test sessions[3].observations.reward == [
             draw_with_environment[@varname(
                 simulated_sessions[3].timesteps[t].environment.reward.simulated
@@ -212,7 +214,7 @@ end
             !any(t -> startswith(string(name), "simulated_sessions[3].timesteps[$t]."), 3:4)
         )
         conditioned = condition_sessions(deconditioned_with_environment, stopped_early)
-        cut_sessions = conditioned.args.sessions_info
+        cut_sessions = conditioned.args.prepared_full_model.sessions_info
         #S3 has the two timesteps with values, and the others every timestep
         @test map(session -> session.n_timesteps, cut_sessions.sessions) == [3, 2, 2]
         @test cut_sessions.sessions[3].actions.choice == [
@@ -225,10 +227,36 @@ end
                 simulated_sessions[3].timesteps[t].environment.reward.simulated
             )] for t in 1:2
         ]
-        #Its rows in the table are those of the timesteps it has left
-        deconditioned_rows = deconditioned_with_environment.args.sessions_info.session_rows
-        @test cut_sessions.session_rows ==
-            [deconditioned_rows[1], deconditioned_rows[2], deconditioned_rows[3][1:2]]
+        #The sessions of a full model come without their table, so they have no rows in it
+        @test cut_sessions.table === CognitiveModeling.LeftOutTable()
+        @test cut_sessions.session_rows === nothing
+        #A model of several sessions keeps the table of the sessions it was given, and the rows of a session in it are
+        #those of the timesteps it has left: the same sessions with given parameters, where S3 stopped after two timesteps
+        sessions_with_environment = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            TWO_MISSING_REWARDS_TABLE;
+            environment=RewardsAroundMean(),
+            impute_missing_actions=false,
+        )
+        several = decondition_sessions(
+            multiple_sessions_model(
+                TuringBackend(),
+                sessions_with_environment,
+                (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0]),
+                (; mean_reward=fill(0.6, 3)),
+            ),
+        )
+        draw_of_several = @test_logs match_mode = :any rand(Xoshiro(4), several)
+        several_stopped_early = Dict(
+            name => draw_of_several[name] for name in keys(draw_of_several) if
+            !any(t -> startswith(string(name), "simulated_sessions[3].timesteps[$t]."), 3:4)
+        )
+        cut_several = condition_sessions(several, several_stopped_early).args.sessions_info
+        rows_before = several.args.sessions_info.session_rows
+        @test cut_several.table === TWO_MISSING_REWARDS_TABLE
+        @test map(session -> session.n_timesteps, cut_several.sessions) == [3, 2, 2]
+        @test cut_several.session_rows ==
+            [rows_before[1], rows_before[2], rows_before[3][1:2]]
         #So nothing within the sessions is left to sample, and their data continues to their last timestep
         @test issetequal(keys(rand(Xoshiro(5), conditioned)), parameter_names)
         @test cut_sessions.sessions[3].n_timesteps == 2 &&
@@ -242,7 +270,7 @@ end
         )
         with_late_choice = condition_sessions(
             deconditioned_with_environment, only_a_late_choice
-        ).args.sessions_info.sessions[3]
+        ).args.prepared_full_model.sessions_info.sessions[3]
         @test with_late_choice.n_timesteps == 3
         @test with_late_choice.actions.choice[1:2] == fill(SimulatedMissingValue(), 2)
         #The sizes of the timesteps are cut with the data
@@ -347,10 +375,17 @@ end
         from_dict = condition_sessions(
             deconditioned, Dict(first_choice => true, third_choice => false)
         )
-        @test from_pairs.args.sessions_info.sessions[1].actions.choice == [true]
+        @test from_pairs.args.prepared_full_model.sessions_info.sessions[1].actions.choice ==
+            [true]
         @test isequal(
-            map(session -> session.actions, from_pairs.args.sessions_info.sessions),
-            map(session -> session.actions, from_dict.args.sessions_info.sessions),
+            map(
+                session -> session.actions,
+                from_pairs.args.prepared_full_model.sessions_info.sessions,
+            ),
+            map(
+                session -> session.actions,
+                from_dict.args.prepared_full_model.sessions_info.sessions,
+            ),
         )
         #A table with the simulated choices, read as the sessions were read, gives the same log joint as the values
         simulated_table = (;
@@ -411,8 +446,8 @@ end
                 parameters_model,
             )
         end
-        regression_of(model) = model.args.prepared_parameters_model.parts[1]
-        groups_of(model) = model.args.prepared_parameters_model.parts[2].groups
+        regression_of(model) = model.args.prepared_full_model.parameters_model.parts[1]
+        groups_of(model) = model.args.prepared_full_model.parameters_model.parts[2].groups
         model = made_with(REGRESSION_FULL_TABLE)
 
         #Another table of the same sessions, with other ages, with S3 in the other group, and with other choices
@@ -433,6 +468,9 @@ end
         @test groups_of(conditioned).inverse_temperature.group_of_each_session == [1, 2, 2]
         draw = rand(Xoshiro(1), from_other_table)
         @test logjoint(conditioned, draw) ≈ logjoint(from_other_table, draw)
+        #The other table was read when the two models were prepared again, and isn't kept with the sessions either
+        @test conditioned.args.prepared_full_model.sessions_info.table ===
+            CognitiveModeling.LeftOutTable()
 
         #The model keeps those it was made with
         @test regression_of(model).designs.learning_rate.design_columns.age ==
@@ -440,8 +478,8 @@ end
         @test groups_of(model).inverse_temperature.group_of_each_session == [1, 2, 1]
 
         #The copy keeps the parameter model as it was before it was prepared, so it takes the first table again
-        @test conditioned.defaults.unprepared_parameters_model ===
-            model.defaults.unprepared_parameters_model
+        @test conditioned.args.prepared_full_model.unprepared_parameters_model ===
+            model.args.prepared_full_model.unprepared_parameters_model
         back_again = condition_sessions(conditioned, REGRESSION_FULL_TABLE)
         own_draw = rand(Xoshiro(2), model)
         @test logjoint(back_again, own_draw) ≈ logjoint(model, own_draw)
@@ -474,13 +512,15 @@ end
         model = @test_logs (
             :warn, r"^The downstream model, a RegressesOnStateAndAge, reads trajectories"
         ) made_with(REGRESSION_FULL_TABLE)
-        @test first(model.args.sessions_info.sessions).save_cognitive_trajectories ===
+        @test first(model.args.prepared_full_model.sessions_info.sessions).save_cognitive_trajectories ===
             SaveTrajectories(; states=:expected_reward, save_initial_timestep=false)
 
         #The model has the downstream model prepared with the ages of the table, and as it was before too
-        @test model.defaults.prepared_downstream_model isa PreparedRegressionOnStateAndAge
-        @test model.defaults.prepared_downstream_model.ages == [20.0, 30.0, 40.0]
-        @test model.defaults.unprepared_downstream_model === downstream_model
+        @test model.args.prepared_full_model.downstream_model isa
+            PreparedRegressionOnStateAndAge
+        @test model.args.prepared_full_model.downstream_model.ages == [20.0, 30.0, 40.0]
+        @test model.args.prepared_full_model.unprepared_downstream_model ===
+            downstream_model
         draw = rand(Xoshiro(1), model)
         @test isfinite(logjoint(model, draw))
 
@@ -489,8 +529,9 @@ end
             REGRESSION_FULL_TABLE, (; age=[25, 25, 25, 50, 50, 35, 35, 35, 35])
         )
         conditioned = condition_sessions(model, other_table)
-        @test conditioned.defaults.prepared_downstream_model.ages == [25.0, 50.0, 35.0]
-        @test model.defaults.prepared_downstream_model.ages == [20.0, 30.0, 40.0]
+        @test conditioned.args.prepared_full_model.downstream_model.ages ==
+            [25.0, 50.0, 35.0]
+        @test model.args.prepared_full_model.downstream_model.ages == [20.0, 30.0, 40.0]
         from_other_table = @test_logs (:warn, r"^The downstream model") made_with(
             other_table
         )
@@ -500,8 +541,9 @@ end
         #The functions that read a fit leave the downstream model out, as it was before it was prepared too
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
         left_out = extension.without_downstream_model(model)
-        @test left_out.defaults.prepared_downstream_model === NoDownstreamModel()
-        @test left_out.defaults.unprepared_downstream_model === NoDownstreamModel()
+        @test left_out.args.prepared_full_model.downstream_model === NoDownstreamModel()
+        @test left_out.args.prepared_full_model.unprepared_downstream_model ===
+            NoDownstreamModel()
         chain = sample(Xoshiro(2), model, Prior(), 3; progress=false)
         trajectories = sampled_session_trajectories(
             model,

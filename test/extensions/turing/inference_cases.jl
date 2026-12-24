@@ -132,7 +132,7 @@ end
             returned_values.parameters_model_output.cognitive_parameters,
             returned_values.parameters_model_output.environment_parameters,
             values;
-            sessions_info=model.args.sessions_info,
+            sessions_info=model.args.prepared_full_model.sessions_info,
         )
 
         #Draws from the prior, read as a fit is

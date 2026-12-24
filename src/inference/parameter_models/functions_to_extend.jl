@@ -52,16 +52,19 @@ estimates_parameters(parameters_model) = true
 
 Return `parameters_model` prepared for the sessions in `sessions_info`, with what doesn't
 change between the evaluations of an inference backend's model worked out once, before the
-model is made. A [`SessionwiseFixedParameters`](@ref) has the values of every session looked
-up, a [`HierarchicalGroupedParameters`](@ref) has the group of every session found, a
-[`HierarchicalRegressionParameters`](@ref) has the design of every regression built, and a
-[`CompositeParameters`](@ref) has each of its parts prepared. Used by
-[`prepare_full_model`](@ref).
+model is made, such as the columns that it reads from the table of the sessions, with
+[`CognitiveModeling.session_column_values`](@ref). A [`SessionwiseFixedParameters`](@ref)
+has the values of every session looked up, a [`HierarchicalGroupedParameters`](@ref) has the
+group of every session found, a [`HierarchicalRegressionParameters`](@ref) has the design of
+every regression built, and a [`CompositeParameters`](@ref) has each of its parts prepared.
+Used by [`prepare_full_model`](@ref), and when the sessions of a full model get another
+table, by [`prepare_parameters_model_again`](@ref).
 
 # Implementation
 A parameter model of one's own can add a method of this function, which returns a parameter
-model that the inference backends have methods for. The default returns `parameters_model`
-as it is.
+model that the inference backends have methods for. A full model runs its sessions without
+their table, so a parameter model that reads a column reads it here, and keeps its values.
+The default returns `parameters_model` as it is.
 """
 function prepare_parameters_model(
     parameters_model::AbstractParametersModel, sessions_info::MultipleSessionsInfo

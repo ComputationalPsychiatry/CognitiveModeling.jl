@@ -1,9 +1,11 @@
 # Utility functions for preparing full models
 
 What runs outside an inference backend's model to prepare the parts of a full model once,
-before the model is made: the parameter models with what they read of the sessions. The
-sessions themselves are prepared as the page [Preparing models](preparing_models.md)
-describes.
+before the model is made: the parameter model and the downstream model with what they read
+of the sessions and of their table, which the full model then runs without. The functions
+that copy the prepared parts with other sessions, without the downstream model, or for the
+sessions of another table are here too. The sessions themselves are prepared as the page
+[Preparing models](preparing_models.md) describes.
 
 ```@index
 Pages = ["preparing_full_models.md"]

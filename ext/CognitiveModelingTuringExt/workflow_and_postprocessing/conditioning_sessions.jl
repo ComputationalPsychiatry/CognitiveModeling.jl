@@ -69,49 +69,21 @@ function CognitiveModeling.condition_sessions(
     return condition_sessions(model, Dict{VarName,Any}(pairs...))
 end
 
-#The data of several sessions in a table, read as the sessions were read from theirs. The parameter model and the downstream model of a full model read their predictors and the groups of the sessions from the sessions' own table, so they are prepared again for this one
+#The data of several sessions in a table, read as the sessions were read from theirs. The parameter model and the downstream model of a full model read their predictors, and the groups of the sessions, from the table when they are prepared, so they are prepared again for this one, from the two models that the full model keeps as they were before
 function CognitiveModeling.condition_sessions(model::DynamicPPL.Model, table)
     check_takes_data_of(model, :several, "condition_sessions(model, table)")
-    return with_models_prepared_again(
-        with_session_info(
-            model, info -> condition_sessions(info, table), "condition_sessions"
-        ),
-    )
-end
-
-"""
-    with_models_prepared_again(model)
-
-Return a copy of `model`, a Turing.jl model made by `turing_full_model` whose sessions were
-read from another table than those it was made with, whose parameter model and downstream
-model are prepared for its sessions again, with
-[`CognitiveModeling.prepare_parameters_model_again`](@ref) and
-[`CognitiveModeling.prepare_downstream_model_again`](@ref), from the two models that it
-keeps as they were before they were prepared. Everything else stays as it is, also whether
-the model is marked thread-safe. A model made by `turing_multiple_behavioral_sessions`,
-which has neither, is returned as it is. Used by `condition_sessions` for a table.
-"""
-function with_models_prepared_again(
-    model::DynamicPPL.Model{F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
-) where {F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
-    model.f === CognitiveModeling.turing_full_model || return model
-    args = model.args
-    defaults = model.defaults
-    prepared_parameters_model = prepare_parameters_model_again(
-        defaults.unprepared_parameters_model,
-        args.prepared_parameters_model,
-        args.sessions_info,
-    )
-    prepared_downstream_model = prepare_downstream_model_again(
-        defaults.unprepared_downstream_model,
-        defaults.prepared_downstream_model,
-        args.sessions_info,
-    )
-    return DynamicPPL.Model{Threaded,missings}(
-        model.f,
-        merge(args, (; prepared_parameters_model)),
-        merge(defaults, (; prepared_downstream_model)),
-        model.context,
+    if model.f === CognitiveModeling.turing_full_model
+        prepared_full_model = model.args.prepared_full_model::PreparedFullModel
+        return with_prepared_full_model(
+            model,
+            prepare_full_model_again(
+                prepared_full_model,
+                condition_sessions(prepared_full_model.sessions_info, table),
+            ),
+        )
+    end
+    return with_session_info(
+        model, info -> condition_sessions(info, table), "condition_sessions"
     )
 end
 
