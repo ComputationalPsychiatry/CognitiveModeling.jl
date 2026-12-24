@@ -221,7 +221,10 @@ in the same way. Used by `get_attribute_names`.
 function check_submodels(model::AbstractSubmodel)
     check_submodel_fields(model, submodel_fields(model))
     submodels_of_model = submodels(model)
-    check_submodel_names(model, attribute_names(model), submodels_of_model)
+
+    #The model's own names, checked to be a ModelAttributes, so that names of another type are an informative error here too
+    own_names = check_type_attribute_names(attribute_names(model), model)
+    check_submodel_names(model, own_names, submodels_of_model)
     foreach(check_submodels, values(submodels_of_model))
     check_unique_flat_parameter_names(model, model_layout(model))
     check_unique_attribute_names(collected_attribute_names(model_layout(model)))

@@ -19,6 +19,16 @@ end
             CognitiveModeling.attribute_names(ReturnsNamedTupleOfNames()),
             ReturnsNamedTupleOfNames(),
         )
+        #The checks of a model, which run first when it is instantiated or simulated, say the same
+        @test_throws "The attribute_names method of a cognitive model of type ReturnsNamedTupleOfNames must return a ModelAttributes" CognitiveModeling.check_model(
+            ReturnsNamedTupleOfNames()
+        )
+        @test_throws "must return a ModelAttributes" InstantiatedModel(
+            ReturnsNamedTupleOfNames(), (; noise=1.0)
+        )
+        @test_throws "must return a ModelAttributes" CognitiveModeling.get_attribute_names(
+            ReturnsNamedTupleOfNames()
+        )
         @test_throws "The attribute_names method of an environment model of type EnvironmentReturnsNamedTupleOfNames must return a ModelAttributes" repr(
             "text/plain", EnvironmentReturnsNamedTupleOfNames()
         )
