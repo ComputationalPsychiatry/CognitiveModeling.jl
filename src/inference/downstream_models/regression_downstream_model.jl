@@ -13,44 +13,50 @@ const NAME_OF_REGRESSION_DOWNSTREAM_MODEL = "RegressionDownstreamModel"
     RegressionDownstreamModel(regressions...; <keyword arguments>)
     RegressionDownstreamModel(regressions::NamedTuple; <keyword arguments>)
 
-A downstream model which regresses measurements in the data on what the sessions did: each
+A downstream model which regresses measurements in the data on what the sessions did. Each
 [`Regression`](@ref CognitiveModeling.Regression) gives the distribution of one
 measurement, with a row for each timestep of each session, or, for those given as
-`per_session`, with a row for each session. Its predictors are columns of
-the table that the sessions were split from, with the value of the timestep's row, and what
-the sessions give when the model runs: a state of the cognitive model after the timestep,
-an observation that it received or an action that it gave on it, or a parameter of the
-session. The regressions are fitted with the parameters of the sessions, in one model, so
-the uncertainty of what the cognitive model did is in their coefficients.
+`per_session`, with a row for each session. The regressions are fitted with the parameters
+of the sessions, in one model, so the uncertainty of what the cognitive model did is in
+their coefficients.
 
 A regression is written as for a [`HierarchicalRegressionParameters`](@ref), with terms or
-with a formula, and is named after its measurement: the name on the left of a formula, or
-its `name`, or the name it has in a `NamedTuple`. Its `transformation` is a
+with a formula, and is named after its measurement: the name on the left of a formula, its
+`name`, or the name that it has in a `NamedTuple`. Its `transformation` is a
 [`DistributionFamily`](@ref), which gives the distribution of the measurement from the
 outcome of the regression, as `DistributionFamily(Normal, (; mean = RegressionOutcome(),
 sd = Exponential(1)))` does for a normal distribution around the outcome. The measurement
-is the column of the table with the name of the regression, or the column that the family
-names as its `data`, or a vector that it has as its `data`, with a value for every row of
-the table that is a timestep of a session. A timestep without a measurement, where the
-column has one of the family's `missing_data_values`, by default `missing`, has no row in
-the regression, unless `impute_missing_data` is `true`.
+is the column of the table with the name of the regression, the column that the family
+names as its `data`, or a vector that it has as its `data`, with a value for every timestep
+of every session. A timestep without a measurement, where the column has one of the
+family's `missing_data_values`, by default `missing`, has no row in the regression, unless
+`impute_missing_data` is `true`.
 
-A predictor is named as the table names its column, or as the cognitive model names its
-state, observation, action or parameter. A [`ContinuousPredictor`](@ref) can be any of
-them, or what its function makes of several, as in `ContinuousPredictor((:reward,
-:expected_reward), Normal(0, 1); name = :surprise, preprocessing = (rewards,
-expected_rewards) -> abs.(rewards .- expected_rewards))`. A
-[`CategoricalPredictor`](@ref) of one column can be too, when the cognitive model
-gives the values that it can take, the possible values of its [`Domain`](@ref), as
-`state_domains` gives those of a state: they are its levels, in their order, since its
-values are only known when the model runs. The levels of [`VaryingEffects`](@ref) and their
-groups are read from columns of the table. The state of one of the models of a
-[`ModelSelection`](@ref) whose selected model the fit sums out can't be a predictor, since
-the fit weighs the models, where the regression would take that one to be selected. A regression
-needs a value of every predictor in every row that it has, unless
-`drop_missing_predictor_rows` is `true`. The sessions of the full model save the states, the
-observations and the actions that the regressions read, with a warning when they weren't
-made to.
+A predictor is a column of the table that the sessions were split from, with the value of
+the timestep's row, or what the sessions give when the model runs, named as the cognitive
+model names it: a state after the timestep, an observation that it received or an action
+that it gave on it, or a parameter of the session.
+- A [`ContinuousPredictor`](@ref) can be any of them, or what its function makes of
+  several, as in `ContinuousPredictor((:reward, :expected_reward), Normal(0, 1);
+  name = :surprise, preprocessing = (rewards, expected_rewards) ->
+  abs.(rewards .- expected_rewards))`.
+- A [`CategoricalPredictor`](@ref) of one column can be what the sessions give when the
+  cognitive model gives the values that it can take, the possible values of its
+  [`Domain`](@ref), as `state_domains` gives those of a state. They are its levels, in
+  their order.
+- The levels of [`VaryingEffects`](@ref) and their groups are read from columns of the
+  table.
+- The states of a submodel are under the name of the submodel, in a `NamedTuple`, which
+  the `preprocessing` of a predictor takes its part of, as in
+  `ContinuousPredictor(:perception, Normal(0, 1); name = :expected_reward,
+  preprocessing = states -> map(state -> state.expected_reward, states))`.
+- The state of one of the models of a [`ModelSelection`](@ref) whose selected model the
+  fit sums out can't be a predictor.
+
+A regression needs a value of every predictor in every row that it has, unless
+`drop_missing_predictor_rows` is `true`. The sessions of the full model save the states,
+the observations and the actions that the regressions read, with a warning when they
+weren't made to.
 
 The variables of each regression are named under its name, as those of the regression of a
 parameter are, and the full model has them under `downstream_model`, as in
@@ -625,8 +631,8 @@ end
                                        drop_missing_predictor_rows)
 
 Return those of `units_of_regression`, the units in `every_unit` that `regression`, the
-regression of the measurement `name` in a [`RegressionDownstreamModel`](@ref), can have a row
-for, which have a value of everything that the regression reads, as
+regression of the measurement `name` in a [`RegressionDownstreamModel`](@ref), can have a
+row for, which have a value of everything that the regression reads, as
 [`units_without_predictors`](@ref) finds the others. A unit without one is an error, which
 names what is missing, in how many units, and the first of them, unless
 `drop_missing_predictor_rows` is `true`: the units without one are then left out, with an
@@ -892,8 +898,8 @@ function check_same_levels_of_correlated_effects(
 
         #The levels of the model, and after them those that only another table has
         levels_of_regressions = map(regression_names) do regression_name
-            levels =
-                getproperty(getproperty(designs, regression_name).varying_effects, name).levels
+            varying_effects = getproperty(designs, regression_name).varying_effects
+            levels = getproperty(varying_effects, name).levels
             new_levels = levels.new_levels
             new_levels === nothing && return levels.level_symbol_names
             return vcat(levels.level_symbol_names, new_levels.level_symbol_names)

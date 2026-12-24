@@ -707,6 +707,57 @@ end
               sum(logpdf.(Normal.(means, 0.5), ratings))
     end
 
+    @testset "The state of a submodel is read through the state that has the submodel's name, with a preprocessing" begin
+        #The model with submodels has the expected reward in the state of its perception
+        sessions_with_submodels = sessions_for_test(
+            WithSubmodels(DistributionsJl()), RATING_TABLE
+        )
+        expected_reward_of(states) = map(state -> state.expected_reward, states)
+        model = @test_logs (:warn, r"^The downstream model") full_model(
+            TuringBackend(),
+            sessions_with_submodels,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(
+                        :perception,
+                        Normal(0, 2);
+                        name=:expected_reward,
+                        preprocessing=expected_reward_of,
+                    );
+                    name=:rating,
+                    transformation=normal_family,
+                ),
+            ),
+        )
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.rating.coef) =>
+                    (; intercept=0.1, expected_reward=1.5),
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+
+        #The regression is on the expected rewards that the sessions saved, beside the density of the model without it
+        saved = returned(model, values).saved_trajectories
+        means = [
+            0.1 + 1.5 * saved[session].states[timestep].perception.expected_reward for
+            (session, timestep) in zip(SESSION_OF_RATING, TIMESTEP_OF_RATING)
+        ]
+        without_downstream = full_model(
+            TuringBackend(), sessions_with_submodels, IndependentParameters(FULL_PRIORS)
+        )
+        @test logjoint(model, values) ≈
+            logjoint(without_downstream, session_values) +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), ratings))
+    end
+
     @testset "One that wasn't prepared is an error when its model is made" begin
         @test_throws "A RegressionDownstreamModel must be prepared for the sessions with CognitiveModeling.prepare_downstream_model(downstream_model, sessions_info) before turing_downstream_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_downstream_model(
             RegressionDownstreamModel(
