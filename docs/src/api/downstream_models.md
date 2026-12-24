@@ -4,7 +4,9 @@ A downstream model is the last part of a full model: it runs after the sessions,
 parameters that the parameter model gave them and the trajectories that they saved, and
 samples what depends on them, as on the page [Fitting](fitting.md). The package has one,
 [`RegressionDownstreamModel`](@ref), which regresses measurements in the data on what the
-sessions did. A downstream model of one's own is a subtype of
+sessions did, as in the tutorial
+[Regressing measurements on what a model did](../generated/regressions_of_measurements.md).
+A downstream model of one's own is a subtype of
 [`AbstractDownstreamModel`](@ref) with a model of the inference backend, as in the section
 on downstream models of the tutorial
 [Custom Turing.jl models](../generated/custom_turing_models.md).

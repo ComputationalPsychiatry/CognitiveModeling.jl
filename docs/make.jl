@@ -94,6 +94,7 @@ makedocs(;
             "generated/predictive_checks_and_parameter_recovery.md",
             "generated/regressions_on_parameters.md",
             "generated/predicting_for_other_data.md",
+            "generated/regressions_of_measurements.md",
             "generated/discrete_parameters.md",
             "generated/models_with_submodels.md",
             "generated/selecting_between_models.md",
