@@ -1647,7 +1647,8 @@ end
 """
     HierarchicalRegressionParameters(parameters; default_priors=DefaultRegressionPriors(),
                                      default_settings=DefaultRegressionSettings(),
-                                     correlation_priors=(;))
+                                     correlation_priors=(;),
+                                     drop_missing_predictor_rows=false)
     HierarchicalRegressionParameters(regressions...; <keyword arguments>)
 
 The parameter model of a full model which gives each parameter of every session by a
@@ -1675,6 +1676,19 @@ or the difference between groups, together with the parameters of the sessions.
   [`LKJCholeskyPrior`](@ref), a distribution that the inference backend takes, or `nothing`
   for independent deviations. Varying effects whose name it doesn't give have the default
   prior `correlation` of `default_priors`.
+- `drop_missing_predictor_rows::Bool=false`: whether a full model leaves out the sessions
+  without a value of a column that the regressions read, as described below.
+
+# Sessions without a predictor
+A regression needs the value of every column that it reads in every session: its predictors,
+and the columns of the levels and the groups of its varying effects. A session has no value
+of a column when the column is `missing` in every one of its rows. By default that is an
+error, which names the column, how many sessions have no value of it, and the first of them.
+With `drop_missing_predictor_rows = true`, a full model leaves those sessions out before
+anything is prepared for them, as a regression of data leaves out the rows with a missing
+predictor, and says which with an info message. The sessions that are left are numbered in
+their own order, and keep their data identifiers. The data of a
+[`DistributionFamily`](@ref) isn't a predictor: a session without it has its value sampled.
 
 # Correlated varying effects
 The deviations of the coefficients of [`VaryingEffects`](@ref) of one name, such as
@@ -1696,7 +1710,8 @@ names.
 
 The regressions are kept in the field `parameters`, each with its terms given their default
 priors and settings and those of a parameter with several in a `CombinedRegressions`, and
-the default priors and settings and `correlation_priors` in fields of the same name.
+the default priors and settings, `correlation_priors` and `drop_missing_predictor_rows` in
+fields of the same name.
 
 A full model builds the design of every regression once, before it is made, from the table
 that [`MultipleSessionsInfo`](@ref) keeps, so sessions that were prepared one at a time can
@@ -1791,6 +1806,7 @@ struct HierarchicalRegressionParameters{
     default_settings::Tdefault_settings
     correlation_priors::Tcorrelation_priors
     correlations::Tcorrelations
+    drop_missing_predictor_rows::Bool
 
     #Takes a regression for each parameter, or several which are combined, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet
     function HierarchicalRegressionParameters(
@@ -1798,6 +1814,7 @@ struct HierarchicalRegressionParameters{
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
+        drop_missing_predictor_rows::Bool=false,
     )
         #The regression of each parameter, or the combination of several
         parameter_names = keys(parameters)
@@ -1841,6 +1858,7 @@ struct HierarchicalRegressionParameters{
             default_settings,
             correlation_priors,
             nothing,
+            drop_missing_predictor_rows,
         )
     end
 
@@ -1865,6 +1883,7 @@ struct HierarchicalRegressionParameters{
             parameters_model.default_settings,
             parameters_model.correlation_priors,
             correlations,
+            parameters_model.drop_missing_predictor_rows,
         )
     end
 end
@@ -1889,6 +1908,9 @@ end
 function prepare_parameters_model(
     parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
 )
+    #A regression needs the value of every column that it reads in every session
+    check_predictors_of_every_session(parameters_model, sessions_info)
+
     (; regressions) = flatten_regressions(parameters_model.parameters)
     names = keys(regressions)
     designs = NamedTuple{names}(
@@ -1912,6 +1934,139 @@ function prepare_parameters_model(
     )
     return HierarchicalRegressionParameters(
         parameters_model, parameters, designs_of_parameters, correlations
+    )
+end
+
+## The sessions without a predictor ##
+
+#A regression needs the value of every column that it reads in every session. A session without one is an error, or is left out of the full model when the parameter model says so, as a regression of data leaves out the rows with a missing predictor
+"""
+    columns_read_by(term)
+
+Return the names of the columns of the table that `term`, a term of a
+[`Regression`](@ref), reads, in a tuple: the column of a
+[`ContinuousPredictor`](@ref), the columns of a [`CategoricalPredictor`](@ref), those of the
+predictors that an [`Interaction`](@ref) was given themselves, and for
+[`VaryingEffects`](@ref) the columns of their levels, those that they are grouped by and
+those of their terms. A predictor given by its name is a term of its own, and an
+[`Intercept`](@ref) reads no column. Used by [`columns_read_by_regressions`](@ref).
+"""
+columns_read_by(::Intercept) = ()
+columns_read_by(::Symbol) = ()
+columns_read_by(term::ContinuousPredictor) = (term.column,)
+columns_read_by(term::CategoricalPredictor) = term.columns
+function columns_read_by(term::Interaction)
+    return Tuple(Iterators.flatten(map(columns_read_by, term.predictors)))
+end
+function columns_read_by(term::VaryingEffects)
+    columns_of_terms = Iterators.flatten(map(columns_read_by, values(term.terms)))
+    return (term.columns..., term.group_by..., columns_of_terms...)
+end
+
+"""
+    columns_read_by_regressions(parameters_model)
+
+Return the names of the columns that the regressions of `parameters_model`, a
+[`HierarchicalRegressionParameters`](@ref), read from the table of the sessions, as their
+predictors and as the levels and the groups of their varying effects, each once, in the
+order in which the regressions read them. The data of a [`DistributionFamily`](@ref) isn't
+among them, since a session without it has its value sampled. Used by
+[`sessions_without_predictors`](@ref).
+"""
+function columns_read_by_regressions(parameters_model::HierarchicalRegressionParameters)
+    (; regressions) = flatten_regressions(parameters_model.parameters)
+    columns = Symbol[]
+    for regression in values(regressions), term in values(regression.terms)
+        for column in columns_read_by(term)
+            column in columns || push!(columns, column)
+        end
+    end
+    return columns
+end
+
+"""
+    sessions_without_predictors(parameters_model, sessions_info)
+
+Return the columns that the regressions of `parameters_model`, a
+[`HierarchicalRegressionParameters`](@ref), read in which a session of `sessions_info` has
+no value, each as a pair of its name and the numbers of the sessions without one, in the
+order of [`columns_read_by_regressions`](@ref). A session has no value of a column when the
+column is `missing` in every one of its rows. Sessions without a table, and a column that
+the table doesn't have, are left for the errors of the functions that read the columns.
+Used by [`sessions_to_leave_out`](@ref) and [`check_predictors_of_every_session`](@ref).
+"""
+function sessions_without_predictors(
+    parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
+)
+    sessions_of_columns = Pair{Symbol,Vector{Int}}[]
+    table = sessions_info.table
+    table isa NamedTuple || return sessions_of_columns
+    for column in columns_read_by_regressions(parameters_model)
+        haskey(table, column) || continue
+        values_of_sessions = session_column_values(sessions_info, column)
+        without_value = findall(values -> all(ismissing, values), values_of_sessions)
+        isempty(without_value) || push!(sessions_of_columns, column => without_value)
+    end
+    return sessions_of_columns
+end
+
+"""
+    describe_sessions_without_predictors(sessions_of_columns, sessions_info)
+
+Return a description of `sessions_of_columns`, the columns in which sessions of
+`sessions_info` have no value, from [`sessions_without_predictors`](@ref): each column with
+the data identifiers of its sessions, of which the first few are named, as in
+`age in the sessions "a" and "c"; site in the session "b"`. Used by
+[`sessions_to_leave_out`](@ref).
+"""
+function describe_sessions_without_predictors(
+    sessions_of_columns::Vector{Pair{Symbol,Vector{Int}}},
+    sessions_info::MultipleSessionsInfo,
+)
+    descriptions = map(sessions_of_columns) do (column, sessions)
+        named = map(repr, sessions_info.session_ids[first(sessions, 5)])
+        n_others = length(sessions) - length(named)
+        identifiers = if n_others > 0
+            "$(join(named, ", ")) and $n_others others"
+        else
+            join(named, ", ", " and ")
+        end
+        return "$column in the session$(length(sessions) == 1 ? "" : "s") $identifiers"
+    end
+    return join(descriptions, "; ")
+end
+
+#With the flag, the sessions without a predictor are left out of the full model, with a message that names them, since data that isn't used should be seen to be left out
+function sessions_to_leave_out(
+    parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
+)
+    parameters_model.drop_missing_predictor_rows || return Int[]
+    sessions_of_columns = sessions_without_predictors(parameters_model, sessions_info)
+    isempty(sessions_of_columns) && return Int[]
+    left_out = sort!(unique(Iterators.flatten(map(last, sessions_of_columns))))
+    @info "HierarchicalRegressionParameters leaves $(length(left_out)) of the $(n_sessions(sessions_info)) sessions out of the full model, since drop_missing_predictor_rows is true and they have no value of a column that its regressions read: $(describe_sessions_without_predictors(sessions_of_columns, sessions_info))."
+    return left_out
+end
+
+"""
+    check_predictors_of_every_session(parameters_model, sessions_info)
+
+Throw an `ArgumentError` if a session of `sessions_info` has no value of a column that the
+regressions of `parameters_model`, a [`HierarchicalRegressionParameters`](@ref), read, as
+[`sessions_without_predictors`](@ref) finds them. The error names the first such column, how
+many sessions have no value of it, and the first of them. Used by
+[`prepare_parameters_model`](@ref).
+"""
+function check_predictors_of_every_session(
+    parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
+)
+    sessions_of_columns = sessions_without_predictors(parameters_model, sessions_info)
+    isempty(sessions_of_columns) && return nothing
+    column, sessions = first(sessions_of_columns)
+    return throw(
+        ArgumentError(
+            "HierarchicalRegressionParameters reads the column $column, which is missing in $(length(sessions)) of the $(n_sessions(sessions_info)) sessions, the first of them $(repr(sessions_info.session_ids[first(sessions)])). A regression needs the value of every column that it reads in every session. With drop_missing_predictor_rows = true, a full model leaves the sessions without one out.",
+        ),
     )
 end
 

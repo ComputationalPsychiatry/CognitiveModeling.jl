@@ -75,11 +75,7 @@ function CognitiveModeling.condition_sessions(model::DynamicPPL.Model, table)
     if model.f === CognitiveModeling.turing_full_model
         prepared_full_model = model.args.prepared_full_model::PreparedFullModel
         return with_prepared_full_model(
-            model,
-            prepare_full_model_again(
-                prepared_full_model,
-                condition_sessions(prepared_full_model.sessions_info, table),
-            ),
+            model, condition_sessions(prepared_full_model, table)
         )
     end
     return with_session_info(

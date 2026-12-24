@@ -30,7 +30,10 @@ that isn't in the attributes of either is an error, and so is one in their attri
 is neither given nor has a default value, unless it is a parameter of an environment that no
 session runs. It prepares the parameter model for the sessions with
 [`CognitiveModeling.prepare_parameters_model`](@ref), and the downstream model with
-[`CognitiveModeling.prepare_downstream_model`](@ref). When the parameter model estimates a
+[`CognitiveModeling.prepare_downstream_model`](@ref). The sessions that the parameter model
+leaves out, from [`sessions_to_leave_out`](@ref), aren't among the returned sessions, such
+as those without a predictor of a [`HierarchicalRegressionParameters`](@ref) whose
+`drop_missing_predictor_rows` is `true`. When the parameter model estimates a
 parameter of the environment, every session with an environment includes it in the returned
 sessions, which also save the trajectories that the downstream model reads, from
 [`CognitiveModeling.trajectories_to_save`](@ref), with a warning when they weren't made to
@@ -63,6 +66,9 @@ function prepare_full_model(
         first_session.environment,
     )
 
+    #The sessions that the parameter model can't give parameters are left out, before anything is prepared for them
+    sessions_info = without_sessions_left_out(parameters_model, sessions_info)
+
     #When the environment's parameters are sampled, every session runs its environment, so that its observations inform them
     sessions_info = include_environments_if_estimated(parameters_model, sessions_info)
 
@@ -89,6 +95,42 @@ function prepare_full_model(
         parameters_model,
         downstream_model,
     )
+end
+
+## The sessions that the parameter model leaves out ##
+
+#A parameter model can need something of every session that some sessions lack, such as a predictor of a regression. Those sessions are left out before the sessions and the two models are prepared, so that everything that follows is made for the sessions that are fitted
+"""
+    sessions_to_leave_out(parameters_model, sessions_info)
+
+Return the numbers of the sessions in `sessions_info` that a full model leaves out because
+`parameters_model` can't give them parameters, in a vector: none for most parameter models,
+the sessions without a value of a column that the regressions of a
+[`HierarchicalRegressionParameters`](@ref) read, when its `drop_missing_predictor_rows` is
+`true`, and those of every part of a [`CompositeParameters`](@ref). Used by
+[`without_sessions_left_out`](@ref).
+"""
+sessions_to_leave_out(parameters_model, sessions_info::MultipleSessionsInfo) = Int[]
+
+"""
+    without_sessions_left_out(parameters_model, sessions_info)
+
+Return `sessions_info` without the sessions that `parameters_model` leaves out, from
+[`sessions_to_leave_out`](@ref), or as it is when it leaves none out. It is an error when it
+leaves every session out. Used by [`prepare_full_model`](@ref), and by
+[`condition_sessions`](@ref) for the sessions of another table.
+"""
+function without_sessions_left_out(parameters_model, sessions_info::MultipleSessionsInfo)
+    left_out = sessions_to_leave_out(parameters_model, sessions_info)
+    isempty(left_out) && return sessions_info
+    if length(left_out) == n_sessions(sessions_info)
+        throw(
+            ArgumentError(
+                "The parameter model leaves every one of the $(n_sessions(sessions_info)) sessions out of the full model, so there is no session to fit.",
+            ),
+        )
+    end
+    return without_sessions(sessions_info, left_out)
 end
 
 ## A prepared full model with other sessions ##
@@ -151,8 +193,9 @@ sessions with [`prepare_parameters_model_again`](@ref) and
 [`prepare_downstream_model_again`](@ref). The sessions include their environment when the
 parameter model estimates a parameter of it, and save the trajectories that the downstream
 model reads, as when [`prepare_full_model`](@ref) prepared the model, and are kept without
-their table. Useful for an inference backend's method of [`condition_sessions`](@ref) for a
-table.
+their table. Used by the method of [`condition_sessions`](@ref) for a
+[`PreparedFullModel`](@ref) and a table, which an inference backend's method for its full
+model calls.
 """
 function prepare_full_model_again(
     prepared_full_model::PreparedFullModel, sessions_info::MultipleSessionsInfo

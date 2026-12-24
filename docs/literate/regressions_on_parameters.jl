@@ -201,6 +201,28 @@ learning_rate_with_standardized_age = Regression(
 # The function of a [`CategoricalPredictor`](@ref) takes the level of each session, and can
 # put levels together.
 
+# ## Sessions without a predictor
+#
+# A regression needs the value of every column that it reads in every session. When a
+# column is `missing` in a session, making the full model is an error, which names the
+# column and the session. With `drop_missing_predictor_rows = true`, the full model leaves
+# those sessions out instead, as a regression of data leaves out the rows with a missing
+# predictor, and says which in an info message:
+
+parameters_model_without_those_sessions = HierarchicalRegressionParameters(
+    learning_rate_with_curve,
+    Regression(@formula(inverse_temperature ~ 1); transformation=exp);
+    default_priors=DefaultRegressionPriors(;
+        intercept=Normal(0, 1.5),
+        continuous_predictor=Normal(0, 1),
+        categorical_predictor=Normal(0, 1),
+    ),
+    drop_missing_predictor_rows=true,
+);
+
+# The sessions that are left are numbered in their own order, and the results name them by
+# their data identifiers, as they do every session.
+
 # ## From the outcome to the parameter
 #
 # `transformation` takes one of three kinds of things. A function, such as `logistic` above,

@@ -2180,6 +2180,78 @@ end
     end
 end
 
+@testset "Sessions without a predictor are left out of a full model with drop_missing_predictor_rows" begin
+    #The three sessions, of age 20, 30 and 40, where the second has no age in the table
+    table = merge(
+        REGRESSION_FULL_TABLE, (; age=[20, 20, 20, missing, missing, 40, 40, 40, 40])
+    )
+    sessions_info = sessions_for_test(
+        WithDefaultParameters(DistributionsJl()), table; impute_missing_actions=false
+    )
+    function regressions_on_age(; keywords...)
+        return HierarchicalRegressionParameters(
+            (;
+                learning_rate=Regression(
+                    Intercept(Normal(0, 1)); transformation=to_unit_interval
+                ),
+                inverse_temperature=Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:age, Normal(0, 0.05));
+                    transformation=exp,
+                ),
+            );
+            keywords...,
+        )
+    end
+
+    #Without the flag, the full model can't be made
+    @test_throws "HierarchicalRegressionParameters reads the column age, which is missing in 1 of the 3 sessions, the first of them \"S2\"." full_model(
+        TuringBackend(), sessions_info, regressions_on_age()
+    )
+
+    #With it, the full model has the first and the third session, and says which one it leaves out
+    info = (
+        :info,
+        "HierarchicalRegressionParameters leaves 1 of the 3 sessions out of the full model, since drop_missing_predictor_rows is true and they have no value of a column that its regressions read: age in the session \"S2\".",
+    )
+    model = @test_logs info full_model(
+        TuringBackend(),
+        sessions_info,
+        regressions_on_age(; drop_missing_predictor_rows=true),
+    )
+    @test model.args.prepared_full_model.sessions_info.session_ids == ["S1", "S3"]
+
+    #Its log density is that of the two sessions, with the parameters that their ages give
+    given = Dict(
+        @varname(parameters_model.learning_rate.coef) => (; intercept=0.0),
+        @varname(parameters_model.inverse_temperature.coef) => (; intercept=0.5, age=-0.01),
+    )
+    rows_of_two = [1, 2, 3, 6, 7, 8, 9]
+    table_of_two = map(column -> column[rows_of_two], table)
+    @test logjoint(model, given) ≈
+        logpdf(Normal(0, 1), 0.0) +
+          logpdf(Normal(0, 1), 0.5) +
+          logpdf(Normal(0, 0.05), -0.01) +
+          sessions_by_hand(table_of_two, fill(0.5, 2), exp.(0.5 .- 0.01 .* [20, 40]))
+
+    #A fit has the variables of the regressions, and gives the parameters of the two sessions under their data identifiers
+    chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
+    @test Set(Turing.FlexiChains.parameters(chain)) == Set(keys(given))
+    names = Turing.FlexiChains.parameters(sampled_session_parameters(model, chain))
+    @test @varname(S1.inverse_temperature) in names
+    @test @varname(S3.inverse_temperature) in names
+    @test !(@varname(S2.inverse_temperature) in names)
+
+    #Another table for the sessions leaves the session out as well, and gives the other two its data
+    other_table = merge(
+        table, (; choice=[false, true, true, false, true, true, false, missing, true])
+    )
+    conditioned = @test_logs info condition_sessions(model, other_table)
+    sessions_of_conditioned = conditioned.args.prepared_full_model.sessions_info
+    @test sessions_of_conditioned.session_ids == ["S1", "S3"]
+    @test sessions_of_conditioned.sessions[1].actions.choice == [false, true, true]
+end
+
 @testset "The compiler follows the Turing.jl model of each kind of parameter model" begin
     extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     sessions_info = sessions_for_test(

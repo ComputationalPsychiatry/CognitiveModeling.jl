@@ -1780,6 +1780,135 @@ end
         )
     end
 
+    @testset "A session without a predictor is an error, or is left out of the full model with drop_missing_predictor_rows" begin
+        #S2 has no age and S4 no participant, in every one of their rows
+        table = merge(
+            REGRESSION_TABLE,
+            (;
+                age=[30, 30, missing, missing, 50, 60],
+                participant=["P1", "P1", "P1", "P1", "P2", missing],
+            ),
+        )
+        sessions_info = grouped_sessions(table)
+        terms = (
+            Intercept(2),
+            ContinuousPredictor(:age, 3),
+            VaryingEffects(:participant, Intercept(4)),
+        )
+        regressions_model(; keywords...) = HierarchicalRegressionParameters(
+            (; probability=Regression(terms...)); keywords...
+        )
+
+        #Each term reads its own columns, a predictor given by its name none, and varying effects those of their levels, their groups and their terms
+        @test CognitiveModeling.columns_read_by(Intercept(2)) === ()
+        @test CognitiveModeling.columns_read_by(ContinuousPredictor(:age, 2)) === (:age,)
+        @test CognitiveModeling.columns_read_by(
+            CategoricalPredictor((:diagnosis, :site), 2)
+        ) === (:diagnosis, :site)
+        @test CognitiveModeling.columns_read_by(
+            Interaction((:age, CategoricalPredictor(:diagnosis)), 2)
+        ) === (:diagnosis,)
+        @test CognitiveModeling.columns_read_by(
+            VaryingEffects(
+                :participant, Intercept(2), ContinuousPredictor(:age, 3); group_by=:site
+            ),
+        ) === (:participant, :site, :age)
+
+        #The columns of every regression, each once, in the order they are read in
+        two_regressions = HierarchicalRegressionParameters((;
+            probability=Regression(terms...),
+            scale=Regression(
+                Intercept(2),
+                CategoricalPredictor(:diagnosis, 3),
+                ContinuousPredictor(:age, 3),
+            ),
+        ))
+        @test CognitiveModeling.columns_read_by_regressions(two_regressions) ==
+            [:age, :participant, :diagnosis]
+        @test CognitiveModeling.sessions_without_predictors(
+            two_regressions, sessions_info
+        ) == [:age => [2], :participant => [4]]
+
+        #By default the flag is off, no session is left out, and preparing the model is an error that names the first column, how many sessions lack it and the first of them
+        @test regressions_model().drop_missing_predictor_rows === false
+        @test CognitiveModeling.sessions_to_leave_out(regressions_model(), sessions_info) ==
+            Int[]
+        message = "HierarchicalRegressionParameters reads the column age, which is missing in 1 of the 4 sessions, the first of them \"S2\". A regression needs the value of every column that it reads in every session. With drop_missing_predictor_rows = true, a full model leaves the sessions without one out."
+        @test_throws message CognitiveModeling.prepare_parameters_model(
+            regressions_model(), sessions_info
+        )
+        @test_throws message CognitiveModeling.prepare_full_model(
+            sessions_info, regressions_model()
+        )
+
+        #With the flag, the full model is prepared for the sessions that are left, with an info message that names the others
+        dropping = regressions_model(; drop_missing_predictor_rows=true)
+        @test dropping.drop_missing_predictor_rows === true
+        info = "HierarchicalRegressionParameters leaves 2 of the 4 sessions out of the full model, since drop_missing_predictor_rows is true and they have no value of a column that its regressions read: age in the session \"S2\"; participant in the session \"S4\"."
+        prepared = @test_logs (:info, info) CognitiveModeling.prepare_full_model(
+            sessions_info, dropping
+        )
+        @test prepared.sessions_info.session_ids == ["S1", "S3"]
+        @test CognitiveModeling.n_sessions(prepared.sessions_info) == 2
+        design = prepared.parameters_model.designs.probability
+        @test design.design_columns.age == [30.0, 50.0]
+        @test design.varying_effects.participant.levels.level_of_each_session == [1, 2]
+        @test prepared.parameters_model.drop_missing_predictor_rows === true
+
+        #The sessions that are left keep their data identifiers and their rows in the table
+        left = CognitiveModeling.without_sessions(sessions_info, [2, 4])
+        @test left.session_ids == ["S1", "S3"]
+        @test left.session_rows == [[1, 2], [5]]
+        @test left.table === sessions_info.table
+        @test left.column_settings === sessions_info.column_settings
+
+        #A composite leaves out the sessions that any of its parts leaves out, and a parameter model of another kind none
+        composite = CompositeParameters(dropping, FixedParameters((; scale=2.0)))
+        @test (@test_logs (:info, info) CognitiveModeling.sessions_to_leave_out(
+            composite, sessions_info
+        )) == [2, 4]
+        @test CognitiveModeling.sessions_to_leave_out(
+            FixedParameters((; scale=2.0)), sessions_info
+        ) == Int[]
+
+        #A column that is missing in some of the rows of a session only has two values there, which stays an error
+        partly_missing = grouped_sessions(
+            merge(REGRESSION_TABLE, (; age=[30, missing, 40, 40, 50, 60]))
+        )
+        @test CognitiveModeling.sessions_to_leave_out(dropping, partly_missing) == Int[]
+        @test_throws "in the session \"S1\". Each session must have one value of every column" CognitiveModeling.prepare_full_model(
+            partly_missing, dropping
+        )
+
+        #Leaving every session out is an error
+        none_left = grouped_sessions(merge(REGRESSION_TABLE, (; age=fill(missing, 6))))
+        @test_throws "The parameter model leaves every one of the 4 sessions out of the full model, so there is no session to fit." CognitiveModeling.prepare_full_model(
+            none_left, dropping
+        )
+
+        #With many sessions without a value, the first five are named
+        @test CognitiveModeling.describe_sessions_without_predictors(
+            [:age => [1, 2, 3, 4]], sessions_info
+        ) == "age in the sessions \"S1\", \"S2\", \"S3\" and \"S4\""
+        many = MultipleSessionsInfo(
+            repeat(sessions_info.sessions, 2), ["A", "B", "C", "D", "E", "F", "G", "H"]
+        )
+        @test CognitiveModeling.describe_sessions_without_predictors(
+            [:age => collect(1:7)], many
+        ) == "age in the sessions \"A\", \"B\", \"C\", \"D\", \"E\" and 2 others"
+
+        #The same sessions are left out of another table that the full model is conditioned on, before its sessions are compared with the model's
+        other_choices = merge(table, (; choice=[false, true, true, true, true, false]))
+        conditioned = @test_logs (:info, info) condition_sessions(prepared, other_choices)
+        @test conditioned.sessions_info.session_ids == ["S1", "S3"]
+        @test conditioned.sessions_info.sessions[1].actions.choice == [false, true]
+        #In a table where S2 has its age, it is a session that the model doesn't have
+        with_age = merge(other_choices, (; age=[30, 30, 40, 40, 50, 60]))
+        @test_throws "The table has the sessions [\"S1\", \"S2\", \"S3\"], but the model has [\"S1\", \"S3\"]" Base.CoreLogging.with_logger(
+            () -> condition_sessions(prepared, with_age), Base.CoreLogging.NullLogger()
+        )
+    end
+
     @testset "CompositeParameters takes parts which give different parameters" begin
         sampled = IndependentParameters((; probability=1))
         fixed = FixedParameters((; scale=2.0))

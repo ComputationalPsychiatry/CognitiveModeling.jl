@@ -55,3 +55,35 @@ end
     @test all(>(0), parameters.inverse_temperature)
     @test sum(difference_from_mean([1.0, 2.0, 6.0])()) ≈ 0 atol = 1e-12
 end
+
+@testset "With the flag, the full model leaves the sessions without a predictor out" begin
+    #The table without the age of the first participant
+    without_an_age = merge(
+        table, (; age=[row <= 60 ? missing : age for (row, age) in enumerate(table.age)])
+    )
+    sessions_without_an_age = MultipleSessionsInfo(
+        LearnsTwoOptions(),
+        without_an_age;
+        observation_columns=(:reward_left, :reward_right),
+        action_columns=:chooses_right,
+        session_columns=:participant,
+        who_starts=EnvironmentStarts(),
+    )
+    prepared = @test_logs (:info, r"leaves 1 of the 80 sessions out of the full model") CognitiveModeling.prepare_full_model(
+        sessions_without_an_age, parameters_model_without_those_sessions
+    )
+    @test CognitiveModeling.n_sessions(prepared.sessions_info) == 79
+    #Without the flag, the session is an error
+    @test_throws "reads the column age, which is missing in 1 of the 80 sessions" CognitiveModeling.prepare_full_model(
+        sessions_without_an_age,
+        HierarchicalRegressionParameters(
+            learning_rate_with_curve,
+            Regression(@formula(inverse_temperature ~ 1); transformation=exp);
+            default_priors=DefaultRegressionPriors(;
+                intercept=Normal(0, 1.5),
+                continuous_predictor=Normal(0, 1),
+                categorical_predictor=Normal(0, 1),
+            ),
+        ),
+    )
+end

@@ -139,6 +139,16 @@ function estimates_parameters(parameters_model::CompositeParameters)
     return any(estimates_parameters, parameters_model.parts)
 end
 
+#A session that any of the parts can't give parameters is left out
+function sessions_to_leave_out(
+    parameters_model::CompositeParameters, sessions_info::MultipleSessionsInfo
+)
+    left_out_by_parts = map(
+        part -> sessions_to_leave_out(part, sessions_info), parameters_model.parts
+    )
+    return sort!(unique(Iterators.flatten(left_out_by_parts)))
+end
+
 #Each part is prepared for the sessions, and keeps its name
 function prepare_parameters_model(
     parameters_model::CompositeParameters, sessions_info::MultipleSessionsInfo
