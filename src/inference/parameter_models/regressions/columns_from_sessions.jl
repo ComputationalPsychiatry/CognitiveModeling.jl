@@ -102,6 +102,28 @@ describe_kind_with_article(::ObservationKind) = "an observation"
 describe_kind_with_article(::ActionKind) = "an action"
 
 """
+    describe_kind_with_the(kind)
+
+Return what the attribute of `kind` is, an [`ObservationKind`](@ref) or an
+[`ActionKind`](@ref), as text for the errors and the messages about one of them, such as
+`"the observation"`. Used by [`units_without_value`](@ref).
+"""
+describe_kind_with_the(::ObservationKind) = "the observation"
+describe_kind_with_the(::ActionKind) = "the action"
+
+"""
+    data_of_kind(kind, session_info)
+
+Return the data of `kind` in `session_info`, the [`SessionInfo`](@ref) of a session: its
+observations for an [`ObservationKind`](@ref) and its actions for an [`ActionKind`](@ref),
+each a `NamedTuple` with a column for every name. Used by [`units_without_value`](@ref).
+"""
+function data_of_kind(::ObservationKind, session_info::SessionInfo)
+    return session_info.observations
+end
+data_of_kind(::ActionKind, session_info::SessionInfo) = session_info.actions
+
+"""
     column_from_sessions(units, column, reader)
 
 Return a [`ColumnFromSessions`](@ref) when `column`, the name that a predictor of a

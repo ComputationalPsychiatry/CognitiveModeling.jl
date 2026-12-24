@@ -98,40 +98,6 @@ function any_column_can_hold_simulated_value(columns::Tuple)
 end
 
 """
-    sessions_save_anything(sessions_info)
-
-Return whether the `SaveTrajectories` of either model of any session in `sessions_info`
-selects anything. Used by [`warn_if_saving_without_downstream_model`](@ref), which warns
-when the sessions save trajectories that nothing in the model uses.
-"""
-function sessions_save_anything(sessions_info::MultipleSessionsInfo)
-    for session in sessions_info.sessions
-        if !saves_nothing(session.save_cognitive_trajectories) ||
-            !saves_nothing(session.save_environment_trajectories)
-            return true
-        end
-    end
-    return false
-end
-
-"""
-    last_timestep_with_data(columns)
-
-Return the last timestep on which any column in `columns`, a `NamedTuple` of vectors, has a
-value that isn't [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), and 0
-when none has. Any other marker counts as data, since it says that the timestep happened.
-Used by [`SessionInfo`](@ref), which keeps it for [`data_continues_after`](@ref).
-"""
-function last_timestep_with_data(columns::NamedTuple)
-    last_timestep = 0
-    for column in columns
-        t = findlast(value -> !(value isa LatentValueMarker), column)
-        t === nothing || (last_timestep = max(last_timestep, t))
-    end
-    return last_timestep
-end
-
-"""
     data_continues_after(session_info, t)
 
 Return whether the data of a session has a value on a timestep after `t`, the last one that
@@ -148,19 +114,6 @@ function data_continues_after(session_info::SessionInfo, t)
         session_info.last_timestep_with_action
     end
     return last_timestep_with_scored_data > t
-end
-
-"""
-    session_parameters_valid(parameters_valid, criterion_allows_data)
-
-Return whether the parameters of a session stayed valid, from `parameters_valid`, as the
-models gave it on the last timestep that ran, and `criterion_allows_data`, which is `false`
-when a [`stopping_criterion`](@ref) ended the session while its data continues, as a
-`Bool`, also for models that can't set `parameters_valid`, since the criterion can end the
-session. Used by fitted sessions, so that what a session returns has one type.
-"""
-function session_parameters_valid(parameters_valid, criterion_allows_data::Bool)
-    return parameters_are_valid(parameters_valid) & criterion_allows_data
 end
 
 """

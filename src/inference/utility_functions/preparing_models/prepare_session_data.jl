@@ -510,3 +510,20 @@ function check_columns_in_domains(
     end
     return nothing
 end
+
+"""
+    last_timestep_with_data(columns)
+
+Return the last timestep on which any column in `columns`, a `NamedTuple` of vectors, has a
+value that isn't [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), and 0
+when none has. Any other marker counts as data, since it says that the timestep happened.
+Used by [`SessionInfo`](@ref), which keeps it for [`data_continues_after`](@ref).
+"""
+function last_timestep_with_data(columns::NamedTuple)
+    last_timestep = 0
+    for column in columns
+        t = findlast(value -> !(value isa LatentValueMarker), column)
+        t === nothing || (last_timestep = max(last_timestep, t))
+    end
+    return last_timestep
+end

@@ -71,7 +71,11 @@ include("inference/parameter_models/regressions/data_values.jl")
 include("inference/parameter_models/composite_parameters.jl")
 include("inference/parameter_models/functions_to_extend.jl")
 include("inference/downstream_models/functions_to_extend.jl")
-include("inference/downstream_models/regression_downstream_model.jl")
+include("inference/downstream_models/regressions/regression_downstream_model.jl")
+include("inference/downstream_models/regressions/prepare_for_sessions.jl")
+include("inference/downstream_models/regressions/measurements.jl")
+include("inference/downstream_models/regressions/units_without_predictors.jl")
+include("inference/downstream_models/regressions/fill_designs.jl")
 include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_full_model.jl")
@@ -101,8 +105,9 @@ include("inference/workflow_and_postprocessing/predict_session_trajectories.jl")
 include("inference/workflow_and_postprocessing/model_selection_posterior.jl")
 include("inference/workflow_and_postprocessing/conditioning_sessions.jl")
 
-#What the package has for each of its extensions, which add the methods: the types and functions users reach through
-#the package, with their docstrings, and the helpers that call an extension
+#What the package has for its CommonRLInterface.jl, Tables.jl and Turing.jl extensions, which add the methods: the types
+#and functions users reach through the package, with their docstrings, and the helpers that call an extension. The
+#functions that the FlexiChains.jl extension adds methods to are with the workflow, in sampled_variables.jl above
 include("extensions/common_rl_interface/common_rl_environment.jl")
 include("extensions/tables/column_table.jl")
 include("extensions/turing/functions_to_extend.jl")

@@ -554,6 +554,23 @@ function collect_names_from_table!(names::Vector, place::Tuple, ::AbstractArray{
 end
 collect_names_from_table!(names::Vector, place::Tuple, prepared) = names
 
+"""
+    sessions_save_anything(sessions_info)
+
+Return whether the `SaveTrajectories` of either model of any session in `sessions_info`
+selects anything. Used by [`warn_if_saving_without_downstream_model`](@ref), which warns
+when the sessions save trajectories that nothing in the model uses.
+"""
+function sessions_save_anything(sessions_info::MultipleSessionsInfo)
+    for session in sessions_info.sessions
+        if !saves_nothing(session.save_cognitive_trajectories) ||
+            !saves_nothing(session.save_environment_trajectories)
+            return true
+        end
+    end
+    return false
+end
+
 #The trajectories are read after a fit with sampled_session_trajectories instead, from sessions that save nothing
 """
     warn_if_saving_without_downstream_model(sessions_info, downstream_model)
