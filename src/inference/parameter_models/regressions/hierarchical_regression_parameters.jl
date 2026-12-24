@@ -91,7 +91,7 @@ for each parameter, the design of its regression, or those of the regressions of
   grouped, the values that the deviations are multiplied by, `design_columns`, the
   `reference_levels` and the `levels_of_predictors` of their predictors, whether they are
   `centered`, and `levels`. These
-  have the level of every session, `level_of_each_session`, the number of levels,
+  have the level of every session, `level_of_each_unit`, the number of levels,
   `n_levels`, the symbol name of each level, `level_symbol_names`, and `groups`, which is
   `nothing` without groups and otherwise has the group of every level,
   `group_of_each_level`, the number of groups, `n_groups`, and the symbol name of each
@@ -363,6 +363,8 @@ function prepare_regressions(
 
     (; regressions) = flatten_regressions(parameters_model.parameters)
     names = keys(regressions)
+    #A regression of a parameter has a row of its design for each session
+    units = SessionsAsUnits(sessions_info, "HierarchicalRegressionParameters")
     designs = NamedTuple{names}(
         map(names, values(regressions)) do name, regression
             design_of_fit = if designs_of_fit === nothing
@@ -370,7 +372,7 @@ function prepare_regressions(
             else
                 getproperty(designs_of_fit, name)
             end
-            return build_regression_design(sessions_info, regression, name, design_of_fit)
+            return build_regression_design(units, regression, name, design_of_fit)
         end,
     )
     designs_of_fit === nothing || inform_of_new_levels(designs)

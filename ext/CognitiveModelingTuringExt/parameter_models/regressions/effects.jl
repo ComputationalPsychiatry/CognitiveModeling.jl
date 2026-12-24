@@ -74,7 +74,7 @@ Turing.@model function turing_regression_varying_effects(
     design = first(designs)
     returned_values ~ first(coefficient_submodels)
     effects = add_up_varying_effects(
-        returned_values, design.design_columns, design.levels.level_of_each_session
+        returned_values, design.design_columns, design.levels.level_of_each_unit
     )
 
     #The effects of the grouping columns after the first, from this model again
@@ -110,21 +110,21 @@ function correlated_values_of(
 end
 
 """
-    add_up_varying_effects(deviations, design_columns, level_of_each_session)
+    add_up_varying_effects(deviations, design_columns, level_of_each_unit)
 
 Return the sum of the effects of the varying coefficients of one grouping column: for every
-session, the deviation of the session's level, in `level_of_each_session`, times the
-session's value in the coefficient's design column in `design_columns`, added up over the
-coefficients, as a vector with a value for every session. `deviations` has the deviations
-of each coefficient, a vector with a value for each level, in the order of
-`design_columns`. Used by [`turing_regression_varying_effects`](@ref).
+unit of the regression, a session or a timestep, the deviation of the unit's level, in
+`level_of_each_unit`, times the unit's value in the coefficient's design column in
+`design_columns`, added up over the coefficients, as a vector with a value for every unit.
+`deviations` has the deviations of each coefficient, a vector with a value for each level,
+in the order of `design_columns`. Used by [`turing_regression_varying_effects`](@ref).
 """
 function add_up_varying_effects(
-    deviations::Tuple, design_columns::NamedTuple, level_of_each_session
+    deviations::Tuple, design_columns::NamedTuple, level_of_each_unit
 )
     effects = map(
         (deviations_of_levels, column) ->
-            deviations_of_levels[level_of_each_session] .* column,
+            deviations_of_levels[level_of_each_unit] .* column,
         deviations,
         values(design_columns),
     )
