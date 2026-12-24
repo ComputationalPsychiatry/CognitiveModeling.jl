@@ -816,6 +816,51 @@ end
         )
     end
 
+    @testset "The state of one model of a selection whose selected model a fit sums out isn't a predictor" begin
+        sessions_of(selection) = MultipleSessionsInfo(
+            selection,
+            table;
+            observation_columns=:outcome,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+        )
+        counters = (; fast=SessionCounter(), slow=SessionCounter())
+        on_state(state; keywords...) = RegressionDownstreamModel(
+            Regression(
+                ContinuousPredictor(state, 1; keywords...);
+                name=:rating,
+                transformation=family,
+            ),
+        )
+        count_of(states) = map(state -> state.n_timesteps, states)
+
+        #The sessions have the state of every model, each on the hypothesis that it is selected, and no selected model
+        marginalized = sessions_of(ModelSelection(counters))
+        @test_throws "RegressionDownstreamModel predicts rating from fast, the state of one of the models of a ModelSelection whose selected model the fit sums out, with MarginalizedFitting(). The sessions then run every model on the hypothesis that it is the selected one, and the fit weighs the models by their posterior probabilities, so a regression on the state of one of them would take that model to be selected in every session. Give the selection SampledFitting(), so that the fit samples the selected model, or write a downstream model of your own that mixes over the models." CognitiveModeling.prepare_downstream_model(
+            on_state(:fast; preprocessing=count_of), marginalized
+        )
+        @test_throws "RegressionDownstreamModel predicts rating from selected_model, the selected model of a ModelSelection, but the fit sums the selected model out, with MarginalizedFitting(), so the sessions have none. The state log_model_selection_posterior has the posterior probability of each model, and with SampledFitting() the fit samples the selected model." CognitiveModeling.prepare_downstream_model(
+            on_state(:selected_model), marginalized
+        )
+        #The posterior probability of each model is a state of the session
+        probability_of_fast(states) = map(state -> exp(state.fast), states)
+        @test CognitiveModeling.prepare_downstream_model(
+            on_state(:log_model_selection_posterior; preprocessing=probability_of_fast),
+            marginalized,
+        ).units.rating.session_of_each_unit == [1, 2, 2, 3, 4]
+
+        #A fit that samples the selected model has it, and the state of each model
+        sampled = sessions_of(ModelSelection(counters, SampledFitting()))
+        @test CognitiveModeling.prepare_downstream_model(
+            on_state(:fast; preprocessing=count_of), sampled
+        ).units.rating.session_of_each_unit == [1, 2, 2, 3, 4]
+        @test CognitiveModeling.prepare_downstream_model(
+            on_state(:selected_model), sampled
+        ).regressions.designs.rating.design_columns.selected_model isa
+            CognitiveModeling.ColumnFromSessions
+    end
+
     @testset "For the sessions of another table, it keeps the levels of the model, and takes those that the model doesn't have" begin
         with_varying = RegressionDownstreamModel(
             Regression(

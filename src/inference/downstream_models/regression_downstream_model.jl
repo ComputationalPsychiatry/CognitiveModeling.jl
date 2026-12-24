@@ -44,7 +44,9 @@ expected_rewards) -> abs.(rewards .- expected_rewards))`. A
 gives the values that it can take, the possible values of its [`Domain`](@ref), as
 `state_domains` gives those of a state: they are its levels, in their order, since its
 values are only known when the model runs. The levels of [`VaryingEffects`](@ref) and their
-groups are read from columns of the table. A regression
+groups are read from columns of the table. The state of one of the models of a
+[`ModelSelection`](@ref) whose selected model the fit sums out can't be a predictor, since
+the fit weighs the models, where the regression would take that one to be selected. A regression
 needs a value of every predictor in every row that it has, unless
 `drop_missing_predictor_rows` is `true`. The sessions of the full model save the states, the
 observations and the actions that the regressions read, with a warning when they weren't

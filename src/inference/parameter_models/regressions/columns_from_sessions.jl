@@ -143,14 +143,21 @@ the regression of a parameter. An observation or an action is read from the sess
 when the table has a column of its name, which is where the sessions have theirs from, so
 that it has the values of the sessions when those are simulated. A parameter or a state
 whose name a column of the table has too is an error, which starts with `reader`, a
-description of what reads it, such as `"RegressionDownstreamModel predicts rating from"`.
-Used by [`read_predictor_values`](@ref) and [`check_is_column_of_table`](@ref).
+description of what reads it, such as `"RegressionDownstreamModel predicts rating from"`,
+and so is the state of one model of a selection whose selected model a fit sums out, as
+[`check_state_is_of_session`](@ref) describes. Used by [`read_predictor_values`](@ref),
+[`build_contrast_columns`](@ref) and [`check_is_column_of_table`](@ref).
 """
 function column_from_sessions(units::RegressionUnits, column::Symbol, reader::String)
     names_of_sessions = units.names_of_sessions
     names_of_sessions === nothing && return nothing
     kind = kind_of_session_name(names_of_sessions, column)
     kind === nothing && return nothing
+    if kind isa StatesOfSessions
+        check_state_is_of_session(
+            first(units.sessions_info.sessions).cognitive_model, column, reader
+        )
+    end
 
     #A column of the table with the name of a parameter or of a state leaves it open which of the two is meant
     table = units.sessions_info.table
@@ -164,6 +171,39 @@ function column_from_sessions(units::RegressionUnits, column::Symbol, reader::St
         )
     end
     return ColumnFromSessions(kind, column)
+end
+
+#A fit that sums the selected model of a selection out runs every model of the selection, each on the hypothesis that it is the selected one, and weighs them by their posterior probabilities. The state of one of the models is then not the state of the session, and a regression on it would take that model to be the selected one
+"""
+    check_state_is_of_session(cognitive_model, column, reader)
+
+Throw an `ArgumentError` if `column`, a state of `cognitive_model` that a regression reads,
+is the state of one of the models of a [`ModelSelection`](@ref) whose selected model a fit
+sums out, with [`MarginalizedFitting`](@ref), or its selected model, which it then doesn't
+have. The other states of such a selection, the posterior probability of each model and the
+models that are ruled out, and every state of any other model, are states of the session.
+The error starts with `reader`, a description of what reads the state. Used by
+[`column_from_sessions`](@ref).
+"""
+check_state_is_of_session(cognitive_model, column::Symbol, reader::String) = nothing
+function check_state_is_of_session(
+    selection::SelectionWith{<:AbstractSelectionTiming,MarginalizedFitting},
+    column::Symbol,
+    reader::String,
+)
+    if column === :selected_model
+        throw(
+            ArgumentError(
+                "$reader selected_model, the selected model of a ModelSelection, but the fit sums the selected model out, with MarginalizedFitting(), so the sessions have none. The state log_model_selection_posterior has the posterior probability of each model, and with SampledFitting() the fit samples the selected model.",
+            ),
+        )
+    end
+    column in keys(selection.models) || return nothing
+    return throw(
+        ArgumentError(
+            "$reader $column, the state of one of the models of a ModelSelection whose selected model the fit sums out, with MarginalizedFitting(). The sessions then run every model on the hypothesis that it is the selected one, and the fit weighs the models by their posterior probabilities, so a regression on the state of one of them would take that model to be selected in every session. Give the selection SampledFitting(), so that the fit samples the selected model, or write a downstream model of your own that mixes over the models.",
+        ),
+    )
 end
 
 #The observations and the actions of the sessions are in the table under the names of its columns, which can be other names than the model has for them. A predictor is what the sessions have, so that it follows them when they are simulated, and is named as the model names it
