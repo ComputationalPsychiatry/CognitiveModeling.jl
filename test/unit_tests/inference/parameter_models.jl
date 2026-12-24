@@ -211,9 +211,9 @@ end
         @test Intercept().prior === nothing &&
             Intercept(; name=:baseline).name === :baseline
         age = ContinuousPredictor(:age, 2)
-        @test age.column === :age && age.prior === 2 && age.name === :age
+        @test age.columns === (:age,) && age.prior === 2 && age.name === :age
         years = ContinuousPredictor(:age; name=:years)
-        @test years.column === :age && years.prior === nothing && years.name === :years
+        @test years.columns === (:age,) && years.prior === nothing && years.name === :years
         #Without a coding, a categorical predictor takes the regression's default coding
         diagnosis = CategoricalPredictor(:diagnosis, 3)
         @test diagnosis.columns === (:diagnosis,) &&
@@ -881,10 +881,22 @@ end
         @test_throws "The interaction intercept_by_age of a Regression multiplies intercept, which is of type Intercept, but an interaction multiplies ContinuousPredictors and CategoricalPredictors." Regression(
             Intercept(1), ContinuousPredictor(:age, 1), Interaction((:intercept, :age), 2)
         )
-        #A continuous predictor reads one column, and a categorical one reads one or several and is coded in one of three ways, of which one has no reference level
-        @test_throws "A ContinuousPredictor reads one column, given as a Symbol such as :age, but it was given (:age, :iq)." ContinuousPredictor(
+        #A continuous predictor reads one column, or several that its function makes one predictor of, with a name of its own
+        @test ContinuousPredictor(:age, 1).columns === (:age,)
+        @test ContinuousPredictor((:age,), 1; name=:years).name === :years
+        @test ContinuousPredictor((:age,), 1).name === :age
+        of_two = ContinuousPredictor((:age, :iq), 1; name=:age_per_iq, preprocessing=(./))
+        @test of_two.columns === (:age, :iq) && of_two.name === :age_per_iq
+        @test_throws "A ContinuousPredictor of the columns (:age, :iq) is what a function makes of them, so it needs a name and a preprocessing, a function which takes a vector with the values of each column and returns the vector of the predictor, as in ContinuousPredictor((:weight, :height); name = :body_mass_index, preprocessing = (weights, heights) -> weights ./ heights .^ 2). The product of several predictors is an Interaction." ContinuousPredictor(
             (:age, :iq), 1
         )
+        @test_throws "A ContinuousPredictor of the columns (:age, :iq) is what a function makes of them" ContinuousPredictor(
+            (:age, :iq), 1; name=:age_per_iq
+        )
+        @test_throws "A ContinuousPredictor reads a column, given as a Symbol such as :age, or several in a tuple of Symbols, but it was given \"age\"." ContinuousPredictor(
+            "age", 1
+        )
+        #A categorical predictor reads one or several and is coded in one of three ways, of which one has no reference level
         @test_throws "The coding of a CategoricalPredictor is :dummy, where each coefficient is the difference between a level and the reference level, :effects, where each is the difference between a level and the mean of the levels, or :full_dummy, where every level has a coefficient, but it was given :sum_to_zero." CategoricalPredictor(
             :diagnosis, 1; coding=:sum_to_zero
         )
@@ -1296,6 +1308,29 @@ end
             timesteps.timestep_of_each_unit,
         )
         @test filled.intercept === columns.intercept && filled.wave === columns.wave
+        #A predictor of several columns, of which the sessions give some, has what its function makes of them
+        filled_columns_of(design_columns) = CognitiveModeling.fill_design_columns(
+            design_columns,
+            output,
+            saved,
+            timesteps.session_of_each_unit,
+            timesteps.timestep_of_each_unit,
+        )
+        of_two(preprocessing) = CognitiveModeling.build_regression_design(
+            timesteps,
+            Regression(
+                ContinuousPredictor(
+                    (:wave, :n_timesteps), 2; name=:count_per_wave, preprocessing
+                ),
+            ),
+            :rating,
+        ).design_columns
+        per_wave = of_two((waves, counts) -> counts ./ waves)
+        @test per_wave.count_per_wave isa CognitiveModeling.FunctionOfColumns
+        @test filled_columns_of(per_wave).count_per_wave == [1.0, 1.0, 1.5, 2.5, 3.0, 4.0]
+        @test_throws "The predictor count_per_wave of a regression is what its preprocessing makes of 2 columns, of which the sessions give some when the model runs, and needs a number for each of the 6 units of the regression, but its preprocessing returned Float64." filled_columns_of(
+            of_two((waves, counts) -> sum(counts))
+        )
         @test filled.n_timesteps == [1.0, 2.0, 1.5, 2.5, 3.0, 4.0]
         @test filled.probability == [0.2, 0.2, 0.4, 0.4, 0.6, 0.8]
         @test filled.choice == [true, false, true, true, false, true]
@@ -1390,6 +1425,21 @@ end
         centered(ages) = ages .- sum(ages) / length(ages)
         @test design_of(ContinuousPredictor(:age, 2; preprocessing=centered)).design_columns ==
             (; age=[-15.0, -5.0, 5.0, 15.0])
+        #The function of a predictor of several columns takes the values of each, and what it returns is the column of the design
+        per_site(ages, sites) = ages ./ sites
+        @test design_of(
+            ContinuousPredictor(
+                (:age, :site), 2; name=:age_per_site, preprocessing=per_site
+            ),
+        ).design_columns == (; age_per_site=[30.0, 40.0, 25.0, 30.0])
+        @test_throws "The preprocessing of the predictor age_per_site of probability takes 2 vectors, one for each column, with the value of each of the 4 sessions and must return a vector with one for each of them, but it returned Float64." design_of(
+            ContinuousPredictor(
+                (:age, :site),
+                2;
+                name=:age_per_site,
+                preprocessing=(ages, sites) -> sum(ages) / sum(sites),
+            ),
+        )
         #The function of a categorical predictor takes the level of each session, and what it returns are the levels that have coefficients
         site_names(sites) = ifelse.(sites .== 1, "first", "second")
         design = design_of(CategoricalPredictor(:site, 3; preprocessing=site_names))

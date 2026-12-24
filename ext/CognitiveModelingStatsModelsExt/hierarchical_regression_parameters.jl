@@ -368,36 +368,45 @@ name_of_called_function(called) = nothing
 """
     predictor_of_function(term, predictors_by_column, description)
 
-Return the [`ContinuousPredictor`](@ref) that `term`, a function of a column in a formula,
-is: one of that column, named as `name_of_predictor` names it, whose `preprocessing` gives
-the value of the function for each session, with `apply_function`. A function of no column,
-of several columns, or of a column that `predictors_by_column` has as a categorical
-predictor is an error, which names the formula as `description`. Used by `translate_term`
-and `predictor_in_interaction`.
+Return the [`ContinuousPredictor`](@ref) that `term`, a function of columns in a formula,
+is: one of its column, or of its several columns, named as `name_of_predictor` names it,
+whose `preprocessing` gives the value of the function for each session, with
+`apply_function`. A function of no column, or of a column that `predictors_by_column` has as
+a categorical predictor, is an error, which names the formula as `description`. Used by
+`translate_term` and `predictor_in_interaction`.
 """
 function predictor_of_function(
     term::FunctionTerm, predictors_by_column::NamedTuple, description::String
 )
-    columns = columns_in_function(term)
-    if length(columns) != 1
+    columns = Tuple(columns_in_function(term))
+    if isempty(columns)
         throw(
             ArgumentError(
-                "The term $term of $description is a function of $(isempty(columns) ? "no column" : "the columns $(join(columns, ", ", " and "))"), but a function in a formula is a function of one column, such as log(age), which is applied to the value of each session. A predictor made from several columns is given as a column of the table with its values.",
+                "The term $term of $description is a function of no column, but a function in a formula is a function of one column or of several, such as log(age), which is applied to their values in each session.",
             ),
         )
     end
-    column = only(columns)
-    if haskey(predictors_by_column, column)
+    for column in columns
+        haskey(predictors_by_column, column) || continue
         throw(
             ArgumentError(
                 "The term $term of $description is a function of the column $column, which categorical_predictors has as a categorical predictor, but a function in a formula gives the values of a continuous predictor. For a categorical predictor whose levels go through a function, write the column itself in the formula, and give categorical_predictors a CategoricalPredictor with the function as its preprocessing, which takes the levels of all sessions, as in CategoricalPredictor(:$column; preprocessing = levels -> uppercase.(levels)).",
             ),
         )
     end
+
+    #A function of one column takes its values, and one of several takes those of each, under the names of the columns
+    if length(columns) == 1
+        return ContinuousPredictor(
+            only(columns);
+            name=name_of_predictor(term),
+            preprocessing=values -> apply_function(term, values),
+        )
+    end
     return ContinuousPredictor(
-        column;
+        columns;
         name=name_of_predictor(term),
-        preprocessing=values -> apply_function(term, values),
+        preprocessing=(values...) -> apply_function(term, NamedTuple{columns}(values)),
     )
 end
 
@@ -417,13 +426,15 @@ end
 """
     apply_function(term, values)
 
-Return the value of `term`, a function of a column in a formula, for each of `values`, the
-values of that column, as StatsModels.jl applies a function to each row: the function is
-broadcast over its arguments, where the column is `values`, a constant is itself, and a
-function among them is applied in the same way. Used by the `preprocessing` that
+Return the value of `term`, a function of columns in a formula, for each of `values`, the
+values of its column, or a `NamedTuple` with those of each of its several columns under
+their names, as StatsModels.jl applies a function to each row: the function is broadcast
+over its arguments, where a column is its values, a constant is itself, and a function
+among them is applied in the same way. Used by the `preprocessing` that
 `predictor_of_function` gives a predictor.
 """
 apply_function(term::Term, values) = values
+apply_function(term::Term, values::NamedTuple) = getproperty(values, term.sym)
 apply_function(term::ConstantTerm, values) = term.n
 function apply_function(term::FunctionTerm, values)
     return broadcast(

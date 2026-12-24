@@ -666,6 +666,47 @@ end
               sum(logpdf.(Normal.(means, 0.5), ratings))
     end
 
+    @testset "A predictor can be what a function makes of several columns, of the table and of the sessions" begin
+        #How far the reward of a timestep is from the expected reward after it
+        surprise(rewards, expected_rewards) = abs.(rewards .- expected_rewards)
+        model = with_downstream(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(
+                        (:reward, :expected_reward),
+                        Normal(0, 1);
+                        name=:surprise,
+                        preprocessing=surprise,
+                    );
+                    name=:rating,
+                    transformation=normal_family,
+                ),
+            ),
+        )
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.rating.coef) => (; intercept=0.1, surprise=0.7),
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        expected_rewards = expected_rewards_by_hand(learning_rates)
+        means = map(
+            ROWS_WITH_RATING, SESSION_OF_RATING, TIMESTEP_OF_RATING
+        ) do row, session, timestep
+            return 0.1 +
+                   0.7 * abs(RATING_TABLE.reward[row] - expected_rewards[session][timestep])
+        end
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 1), 0.7) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), ratings))
+    end
+
     @testset "One that wasn't prepared is an error when its model is made" begin
         @test_throws "A RegressionDownstreamModel must be prepared for the sessions with CognitiveModeling.prepare_downstream_model(downstream_model, sessions_info) before turing_downstream_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_downstream_model(
             RegressionDownstreamModel(

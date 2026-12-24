@@ -69,6 +69,23 @@ struct ProductOfColumns{Tcolumns<:Tuple}
 end
 
 """
+    FunctionOfColumns(columns, preprocessing, name)
+
+A column of the design of a regression which a function makes of several columns, of which
+at least one is read from the sessions when the model runs: the column of the continuous
+predictor `name` of several columns. `columns` is a tuple with a
+[`ColumnFromSessions`](@ref) for a column that the sessions give and a vector of values for
+one of the table, and `preprocessing` the function of the predictor, which takes a vector
+for each and returns the values of the column, a number for each unit. Made by
+[`read_predictor_values`](@ref), and read by [`fill_design_column`](@ref).
+"""
+struct FunctionOfColumns{Tcolumns<:Tuple,Tpreprocessing}
+    columns::Tcolumns
+    preprocessing::Tpreprocessing
+    name::Symbol
+end
+
+"""
     names_given_by_sessions(sessions_info)
 
 Return the names of what the sessions in `sessions_info` give a downstream model when a
@@ -343,8 +360,9 @@ end
 Return `column`, a column of the design of a regression, as a vector with a value for every
 unit: a vector of values from the table as it is, a [`ColumnFromSessions`](@ref) with the
 values that [`values_from_sessions`](@ref) reads, after its preprocessing, which must give
-a number for every unit, and a [`ProductOfColumns`](@ref) with the product of its columns.
-Used by [`fill_design_columns`](@ref).
+a number for every unit, a [`FunctionOfColumns`](@ref) with what its function makes of its
+columns, and a [`ProductOfColumns`](@ref) with the product of its columns. Used by
+[`fill_design_columns`](@ref).
 """
 function fill_design_column(
     column::AbstractVector,
@@ -376,6 +394,27 @@ function fill_design_column(
     return values
 end
 function fill_design_column(
+    column::FunctionOfColumns,
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
+)
+    filled = map(
+        part -> fill_design_column(
+            part,
+            parameters_model_output,
+            saved_trajectories,
+            session_of_each_unit,
+            timestep_of_each_unit,
+        ),
+        column.columns,
+    )
+    values = column.preprocessing(filled...)
+    check_is_column_of_numbers(values, column, length(session_of_each_unit))
+    return values
+end
+function fill_design_column(
     column::ProductOfColumns,
     parameters_model_output::ParametersModelOutput,
     saved_trajectories::AbstractVector,
@@ -399,9 +438,17 @@ end
     check_is_column_of_numbers(values, column, n_units)
 
 Throw an `ArgumentError` if `values`, what the preprocessing of `column`, a
-[`ColumnFromSessions`](@ref), returned, isn't a vector with a number for each of `n_units`
-units. Used by [`fill_design_column`](@ref).
+[`ColumnFromSessions`](@ref) or a [`FunctionOfColumns`](@ref), returned, isn't a vector
+with a number for each of `n_units` units. Used by [`fill_design_column`](@ref).
 """
+function check_is_column_of_numbers(values, column::FunctionOfColumns, n_units::Integer)
+    values isa AbstractVector{<:Real} && length(values) == n_units && return nothing
+    return throw(
+        ArgumentError(
+            "The predictor $(column.name) of a regression is what its preprocessing makes of $(length(column.columns)) columns, of which the sessions give some when the model runs, and needs a number for each of the $n_units units of the regression, but its preprocessing returned $(summary(values)).",
+        ),
+    )
+end
 function check_is_column_of_numbers(
     values, column::ColumnFromSessions{<:Any,name}, n_units::Integer
 ) where {name}

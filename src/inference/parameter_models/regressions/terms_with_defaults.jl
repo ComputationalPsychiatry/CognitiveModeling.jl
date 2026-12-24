@@ -272,7 +272,7 @@ Return `term` with `prior` as its prior, and its other settings as they are. Use
 with_prior(term::Intercept, prior) = Intercept(prior; name=term.name)
 function with_prior(term::ContinuousPredictor, prior)
     return ContinuousPredictor(
-        term.column, prior; name=term.name, preprocessing=term.preprocessing
+        term.columns, prior; name=term.name, preprocessing=term.preprocessing
     )
 end
 function with_prior(term::CategoricalPredictor, prior)

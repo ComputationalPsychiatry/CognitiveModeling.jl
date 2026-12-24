@@ -37,7 +37,10 @@ the regression, unless `impute_missing_data` is `true`.
 
 A predictor is named as the table names its column, or as the cognitive model names its
 state, observation, action or parameter. A [`ContinuousPredictor`](@ref) can be any of
-them. A [`CategoricalPredictor`](@ref) of one column can be too, when the cognitive model
+them, or what its function makes of several, as in `ContinuousPredictor((:reward,
+:expected_reward), Normal(0, 1); name = :surprise, preprocessing = (rewards,
+expected_rewards) -> abs.(rewards .- expected_rewards))`. A
+[`CategoricalPredictor`](@ref) of one column can be too, when the cognitive model
 gives the values that it can take, the possible values of its [`Domain`](@ref), as
 `state_domains` gives those of a state: they are its levels, in their order, since its
 values are only known when the model runs. The levels of [`VaryingEffects`](@ref) and their

@@ -243,34 +243,40 @@ end
 """
     read_predictor_values(units, predictor, regression_name)
 
-Return the value of the column of `predictor`, a [`ContinuousPredictor`](@ref), for every
-unit in `units`, as a vector of `Float64`, for the regression named `regression_name`,
-after the values went through the predictor's preprocessing, with
-[`preprocess_column`](@ref). A value that isn't a number is an error. Used by
-[`build_term_columns`](@ref).
+Return the value of `predictor`, a [`ContinuousPredictor`](@ref), for every unit in `units`,
+as a vector of `Float64`, for the regression named `regression_name`: the values of its
+column, or what its function makes of the values of its columns, after they went through
+the predictor's preprocessing, with [`preprocess_column`](@ref). A value that isn't a number
+is an error. A predictor with a column that the sessions give has its values when the model
+runs: it is returned as a [`ColumnFromSessions`](@ref) with its preprocessing, or, for
+several columns, as a [`FunctionOfColumns`](@ref). Used by [`build_term_columns`](@ref).
 """
 function read_predictor_values(
     units::RegressionUnits, predictor::ContinuousPredictor, regression_name::Symbol
 )
-    column = predictor.column
+    columns = predictor.columns
     reader = "$(units.model_name) predicts $regression_name from"
 
-    #A predictor that the sessions give has its values when the model runs, where its preprocessing is applied to them
-    from_sessions = column_from_sessions(units, column, reader)
-    if from_sessions !== nothing
-        return with_preprocessing(from_sessions, predictor.preprocessing)
+    #Each column as the sessions give it when the model runs, or with its values in the table
+    read_columns = map(columns) do column
+        from_sessions = column_from_sessions(units, column, reader)
+        from_sessions === nothing || return from_sessions
+        return read_one_value_of_each_unit(units, column, reader)
     end
-    values = preprocess_column(
-        units,
-        predictor,
-        read_one_value_of_each_unit(units, column, reader),
-        regression_name,
-    )
+
+    #A predictor that the sessions give has its values when the model runs, where its preprocessing is applied to them
+    if any(column -> column isa ColumnFromSessions, read_columns)
+        if length(read_columns) == 1
+            return with_preprocessing(only(read_columns), predictor.preprocessing)
+        end
+        return FunctionOfColumns(read_columns, predictor.preprocessing, predictor.name)
+    end
+    values = preprocess_column(units, predictor, read_columns, regression_name)
     for value in values
         if !(value isa Real)
             throw(
                 ArgumentError(
-                    "$(units.model_name) predicts $regression_name from the column $column as a continuous predictor, but it has the value $(repr(value))$(describe_preprocessed(predictor)), which isn't a number. Give it as a CategoricalPredictor instead.",
+                    "$(units.model_name) predicts $regression_name from $(describe_columns(columns)) as a continuous predictor, but it has the value $(repr(value))$(describe_preprocessed(predictor)), which isn't a number. Give it as a CategoricalPredictor instead.",
                 ),
             )
         end
@@ -283,7 +289,8 @@ end
 
 Return what the preprocessing of `predictor`, a [`ContinuousPredictor`](@ref) or a
 [`CategoricalPredictor`](@ref) in the regression named `regression_name`, makes of `column`,
-a vector with its value or its level for every unit in `units`. It is an error when the
+a vector with its value or its level for every unit in `units`, or, for a continuous
+predictor, of its columns in a tuple, with a vector for each. It is an error when the
 function doesn't return a vector with an element for each unit. Used by
 [`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
 """
@@ -293,11 +300,25 @@ function preprocess_column(
     column::AbstractVector,
     regression_name::Symbol,
 )
-    preprocessed = predictor.preprocessing(column)
-    if !(preprocessed isa AbstractVector) || length(preprocessed) != length(column)
+    return preprocess_column(units, predictor, (column,), regression_name)
+end
+function preprocess_column(
+    units::RegressionUnits,
+    predictor::Union{ContinuousPredictor,CategoricalPredictor},
+    columns::Tuple{AbstractVector,Vararg{AbstractVector}},
+    regression_name::Symbol,
+)
+    preprocessed = predictor.preprocessing(columns...)
+    n_values = length(first(columns))
+    if !(preprocessed isa AbstractVector) || length(preprocessed) != n_values
+        taken = if length(columns) == 1
+            "a vector with the value of each of the $n_values $(unit_names(units).several)"
+        else
+            "$(length(columns)) vectors, one for each column, with the value of each of the $n_values $(unit_names(units).several)"
+        end
         throw(
             ArgumentError(
-                "The preprocessing of the predictor $(predictor.name) of $regression_name takes a vector with the value of each of the $(length(column)) $(unit_names(units).several) and must return a vector with one for each of them, but it returned $(summary(preprocessed)).",
+                "The preprocessing of the predictor $(predictor.name) of $regression_name takes $taken and must return a vector with one for each of them, but it returned $(summary(preprocessed)).",
             ),
         )
     end
