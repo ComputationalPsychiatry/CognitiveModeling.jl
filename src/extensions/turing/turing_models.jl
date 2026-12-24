@@ -163,6 +163,7 @@ session_info = SessionInfo(
     (; reward = [1.0, 0.0, 1.0, 1.0]),
     (; choice = [true, false, ImputedMissingValue(), true]);
     who_starts = EnvironmentStarts(),
+    impute_missing_actions = true,
     save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward),
 )
 

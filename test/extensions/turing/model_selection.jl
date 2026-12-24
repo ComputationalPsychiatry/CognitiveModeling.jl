@@ -55,11 +55,13 @@ end
 function session_of_combined_model(
     model; choices=CHOICES_OF_COMBINED_MODELS, who_starts=EnvironmentStarts(), keywords...
 )
+    #A choice that a test marks as missing is imputed on purpose, unless the test says otherwise
     return SessionInfo(
         model,
         (; reward=REWARDS_OF_COMBINED_MODELS),
         (; choice=choices);
         who_starts,
+        impute_missing_actions=true,
         keywords...,
     )
 end
@@ -119,6 +121,7 @@ function turing_session_of_raters(
             (; reward=REWARDS_OF_COMBINED_MODELS),
             (; choice=choices, rating=ratings);
             who_starts=EnvironmentStarts(),
+            impute_missing_actions=true,
         ),
         parameters,
     )

@@ -218,6 +218,9 @@ function session_case(
         end,
         observation_map,
         action_map,
+        #The missing values of the cases are imputed on purpose, unless a case says otherwise
+        impute_missing_observations=true,
+        impute_missing_actions=true,
         session_keywords...,
     )
     return (;
@@ -467,6 +470,9 @@ function sessions_case(
         timestep_sizes=:timestep_size,
         observation_map,
         action_map,
+        #The missing values of the cases are imputed on purpose, unless a case says otherwise
+        impute_missing_observations=true,
+        impute_missing_actions=true,
         sessions_keywords...,
     )
 

@@ -215,6 +215,8 @@ function sessions_for_test(
         action_columns=:choice,
         session_columns=:id,
         who_starts=EnvironmentStarts(),
+        #The choice that wasn't recorded is imputed on purpose, unless a test says otherwise
+        impute_missing_actions=true,
         keywords...,
     )
 end

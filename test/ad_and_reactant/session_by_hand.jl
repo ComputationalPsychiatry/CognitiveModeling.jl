@@ -1121,7 +1121,13 @@ const REWARDS_NOT_ALWAYS_GIVEN_BY_HAND = (;
 # A session whose choices are made with a probability
 function plain_session_by_hand(who_starts, rewards; keywords...)
     session_info = SessionInfo(
-        LearnsRewards{ChoiceByHand}(), rewards, CHOICES_BY_HAND; who_starts, keywords...
+        LearnsRewards{ChoiceByHand}(),
+        rewards,
+        CHOICES_BY_HAND;
+        who_starts,
+        impute_missing_observations=true,
+        impute_missing_actions=true,
+        keywords...,
     )
     return x -> log_density_by_hand(
         session_by_hand,
@@ -1140,6 +1146,7 @@ function imputed_actions_session_by_hand()
         REWARDS_BY_HAND,
         CONTINUOUS_CHOICES_BY_HAND;
         who_starts=EnvironmentStarts(),
+        impute_missing_actions=true,
     )
     return x -> log_density_by_hand(
         session_by_hand,
@@ -1159,6 +1166,8 @@ function environment_session_by_hand(who_starts, rewards; keywords...)
         CHOICES_BY_HAND;
         who_starts,
         environment=NoisyRewardsFollowActions(),
+        impute_missing_observations=true,
+        impute_missing_actions=true,
         keywords...,
     )
     return x -> log_density_by_hand(
@@ -1182,6 +1191,7 @@ function name_maps_session_by_hand()
         observation_map=NameMap(:payoff => :reward),
         action_map=NameMap(:choice => :lever),
         save_environment_trajectories=SaveTrajectories(; outputs=:payoff),
+        impute_missing_observations=true,
     )
     return x -> log_density_by_hand(
         session_by_hand,
@@ -1204,6 +1214,8 @@ function ending_session_by_hand()
         environment=NoisyRewardsUntilEnd(),
         save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
         timestep_sizes=collect(range(0.5, 1.5; length=10)),
+        impute_missing_observations=true,
+        impute_missing_actions=true,
     )
     return x -> log_density_by_hand(
         session_by_hand,
@@ -1332,6 +1344,8 @@ function masked_ending_session_by_hand()
         (; choice=[0.3, 0.6, 0.4, 0.7, fill(ImputedMissingValue(), 6)...]);
         who_starts=EnvironmentStarts(),
         environment=NoisyRewardsFollowActions(),
+        impute_missing_observations=true,
+        impute_missing_actions=true,
     )
     return x -> log_density_by_hand(
         session_by_hand,

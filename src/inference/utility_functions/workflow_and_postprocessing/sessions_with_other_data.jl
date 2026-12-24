@@ -28,6 +28,9 @@ function with_data(
         timestep_sizes,
         missing_observation_values,
         missing_action_values,
+        #The session said how it treats missing values when it was made, so other data is given to it without the warning
+        impute_missing_observations=true,
+        impute_missing_actions=true,
     )
 end
 
