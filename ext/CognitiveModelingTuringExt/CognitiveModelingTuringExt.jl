@@ -108,6 +108,7 @@ using CognitiveModeling: complete_initial_state, submodels, submodel_state_names
 using CognitiveModeling: with_selection_states_saved
 using CognitiveModeling: push_value!, is_value_to_condition_on
 using CognitiveModeling: RowValueStatus, is_value_to_sample, is_value_to_simulate
+using CognitiveModeling: DataColumn, VALUE_TO_IMPUTE
 using CognitiveModeling:
     leaves_out, leaves_out_every_output, flags_of_single_outputs, value_left_out
 using CognitiveModeling:

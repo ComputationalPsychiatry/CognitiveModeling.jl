@@ -1801,6 +1801,394 @@ function reports_along_log_density(model)
     return JET.get_reports(result)
 end
 
+@testset "A DistributionFamily with the values of the sessions as its data" begin
+    #The three sessions, of age 20, 30 and 40, with a column that has a measured inverse temperature of each, one with whether each uses its rewards, and one with a vector of probabilities of each
+    measured_probabilities = [[0.6, 0.3, 0.1], [0.2, 0.2, 0.6], [0.3, 0.5, 0.2]]
+    rows_of_sessions = [1, 1, 1, 2, 2, 3, 3, 3, 3]
+    sessions_info = sessions_for_test(
+        WithDefaultParameters(DistributionsJl()),
+        merge(
+            REGRESSION_FULL_TABLE,
+            (;
+                measured=[1.5, 2.0, 2.5][rows_of_sessions],
+                measured_in_two=[1.5, missing, 2.5][rows_of_sessions],
+                uses_rewards=[true, false, true][rows_of_sessions],
+                probabilities=measured_probabilities[rows_of_sessions],
+            ),
+        );
+        impute_missing_actions=false,
+    )
+    terms = (Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.05)))
+    coefficients = (; intercept=0.5, age=-0.01)
+    outcomes = 0.5 .- 0.01 .* [20, 30, 40]
+    log_prior_of_coefficients = logpdf(Normal(0, 1), 0.5) + logpdf(Normal(0, 0.05), -0.01)
+
+    @testset "The sessions have the values, which aren't sampled, and the log density of the values under the distribution of each session is added" begin
+        function inverse_temperature_with(data; missing_data_values=(missing,))
+            return HierarchicalRegressionParameters((;
+                inverse_temperature=ParameterRegression(
+                    terms...;
+                    transformation=DistributionFamily(
+                        LogNormal,
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        data,
+                        missing_data_values,
+                    ),
+                ),
+            ))
+        end
+        sampled = prepared_turing_model(inverse_temperature_with(nothing), sessions_info)
+        given = Dict(
+            @varname(inverse_temperature.coef) => coefficients,
+            @varname(inverse_temperature.family) => (; sd=0.4),
+        )
+        #The values of a column and those of a vector are conditioned on alike
+        @testset "$(data isa Symbol ? "a column" : "a vector")" for data in (
+            :measured, [1.5, 2.0, 2.5]
+        )
+            model = prepared_turing_model(inverse_temperature_with(data), sessions_info)
+            #The values of the sessions aren't a variable, and the other parameters of the distribution still are
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+            @test returned(model, given).cognitive_parameters ==
+                (; inverse_temperature=[1.5, 2.0, 2.5])
+            @test logjoint(model, given) ≈
+                log_prior_of_coefficients +
+                  logpdf(Exponential(1), 0.4) +
+                  sum(logpdf.(LogNormal.(outcomes, 0.4), [1.5, 2.0, 2.5]))
+            #That is the log density of the model which samples the values, at these values
+            @test logjoint(model, given) ≈ logjoint(
+                sampled,
+                merge(
+                    given, Dict(@varname(inverse_temperature.sessions) => [1.5, 2.0, 2.5])
+                ),
+            )
+        end
+
+        #A session without a value in the data has its value sampled, in a variable of its own which is named after its number, as a missing action of a session is after its timestep
+        imputed = @varname(inverse_temperature.sessions[2].imputed)
+        with_imputed = merge(given, Dict{Turing.VarName,Any}(imputed => 1.8))
+        @testset "The second session has no value in $description" for (
+            description, data, missing_data_values
+        ) in (
+            ("a column", :measured_in_two, (missing,)),
+            ("a vector", [1.5, missing, 2.5], (missing,)),
+            ("a vector where -1 stands for a missing value", [1.5, -1.0, 2.5], -1),
+        )
+            model = prepared_turing_model(
+                inverse_temperature_with(data; missing_data_values), sessions_info
+            )
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(with_imputed))
+            #The sessions have the values in the data and the imputed one, in their order
+            @test returned(model, with_imputed).cognitive_parameters ==
+                (; inverse_temperature=[1.5, 1.8, 2.5])
+            @test logjoint(model, with_imputed) ≈
+                log_prior_of_coefficients +
+                  logpdf(Exponential(1), 0.4) +
+                  sum(logpdf.(LogNormal.(outcomes, 0.4), [1.5, 1.8, 2.5]))
+            #That is the log density of the model which samples every value, at these values
+            @test logjoint(model, with_imputed) ≈ logjoint(
+                sampled,
+                merge(
+                    given, Dict(@varname(inverse_temperature.sessions) => [1.5, 1.8, 2.5])
+                ),
+            )
+        end
+
+        #Several sessions without a value have a variable each
+        two_missing = prepared_turing_model(
+            inverse_temperature_with([missing, 2.0, missing]), sessions_info
+        )
+        with_two_imputed = merge(
+            given,
+            Dict{Turing.VarName,Any}(
+                @varname(inverse_temperature.sessions[1].imputed) => 1.2,
+                @varname(inverse_temperature.sessions[3].imputed) => 2.9,
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), two_missing))) == Set(keys(with_two_imputed))
+        @test returned(two_missing, with_two_imputed).cognitive_parameters ==
+            (; inverse_temperature=[1.2, 2.0, 2.9])
+        @test logjoint(two_missing, with_two_imputed) ≈
+            log_prior_of_coefficients +
+              logpdf(Exponential(1), 0.4) +
+              sum(logpdf.(LogNormal.(outcomes, 0.4), [1.2, 2.0, 2.9]))
+    end
+
+    @testset "A missing value of a discrete parameter and of a parameter that is a vector are sampled as the value of a session is" begin
+        #Whether the second session uses its rewards isn't in the data, so it is a discrete variable
+        of_uses_rewards = prepared_turing_model(
+            HierarchicalRegressionParameters((;
+                uses_rewards=ParameterRegression(
+                    terms...;
+                    transformation=DistributionFamily(
+                        BernoulliLogit; data=[true, missing, true]
+                    ),
+                ),
+            )),
+            sessions_info,
+        )
+        given_for_uses_rewards = Dict{Turing.VarName,Any}(
+            @varname(uses_rewards.coef) => coefficients,
+            @varname(uses_rewards.sessions[2].imputed) => false,
+        )
+        @test Set(keys(rand(Xoshiro(1), of_uses_rewards))) ==
+            Set(keys(given_for_uses_rewards))
+        @test rand(Xoshiro(1), of_uses_rewards)[@varname(
+            uses_rewards.sessions[2].imputed
+        )] isa Bool
+        @test returned(of_uses_rewards, given_for_uses_rewards).cognitive_parameters ==
+            (; uses_rewards=[true, false, true])
+        @test logjoint(of_uses_rewards, given_for_uses_rewards) ≈
+            log_prior_of_coefficients +
+              sum(logpdf.(BernoulliLogit.(outcomes), [true, false, true]))
+
+        #The probabilities of three options of the second session aren't in the data, so the vector of them is a variable
+        of_probabilities = prepared_turing_model(
+            HierarchicalRegressionParameters((;
+                probabilities=CombinedRegressions(
+                    [
+                        ParameterRegression(terms...),
+                        ParameterRegression(Intercept(Normal(0, 2)); transformation=exp),
+                    ];
+                    transformation=DistributionFamily(
+                        (outcomes, concentration) -> Dirichlet(
+                            concentration .* probabilities_with_reference(outcomes)
+                        ),
+                        (; outcomes=RegressionOutcome(), concentration=Gamma(2, 2));
+                        data=[
+                            measured_probabilities[1], missing, measured_probabilities[3]
+                        ],
+                    ),
+                ),
+            )),
+            sessions_info,
+        )
+        imputed_probabilities = [0.5, 0.25, 0.25]
+        given_for_probabilities = Dict{Turing.VarName,Any}(
+            @varname(probabilities.regressions[1].coef) => coefficients,
+            @varname(probabilities.regressions[2].coef) => (; intercept=0.2),
+            @varname(probabilities.family) => (; concentration=5.0),
+            @varname(probabilities.sessions[2].imputed) => imputed_probabilities,
+        )
+        @test Set(keys(rand(Xoshiro(1), of_probabilities))) ==
+            Set(keys(given_for_probabilities))
+        probabilities_of_sessions_in_order = [
+            measured_probabilities[1], imputed_probabilities, measured_probabilities[3]
+        ]
+        @test returned(of_probabilities, given_for_probabilities).cognitive_parameters ==
+            (; probabilities=probabilities_of_sessions_in_order)
+        expected_probabilities = [
+            probabilities_with_reference([outcome, exp(0.2)]) for outcome in outcomes
+        ]
+        @test logjoint(of_probabilities, given_for_probabilities) ≈
+            log_prior_of_coefficients +
+              logpdf(Normal(0, 2), 0.2) +
+              logpdf(Gamma(2, 2), 5.0) +
+              sum(
+                  logpdf(
+                      Dirichlet(5.0 .* expected_probabilities[session]),
+                      probabilities_of_sessions_in_order[session],
+                  ) for session in 1:3
+              )
+    end
+
+    @testset "A discrete parameter that is conditioned on leaves only continuous variables" begin
+        model = prepared_turing_model(
+            HierarchicalRegressionParameters((;
+                uses_rewards=ParameterRegression(
+                    terms...;
+                    transformation=DistributionFamily(BernoulliLogit; data=:uses_rewards),
+                ),
+            )),
+            sessions_info,
+        )
+        given = Dict(@varname(uses_rewards.coef) => coefficients)
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        @test returned(model, given).cognitive_parameters ==
+            (; uses_rewards=[true, false, true])
+        @test logjoint(model, given) ≈
+            log_prior_of_coefficients +
+              sum(logpdf.(BernoulliLogit.(outcomes), [true, false, true]))
+    end
+
+    @testset "The family of a combination, the family of one of its regressions, and a family of vectors are conditioned on their own values" begin
+        of_age = ParameterRegression(terms...)
+        of_intercept = ParameterRegression(Intercept(Normal(0, 2)); transformation=exp)
+        model = prepared_turing_model(
+            HierarchicalRegressionParameters((;
+                #The mean and the standard deviation of the distribution of the measured values, from a regression each
+                bias=CombinedRegressions(
+                    (; mean=of_age, sd=of_intercept);
+                    transformation=DistributionFamily(
+                        outcomes -> Normal(outcomes.mean, outcomes.sd); data=:measured
+                    ),
+                ),
+                #The first of two values of each session is measured, and the second is sampled
+                both=CombinedRegressions([
+                    ParameterRegression(
+                        terms...;
+                        transformation=DistributionFamily(
+                            Normal,
+                            (; mean=RegressionOutcome(), sd=Exponential(1));
+                            data=:measured,
+                        ),
+                    ),
+                    ParameterRegression(
+                        Intercept(Normal(0, 2));
+                        transformation=DistributionFamily(
+                            Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                        ),
+                    ),
+                ]),
+                #The probabilities of three options of each session are measured
+                probabilities=CombinedRegressions(
+                    [of_age, of_intercept];
+                    transformation=DistributionFamily(
+                        (outcomes, concentration) -> Dirichlet(
+                            concentration .* probabilities_with_reference(outcomes)
+                        ),
+                        (; outcomes=RegressionOutcome(), concentration=Gamma(2, 2));
+                        data=:probabilities,
+                    ),
+                ),
+            )),
+            sessions_info,
+        )
+        given = Dict(
+            @varname(bias.mean.coef) => coefficients,
+            @varname(bias.sd.coef) => (; intercept=0.2),
+            @varname(both.regressions[1].coef) => coefficients,
+            @varname(both.regressions[1].family) => (; sd=0.4),
+            @varname(both.regressions[2].coef) => (; intercept=0.2),
+            @varname(both.regressions[2].family) => (; sd=0.3),
+            @varname(both.regressions[2].sessions) => [0.4, -1.0, 0.1],
+            @varname(probabilities.regressions[1].coef) => coefficients,
+            @varname(probabilities.regressions[2].coef) => (; intercept=0.2),
+            @varname(probabilities.family) => (; concentration=5.0),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+        #Each session has its measured value, also as one of two values and as a vector
+        parameters = returned(model, given).cognitive_parameters
+        @test parameters == (;
+            bias=[1.5, 2.0, 2.5],
+            both=[[1.5, 0.4], [2.0, -1.0], [2.5, 0.1]],
+            probabilities=measured_probabilities,
+        )
+        probabilities_of_sessions = [
+            probabilities_with_reference([outcome, exp(0.2)]) for outcome in outcomes
+        ]
+        @test logjoint(model, given) ≈
+            3 * log_prior_of_coefficients +
+              3 * logpdf(Normal(0, 2), 0.2) +
+              sum(logpdf.(Normal.(outcomes, exp(0.2)), [1.5, 2.0, 2.5])) +
+              logpdf(Exponential(1), 0.4) +
+              sum(logpdf.(Normal.(outcomes, 0.4), [1.5, 2.0, 2.5])) +
+              logpdf(Exponential(1), 0.3) +
+              sum(logpdf.(Normal(0.2, 0.3), [0.4, -1.0, 0.1])) +
+              logpdf(Gamma(2, 2), 5.0) +
+              sum(
+                  logpdf(
+                      Dirichlet(5.0 .* probabilities_of_sessions[session]),
+                      measured_probabilities[session],
+                  ) for session in 1:3
+              )
+    end
+
+    @testset "The full model runs the sessions with the values, and a fit samples the other variables" begin
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            HierarchicalRegressionParameters((;
+                learning_rate=ParameterRegression(
+                    Intercept(Normal(0, 1)); transformation=to_unit_interval
+                ),
+                inverse_temperature=ParameterRegression(
+                    terms...;
+                    transformation=DistributionFamily(
+                        LogNormal,
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        data=:measured,
+                    ),
+                ),
+            )),
+        )
+        given = Dict(
+            @varname(parameters_model.learning_rate.coef) => (; intercept=0.0),
+            @varname(parameters_model.inverse_temperature.coef) => coefficients,
+            @varname(parameters_model.inverse_temperature.family) => (; sd=0.4),
+        )
+        @test logjoint(model, given) ≈
+            logpdf(Normal(0, 1), 0.0) +
+              log_prior_of_coefficients +
+              logpdf(Exponential(1), 0.4) +
+              sum(logpdf.(LogNormal.(outcomes, 0.4), [1.5, 2.0, 2.5])) +
+              sessions_by_hand(FULL_TABLE, fill(0.5, 3), [1.5, 2.0, 2.5])
+        chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
+        @test Set(Turing.FlexiChains.parameters(chain)) == Set(keys(given))
+        #Every draw gives each session its measured inverse temperature
+        parameters = sampled_session_parameters(model, chain)
+        @test all(==(1.5), parameters[@varname(S1.inverse_temperature)])
+        @test all(==(2.0), parameters[@varname(S2.inverse_temperature)])
+        @test all(==(2.5), parameters[@varname(S3.inverse_temperature)])
+
+        #With no value for the second session, a fit samples its inverse temperature, which the session runs with
+        with_missing = full_model(
+            TuringBackend(),
+            sessions_info,
+            HierarchicalRegressionParameters((;
+                learning_rate=ParameterRegression(
+                    Intercept(Normal(0, 1)); transformation=to_unit_interval
+                ),
+                inverse_temperature=ParameterRegression(
+                    terms...;
+                    transformation=DistributionFamily(
+                        LogNormal,
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        data=:measured_in_two,
+                    ),
+                ),
+            )),
+        )
+        imputed = @varname(parameters_model.inverse_temperature.sessions[2].imputed)
+        given_with_imputed = merge(given, Dict{Turing.VarName,Any}(imputed => 1.8))
+        @test logjoint(with_missing, given_with_imputed) ≈
+            logpdf(Normal(0, 1), 0.0) +
+              log_prior_of_coefficients +
+              logpdf(Exponential(1), 0.4) +
+              sum(logpdf.(LogNormal.(outcomes, 0.4), [1.5, 1.8, 2.5])) +
+              sessions_by_hand(FULL_TABLE, fill(0.5, 3), [1.5, 1.8, 2.5])
+        chain_with_missing = sample(Xoshiro(1), with_missing, NUTS(), 20; progress=false)
+        @test Set(Turing.FlexiChains.parameters(chain_with_missing)) ==
+            Set(keys(given_with_imputed))
+        parameters_with_missing = sampled_session_parameters(
+            with_missing, chain_with_missing
+        )
+        @test all(==(1.5), parameters_with_missing[@varname(S1.inverse_temperature)])
+        @test all(==(2.5), parameters_with_missing[@varname(S3.inverse_temperature)])
+        @test vec(parameters_with_missing[@varname(S2.inverse_temperature)]) ==
+            vec(chain_with_missing[imputed])
+        @test length(unique(vec(chain_with_missing[imputed]))) > 1
+        #The variables of the parameter model have the imputed value under its name without parameters_model
+        @test @varname(inverse_temperature.sessions[2].imputed) in
+            Turing.FlexiChains.parameters(
+            sampled_parameters_model(with_missing, chain_with_missing)
+        )
+    end
+
+    @testset "A family whose values weren't read for the sessions is an error when its model is made" begin
+        @test_throws ArgumentError(
+            "A DistributionFamily has the column measured as its data, whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
+        ) Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt).turing_regression_transformation(
+            DistributionFamily(Normal; data=:measured), [0.0]
+        )
+        @test_throws "A DistributionFamily has a vector of values as its data, whose values weren't read for the sessions." Base.get_extension(
+            CognitiveModeling, :CognitiveModelingTuringExt
+        ).turing_regression_transformation(
+            DistributionFamily(Normal; data=[0.5]), [0.0]
+        )
+    end
+end
+
 @testset "The compiler follows the Turing.jl model of each kind of parameter model" begin
     extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
     sessions_info = sessions_for_test(
@@ -1863,6 +2251,40 @@ end
                 uses_rewards=ParameterRegression(
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(BernoulliLogit),
+                ),
+            )),
+        #Families with the values of the sessions as their data: one of a regression, and one of a combination
+        "HierarchicalRegressionParameters with families that have data" =>
+            HierarchicalRegressionParameters((;
+                inverse_temperature=ParameterRegression(
+                    Intercept(Normal(0, 1));
+                    transformation=DistributionFamily(
+                        LogNormal,
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        data=[1.5, 2.0, 2.5],
+                    ),
+                ),
+                bias=CombinedRegressions(
+                    (;
+                        mean=ParameterRegression(Intercept(Normal(0, 1))),
+                        sd=ParameterRegression(Intercept(Normal(0, 1)); transformation=exp),
+                    );
+                    transformation=DistributionFamily(
+                        outcomes -> Normal(outcomes.mean, outcomes.sd);
+                        data=[0.1, -0.4, 0.3],
+                    ),
+                ),
+            )),
+        #A family whose data has no value for one session, which is sampled in a variable of its own
+        "HierarchicalRegressionParameters with a family whose data misses a value" =>
+            HierarchicalRegressionParameters((;
+                inverse_temperature=ParameterRegression(
+                    Intercept(Normal(0, 1));
+                    transformation=DistributionFamily(
+                        LogNormal,
+                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        data=[1.5, missing, 2.5],
+                    ),
                 ),
             )),
         "HierarchicalRegressionParameters with submodels" =>

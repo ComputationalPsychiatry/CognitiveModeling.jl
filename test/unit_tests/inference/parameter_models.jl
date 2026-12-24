@@ -214,6 +214,13 @@ end
             diagnosis.coding === nothing &&
             diagnosis.name === :diagnosis
         @test CategoricalPredictor(:diagnosis, 3; coding=:full_dummy).coding === :full_dummy
+        #A predictor keeps the function that its column goes through, which changes nothing unless one is given
+        @test age.preprocessing === identity && diagnosis.preprocessing === identity
+        in_decades(ages) = ages ./ 10
+        @test ContinuousPredictor(:age; preprocessing=in_decades).preprocessing ===
+            in_decades
+        @test CategoricalPredictor(:site; preprocessing=in_decades).preprocessing ===
+            in_decades
         #Several columns give a name like the symbol name of a session, and an interaction is named after its predictors
         cell = CategoricalPredictor(
             [:diagnosis, :site],
@@ -528,6 +535,27 @@ end
         @test_throws "but it has it for mean and sd of (:mean, :sd)." DistributionFamily(
             tuple, (; mean=RegressionOutcome(), sd=RegressionOutcome())
         )
+
+        #A family has no data unless it is given a column or a vector of values, which it keeps, with the values that stand for a missing one, and it has no values of sessions before it is prepared for them
+        @test family.data === nothing && family.data_values === nothing
+        @test family.missing_data_values === (missing,) && family.values_in_data === nothing
+        @test family.sessions_with_data === nothing &&
+            family.sessions_without_data === nothing
+        on_column = DistributionFamily(tuple; data=:measured)
+        @test on_column.data === :measured && on_column.data_values === nothing
+        on_vector = DistributionFamily(
+            value_and_spread, (; value=RegressionOutcome(), spread=2); data=[0.1, 0.2]
+        )
+        @test on_vector.data == [0.1, 0.2] && on_vector.priors === (; spread=2)
+        #The values that stand for a missing one are a value or several
+        @test DistributionFamily(tuple; data=:measured, missing_data_values=-1).missing_data_values ===
+            (-1,)
+        @test DistributionFamily(
+            tuple; data=:measured, missing_data_values=(missing, -1)
+        ).missing_data_values === (missing, -1)
+        @test_throws ArgumentError(
+            "The data of a DistributionFamily is a column of the sessions' table, given by its name, as in data = :measured_bias, or a vector with the value of each session, but it was given data = \"measured\".",
+        ) DistributionFamily(tuple; data="measured")
     end
 
     @testset "A regression with a name must be given for the parameter of that name" begin
@@ -601,33 +629,34 @@ end
         first_regression = ParameterRegression(Intercept(1))
         second_regression = ParameterRegression(Intercept(2); transformation=exp)
         collect_values = CognitiveModeling.collect_values
-        #A vector keeps its regressions in a tuple, so that the type of each is known, with its size
+        #A vector keeps its regressions in a tuple, so that the type of each is known, with its size in its form
         from_vector = CombinedRegressions([first_regression, second_regression])
         @test from_vector.regressions === (first_regression, second_regression)
         @test from_vector.transformation === identity && from_vector.name === nothing
-        @test from_vector.dimensions === (2,)
+        @test from_vector.form === CognitiveModeling.ArrayForm((2,))
         @test (@inferred collect_values(from_vector, (0.1, 0.2))) == [0.1, 0.2]
         @test collect_values(from_vector, (0.1, 2)) isa Vector{Float64}
         #So does any other array, in the order of its elements, and a session gets an array of its size
         in_matrix = [first_regression second_regression; second_regression first_regression]
         from_matrix = CombinedRegressions(in_matrix)
         @test from_matrix.regressions === Tuple(in_matrix)
-        @test from_matrix.dimensions === (2, 2)
+        @test from_matrix.form === CognitiveModeling.ArrayForm((2, 2))
         @test (@inferred collect_values(from_matrix, (0.1, 0.2, 0.3, 0.4))) ==
             [0.1 0.3; 0.2 0.4]
-        #A tuple and a NamedTuple are kept as they are
+        #A tuple and a NamedTuple are kept as they are, each with a form of its own
         from_tuple = CombinedRegressions(
             (first_regression, second_regression); transformation=sum, name=:bias
         )
         @test from_tuple.regressions === (first_regression, second_regression)
         @test from_tuple.transformation === sum && from_tuple.name === :bias
-        @test from_tuple.dimensions === nothing
+        @test from_tuple.form === CognitiveModeling.TupleForm()
         @test (@inferred collect_values(from_tuple, (0.1, 2))) === (0.1, 2)
         from_named_tuple = CombinedRegressions((;
             left=first_regression, right=second_regression
         ))
         @test from_named_tuple.regressions ===
             (; left=first_regression, right=second_regression)
+        @test from_named_tuple.form === CognitiveModeling.NamedTupleForm()
         @test (@inferred collect_values(from_named_tuple, (0.1, 2))) ===
             (; left=0.1, right=2)
         #A regression with several names is a NamedTuple of regressions
@@ -725,7 +754,8 @@ end
         from_matrix = HierarchicalRegressionParameters(
             (; bias=[regression regression]); default_priors
         ).parameters.bias
-        @test from_matrix isa CombinedRegressions && from_matrix.dimensions === (1, 2)
+        @test from_matrix isa CombinedRegressions &&
+            from_matrix.form === CognitiveModeling.ArrayForm((1, 2))
         #A CombinedRegressions keeps its form and its transformation
         combined = CombinedRegressions([with_defaults, regression]; transformation=sum)
         kept =
@@ -1003,6 +1033,222 @@ end
         @test CognitiveModeling.prepare_parameters_model(
             CompositeParameters(regression), sessions_info
         ).parts[1].designs == prepared.designs
+    end
+
+    @testset "The column of a predictor goes through its preprocessing before the design is built" begin
+        sessions_info = grouped_sessions(REGRESSION_TABLE)
+        function design_of(terms...)
+            return CognitiveModeling.build_regression_design(
+                sessions_info, ParameterRegression(terms...), :probability
+            )
+        end
+        #The function of a continuous predictor takes the value of each session, in the order of the sessions, and what it returns is the column of the design
+        received = Ref{Any}(nothing)
+        function in_decades(ages)
+            received[] = ages
+            return ages ./ 10
+        end
+        design = design_of(ContinuousPredictor(:age, 2; preprocessing=in_decades))
+        @test received[] == [30, 40, 50, 60]
+        @test design.design_columns == (; age=[3.0, 4.0, 5.0, 6.0])
+        #It can take the values of every session together, as to center them
+        centered(ages) = ages .- sum(ages) / length(ages)
+        @test design_of(ContinuousPredictor(:age, 2; preprocessing=centered)).design_columns ==
+            (; age=[-15.0, -5.0, 5.0, 15.0])
+        #The function of a categorical predictor takes the level of each session, and what it returns are the levels that have coefficients
+        site_names(sites) = ifelse.(sites .== 1, "first", "second")
+        design = design_of(CategoricalPredictor(:site, 3; preprocessing=site_names))
+        @test design.design_columns == (; site_second=[0.0, 0.0, 1.0, 1.0])
+        @test design.reference_levels == (; site="first")
+        #The reference level is one of the levels that it returns
+        design = design_of(
+            CategoricalPredictor(
+                :site, 3; preprocessing=site_names, reference_level="second"
+            ),
+        )
+        @test design.design_columns == (; site_first=[1.0, 1.0, 0.0, 0.0])
+        #With several columns, the level of a session is a NamedTuple of its values, and the function can make one level of several
+        clinical_at_first_site(levels) =
+            map(level -> level.diagnosis == "clinical" && level.site == 1, levels)
+        design = design_of(
+            CategoricalPredictor(
+                (:diagnosis, :site), 3; preprocessing=clinical_at_first_site
+            ),
+        )
+        @test design.design_columns == (; var"false"=[0.0, 1.0, 1.0, 1.0])
+        @test design.reference_levels == (; diagnosis__site=true)
+        #A predictor that an interaction was given itself, and a varying slope, go through their preprocessing too
+        design = design_of(
+            CategoricalPredictor(:diagnosis, 3),
+            Interaction(
+                (:diagnosis, ContinuousPredictor(:age; preprocessing=in_decades)), 4
+            ),
+            VaryingEffects(
+                :participant,
+                Intercept(5),
+                ContinuousPredictor(:age, 6; preprocessing=in_decades),
+            ),
+        )
+        @test design.design_columns.diagnosis_control_by_age == [0.0, 4.0, 0.0, 6.0]
+        @test design.varying_effects.participant.design_columns.age == [3.0, 4.0, 5.0, 6.0]
+        #The default priors and settings of a HierarchicalRegressionParameters leave the preprocessing of a predictor as it is
+        prepared = CognitiveModeling.prepare_parameters_model(
+            HierarchicalRegressionParameters(
+                (;
+                    probability=ParameterRegression(
+                        ContinuousPredictor(:age; preprocessing=in_decades),
+                        CategoricalPredictor(:site; preprocessing=site_names),
+                    )
+                );
+                default_priors=DefaultRegressionPriors(;
+                    continuous_predictor=2, categorical_predictor=3
+                ),
+                default_settings=DefaultRegressionSettings(; coding=:effects),
+            ),
+            sessions_info,
+        )
+        @test prepared.designs.probability.coefficient_priors === (; age=2, site_second=3)
+        @test prepared.designs.probability.design_columns ==
+            (; age=[3.0, 4.0, 5.0, 6.0], site_second=[-1.0, -1.0, 1.0, 1.0])
+        #What the function returns must be a vector with an element for each session
+        @test_throws ArgumentError(
+            "The preprocessing of the predictor age of probability takes a vector with the value of each of the 4 sessions and must return a vector with one for each of them, but it returned Float64.",
+        ) design_of(ContinuousPredictor(:age, 2; preprocessing=ages -> sum(ages) / 4))
+        @test_throws "The preprocessing of the predictor site of probability takes a vector with the value of each of the 4 sessions and must return a vector with one for each of them, but it returned 2-element Vector{Int64}." design_of(
+            CategoricalPredictor(:site, 3; preprocessing=unique)
+        )
+        #The values of a continuous predictor must be numbers after it, and a categorical one needs two levels and its reference level after it
+        @test_throws "HierarchicalRegressionParameters predicts probability from the column age as a continuous predictor, but it has the value \"30\" after its preprocessing, which isn't a number. Give it as a CategoricalPredictor instead." design_of(
+            ContinuousPredictor(:age, 2; preprocessing=ages -> string.(ages))
+        )
+        @test_throws "HierarchicalRegressionParameters predicts probability from the column site as a categorical predictor, but every session has the value \"any\" after its preprocessing, so there is no difference between levels to estimate." design_of(
+            CategoricalPredictor(:site, 3; preprocessing=sites -> fill("any", 4))
+        )
+        @test_throws "The reference level of the categorical predictor site of probability is 1, which isn't a value of the column site after its preprocessing. Its values are [\"first\", \"second\"]." design_of(
+            CategoricalPredictor(:site, 3; preprocessing=site_names, reference_level=1)
+        )
+    end
+
+    @testset "The values of the data of a DistributionFamily are read for the sessions when the model is prepared, with the missing ones marked" begin
+        sessions_info = grouped_sessions(REGRESSION_TABLE)
+        prepare = CognitiveModeling.prepare_parameters_model
+        function prepared_probability(transformation; sessions=sessions_info)
+            return prepare(
+                HierarchicalRegressionParameters((;
+                    probability=ParameterRegression(Intercept(1); transformation)
+                )),
+                sessions,
+            ).parameters.probability
+        end
+        #The value of a column in each session, in the order of the sessions, is kept in the family, with the name of the column
+        on_column = prepared_probability(DistributionFamily(tuple; data=:age))
+        @test on_column.transformation.data_values == [30, 40, 50, 60]
+        @test on_column.transformation.data === :age
+        @test on_column.terms === ParameterRegression(Intercept(1)).terms
+        #A vector has the value of each session already
+        ratings = [0.1, 0.2, 0.3, 0.4]
+        on_vector = prepared_probability(DistributionFamily(tuple; data=ratings))
+        @test on_vector.transformation.data_values == ratings
+        #Every session has a value, so the values in the data are all of them
+        @test on_vector.transformation.values_in_data ===
+            on_vector.transformation.data_values
+        @test on_vector.transformation.sessions_with_data == 1:4 &&
+            isempty(on_vector.transformation.sessions_without_data)
+        #A model that is prepared again reads the column again, for other sessions
+        again = prepare(
+            prepare(
+                HierarchicalRegressionParameters((;
+                    probability=ParameterRegression(
+                        Intercept(1); transformation=DistributionFamily(tuple; data=:age)
+                    )
+                )),
+                sessions_info,
+            ),
+            grouped_sessions(merge(REGRESSION_TABLE, (; age=[31, 31, 41, 41, 51, 61]))),
+        )
+        @test again.parameters.probability.transformation.data_values == [31, 41, 51, 61]
+        #A regression whose family has no data, and one without a family, are kept as they are
+        model = HierarchicalRegressionParameters((;
+            probability=ParameterRegression(
+                Intercept(1); transformation=DistributionFamily(tuple)
+            ),
+            scale=ParameterRegression(Intercept(1); transformation=exp),
+        ))
+        @test prepare(model, sessions_info).parameters === model.parameters
+        #The family of a combination and those of its regressions each have their own values, and the other regressions are kept
+        combined = prepare(
+            HierarchicalRegressionParameters((;
+                probability=CombinedRegressions(
+                    (;
+                        mean=ParameterRegression(
+                            Intercept(1);
+                            transformation=DistributionFamily(tuple; data=:site),
+                        ),
+                        sd=ParameterRegression(Intercept(2); transformation=exp),
+                    );
+                    transformation=DistributionFamily(tuple; data=:age),
+                ),
+            )),
+            sessions_info,
+        ).parameters.probability
+        @test combined.transformation.data_values == [30, 40, 50, 60]
+        @test combined.regressions.mean.transformation.data_values == [1, 1, 2, 2]
+        @test combined.regressions.sd.transformation === exp
+        @test combined.form === CognitiveModeling.NamedTupleForm()
+        #A column must have one value in each session, and a vector a value for each session
+        @test_throws "HierarchicalRegressionParameters reads the data of probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." prepared_probability(
+            DistributionFamily(tuple; data=:wave)
+        )
+        @test_throws "The table that the sessions were split from has no column iq." prepared_probability(
+            DistributionFamily(tuple; data=:iq)
+        )
+        @test_throws ArgumentError(
+            "HierarchicalRegressionParameters was given the data of probability as a vector of 3 values, but there are 4 sessions. The data of a DistributionFamily has the value of each session, in the order of the sessions.",
+        ) prepared_probability(DistributionFamily(tuple; data=[0.1, 0.2, 0.3]))
+
+        #A value that stands for a missing one is marked as a missing action of a session is, and the family keeps the values of the sessions that have one beside all of them, and the numbers of the sessions with and without one
+        with_missing =
+            prepared_probability(DistributionFamily(tuple; data=[0.1, 0.2, missing, 0.4])).transformation
+        @test with_missing.data_values isa
+            CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
+        @test with_missing.data_values[3] === ImputedMissingValue()
+        @test with_missing.data_values[[1, 2, 4]] == [0.1, 0.2, 0.4]
+        @test with_missing.values_in_data == [0.1, 0.2, 0.4]
+        @test with_missing.sessions_with_data == [1, 2, 4] &&
+            with_missing.sessions_without_data == [3]
+        #In a column, a session has the value on each of its rows
+        from_column = prepared_probability(
+            DistributionFamily(tuple; data=:rating);
+            sessions=grouped_sessions(
+                merge(REGRESSION_TABLE, (; rating=[0.1, 0.1, missing, missing, 0.3, 0.4])),
+            ),
+        ).transformation
+        @test from_column.values_in_data == [0.1, 0.3, 0.4]
+        @test from_column.sessions_with_data == [1, 3, 4] &&
+            from_column.sessions_without_data == [2]
+        #Another value can stand for a missing one, and missing is then a value like any other
+        by_marker = prepared_probability(
+            DistributionFamily(tuple; data=[0.1, -1.0, 0.3, 0.4], missing_data_values=-1),
+        ).transformation
+        @test by_marker.values_in_data == [0.1, 0.3, 0.4] &&
+            by_marker.sessions_without_data == [2]
+        without_markers = prepared_probability(
+            DistributionFamily(
+                tuple; data=[0.1, 0.2, missing, 0.4], missing_data_values=()
+            ),
+        ).transformation
+        @test isequal(without_markers.data_values, [0.1, 0.2, missing, 0.4]) &&
+            isempty(without_markers.sessions_without_data)
+        #A column that can hold a missing value and has none gives the values as they are
+        all_there = prepared_probability(
+            DistributionFamily(tuple; data=Union{Missing,Float64}[0.1, 0.2, 0.3, 0.4])
+        ).transformation
+        @test all_there.data_values isa Vector{Float64} &&
+            all_there.values_in_data === all_there.data_values
+        #Data without a value for any session is an error
+        @test_throws ArgumentError(
+            "HierarchicalRegressionParameters reads the data of probability from a vector of values, which has no value for any session. A DistributionFamily without data samples the value of every session.",
+        ) prepared_probability(DistributionFamily(tuple; data=fill(missing, 4)))
     end
 
     @testset "The varying effects of one name are correlated across the regressions, with the prior given for them or the default one" begin

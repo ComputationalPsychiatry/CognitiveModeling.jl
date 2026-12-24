@@ -39,7 +39,7 @@ struct Intercept{Tprior} <: AbstractRegressionTerm
 end
 
 """
-    ContinuousPredictor(column, prior=nothing; name=column)
+    ContinuousPredictor(column, prior=nothing; name=column, preprocessing=identity)
 
 A continuous predictor of a [`ParameterRegression`](@ref): a coefficient which is multiplied
 by the value of `column` in each session, a column of the table that the sessions were split
@@ -47,8 +47,14 @@ from whose values are numbers, with `prior` as its prior, such as `Normal(0, 0.5
 `nothing` the regression's default prior for a continuous predictor, from its
 [`DefaultRegressionPriors`](@ref). In [`VaryingEffects`](@ref) it is a varying slope, a
 deviation of the coefficient for each level, and `prior` is the prior of the standard
-deviation of the deviations. The predictor and its coefficient are named `name`. Each
-argument is kept in a field of the same name.
+deviation of the deviations. The predictor and its coefficient are named `name`.
+
+`preprocessing` is a function that the values of the column go through before they are
+used. It takes the column, a vector with the value of each session in the order of the
+sessions, and returns the vector to use in its place, with a number for each session, such
+as `ages -> (ages .- mean(ages)) ./ std(ages)`, which standardizes them.
+
+Each argument is kept in a field of the same name.
 
 # Examples
 ```jldoctest
@@ -56,16 +62,26 @@ julia> using Distributions: Normal
 
 julia> ContinuousPredictor(:age, Normal(0, 0.5); name = :years).column
 :age
+
+julia> in_decades = ContinuousPredictor(:age; preprocessing = ages -> ages ./ 10);
+
+julia> in_decades.preprocessing([30, 40])
+2-element Vector{Float64}:
+ 3.0
+ 4.0
 ```
 """
-struct ContinuousPredictor{Tprior} <: AbstractRegressionTerm
+struct ContinuousPredictor{Tprior,Tpreprocessing} <: AbstractRegressionTerm
     column::Symbol
     prior::Tprior
     name::Symbol
+    preprocessing::Tpreprocessing
 
-    #Takes one column and the prior, and is named after the column unless another name is given
-    function ContinuousPredictor(column::Symbol, prior=nothing; name::Symbol=column)
-        return new{typeof(prior)}(column, prior, name)
+    #Takes one column, the prior and the function that its values go through, and is named after the column unless another name is given
+    function ContinuousPredictor(
+        column::Symbol, prior=nothing; name::Symbol=column, preprocessing=identity
+    )
+        return new{typeof(prior),typeof(preprocessing)}(column, prior, name, preprocessing)
     end
 end
 
@@ -80,7 +96,7 @@ end
 
 """
     CategoricalPredictor(columns, prior=nothing; reference_level=nothing, coding=nothing,
-                         name)
+                         name, preprocessing=identity)
 
 A categorical predictor of a [`ParameterRegression`](@ref): a coefficient for each level
 other than the reference level, or for every level with the coding `:full_dummy`, with
@@ -113,6 +129,12 @@ effects, and `prior` is the prior of the standard deviation of the deviations.
   that of a level of several columns after the level alone, by its symbol name, made as
   [`session_id_to_symbol`](@ref) makes that of a session, such as
   `diagnosis_clinical__site_2`.
+- `preprocessing=identity`: a function that the levels go through before they are used. It
+  takes a vector with the level of each session in the order of the sessions, its value of
+  one column or a `NamedTuple` of its values of several, and returns the vector to use in
+  its place, with a level for each session, such as
+  `sites -> ifelse.(sites .== 1, "main site", "other sites")`, which puts levels together.
+  The reference level is one of the levels that it returns.
 
 Each argument is kept in a field of the same name, with `columns` as a tuple of names.
 
@@ -124,13 +146,15 @@ julia> CategoricalPredictor((:diagnosis, :site), Normal(0, 1); coding = :effects
 :diagnosis__site
 ```
 """
-struct CategoricalPredictor{Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_level} <:
-       AbstractRegressionTerm
+struct CategoricalPredictor{
+    Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_level,Tpreprocessing
+} <: AbstractRegressionTerm
     columns::Tcolumns
     prior::Tprior
     reference_level::Treference_level
     coding::Union{Nothing,Symbol}
     name::Symbol
+    preprocessing::Tpreprocessing
 
     #Takes one column or several, the prior and the settings, checks the coding when it is given, and is named after the columns unless another name is given
     function CategoricalPredictor(
@@ -139,6 +163,7 @@ struct CategoricalPredictor{Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_le
         reference_level=nothing,
         coding::Union{Nothing,Symbol}=nothing,
         name::Union{Nothing,Symbol}=nothing,
+        preprocessing=identity,
     )
         columns_tuple = as_tuple(columns)::Tuple{Vararg{Symbol}}
         check_has_columns(columns_tuple, "A CategoricalPredictor")
@@ -153,8 +178,13 @@ struct CategoricalPredictor{Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_le
             )
         end
         predictor_name = something(name, name_of_columns(columns_tuple))
-        return new{typeof(columns_tuple),typeof(prior),typeof(reference_level)}(
-            columns_tuple, prior, reference_level, coding, predictor_name
+        return new{
+            typeof(columns_tuple),
+            typeof(prior),
+            typeof(reference_level),
+            typeof(preprocessing),
+        }(
+            columns_tuple, prior, reference_level, coding, predictor_name, preprocessing
         )
     end
 end
@@ -611,7 +641,8 @@ struct RegressionOutcome end
 
 """
     DistributionFamily(distribution,
-                       distribution_parameters=(; outcome=RegressionOutcome()))
+                       distribution_parameters=(; outcome=RegressionOutcome());
+                       data=nothing, missing_data_values=(missing,))
 
 The `transformation` of a [`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref)
 which samples the value of each session from a distribution, with one of its parameters
@@ -633,11 +664,31 @@ its parameters, as in a distributional regression.
   isn't given, the outcome of the regression is the only parameter of the distribution, as
   for `BernoulliLogit`.
 
+# Keyword arguments
+- `data=nothing`: the data that the distribution is fitted to, for a parameter whose value
+  was measured in the sessions: the name of a column of the table that the sessions were
+  split from, which has one value in each session, or a vector with the value of each
+  session, in the order of the sessions. The value of a session is then its value there, in
+  the place of a sampled one, and the distribution gives the density of the values, as the
+  likelihood of a regression of data does.
+- `missing_data_values=(missing,)`: the values in `data` that stand for a missing one, a
+  value or a tuple of values, as `missing_action_values` of [`SessionInfo`](@ref) gives
+  those of the actions. A session whose value is missing has it sampled from the
+  distribution, as every session has without data, in a variable of its own which is named
+  after the number of the session, such as `learning_rate.sessions[3].imputed`. It has no
+  effect without `data`.
+
 The distribution is kept in the field `distribution`, inside a function which makes it when
 it is given as a type, and the parameters in `distribution_parameters`. The field `priors`
 has the priors among the parameters, without the outcome of the regression. From a
 distribution of vectors or matrices, such as `Dirichlet` or `MvNormal`, each session gets
-one.
+one. The data is kept in `data` as it was given, and the values that stand for a missing
+one in `missing_data_values`, as a tuple. The values of the sessions that the family is
+prepared for are in `data_values`, which is `nothing` before that, with
+[`ImputedMissingValue`](@ref) for a session whose value is missing. Beside them it keeps
+the values of the sessions that have one in `values_in_data`, and the numbers of the
+sessions with a value and of those without one in `sessions_with_data` and
+`sessions_without_data`, which are `nothing` before it is prepared too.
 
 # Examples
 ```jldoctest
@@ -650,16 +701,42 @@ julia> keys(family.priors)
 ```
 """
 struct DistributionFamily{
-    Tdistribution,Tdistribution_parameters<:NamedTuple,Tpriors<:NamedTuple
+    Tdistribution,
+    Tdistribution_parameters<:NamedTuple,
+    Tpriors<:NamedTuple,
+    Tdata<:Union{Nothing,Symbol,AbstractVector},
+    Tmissing_data_values<:Tuple,
+    Tdata_values<:Union{Nothing,AbstractVector},
+    Tvalues_in_data<:Union{Nothing,AbstractVector},
+    Tsessions<:Union{Nothing,Vector{Int}},
 }
     distribution::Tdistribution
     distribution_parameters::Tdistribution_parameters
     priors::Tpriors
+    data::Tdata
+    missing_data_values::Tmissing_data_values
+    data_values::Tdata_values
+    values_in_data::Tvalues_in_data
+    sessions_with_data::Tsessions
+    sessions_without_data::Tsessions
 
-    #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order
+    #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order, and the data that the family is fitted to
     function DistributionFamily(
-        distribution, distribution_parameters=(; outcome=RegressionOutcome())
+        distribution,
+        distribution_parameters=(; outcome=RegressionOutcome());
+        data=nothing,
+        missing_data_values=(missing,),
     )
+
+        #The data are the values of a column, or come in a vector
+        if !(data isa Union{Nothing,Symbol,AbstractVector})
+            throw(
+                ArgumentError(
+                    "The data of a DistributionFamily is a column of the sessions' table, given by its name, as in data = :measured_bias, or a vector with the value of each session, but it was given data = $(repr(data)).",
+                ),
+            )
+        end
+        missing_values = as_tuple(missing_data_values)
 
         #The parameters of the distribution must be given in a NamedTuple
         if !(distribution_parameters isa NamedTuple) || isempty(distribution_parameters)
@@ -696,8 +773,73 @@ struct DistributionFamily{
         else
             distribution
         end
-        return new{typeof(kept_distribution),typeof(distribution_parameters),typeof(priors)}(
-            kept_distribution, distribution_parameters, priors
+        return new{
+            typeof(kept_distribution),
+            typeof(distribution_parameters),
+            typeof(priors),
+            typeof(data),
+            typeof(missing_values),
+            Nothing,
+            Nothing,
+            Nothing,
+        }(
+            kept_distribution,
+            distribution_parameters,
+            priors,
+            data,
+            missing_values,
+            nothing,
+            nothing,
+            nothing,
+            nothing,
+        )
+    end
+
+    #The same family with the values of the sessions that it is prepared for, in which those that stand for a missing one are marked: all of them, those of the sessions that have one, and the numbers of the sessions with and without one
+    function DistributionFamily(
+        family::DistributionFamily{
+            Tdistribution,Tdistribution_parameters,Tpriors,Tdata,Tmissing_data_values
+        },
+        data_values::AbstractVector,
+    ) where {
+        Tdistribution,
+        Tdistribution_parameters,
+        Tpriors,
+        Tdata<:Union{Symbol,AbstractVector},
+        Tmissing_data_values,
+    }
+        sessions_without_data = findall(
+            session -> data_values[session] isa ImputedMissingValue, eachindex(data_values)
+        )
+        sessions_with_data = setdiff(eachindex(data_values), sessions_without_data)
+
+        #When every session has a value, the values are a vector of them, and otherwise the values of the sessions that have one are kept beside all of them
+        if isempty(sessions_without_data)
+            kept_values = data_values isa DataColumn ? data_values.values : data_values
+            values_in_data = kept_values
+        else
+            kept_values = data_values
+            values_in_data = map(session -> data_values[session], sessions_with_data)
+        end
+        return new{
+            Tdistribution,
+            Tdistribution_parameters,
+            Tpriors,
+            Tdata,
+            Tmissing_data_values,
+            typeof(kept_values),
+            typeof(values_in_data),
+            Vector{Int},
+        }(
+            family.distribution,
+            family.distribution_parameters,
+            family.priors,
+            family.data,
+            family.missing_data_values,
+            kept_values,
+            values_in_data,
+            sessions_with_data,
+            sessions_without_data,
         )
     end
 end
@@ -885,6 +1027,17 @@ effects of the same name, as [`HierarchicalRegressionParameters`](@ref) describe
 MixedModels.jl correlates those within one bar. Terms that a formula can't express, such as
 `VaryingEffects` with `group_by`, are given after the formula.
 
+A function of a column, such as `log(age)` or `age^2`, is a `ContinuousPredictor` of that
+column whose `preprocessing` applies the function to the value of each session, as
+StatsModels.jl applies it to each row. It is named after what is written, with `plus`,
+`minus`, `times`, `over` and `power` for the arithmetic operators and an underscore in the
+place of everything else that isn't a letter, a digit or an underscore, as in `log_age`,
+`age_power_2` and `age_minus_30_over_10` for `(age - 30) / 10`, and it can be part of an
+interaction and of varying effects, as in `log(age) & diagnosis`. A function of the values
+of all sessions together, such as one that standardizes them, is the `preprocessing` of a
+predictor that is given after the formula, and a predictor made from several columns is a
+column of the table.
+
 A column is a `ContinuousPredictor`, unless `categorical_predictors` has it, which makes it
 a `CategoricalPredictor`. `categorical_predictors` takes the name of a column, such as
 `:diagnosis`, or a tuple of names, such as `(:diagnosis, :site)`. A column that is named has
@@ -1023,6 +1176,25 @@ struct ParameterRegression{
         )
     end
 
+    #The same regression with another transformation, its DistributionFamily with the values that it is conditioned on
+    function ParameterRegression(
+        parameter_regression::ParameterRegression, transformation::DistributionFamily
+    )
+        return new{
+            typeof(parameter_regression.terms),
+            typeof(transformation),
+            typeof(parameter_regression.name),
+            typeof(parameter_regression.default_priors),
+            typeof(parameter_regression.default_settings),
+        }(
+            parameter_regression.terms,
+            transformation,
+            parameter_regression.name,
+            parameter_regression.default_priors,
+            parameter_regression.default_settings,
+        )
+    end
+
     #The same regression with other terms, those that the HierarchicalRegressionParameters gave their default priors and settings
     function ParameterRegression(
         parameter_regression::ParameterRegression, terms::NamedTuple
@@ -1150,6 +1322,49 @@ function split_by_name(parameter_regression::ParameterRegression)
     return NamedTuple{names}(regressions)
 end
 
+#Which form a combination has is in its type, so that the values of a session are put together in it without a branch when a model runs
+"""
+    ArrayForm(dimensions)
+
+The form of a [`CombinedRegressions`](@ref) whose regressions were given in an array of the
+size `dimensions`, a tuple with the length of each of its dimensions: the values that the
+regressions give one session are put together in an array of that size. Kept in the field
+`form` of the combination.
+"""
+struct ArrayForm{Tdimensions<:Tuple{Vararg{Int}}}
+    dimensions::Tdimensions
+end
+
+"""
+    TupleForm()
+
+The form of a [`CombinedRegressions`](@ref) whose regressions were given in a `Tuple`: the
+values that the regressions give one session are put together in a `Tuple`. Kept in the
+field `form` of the combination.
+"""
+struct TupleForm end
+
+"""
+    NamedTupleForm()
+
+The form of a [`CombinedRegressions`](@ref) whose regressions were given in a `NamedTuple`:
+the values that the regressions give one session are put together in a `NamedTuple`, each
+under the name of its regression. Kept in the field `form` of the combination.
+"""
+struct NamedTupleForm end
+
+"""
+    form_of_regressions(regressions)
+
+Return the form that `regressions`, the regressions that a [`CombinedRegressions`](@ref) is
+given, are in: an [`ArrayForm`](@ref) with the size of an array, a [`TupleForm`](@ref) for a
+`Tuple` and a [`NamedTupleForm`](@ref) for a `NamedTuple`. Used by the constructor of
+`CombinedRegressions`.
+"""
+form_of_regressions(regressions::AbstractArray) = ArrayForm(size(regressions))
+form_of_regressions(::Tuple) = TupleForm()
+form_of_regressions(::NamedTuple) = NamedTupleForm()
+
 """
     CombinedRegressions(regressions; transformation=identity, name=nothing)
 
@@ -1193,8 +1408,9 @@ a `NamedTuple` can't have one of these names then. Varying effects of one name a
 correlated across the regressions of a parameter, as across parameters.
 
 The regressions are kept in the field `regressions`, as a `Tuple` when they are given in an
-array, with the size of the array in the field `dimensions`, which is `nothing` otherwise,
-and the transformation and the name in fields of the same name.
+array, and the form that they are given in is kept in the field `form`: an `ArrayForm` with
+the size of the array in its field `dimensions`, a `TupleForm` or a `NamedTupleForm`. The
+transformation and the name are kept in fields of the same name.
 
 # Examples
 ```julia
@@ -1231,16 +1447,15 @@ bias = CombinedRegressions(
 ```
 """
 struct CombinedRegressions{
-    Tform,
+    Tform<:Union{ArrayForm,TupleForm,NamedTupleForm},
     Tregressions<:Union{Tuple,NamedTuple},
     Ttransformation,
     Tname<:Union{Nothing,Symbol},
-    Tdimensions<:Union{Nothing,Tuple{Vararg{Int}}},
 }
     regressions::Tregressions
     transformation::Ttransformation
     name::Tname
-    dimensions::Tdimensions
+    form::Tform
 
     #Takes the regressions in an array, a Tuple or a NamedTuple, which is the form that the values of a session are put together in, and keeps those of an array in a tuple, in the order of the array's elements, with its size, so that the type of each is known when a model is compiled
     function CombinedRegressions(
@@ -1251,37 +1466,43 @@ struct CombinedRegressions{
         kept_regressions = regressions isa AbstractArray ? Tuple(regressions) : regressions
         check_can_be_combined(kept_regressions, transformation)
         kept_name = name_of_combination(kept_regressions, name)
-        form = if regressions isa AbstractArray
-            Array
-        elseif regressions isa Tuple
-            Tuple
-        else
-            NamedTuple
-        end
-        dimensions = regressions isa AbstractArray ? size(regressions) : nothing
+        form = form_of_regressions(regressions)
         return new{
-            form,
-            typeof(kept_regressions),
-            typeof(transformation),
-            typeof(kept_name),
-            typeof(dimensions),
+            typeof(form),typeof(kept_regressions),typeof(transformation),typeof(kept_name)
         }(
-            kept_regressions, transformation, kept_name, dimensions
+            kept_regressions, transformation, kept_name, form
         )
     end
 
     #The same combination of other regressions in the same form, those that the HierarchicalRegressionParameters gave their default priors and settings
     function CombinedRegressions(
-        combined_regressions::CombinedRegressions{
-            form,<:Any,Ttransformation,Tname,Tdimensions
-        },
+        combined_regressions::CombinedRegressions{Tform,<:Any,Ttransformation,Tname},
         regressions::Tregressions,
-    ) where {form,Ttransformation,Tname,Tdimensions,Tregressions<:Union{Tuple,NamedTuple}}
-        return new{form,Tregressions,Ttransformation,Tname,Tdimensions}(
+    ) where {Tform,Ttransformation,Tname,Tregressions<:Union{Tuple,NamedTuple}}
+        return new{Tform,Tregressions,Ttransformation,Tname}(
             regressions,
             combined_regressions.transformation,
             combined_regressions.name,
-            combined_regressions.dimensions,
+            combined_regressions.form,
+        )
+    end
+
+    #The same combination of other regressions with another transformation, its DistributionFamily with the values that it is conditioned on
+    function CombinedRegressions(
+        combined_regressions::CombinedRegressions{Tform,<:Any,<:Any,Tname},
+        regressions::Tregressions,
+        transformation::Ttransformation,
+    ) where {
+        Tform,
+        Tname,
+        Tregressions<:Union{Tuple,NamedTuple},
+        Ttransformation<:DistributionFamily,
+    }
+        return new{Tform,Tregressions,Ttransformation,Tname}(
+            regressions,
+            transformation,
+            combined_regressions.name,
+            combined_regressions.form,
         )
     end
 end
@@ -1404,16 +1625,15 @@ itself, or a `NamedTuple` with each under the name of its regression. Used by th
 the inference backends.
 """
 function collect_values(
-    combined_regressions::CombinedRegressions{Array,<:Any,<:Any,<:Any,<:Tuple},
-    values_of_regressions::Tuple,
+    combined_regressions::CombinedRegressions{<:ArrayForm}, values_of_regressions::Tuple
 )
-    return reshape([values_of_regressions...], combined_regressions.dimensions)
+    return reshape([values_of_regressions...], combined_regressions.form.dimensions)
 end
-function collect_values(::CombinedRegressions{Tuple}, values_of_regressions::Tuple)
+function collect_values(::CombinedRegressions{TupleForm}, values_of_regressions::Tuple)
     return values_of_regressions
 end
 function collect_values(
-    ::CombinedRegressions{NamedTuple,<:NamedTuple{names}}, values_of_regressions::Tuple
+    ::CombinedRegressions{NamedTupleForm,<:NamedTuple{names}}, values_of_regressions::Tuple
 ) where {names}
     return NamedTuple{names}(values_of_regressions)
 end
@@ -1618,13 +1838,13 @@ struct HierarchicalRegressionParameters{
         )
     end
 
-    #The same model with the designs of its regressions and its correlated varying effects, for the sessions it is prepared for
+    #The same model with the designs of its regressions and its correlated varying effects, for the sessions it is prepared for, and with its regressions as they are prepared for them, with the values that their distribution families are conditioned on
     function HierarchicalRegressionParameters(
         parameters_model::HierarchicalRegressionParameters,
+        parameters::NamedTuple,
         designs::NamedTuple,
         correlations::NamedTuple,
     )
-        parameters = parameters_model.parameters
         return new{
             typeof(parameters),
             typeof(designs),
@@ -1659,7 +1879,7 @@ function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)
 end
 
-#The design of every regression is built once, when a full model is prepared, and kept in the field for the designs, with the correlated varying effects, whose coefficients come from the designs
+#The design of every regression is built once, when a full model is prepared, and kept in the field for the designs, with the correlated varying effects, whose coefficients come from the designs. The values that distribution families are conditioned on are read then too, and kept in the families
 function prepare_parameters_model(
     parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
 )
@@ -1676,9 +1896,154 @@ function prepare_parameters_model(
     designs_of_parameters = regroup_by_parameter(
         parameters_model.parameters, with_correlated_rows(designs, correlations)
     )
-    return HierarchicalRegressionParameters(
-        parameters_model, designs_of_parameters, correlations
+    parameter_names = keys(parameters_model.parameters)
+    parameters = NamedTuple{parameter_names}(
+        map(
+            (name, regression) -> with_data_values(sessions_info, regression, name),
+            parameter_names,
+            values(parameters_model.parameters),
+        ),
     )
+    return HierarchicalRegressionParameters(
+        parameters_model, parameters, designs_of_parameters, correlations
+    )
+end
+
+"""
+    with_data_values(sessions_info, regression, parameter_name)
+
+Return `regression`, the [`ParameterRegression`](@ref) or the [`CombinedRegressions`](@ref)
+of the parameter `parameter_name`, with the values of the data of its
+[`DistributionFamily`](@ref) for the sessions in `sessions_info` kept in the family, as
+[`transformation_with_data_values`](@ref) gives it, and the regressions of a combination in
+the same way. A regression without a family that has data is returned as it is. Used by
+[`prepare_parameters_model`](@ref).
+"""
+function with_data_values(
+    sessions_info::MultipleSessionsInfo,
+    parameter_regression::ParameterRegression,
+    parameter_name::Symbol,
+)
+    transformation = transformation_with_data_values(
+        sessions_info, parameter_regression.transformation, parameter_name
+    )
+    transformation === parameter_regression.transformation && return parameter_regression
+    return ParameterRegression(parameter_regression, transformation)
+end
+function with_data_values(
+    sessions_info::MultipleSessionsInfo,
+    combined_regressions::CombinedRegressions,
+    parameter_name::Symbol,
+)
+    regressions = map(
+        regression -> with_data_values(sessions_info, regression, parameter_name),
+        combined_regressions.regressions,
+    )
+    transformation = transformation_with_data_values(
+        sessions_info, combined_regressions.transformation, parameter_name
+    )
+    if transformation === combined_regressions.transformation
+        return CombinedRegressions(combined_regressions, regressions)
+    end
+    return CombinedRegressions(combined_regressions, regressions, transformation)
+end
+
+"""
+    transformation_with_data_values(sessions_info, transformation, parameter_name)
+
+Return `transformation`, the transformation of a regression of the parameter
+`parameter_name`, as it is, unless it is a [`DistributionFamily`](@ref) with data, which is
+returned with the values of the sessions in `sessions_info` in its field `data_values`, as
+[`read_data_values`](@ref) reads them. Used by [`with_data_values`](@ref).
+"""
+function transformation_with_data_values(::MultipleSessionsInfo, transformation, ::Symbol)
+    return transformation
+end
+function transformation_with_data_values(
+    sessions_info::MultipleSessionsInfo, family::DistributionFamily, parameter_name::Symbol
+)
+    family.data === nothing && return family
+    return DistributionFamily(
+        family,
+        read_data_values(
+            sessions_info, family.data, family.missing_data_values, parameter_name
+        ),
+    )
+end
+
+#The values that stand for a missing one are marked as those of the actions of a session are, so that the same values are missing in both, and a session without one gets its value sampled
+"""
+    read_data_values(sessions_info, data, missing_data_values, parameter_name)
+
+Return the values of the data of a [`DistributionFamily`](@ref) of the parameter
+`parameter_name`, as a vector with the value of each session in `sessions_info`: the value
+of the column `data` in every session, from [`read_one_value_of_each_session`](@ref), or the
+vector `data` itself, which must have a value for each session. The values that stand for a
+missing one, in the tuple `missing_data_values`, are [`ImputedMissingValue`](@ref), as
+[`mark_missing_values`](@ref) marks them. Data without a value for any session is an error.
+Used by [`transformation_with_data_values`](@ref).
+"""
+function read_data_values(
+    sessions_info::MultipleSessionsInfo,
+    column::Symbol,
+    missing_data_values::Tuple,
+    parameter_name::Symbol,
+)
+    values = read_one_value_of_each_session(
+        sessions_info,
+        column,
+        "HierarchicalRegressionParameters reads the data of $parameter_name from";
+        missing_allowed=true,
+    )
+    return mark_missing_data_values(
+        values, missing_data_values, parameter_name, "the column $column"
+    )
+end
+function read_data_values(
+    sessions_info::MultipleSessionsInfo,
+    values::AbstractVector,
+    missing_data_values::Tuple,
+    parameter_name::Symbol,
+)
+    if length(values) != n_sessions(sessions_info)
+        throw(
+            ArgumentError(
+                "HierarchicalRegressionParameters was given the data of $parameter_name as a vector of $(length(values)) values, but there are $(n_sessions(sessions_info)) sessions. The data of a DistributionFamily has the value of each session, in the order of the sessions.",
+            ),
+        )
+    end
+    return mark_missing_data_values(
+        values, missing_data_values, parameter_name, "a vector of values"
+    )
+end
+
+"""
+    mark_missing_data_values(values, missing_data_values, parameter_name, described_data)
+
+Return `values`, the value of each session in the data of a [`DistributionFamily`](@ref) of
+the parameter `parameter_name`, with those that stand for a missing one, in the tuple
+`missing_data_values`, as [`ImputedMissingValue`](@ref), as
+[`mark_missing_values`](@ref) marks them. It is an error when no session has a value, which
+says what the data is with `described_data`, as in `"the column measured_bias"`. Used by
+[`read_data_values`](@ref).
+"""
+function mark_missing_data_values(
+    values::AbstractVector,
+    missing_data_values::Tuple,
+    parameter_name::Symbol,
+    described_data::String,
+)
+    marked = mark_missing_values(values, missing_data_values, true)
+
+    #Asserted to be a Bool, since for an AbstractVector of unknown type all could return something else, which JET reports
+    if all(value -> value isa ImputedMissingValue, marked)::Bool
+        throw(
+            ArgumentError(
+                "HierarchicalRegressionParameters reads the data of $parameter_name from $described_data, which has no value for any session. A DistributionFamily without data samples the value of every session.",
+            ),
+        )
+    end
+    return marked
 end
 
 """
@@ -1787,7 +2152,7 @@ inference backends.
 """
 places_of_regressions(parameter_name::Val, ::ParameterRegression) = (parameter_name,)
 function places_of_regressions(
-    parameter_name::Val, ::CombinedRegressions{NamedTuple,<:NamedTuple{names}}
+    parameter_name::Val, ::CombinedRegressions{NamedTupleForm,<:NamedTuple{names}}
 ) where {names}
     return NamedTuple{names}(map(name -> (parameter_name, name), map(Val, names)))
 end
@@ -1809,16 +2174,14 @@ numbers, in the order that it keeps the regressions in: its index in the array, 
 `(2, 1)` in a matrix, or its number in the `Tuple`, such as `(2,)`. Used by
 [`places_of_regressions`](@ref).
 """
-function indices_of_regressions(
-    combined_regressions::CombinedRegressions{Array,<:Any,<:Any,<:Any,<:Tuple}
-)
-    cartesian_indices = CartesianIndices(combined_regressions.dimensions)
+function indices_of_regressions(combined_regressions::CombinedRegressions{<:ArrayForm})
+    cartesian_indices = CartesianIndices(combined_regressions.form.dimensions)
     return ntuple(
         number -> Tuple(cartesian_indices[number]),
         Val(length(combined_regressions.regressions)),
     )
 end
-function indices_of_regressions(combined_regressions::CombinedRegressions{Tuple})
+function indices_of_regressions(combined_regressions::CombinedRegressions{TupleForm})
     return ntuple(number -> (number,), Val(length(combined_regressions.regressions)))
 end
 
@@ -2104,6 +2467,7 @@ function with_default_settings(
         reference_level=predictor.reference_level,
         coding=default_settings.coding,
         name=predictor.name,
+        preprocessing=predictor.preprocessing,
     )
 end
 function with_default_settings(
@@ -2205,7 +2569,9 @@ Return `term` with `prior` as its prior, and its other settings as they are. Use
 """
 with_prior(term::Intercept, prior) = Intercept(prior; name=term.name)
 function with_prior(term::ContinuousPredictor, prior)
-    return ContinuousPredictor(term.column, prior; name=term.name)
+    return ContinuousPredictor(
+        term.column, prior; name=term.name, preprocessing=term.preprocessing
+    )
 end
 function with_prior(term::CategoricalPredictor, prior)
     return CategoricalPredictor(
@@ -2214,6 +2580,7 @@ function with_prior(term::CategoricalPredictor, prior)
         reference_level=term.reference_level,
         coding=term.coding,
         name=term.name,
+        preprocessing=term.preprocessing,
     )
 end
 function with_prior(term::Interaction, prior)
@@ -2482,7 +2849,7 @@ end
 function build_term_columns(
     sessions_info::MultipleSessionsInfo, term::ContinuousPredictor, parameter_name::Symbol
 )
-    values = read_predictor_values(sessions_info, term.column, parameter_name)
+    values = read_predictor_values(sessions_info, term, parameter_name)
     return (; names=[term.name], columns=[values])
 end
 function build_term_columns(
@@ -2492,30 +2859,75 @@ function build_term_columns(
 end
 
 """
-    read_predictor_values(sessions_info, column, parameter_name)
+    read_predictor_values(sessions_info, predictor, parameter_name)
 
-Return the value of the column `column` of a continuous predictor in every session, as a
-vector of `Float64`, for the regression of the parameter `parameter_name`. A value that
-isn't a number is an error. Used by [`build_term_columns`](@ref).
+Return the value of the column of `predictor`, a [`ContinuousPredictor`](@ref), in every
+session, as a vector of `Float64`, for the regression of the parameter `parameter_name`,
+after the values went through the predictor's preprocessing, with
+[`preprocess_column`](@ref). A value that isn't a number is an error. Used by
+[`build_term_columns`](@ref).
 """
 function read_predictor_values(
-    sessions_info::MultipleSessionsInfo, column::Symbol, parameter_name::Symbol
+    sessions_info::MultipleSessionsInfo,
+    predictor::ContinuousPredictor,
+    parameter_name::Symbol,
 )
-    values = read_one_value_of_each_session(
-        sessions_info,
-        column,
-        "HierarchicalRegressionParameters predicts $parameter_name from",
+    column = predictor.column
+    values = preprocess_column(
+        predictor,
+        read_one_value_of_each_session(
+            sessions_info,
+            column,
+            "HierarchicalRegressionParameters predicts $parameter_name from",
+        ),
+        parameter_name,
     )
     for value in values
         if !(value isa Real)
             throw(
                 ArgumentError(
-                    "HierarchicalRegressionParameters predicts $parameter_name from the column $column as a continuous predictor, but it has the value $(repr(value)), which isn't a number. Give it as a CategoricalPredictor instead.",
+                    "HierarchicalRegressionParameters predicts $parameter_name from the column $column as a continuous predictor, but it has the value $(repr(value))$(describe_preprocessed(predictor)), which isn't a number. Give it as a CategoricalPredictor instead.",
                 ),
             )
         end
     end
     return Float64[value for value in values]
+end
+
+"""
+    preprocess_column(predictor, column, parameter_name)
+
+Return what the preprocessing of `predictor`, a [`ContinuousPredictor`](@ref) or a
+[`CategoricalPredictor`](@ref) in the regression of the parameter `parameter_name`, makes of
+`column`, a vector with its value or its level in every session. It is an error when the
+function doesn't return a vector with an element for each session. Used by
+[`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
+"""
+function preprocess_column(
+    predictor::Union{ContinuousPredictor,CategoricalPredictor},
+    column::AbstractVector,
+    parameter_name::Symbol,
+)
+    preprocessed = predictor.preprocessing(column)
+    if !(preprocessed isa AbstractVector) || length(preprocessed) != length(column)
+        throw(
+            ArgumentError(
+                "The preprocessing of the predictor $(predictor.name) of $parameter_name takes a vector with the value of each of the $(length(column)) sessions and must return a vector with one for each of them, but it returned $(summary(preprocessed)).",
+            ),
+        )
+    end
+    return preprocessed
+end
+
+"""
+    describe_preprocessed(predictor)
+
+Return `" after its preprocessing"` for a predictor with a preprocessing of its own, and an
+empty string for one without, for the errors about the values of its column. Used by
+[`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
+"""
+function describe_preprocessed(predictor::Union{ContinuousPredictor,CategoricalPredictor})
+    return predictor.preprocessing === identity ? "" : " after its preprocessing"
 end
 
 """
@@ -2529,7 +2941,8 @@ and a vector with 1 for the sessions of that level and 0 for the others. The lev
 values of a single column, whose coefficients are named after the predictor and the level,
 as in `diagnosis_clinical`, or the `NamedTuple`s of the values of several, whose
 coefficients are named by the symbol name of the level alone, as in
-`diagnosis_clinical__site_2`. With the coding `:effects`, the sessions of the reference
+`diagnosis_clinical__site_2`, after they went through the predictor's preprocessing, with
+[`preprocess_column`](@ref). With the coding `:effects`, the sessions of the reference
 level have -1 in every column. The reference level is the predictor's, or the level of the
 first session, and `nothing` with the coding `:full_dummy`. It is an error when there is one
 level only, and when the reference level isn't one of them. Used by
@@ -2541,10 +2954,14 @@ function build_contrast_columns(
     parameter_name::Symbol,
 )
     columns = predictor.columns
-    level_of_each_session = read_level_of_each_session(
-        sessions_info,
-        columns,
-        "HierarchicalRegressionParameters predicts $parameter_name from",
+    level_of_each_session = preprocess_column(
+        predictor,
+        read_level_of_each_session(
+            sessions_info,
+            columns,
+            "HierarchicalRegressionParameters predicts $parameter_name from",
+        ),
+        parameter_name,
     )
 
     #The levels are the values of the columns, in the order of their first session
@@ -2552,7 +2969,7 @@ function build_contrast_columns(
     if length(levels) < 2
         throw(
             ArgumentError(
-                "HierarchicalRegressionParameters predicts $parameter_name from $(describe_columns(columns)) as a categorical predictor, but every session has the value $(repr(only(levels))), so there is no difference between levels to estimate.",
+                "HierarchicalRegressionParameters predicts $parameter_name from $(describe_columns(columns)) as a categorical predictor, but every session has the value $(repr(only(levels)))$(describe_preprocessed(predictor)), so there is no difference between levels to estimate.",
             ),
         )
     end
@@ -2568,7 +2985,7 @@ function build_contrast_columns(
     if reference_level !== nothing && !any(isequal(reference_level), levels)
         throw(
             ArgumentError(
-                "The reference level of the categorical predictor $(predictor.name) of $parameter_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns)). Its values are $levels.",
+                "The reference level of the categorical predictor $(predictor.name) of $parameter_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns))$(describe_preprocessed(predictor)). Its values are $levels.",
             ),
         )
     end

@@ -568,9 +568,14 @@ end
 
 ## Full models ##
 #The columns of a regression and of the groups of the sessions, one value for each of three sessions: an age, a group that
-#puts the first and the third together, and a participant with two of them
+#puts the first and the third together, a participant with two of them, a measured inverse temperature, and one that
+#wasn't measured in the second session
 const COLUMNS_OF_SESSIONS = (;
-    age=[-1.0, 0.5, 1.0], group=["a", "b", "a"], participant=["P1", "P2", "P1"]
+    age=[-1.0, 0.5, 1.0],
+    group=["a", "b", "a"],
+    participant=["P1", "P2", "P1"],
+    measured_inverse_temperature=[1.5, 2.0, 2.5],
+    inverse_temperature_measured_in_two=[1.5, missing, 2.5],
 )
 
 #Maps the real line to the values between 0 and 1, as a transformation of a learning rate
@@ -765,6 +770,50 @@ function full_model_cases(distributions; missing_values=true)
                 #The varying intercept and slope of the participants are correlated
                 default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
             ),
+        ),
+        case(
+            "A regression conditioned on a column",
+            distributions;
+            pair=baseline,
+            parameters_model=HierarchicalRegressionParameters((;
+                learning_rate=ParameterRegression(
+                    Intercept(normal(distributions, 0, 1)),
+                    ContinuousPredictor(:age, normal(distributions, 0, 1));
+                    transformation=to_unit_interval,
+                ),
+                #The inverse temperature of each session is the one in the column, whose distribution depends on the age
+                inverse_temperature=ParameterRegression(
+                    Intercept(normal(distributions, 0, 1)),
+                    ContinuousPredictor(:age, normal(distributions, 0, 1));
+                    transformation=DistributionFamily(
+                        Base.Fix1(log_normal, distributions),
+                        (; mean=RegressionOutcome(), sd=exponential(distributions, 1));
+                        data=:measured_inverse_temperature,
+                    ),
+                ),
+            )),
+        ),
+        case(
+            "A regression with data for two of three sessions",
+            distributions;
+            pair=baseline,
+            parameters_model=HierarchicalRegressionParameters((;
+                learning_rate=ParameterRegression(
+                    Intercept(normal(distributions, 0, 1)),
+                    ContinuousPredictor(:age, normal(distributions, 0, 1));
+                    transformation=to_unit_interval,
+                ),
+                #The inverse temperature of the second session isn't in the column, so it is sampled, in a variable of its own
+                inverse_temperature=ParameterRegression(
+                    Intercept(normal(distributions, 0, 1)),
+                    ContinuousPredictor(:age, normal(distributions, 0, 1));
+                    transformation=DistributionFamily(
+                        Base.Fix1(log_normal, distributions),
+                        (; mean=RegressionOutcome(), sd=exponential(distributions, 1));
+                        data=:inverse_temperature_measured_in_two,
+                    ),
+                ),
+            )),
         ),
         case(
             "Regressions combined into a vector, and into a distribution",

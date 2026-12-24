@@ -164,6 +164,39 @@ effects = (;
 
 # [`sampled_session_parameters`](@ref) gives the learning rate of every session itself.
 
+# ## A function of a predictor
+#
+# A function of a column in the formula, such as `log(age)` or `age^2`, is applied to the
+# value of each session, as StatsModels.jl applies it to each row. It is a predictor of its
+# own, named after what is written: `age_power_2` here, which is also the name that its
+# prior is given under.
+
+learning_rate_with_curve = ParameterRegression(
+    @formula(learning_rate ~ 1 + age + age^2 + treatment);
+    categorical_predictors=:treatment,
+    priors=(; age_power_2=Normal(0, 0.01)),
+    transformation=logistic,
+);
+
+# The function is the `preprocessing` of that predictor. A predictor which is given beside
+# the formula takes a `preprocessing` of its own: a function of the whole column, a vector
+# with the value of each session, which returns the values to use in their place. It can
+# use those of all sessions together, as to standardize them, and the predictor has a name
+# of its own:
+
+standardized_age = ContinuousPredictor(
+    :age; name=:standardized_age, preprocessing=ages -> (ages .- mean(ages)) ./ std(ages)
+)
+learning_rate_with_standardized_age = ParameterRegression(
+    @formula(learning_rate ~ 1 + treatment),
+    standardized_age;
+    categorical_predictors=:treatment,
+    transformation=logistic,
+);
+
+# The function of a [`CategoricalPredictor`](@ref) takes the level of each session, and can
+# put levels together.
+
 # ## From the outcome to the parameter
 #
 # `transformation` takes one of three kinds of things. A function, such as `logistic` above,
@@ -194,6 +227,22 @@ learning_rate_from_beta = ParameterRegression(
 memory_span = ParameterRegression(
     @formula(memory_span ~ 1 + age);
     transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
+);
+
+# When the value of a parameter was measured in the sessions, such as a memory span from
+# another task, the measurements are the `data` of the family: `data` names the column of
+# the table with the value of each session, or takes a vector with them. Every session then
+# runs with its own value, which isn't sampled, and the regression is fitted to the values,
+# as a regression of data is. A session whose value is `missing` has it sampled, as every
+# session has without data, in a variable named after its number, such as
+# `memory_span.sessions[3].imputed`, and `missing_data_values` gives other values that stand
+# for a missing one:
+
+measured_memory_span = ParameterRegression(
+    @formula(memory_span ~ 1 + age);
+    transformation=DistributionFamily(
+        outcome -> Poisson(exp(outcome)); data=:measured_span
+    ),
 );
 
 # A [`RegressionSubmodel`](@ref) gives the values of all sessions with a Turing.jl model,
@@ -364,7 +413,8 @@ correlated_rewards = CombinedRegressions(
 # | several in a matrix | `bias.regressions[2, 1].coef` |
 #
 # Varying effects are under their name, such as `bias.participant.intercept.sd`. With a
-# [`DistributionFamily`](@ref), the values of the sessions are `bias.sessions`, and the
-# other parameters of the distribution are under `bias.family`. The variables of a
-# [`RegressionSubmodel`](@ref) are under `bias.submodel`. Those of a regression's own
-# transformation are under its name or its number, as in `bias.regressions[1].sessions`.
+# [`DistributionFamily`](@ref), the values of the sessions are `bias.sessions`, unless it
+# is conditioned on them, and the other parameters of the distribution are under
+# `bias.family`. The variables of a [`RegressionSubmodel`](@ref) are under `bias.submodel`.
+# Those of a regression's own transformation are under its name or its number, as in
+# `bias.regressions[1].sessions`.

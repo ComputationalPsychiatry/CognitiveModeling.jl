@@ -77,17 +77,21 @@ as_tuple_of_terms(term) = (term,)
 
 Return the terms of a regression that `formula_terms`, a tuple of the terms of a sum in a
 formula, are, with an [`Intercept`](@ref) first unless the sum has `0` or `-1`, as
-`translate_term` translates each, with the columns that are terms of their own in the sum,
-for its interactions. Used by the formula form of `ParameterRegression`, and by
-`translate_term` for the terms of varying effects.
+`translate_term` translates each, with the names of the predictors that are terms of their
+own in the sum, for its interactions. Used by the formula form of `ParameterRegression`, and
+by `translate_term` for the terms of varying effects.
 """
 function translate_terms(
     formula_terms::Tuple, predictors_by_column::NamedTuple, description::String
 )
     intercept = includes_intercept(formula_terms, description) ? (Intercept(),) : ()
-    columns_with_terms = Tuple(term.sym for term in formula_terms if term isa Term)
+
+    #The predictors that are terms of their own in the sum, by the names of their terms: the columns, and the functions of a column
+    names_with_terms = Tuple(
+        name_of_predictor(term) for term in formula_terms if is_predictor(term)
+    )
     others = Tuple(
-        translate_term(term, predictors_by_column, description, columns_with_terms) for
+        translate_term(term, predictors_by_column, description, names_with_terms) for
         term in formula_terms if !(term isa ConstantTerm)
     )
     return (intercept..., others...)
@@ -115,25 +119,36 @@ function includes_intercept(formula_terms::Tuple, description::String)
 end
 
 """
-    translate_term(term, predictors_by_column, description, columns_with_terms)
+    translate_term(term, predictors_by_column, description, names_with_terms)
 
 Return the term of a regression that `term`, a term of a formula other than a constant, is:
 a column is a [`ContinuousPredictor`](@ref), or the [`CategoricalPredictor`](@ref) that
-`predictors_by_column` has under its name, as `predictor_of_column` decides, columns joined
-by `&` are an [`Interaction`](@ref), whose predictors
+`predictors_by_column` has under its name, as `predictor_of_column` decides, a function of
+a column, such as `log(age)`, is the `ContinuousPredictor` that `predictor_of_function`
+makes, predictors joined by `&` are an [`Interaction`](@ref), whose predictors
 `predictor_in_interaction` gives by their names or themselves, and `(terms | columns)` are
 [`VaryingEffects`](@ref) over `columns`, with an intercept unless `terms` has `0`. Anything
-else, such as a function of a column, is an error. `description` says which formula the
-term is in, for the errors, and `columns_with_terms` has the columns that are terms of
-their own in the same sum. Used by `translate_terms`.
+else is an error. `description` says which formula the term is in, for the errors, and
+`names_with_terms` has the names of the predictors that are terms of their own in the same
+sum. Used by `translate_terms`.
 """
 function translate_term(
     term::Term,
     predictors_by_column::NamedTuple,
     description::String,
-    columns_with_terms::Tuple,
+    names_with_terms::Tuple,
 )
     return predictor_of_column(term.sym, predictors_by_column)
+end
+
+#A function of a column is a continuous predictor of that column, whose values go through the function
+function translate_term(
+    term::FunctionTerm,
+    predictors_by_column::NamedTuple,
+    description::String,
+    names_with_terms::Tuple,
+)
+    return predictor_of_function(term, predictors_by_column, description)
 end
 
 #An interaction is an InteractionTerm, and within a call, as in varying effects, a call of &
@@ -141,12 +156,12 @@ function translate_term(
     interaction::InteractionTerm,
     predictors_by_column::NamedTuple,
     description::String,
-    columns_with_terms::Tuple,
+    names_with_terms::Tuple,
 )
     return Interaction(
         map(
             part -> predictor_in_interaction(
-                read_column(part, description), columns_with_terms, predictors_by_column
+                part, names_with_terms, predictors_by_column, description
             ),
             interaction.terms,
         ),
@@ -156,12 +171,12 @@ function translate_term(
     interaction::FunctionTerm{typeof(&)},
     predictors_by_column::NamedTuple,
     description::String,
-    columns_with_terms::Tuple,
+    names_with_terms::Tuple,
 )
     return Interaction(
         Tuple(
             predictor_in_interaction(
-                read_column(part, description), columns_with_terms, predictors_by_column
+                part, names_with_terms, predictors_by_column, description
             ) for part in interaction.args
         ),
     )
@@ -172,7 +187,7 @@ function translate_term(
     varying::FunctionTerm{typeof(|)},
     predictors_by_column::NamedTuple,
     description::String,
-    columns_with_terms::Tuple,
+    names_with_terms::Tuple,
 )
     terms_side, columns_side = varying.args
     columns = read_varying_effects_columns(columns_side, description)
@@ -186,53 +201,190 @@ end
 
 #Anything else isn't a term of a regression
 function translate_term(
-    term, predictors_by_column::NamedTuple, description::String, columns_with_terms::Tuple
+    term, predictors_by_column::NamedTuple, description::String, names_with_terms::Tuple
 )
     return throw(
         ArgumentError(
-            "The term $term of $description isn't a term of a ParameterRegression. A formula has columns, interactions of columns as in diagnosis & condition, and varying effects as in (1 + condition | participant). A column whose values are transformed, such as with log(age), is given as a column of the table with the transformed values.",
+            "The term $term of $description isn't a term of a ParameterRegression. A formula has columns, functions of a column as in log(age), interactions as in diagnosis & condition, and varying effects as in (1 + condition | participant).",
         ),
     )
 end
 
 """
-    predictor_in_interaction(column, columns_with_terms, predictors_by_column)
+    predictor_in_interaction(part, names_with_terms, predictors_by_column, description)
 
-Return how `column` of an interaction in a formula is given to the [`Interaction`](@ref):
-by its name when it is a term of its own in the same sum, whose columns are in
-`columns_with_terms`, and otherwise as the predictor itself, as `predictor_of_column` makes
-it, so that the interaction comes without the main effect of that column. Used by
-`translate_term`.
+Return how `part` of an interaction in a formula, a column or a function of a column, is
+given to the [`Interaction`](@ref): by the name of its predictor when it is a term of its
+own in the same sum, whose names are in `names_with_terms`, and otherwise as the predictor
+itself, as `predictor_of_column` or `predictor_of_function` makes it, so that the
+interaction comes without the main effect of that predictor. Anything else is an error,
+which names the formula as `description`. Used by `translate_term`.
 """
 function predictor_in_interaction(
-    column::Symbol, columns_with_terms::Tuple, predictors_by_column::NamedTuple
+    column::Term,
+    names_with_terms::Tuple,
+    predictors_by_column::NamedTuple,
+    description::String,
 )
-    column in columns_with_terms && return column
-    return predictor_of_column(column, predictors_by_column)
+    column.sym in names_with_terms && return column.sym
+    return predictor_of_column(column.sym, predictors_by_column)
 end
-
-"""
-    read_column(term, description)
-    read_varying_effects_columns(term, description)
-
-Return the name of the column of `term`, a part of an interaction in a formula, and the
-columns of varying effects, which are one column, as in `(1 | participant)`, or several
-joined by `&`, as in `(1 | participant & block)`, whose levels are the combinations of their
-values. Anything else is an error. Used by `translate_term`.
-"""
-read_column(term::Term, description::String) = term.sym
-function read_column(term, description::String)
+function predictor_in_interaction(
+    part::FunctionTerm,
+    names_with_terms::Tuple,
+    predictors_by_column::NamedTuple,
+    description::String,
+)
+    is_predictor(part) || throw_not_in_interaction(part, description)
+    name = name_of_predictor(part)
+    name in names_with_terms && return name
+    return predictor_of_function(part, predictors_by_column, description)
+end
+function predictor_in_interaction(
+    part, names_with_terms::Tuple, predictors_by_column::NamedTuple, description::String
+)
+    return throw_not_in_interaction(part, description)
+end
+function throw_not_in_interaction(part, description::String)
     return throw(
         ArgumentError(
-            "An interaction in $description multiplies columns, as in diagnosis & condition, but it has $term.",
+            "An interaction in $description multiplies columns, as in diagnosis & condition, and functions of a column, as in log(age) & condition, but it has $part.",
         ),
     )
 end
+
+### FUNCTIONS OF A COLUMN ###
+
+#StatsModels.jl applies a function in a formula to the values of each row. A regression of the package has a value of each session, so the function is applied to the value of each session, as the preprocessing of a continuous predictor
+"""
+    is_predictor(term)
+
+Return whether `term`, a term of a formula, is a predictor on its own: a column, or a
+function of a column, which is every call but those of `&` and `|`, and of `+` for a sum.
+Used by `translate_terms` and `predictor_in_interaction`.
+"""
+is_predictor(term) = false
+is_predictor(term::Term) = true
+is_predictor(term::FunctionTerm) = true
+is_predictor(term::FunctionTerm{typeof(&)}) = false
+is_predictor(term::FunctionTerm{typeof(|)}) = false
+is_predictor(term::FunctionTerm{typeof(+)}) = false
+
+#The names of terms name variables and are the keys of priors, so the name of a function is made of what a name can have without quotes
+"""
+    name_of_predictor(term)
+
+Return the name of the predictor that `term` of a formula is: the name of a column, and for
+a function of a column what is written, with `plus`, `minus`, `times`, `over` and `power`
+for `+`, `-`, `*`, `/` and `^`, and an underscore in the place of everything else that isn't
+a letter, a digit or an underscore, as in `log_age` for `log(age)`, `age_power_2` for
+`age^2` and `age_minus_30_over_10` for `(age - 30) / 10`. Used by `translate_terms`,
+`predictor_in_interaction` and `predictor_of_function`.
+"""
+name_of_predictor(term::Term) = term.sym
+function name_of_predictor(term::FunctionTerm)
+    with_words = replace(
+        string(term.exorig),
+        "+" => " plus ",
+        "-" => " minus ",
+        "*" => " times ",
+        "/" => " over ",
+        "^" => " power ",
+    )
+    return Symbol(strip(replace(with_words, r"[^\p{L}\p{N}_]+" => "_"), '_'))
+end
+
+"""
+    predictor_of_function(term, predictors_by_column, description)
+
+Return the [`ContinuousPredictor`](@ref) that `term`, a function of a column in a formula,
+is: one of that column, named as `name_of_predictor` names it, whose `preprocessing` gives
+the value of the function for each session, with `apply_function`. A function of no column,
+of several columns, or of a column that `predictors_by_column` has as a categorical
+predictor is an error, which names the formula as `description`. Used by `translate_term`
+and `predictor_in_interaction`.
+"""
+function predictor_of_function(
+    term::FunctionTerm, predictors_by_column::NamedTuple, description::String
+)
+    columns = columns_in_function(term)
+    if length(columns) != 1
+        throw(
+            ArgumentError(
+                "The term $term of $description is a function of $(isempty(columns) ? "no column" : "the columns $(join(columns, ", ", " and "))"), but a function in a formula is a function of one column, such as log(age), which is applied to the value of each session. A predictor made from several columns is given as a column of the table with its values.",
+            ),
+        )
+    end
+    column = only(columns)
+    if haskey(predictors_by_column, column)
+        throw(
+            ArgumentError(
+                "The term $term of $description is a function of the column $column, which categorical_predictors has as a categorical predictor, but a function in a formula gives the values of a continuous predictor. A CategoricalPredictor whose levels go through a function has it as its preprocessing.",
+            ),
+        )
+    end
+    return ContinuousPredictor(
+        column;
+        name=name_of_predictor(term),
+        preprocessing=values -> apply_function(term, values),
+    )
+end
+
+"""
+    columns_in_function(term)
+
+Return the names of the columns in `term`, a function in a formula, as a vector without
+repeats: those of its arguments, and of the functions among them. Used by
+`predictor_of_function`.
+"""
+columns_in_function(term::Term) = [term.sym]
+columns_in_function(term) = Symbol[]
+function columns_in_function(term::FunctionTerm)
+    return unique(Iterators.flatten(map(columns_in_function, term.args)))
+end
+
+"""
+    apply_function(term, values)
+
+Return the value of `term`, a function of a column in a formula, for each of `values`, the
+values of that column, as StatsModels.jl applies a function to each row: the function is
+broadcast over its arguments, where the column is `values`, a constant is itself, and a
+function among them is applied in the same way. Used by the `preprocessing` that
+`predictor_of_function` gives a predictor.
+"""
+apply_function(term::Term, values) = values
+apply_function(term::ConstantTerm, values) = term.n
+function apply_function(term::FunctionTerm, values)
+    return broadcast(
+        term.f, map(argument -> apply_function(argument, values), term.args)...
+    )
+end
+function apply_function(term, values)
+    return throw(
+        ArgumentError(
+            "A function of a column in a formula takes the column, constants and other functions of them, but it has $term.",
+        ),
+    )
+end
+
+"""
+    read_varying_effects_columns(term, description)
+
+Return the columns of varying effects in a formula, which are one column, as in
+`(1 | participant)`, or several joined by `&`, as in `(1 | participant & block)`, whose
+levels are the combinations of their values. Anything else is an error. Used by
+`translate_term`.
+"""
 read_varying_effects_columns(term::Term, description::String) = (term.sym,)
 function read_varying_effects_columns(columns::FunctionTerm{typeof(&)}, description::String)
-    return Tuple(read_column(part, description) for part in columns.args)
+    all(part -> part isa Term, columns.args) ||
+        throw_varying_effects_columns(columns, description)
+    return Tuple(part.sym for part in columns.args)
 end
 function read_varying_effects_columns(term, description::String)
+    return throw_varying_effects_columns(term, description)
+end
+function throw_varying_effects_columns(term, description::String)
     return throw(
         ArgumentError(
             "The varying effects of $description are over $term, but varying effects are over a column, as in (1 | participant), or over the combinations of the values of several, as in (1 | participant & block).",
@@ -396,7 +548,7 @@ function check_prior_names(priors::NamedTuple, formula_terms::Tuple, description
         if index === nothing
             throw(
                 ArgumentError(
-                    "The priors of $description name $name, which isn't one of its terms, $term_names. A term of a formula is named as the term of its kind is named, such as diagnosis_by_condition for diagnosis & condition, and participant for (1 | participant).",
+                    "The priors of $description name $name, which isn't one of its terms, $term_names. A term of a formula is named as the term of its kind is named, such as diagnosis_by_condition for diagnosis & condition, log_age for log(age), and participant for (1 | participant).",
                 ),
             )
         end
