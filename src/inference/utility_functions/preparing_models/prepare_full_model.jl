@@ -487,7 +487,9 @@ was prepared with, took from the table of its sessions, each as a pair of its pl
 is there, where `place` is a tuple with the names that lead to `prepared`, and return
 `names`. What a parameter model was prepared with is searched through its `NamedTuple`s,
 tuples and arrays, for the names of its coefficients and its reference levels, and for the
-names of its levels and its groups. Used by [`names_from_table`](@ref).
+names of its levels and its groups. The levels of varying effects that a model doesn't
+have, under `new_levels`, are left out: they are what another table has beside the levels
+of the model. Used by [`names_from_table`](@ref).
 """
 function collect_names_from_table!(
     names::Vector, place::Tuple, parameters_model::HierarchicalRegressionParameters
@@ -509,6 +511,7 @@ function collect_names_from_table!(
 end
 function collect_names_from_table!(names::Vector, place::Tuple, prepared::NamedTuple)
     for (name, entry) in pairs(prepared)
+        name === :new_levels && continue
         place_of_entry = (place..., name)
         if name === :coefficient_priors || name === :coefficient_sd_priors
             #The coefficients are named after their terms and the levels of their categorical predictors

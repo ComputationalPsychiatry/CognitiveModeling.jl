@@ -41,8 +41,9 @@ Useful for the sessions of another table than the model was fitted to, from
 [`condition_sessions`](@ref): a session that the model has gets the parameters that were
 sampled for it, and a session that the model doesn't have, such as a new participant, gets
 parameters drawn from what each sample has for the population, as a prediction for a new
-session. `sampled_session_parameters` is for the sessions of the fit: it reads what was
-sampled, and a variable that the chain doesn't have is an error there.
+session. The deviations of a level of varying effects that the model doesn't have are drawn
+in the same way. `sampled_session_parameters` is for the sessions of the fit: it reads what
+was sampled, and a variable that the chain doesn't have is an error there.
 
 Each inference backend has methods for its own models and chains, which need its package to
 be loaded.

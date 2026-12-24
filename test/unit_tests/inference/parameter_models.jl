@@ -982,6 +982,7 @@ end
                 n_groups=2,
                 group_symbol_names=[Symbol("1"), Symbol("2")],
             ),
+            new_levels=nothing,
         )
         @test participant.coefficient_sd_priors === (;
             intercept=NamedTuple{(Symbol("1"), Symbol("2"))}((4, 4)),
@@ -998,6 +999,7 @@ end
             n_levels=4,
             level_symbol_names=[:S1, :S2, :S3, :S4],
             groups=nothing,
+            new_levels=nothing,
         )
         @test session.coefficient_sd_priors === (; intercept=6)
         #A regression with an intercept alone has one column and no varying effects
@@ -1514,6 +1516,7 @@ end
             n_levels=2,
             level_symbol_names=[:participant_P1__site_1, :participant_P2__site_2],
             groups=nothing,
+            new_levels=nothing,
         )
         #Varying effects over the sessions can be grouped too, each session being a level
         grouped = design_of(VaryingEffects(:id, Intercept(5); group_by=:diagnosis))

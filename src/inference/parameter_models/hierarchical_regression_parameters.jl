@@ -1802,9 +1802,12 @@ for each parameter, the design of its regression, or those of the regressions of
   `n_levels`, the symbol name of each level, `level_symbol_names`, and `groups`, which is
   `nothing` without groups and otherwise has the group of every level,
   `group_of_each_level`, the number of groups, `n_groups`, and the symbol name of each
-  group, `group_symbol_names`. `correlated_rows` is `nothing` for independent varying
-  effects, and otherwise has the rows of their coefficients among those of the correlated
-  varying effects of their name.
+  group, `group_symbol_names`. `new_levels` is `nothing`, except for the sessions of
+  another table with levels that the model doesn't have, such as a new participant: it then
+  has their `n_levels`, their `level_symbol_names` and their `groups` in the same way, and
+  their sessions have the numbers after those of the model's levels. `correlated_rows` is
+  `nothing` for independent varying effects, and otherwise has the rows of their
+  coefficients among those of the correlated varying effects of their name.
 
 The field `correlations` is `nothing` until then as well, and afterwards has, under the name
 of each of the correlated varying effects, their prior, `prior`, which is a `NamedTuple`
@@ -2077,6 +2080,7 @@ function prepare_regressions(
             return build_regression_design(sessions_info, regression, name, design_of_fit)
         end,
     )
+    designs_of_fit === nothing || inform_of_new_levels(designs)
     correlations = build_correlated_varying_effects(parameters_model, designs)
     designs_of_parameters = regroup_by_parameter(
         parameters_model.parameters, with_correlated_rows(designs, correlations)
@@ -3053,8 +3057,10 @@ For the sessions of another table than the model was made with, `design_of_fit` 
 design that the regression has for the sessions of that table. The design then keeps the
 levels of its categorical predictors, with their reference levels, and the levels and the
 groups of its varying effects, so that it has the same coefficients and deviations: the
-sessions can have fewer of them, in any order, and one that `design_of_fit` doesn't have is
-an error. Used by [`prepare_parameters_model`](@ref).
+sessions can have fewer of them, in any order. A level of a categorical predictor or a group
+that `design_of_fit` doesn't have is an error, and a level of varying effects that it
+doesn't have comes after its levels, as [`find_levels_among_those_of_fit`](@ref) describes.
+Used by [`prepare_parameters_model`](@ref).
 """
 function build_regression_design(
     sessions_info::MultipleSessionsInfo,
@@ -3653,9 +3659,10 @@ must differ between the sessions of some level, or it is an error.
 
 For the sessions of another table than the model was made with, `design_of_fit` is the
 design that the varying effects have for the sessions of that table, whose levels and
-groups, and the levels of whose predictors, are kept. The values of a coefficient needn't
-differ within a level then, since its deviations were estimated from the sessions of the
-fit. Used by [`build_regression_design`](@ref).
+groups, and the levels of whose predictors, are kept, with the levels that it doesn't have
+after them. The values of a coefficient needn't differ within a level then, since its
+deviations were estimated from the sessions of the fit. Used by
+[`build_regression_design`](@ref).
 """
 function build_varying_effects_design(
     sessions_info::MultipleSessionsInfo,
@@ -4004,14 +4011,14 @@ end
 Return the levels of `varying_effects`, a [`VaryingEffects`](@ref) of the regression of the
 parameter `parameter_name`, as a `NamedTuple` with the level of every session,
 `level_of_each_session`, the number of levels, `n_levels`, the symbol name of each level,
-`level_symbol_names`, and `groups`, from [`find_groups_of_levels`](@ref). The levels are the
-values of a single column, or the combinations of the values of several, numbered in the
-order of their first session.
+`level_symbol_names`, `groups`, from [`find_groups_of_levels`](@ref), and `new_levels`,
+which is `nothing`. The levels are the values of a single column, or the combinations of
+the values of several, numbered in the order of their first session.
 
 For the sessions of another table than the model was made with, `levels_of_fit` has the
 levels that the varying effects have for the sessions of that table, which are kept with
-their groups: every session has its level among them, a level that isn't among them is an
-error, and so is a level whose sessions are in another group than in the model. Used by
+their groups, and `new_levels` has the levels of the sessions that aren't among them, as
+[`find_levels_among_those_of_fit`](@ref) returns them. Used by
 [`build_varying_effects_design`](@ref).
 """
 function find_varying_effects_levels(
@@ -4023,30 +4030,10 @@ function find_varying_effects_levels(
     reader = "HierarchicalRegressionParameters has varying effects of $parameter_name for each value of"
     description = "the varying effects $(varying_effects.name) of $parameter_name"
 
-    #The levels of the fit are kept for the sessions of another table, with the group of each
+    #The levels of the fit are kept for the sessions of another table, with the group of each, and the levels that the model doesn't have come after them
     if levels_of_fit !== nothing
-        levels = group_sessions(
-            sessions_info,
-            varying_effects.columns,
-            reader,
-            (;
-                n_groups=levels_of_fit.n_levels,
-                group_symbol_names=levels_of_fit.level_symbol_names,
-            ),
-            description,
-        )
-        check_groups_of_levels_are_of_fit(
-            sessions_info,
-            varying_effects.group_by,
-            levels.group_of_each_session,
-            levels_of_fit,
-            description,
-        )
-        return (;
-            level_of_each_session=levels.group_of_each_session,
-            n_levels=levels_of_fit.n_levels,
-            level_symbol_names=levels_of_fit.level_symbol_names,
-            groups=levels_of_fit.groups,
+        return find_levels_among_those_of_fit(
+            sessions_info, varying_effects, levels_of_fit, reader, description
         )
     end
     levels = group_sessions(sessions_info, varying_effects.columns, reader)
@@ -4062,7 +4049,216 @@ function find_varying_effects_levels(
         n_levels=levels.n_groups,
         level_symbol_names=levels.group_symbol_names,
         groups,
+        new_levels=nothing,
     )
+end
+
+#A level that the model doesn't have, such as a new participant, has no deviations estimated for it. It is numbered after the levels of the model, and an inference backend samples its deviations as variables of their own, which a chain of the model has no values for: they are then drawn from the distribution of the deviations of the levels, with the standard deviation that each sample has, as for a new level
+"""
+    find_levels_among_those_of_fit(sessions_info, varying_effects, levels_of_fit, reader,
+                                   description)
+
+Return the levels of `varying_effects` for the sessions in `sessions_info`, the sessions of
+another table than the model was made with, as [`find_varying_effects_levels`](@ref) returns
+them, with the levels that the varying effects have in the model, in `levels_of_fit`, kept
+with their groups: a session of one of them has its number, by the symbol name of its
+level. A level that the model doesn't have gets a number after those of the model, in the
+order of its first session, and `new_levels` has those levels: how many they are,
+`n_levels`, their symbol names, `level_symbol_names`, and their `groups`, from
+[`find_groups_of_new_levels`](@ref). Without such levels `new_levels` is `nothing`. A level
+of the model whose sessions are in another group than in the model is an error, from
+[`check_groups_of_levels_are_of_fit`](@ref). `reader` starts the errors of reading the
+columns, and `description` says what is grouped, such as
+`"the varying effects participant of learning_rate"`. Used by
+[`find_varying_effects_levels`](@ref).
+"""
+function find_levels_among_those_of_fit(
+    sessions_info::MultipleSessionsInfo,
+    varying_effects::VaryingEffects,
+    levels_of_fit::NamedTuple,
+    reader::String,
+    description::String,
+)
+    #The level of every session by its symbol name, which the levels of the model are found by
+    symbol_name_of_each_session = map(
+        session_id_to_symbol,
+        read_level_of_each_session(sessions_info, varying_effects.columns, reader),
+    )
+
+    #A level of the model keeps its number, and the others are numbered after those, in the order of their first session
+    symbol_names_of_fit = levels_of_fit.level_symbol_names
+    new_level_symbol_names = unique(
+        filter(!in(symbol_names_of_fit), symbol_name_of_each_session)
+    )
+    symbol_names = vcat(symbol_names_of_fit, new_level_symbol_names)
+    level_of_each_session = map(
+        symbol_name -> something(findfirst(==(symbol_name), symbol_names)),
+        symbol_name_of_each_session,
+    )
+
+    #A level of the model keeps its group, and a level that the model doesn't have is in one of the model's groups
+    check_groups_of_levels_are_of_fit(
+        sessions_info,
+        varying_effects.group_by,
+        level_of_each_session,
+        levels_of_fit,
+        description,
+    )
+    new_levels = if isempty(new_level_symbol_names)
+        nothing
+    else
+        (;
+            n_levels=length(new_level_symbol_names),
+            level_symbol_names=new_level_symbol_names,
+            groups=find_groups_of_new_levels(
+                sessions_info,
+                varying_effects.group_by,
+                level_of_each_session,
+                levels_of_fit,
+                new_level_symbol_names,
+                description,
+            ),
+        )
+    end
+    return (;
+        level_of_each_session,
+        n_levels=levels_of_fit.n_levels,
+        level_symbol_names=symbol_names_of_fit,
+        groups=levels_of_fit.groups,
+        new_levels,
+    )
+end
+
+"""
+    find_groups_of_new_levels(sessions_info, group_by, level_of_each_session, levels_of_fit,
+                              new_level_symbol_names, description)
+
+Return the groups of the levels of varying effects that the model doesn't have, whose symbol
+names are in `new_level_symbol_names`, by the values of the columns in `group_by`, among the
+groups that the levels have in the model, in `levels_of_fit`: a `NamedTuple` with the group
+of each of those levels, `group_of_each_level`, and the number of groups and their symbol
+names as the model has them, `n_groups` and `group_symbol_names`. Without columns it returns
+`nothing`. `level_of_each_session` has the level of every session, where those levels are
+numbered after the levels of the model. A level whose sessions are in more than one group
+is an error, and so is a level in a group that the model doesn't have. `description` says
+what is grouped, for the errors, such as
+`"the varying effects participant of learning_rate"`. Used by
+[`find_levels_among_those_of_fit`](@ref).
+"""
+function find_groups_of_new_levels(
+    sessions_info::MultipleSessionsInfo,
+    ::Tuple{},
+    level_of_each_session,
+    levels_of_fit::NamedTuple,
+    new_level_symbol_names,
+    description::String,
+)
+    return nothing
+end
+function find_groups_of_new_levels(
+    sessions_info::MultipleSessionsInfo,
+    group_by::Tuple{Vararg{Symbol}},
+    level_of_each_session,
+    levels_of_fit::NamedTuple,
+    new_level_symbol_names,
+    description::String,
+)
+    groups_of_fit = levels_of_fit.groups
+    group_of_sessions = map(
+        session_id_to_symbol,
+        read_level_of_each_session(
+            sessions_info,
+            group_by,
+            "HierarchicalRegressionParameters groups $description by",
+        ),
+    )
+    group_of_each_level = map(eachindex(new_level_symbol_names)) do index
+        level_symbol_name = new_level_symbol_names[index]
+
+        #The sessions of one level are all in one group
+        groups_of_level = unique(
+            group_of_sessions[level_of_each_session .== levels_of_fit.n_levels + index]
+        )
+        if length(groups_of_level) != 1
+            throw(
+                ArgumentError(
+                    "HierarchicalRegressionParameters groups $description by $group_by, but the sessions of $level_symbol_name are in the groups $(join(groups_of_level, ", ")). The sessions of one level of varying effects must all be in one group.",
+                ),
+            )
+        end
+
+        #The group is one of the model's, whose standard deviation the deviations of the level are drawn with
+        group = findfirst(==(only(groups_of_level)), groups_of_fit.group_symbol_names)
+        if group === nothing
+            throw(
+                ArgumentError(
+                    "HierarchicalRegressionParameters groups $description by $group_by, and the table has $level_symbol_name, which the model doesn't have, in the group $(only(groups_of_level)), which isn't among the groups of the model: $(join(groups_of_fit.group_symbol_names, ", ")), those of the table that the model was made with. The deviations of a level that the model doesn't have are drawn with the standard deviation of its group, and the model has none for another group.",
+                ),
+            )
+        end
+        return group
+    end
+    return (;
+        group_of_each_level,
+        n_groups=groups_of_fit.n_groups,
+        group_symbol_names=groups_of_fit.group_symbol_names,
+    )
+end
+
+"""
+    groups_of_every_level(levels)
+
+Return the groups of every level of varying effects in `levels`, as
+[`find_varying_effects_levels`](@ref) returns them: their `groups` as they are for the
+sessions that a model was made with, and for the sessions of another table with levels that
+the model doesn't have, in `new_levels`, with the group of each of those after the groups
+of the model's levels. Without groups it is `nothing`. Used by the models of an inference
+backend, where the deviations of the levels that the model doesn't have come after those of
+the model's levels.
+"""
+function groups_of_every_level(levels::NamedTuple)
+    return groups_of_every_level(levels.groups, levels.new_levels)
+end
+groups_of_every_level(groups, ::Nothing) = groups
+groups_of_every_level(::Nothing, ::NamedTuple) = nothing
+function groups_of_every_level(groups::NamedTuple, new_levels::NamedTuple)
+    return (;
+        group_of_each_level=vcat(
+            groups.group_of_each_level, new_levels.groups.group_of_each_level
+        ),
+        groups.n_groups,
+        groups.group_symbol_names,
+    )
+end
+
+"""
+    inform_of_new_levels(designs)
+
+Give an info message which names the levels that the model doesn't have, for the varying
+effects with such levels in `designs`, the designs of the regressions of a
+[`HierarchicalRegressionParameters`](@ref) for the sessions of another table than the model
+was made with, once for the same levels of varying effects of one name. Used by
+[`prepare_regressions`](@ref).
+"""
+function inform_of_new_levels(designs::NamedTuple)
+    named_before = Tuple{Symbol,Vector{Symbol}}[]
+    for design in values(designs), (name, varying) in pairs(design.varying_effects)
+        new_levels = varying.levels.new_levels
+        new_levels === nothing && continue
+        (name, new_levels.level_symbol_names) in named_before && continue
+        push!(named_before, (name, new_levels.level_symbol_names))
+
+        #The levels are named, since a misspelled value makes one
+        named = first(new_levels.level_symbol_names, 5)
+        n_others = new_levels.n_levels - length(named)
+        level_names = if n_others > 0
+            "$(join(named, ", ")) and $n_others others"
+        else
+            join(named, ", ", " and ")
+        end
+        @info "The table has $(new_levels.n_levels) level$(new_levels.n_levels == 1 ? "" : "s") of the varying effects $name that the model doesn't have: $level_names. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level."
+    end
+    return nothing
 end
 
 """
@@ -4073,10 +4269,11 @@ Throw an `ArgumentError` if a session in `sessions_info`, the sessions of anothe
 the model was made with, is in another group than its level of varying effects has in the
 model: its group by the columns in `group_by` against the group of its level in
 `levels_of_fit`, the levels that the varying effects have in the model, by their symbol
-names. `level_of_each_session` has the level of every session among those levels, and
-`description` says what is grouped, such as
+names. `level_of_each_session` has the level of every session, and a session of a level
+that the model doesn't have, whose number is after those of the model's levels, isn't
+checked. `description` says what is grouped, such as
 `"the varying effects participant of learning_rate"`. Without columns to group by there is
-nothing to check. Used by [`find_varying_effects_levels`](@ref).
+nothing to check. Used by [`find_levels_among_those_of_fit`](@ref).
 """
 function check_groups_of_levels_are_of_fit(
     sessions_info::MultipleSessionsInfo,
@@ -4099,6 +4296,8 @@ function check_groups_of_levels_are_of_fit(
         sessions_info, group_by, "HierarchicalRegressionParameters groups $description by"
     )
     for (group, level) in zip(group_of_sessions, level_of_each_session)
+        #A level that the model doesn't have has no group in the model
+        level > levels_of_fit.n_levels && continue
         group_of_fit = groups_of_fit.group_symbol_names[groups_of_fit.group_of_each_level[level]]
         session_id_to_symbol(group) === group_of_fit && continue
         throw(

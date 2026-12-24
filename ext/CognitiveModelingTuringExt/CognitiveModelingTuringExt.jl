@@ -60,6 +60,7 @@ using CognitiveModeling:
 using CognitiveModeling:
     initialize_output_distributions_for_conditioning,
     store_output_distributions_for_conditioning,
+    groups_of_every_level,
     select_row,
     select_row_values,
     statuses_of_row,

@@ -117,7 +117,12 @@ and the groups of its sessions are those of the table, which must have every col
 parameter model reads. The levels of its categorical predictors and of its varying effects,
 and its groups, stay those of the table that the model was made with, so that every session
 gets what was estimated for its levels and its group: the table can have fewer of them, also
-one only, in any order, and one that the model doesn't have is an error. A table without a
+one only, in any order. A level of varying effects that the model doesn't have, such as a
+new participant, is a new level, which an info message names: no chain of the model has
+deviations for it, so they are drawn from the distribution of the deviations of the levels,
+with the standard deviations of each sample. A level of a categorical predictor that the
+model doesn't have is an error, since no coefficient was estimated for it, and so is a group
+that the model doesn't have. A table without a
 column of the actions is an error too, which says how the actions of such a table can be
 predicted: with the column added, and in every row a value that the sessions read as a
 missing action, such as `missing`. The third form gives a single session `observations` and

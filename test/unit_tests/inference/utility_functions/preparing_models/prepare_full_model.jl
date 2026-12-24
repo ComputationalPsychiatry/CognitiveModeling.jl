@@ -393,7 +393,7 @@ end
         @test regrouped.groups.probability.group_of_each_session == [1, 2, 2, 1]
     end
 
-    @testset "The model keeps its levels and its groups for another table, which can have fewer of them in any order, and one that the model doesn't have is an error" begin
+    @testset "The model keeps its levels and its groups for another table, which can have fewer of them in any order, and a group or a level of a predictor that the model doesn't have is an error" begin
         prepare_again = CognitiveModeling.prepare_parameters_model_again
         #The groups in another order, since the first session is in the other group: every session is in its group of the model
         swapped = merge(
@@ -439,13 +439,7 @@ end
         levels = again.designs.probability.varying_effects.participant.levels
         @test levels.level_symbol_names == [:P1, :P2] && levels.n_levels == 2
         @test levels.level_of_each_session == [2, 1, 2, 2]
-        #A level of varying effects that the model doesn't have
-        new_participant = merge(
-            REGRESSION_TABLE, (; participant=["P1", "P1", "P1", "P1", "P3", "P2"])
-        )
-        @test_throws ArgumentError(
-            "The table has the value \"P3\" in the column participant, which isn't among the varying effects participant of probability in the model: P1, P2, those of the table that the model was made with. What the model estimated belongs to each of them, so a session of another one has nothing estimated for it.",
-        ) prepare_again(regression, prepared_regression, grouped_sessions(new_participant))
+        @test levels.new_levels === nothing
 
         #The levels of a categorical predictor in another order keep their coefficients and their reference level
         again = prepare_again(regression, prepared_regression, grouped_sessions(swapped))
@@ -537,6 +531,129 @@ end
         @test_throws ArgumentError(
             "HierarchicalRegressionParameters groups the varying effects participant of probability by (:diagnosis,), and the table has a session of P2 in the group clinical, but in the model P2 is in the group control, as in the table that the model was made with. The standard deviation of the deviations of a level is that of its group, so a level keeps its group.",
         ) prepare_again(with_own_predictor, prepared, grouped_sessions(regrouped))
+    end
+
+    @testset "A level of varying effects that the model doesn't have comes after the model's levels, in one of the model's groups" begin
+        prepare_again = CognitiveModeling.prepare_parameters_model_again
+        #The third session is of a participant that the model doesn't have, and the fourth of the second participant
+        new_participant = merge(
+            REGRESSION_TABLE, (; participant=["P1", "P1", "P1", "P1", "P3", "P2"])
+        )
+        again = @test_logs (
+            :info,
+            "The table has 1 level of the varying effects participant that the model doesn't have: P3. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
+        ) prepare_again(regression, prepared_regression, grouped_sessions(new_participant))
+        levels = again.designs.probability.varying_effects.participant.levels
+        #The model's levels stay as they are, and the session of the new one has the number after them
+        @test levels.level_symbol_names == [:P1, :P2] && levels.n_levels == 2
+        @test levels.level_of_each_session == [1, 1, 3, 2]
+        @test levels.new_levels == (; n_levels=1, level_symbol_names=[:P3], groups=nothing)
+        @test CognitiveModeling.groups_of_every_level(levels) === nothing
+        #The names that the model took from its table are compared without the new levels
+        @test CognitiveModeling.names_from_table(again) ==
+            CognitiveModeling.names_from_table(prepared_regression)
+        #Yet another table is given the levels of the model again, and not the new ones of the table before it
+        back = @test_logs prepare_again(regression, again, sessions_info)
+        @test back.designs.probability.varying_effects.participant.levels ==
+            prepared_regression.designs.probability.varying_effects.participant.levels
+        #Several new levels are numbered in the order of their first session
+        only_new = merge(
+            REGRESSION_TABLE, (; participant=["P9", "P9", "P3", "P3", "P9", "P1"])
+        )
+        levels = @test_logs (:info, r"2 levels .* doesn't have: P9 and P3\.") prepare_again(
+            regression, prepared_regression, grouped_sessions(only_new)
+        ).designs.probability.varying_effects.participant.levels
+        @test levels.level_of_each_session == [3, 4, 3, 1]
+        @test levels.new_levels.level_symbol_names == [:P9, :P3]
+
+        #With groups, a new level is in the group of its sessions, among the groups of the model: P1 is clinical and P2 a control
+        table = merge(
+            REGRESSION_TABLE,
+            (;
+                diagnosis=[
+                    "clinical", "clinical", "clinical", "clinical", "control", "control"
+                ],
+            ),
+        )
+        grouped_effects = HierarchicalRegressionParameters(
+            (;
+                probability=Regression(
+                    Intercept(1),
+                    VaryingEffects(:participant, Intercept(4); group_by=:diagnosis),
+                ),
+            );
+            default_priors=DefaultRegressionPriors(; correlation=nothing),
+        )
+        prepared = CognitiveModeling.prepare_parameters_model(
+            grouped_effects, grouped_sessions(table)
+        )
+        new_control = merge(table, (; participant=["P1", "P1", "P1", "P1", "P2", "P3"]))
+        levels = @test_logs (:info,) prepare_again(
+            grouped_effects, prepared, grouped_sessions(new_control)
+        ).designs.probability.varying_effects.participant.levels
+        @test levels.level_of_each_session == [1, 1, 2, 3]
+        @test levels.groups ==
+            prepared.designs.probability.varying_effects.participant.levels.groups
+        @test levels.new_levels == (;
+            n_levels=1,
+            level_symbol_names=[:P3],
+            groups=(;
+                group_of_each_level=[2],
+                n_groups=2,
+                group_symbol_names=[:clinical, :control],
+            ),
+        )
+        #The groups of every level have that of the new one after those of the model's
+        @test CognitiveModeling.groups_of_every_level(levels) == (;
+            group_of_each_level=[1, 2, 2],
+            n_groups=2,
+            group_symbol_names=[:clinical, :control],
+        )
+        @test CognitiveModeling.groups_of_every_level(
+            prepared.designs.probability.varying_effects.participant.levels
+        ) === prepared.designs.probability.varying_effects.participant.levels.groups
+
+        #A new level whose sessions are in two groups
+        in_two_groups = merge(
+            table,
+            (;
+                participant=["P1", "P1", "P1", "P1", "P3", "P3"],
+                diagnosis=[
+                    "clinical", "clinical", "clinical", "clinical", "clinical", "control"
+                ],
+            ),
+        )
+        @test_throws ArgumentError(
+            "HierarchicalRegressionParameters groups the varying effects participant of probability by (:diagnosis,), but the sessions of P3 are in the groups clinical, control. The sessions of one level of varying effects must all be in one group.",
+        ) prepare_again(grouped_effects, prepared, grouped_sessions(in_two_groups))
+        #A new level in a group that the model doesn't have
+        in_new_group = merge(
+            table,
+            (;
+                participant=["P1", "P1", "P1", "P1", "P2", "P3"],
+                diagnosis=[
+                    "clinical", "clinical", "clinical", "clinical", "control", "other"
+                ],
+            ),
+        )
+        @test_throws ArgumentError(
+            "HierarchicalRegressionParameters groups the varying effects participant of probability by (:diagnosis,), and the table has P3, which the model doesn't have, in the group other, which isn't among the groups of the model: clinical, control, those of the table that the model was made with. The deviations of a level that the model doesn't have are drawn with the standard deviation of its group, and the model has none for another group.",
+        ) prepare_again(grouped_effects, prepared, grouped_sessions(in_new_group))
+
+        #The message names the first few levels, once for the same levels of varying effects of one name
+        design_with(new_levels) =
+            (; varying_effects=(; participant=(; levels=(; new_levels))))
+        many = (;
+            n_levels=7,
+            level_symbol_names=[:P3, :P4, :P5, :P6, :P7, :P8, :P9],
+            groups=nothing,
+        )
+        @test_logs (
+            :info,
+            "The table has 7 levels of the varying effects participant that the model doesn't have: P3, P4, P5, P6, P7 and 2 others. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
+        ) CognitiveModeling.inform_of_new_levels((;
+            first=design_with(many), second=design_with(many), third=design_with(nothing)
+        ))
     end
 
     @testset "The first difference between the names is described by its place, or by how many there are" begin
