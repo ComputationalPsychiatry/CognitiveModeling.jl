@@ -169,7 +169,9 @@ effects = (;
 # A function of a column in the formula, such as `log(age)` or `age^2`, is applied to the
 # value of each session, as StatsModels.jl applies it to each row. It is a predictor of its
 # own, named after what is written: `age_power_2` here, which is also the name that its
-# prior is given under.
+# prior is given under. A function is named in this way when it is made of functions that
+# have a name and of `+`, `-`, `*`, `/` and `^`. Anything else, such as `age > 30`, is given
+# after the formula with a name of its own, as the standardized age is below.
 
 learning_rate_with_curve = ParameterRegression(
     @formula(learning_rate ~ 1 + age + age^2 + treatment);

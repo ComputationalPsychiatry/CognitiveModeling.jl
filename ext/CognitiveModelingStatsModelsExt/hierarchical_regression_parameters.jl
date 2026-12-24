@@ -270,29 +270,100 @@ is_predictor(term::FunctionTerm{typeof(&)}) = false
 is_predictor(term::FunctionTerm{typeof(|)}) = false
 is_predictor(term::FunctionTerm{typeof(+)}) = false
 
-#The names of terms name variables and are the keys of priors, so the name of a function is made of what a name can have without quotes
+#The names of terms name variables and are the keys of priors, so a function is named after what is written only where that gives a name which says what it is: functions that have a name and arithmetic, of the column and numbers. A comparison would lose its operator, and a function without a name has none to give, so those are named by the user, in a predictor given after the formula
 """
     name_of_predictor(term)
 
 Return the name of the predictor that `term` of a formula is: the name of a column, and for
-a function of a column what is written, with `plus`, `minus`, `times`, `over` and `power`
-for `+`, `-`, `*`, `/` and `^`, and an underscore in the place of everything else that isn't
-a letter, a digit or an underscore, as in `log_age` for `log(age)`, `age_power_2` for
-`age^2` and `age_minus_30_over_10` for `(age - 30) / 10`. Used by `translate_terms`,
-`predictor_in_interaction` and `predictor_of_function`.
+a function of a column what is written, as [`name_parts_of`](@ref) reads it, joined by
+underscores: the names of the functions, the column and the numbers, with `plus`, `minus`,
+`times`, `over` and `power` for `+`, `-`, `*`, `/` and `^`, as in `log_age` for `log(age)`,
+`age_power_2` for `age^2` and `age_minus_30_over_10` for `(age - 30) / 10`. A function with
+anything else in it, such as a comparison or a function without a name, is an error, which
+says to give the predictor after the formula with a name of its own. Used by
+`translate_terms`, `predictor_in_interaction` and `predictor_of_function`.
 """
 name_of_predictor(term::Term) = term.sym
 function name_of_predictor(term::FunctionTerm)
-    with_words = replace(
-        string(term.exorig),
-        "+" => " plus ",
-        "-" => " minus ",
-        "*" => " times ",
-        "/" => " over ",
-        "^" => " power ",
-    )
-    return Symbol(strip(replace(with_words, r"[^\p{L}\p{N}_]+" => "_"), '_'))
+    parts = name_parts_of(term.exorig)
+    if parts === nothing
+        throw(
+            ArgumentError(
+                "The term $term of a formula has no name to give its predictor. A function in a formula is named after what is written when it is made of functions that have a name, the operators +, -, *, / and ^, a column and numbers, as log(age) is named log_age and age^2 is named age_power_2. Give this predictor after the formula instead, with a name of its own, as in ContinuousPredictor(:age; name = :is_adult, preprocessing = ages -> ages .>= 18).",
+            ),
+        )
+    end
+    return Symbol(join(parts, "_"))
 end
+
+"""
+    OPERATOR_WORDS
+
+The word that each arithmetic operator has in the name of a function of a column in a
+formula, under the operator. Used by [`name_parts_of`](@ref).
+"""
+const OPERATOR_WORDS = Dict(
+    :+ => "plus", :- => "minus", :* => "times", :/ => "over", :^ => "power"
+)
+
+"""
+    name_parts_of(expression)
+
+Return the parts of the name of `expression`, a function of a column as it is written in a
+formula, or a part of it, in a vector of strings: the name of a column, a number with an
+underscore for its point and `minus` before a negative one, and for a call the name of the
+function followed by the parts of its arguments, or for an arithmetic operator its word in
+[`OPERATOR_WORDS`](@ref) between the parts of its arguments, and before those of a single
+one. It returns `nothing` for anything else, such as a comparison, a function without a
+name or a broadcast call, which has no name of this kind. Used by `name_of_predictor`.
+"""
+name_parts_of(column::Symbol) = [string(column)]
+function name_parts_of(number::Real)
+    written = replace(string(abs(number)), "." => "_")
+    return number < 0 ? ["minus", written] : [written]
+end
+function name_parts_of(expression::Expr)
+    expression.head === :call || return nothing
+    called = first(expression.args)
+    parts_of_arguments = map(name_parts_of, expression.args[2:end])
+    any(isnothing, parts_of_arguments) && return nothing
+
+    #An arithmetic operator has its word between its arguments, or before a single one
+    if haskey(OPERATOR_WORDS, called)
+        word = OPERATOR_WORDS[called]
+        length(parts_of_arguments) == 1 && return vcat(word, only(parts_of_arguments))
+        return reduce((left, right) -> vcat(left, word, right), parts_of_arguments)
+    end
+
+    #Any other function has its name before its arguments
+    name = name_of_called_function(called)
+    name === nothing && return nothing
+    return reduce(vcat, parts_of_arguments; init=[name])
+end
+name_parts_of(expression) = nothing
+
+"""
+    name_of_called_function(called)
+
+Return the name of `called`, what a call in a formula calls, as a string: a name itself,
+such as `log`, or the last part of a name within a module, such as `logistic` for
+`LogExpFunctions.logistic`. It returns `nothing` for anything else, such as an operator
+other than the arithmetic ones or a function without a name. Used by
+[`name_parts_of`](@ref).
+"""
+function name_of_called_function(called::Symbol)
+    return Base.isidentifier(called) ? string(called) : nothing
+end
+function name_of_called_function(called::Expr)
+    is_name_in_module =
+        called.head === :. &&
+        length(called.args) == 2 &&
+        called.args[2] isa QuoteNode &&
+        called.args[2].value isa Symbol
+    is_name_in_module || return nothing
+    return name_of_called_function(called.args[2].value)
+end
+name_of_called_function(called) = nothing
 
 """
     predictor_of_function(term, predictors_by_column, description)
@@ -319,7 +390,7 @@ function predictor_of_function(
     if haskey(predictors_by_column, column)
         throw(
             ArgumentError(
-                "The term $term of $description is a function of the column $column, which categorical_predictors has as a categorical predictor, but a function in a formula gives the values of a continuous predictor. A CategoricalPredictor whose levels go through a function has it as its preprocessing.",
+                "The term $term of $description is a function of the column $column, which categorical_predictors has as a categorical predictor, but a function in a formula gives the values of a continuous predictor. For a categorical predictor whose levels go through a function, write the column itself in the formula, and give categorical_predictors a CategoricalPredictor with the function as its preprocessing, which takes the levels of all sessions, as in CategoricalPredictor(:$column; preprocessing = levels -> uppercase.(levels)).",
             ),
         )
     end
@@ -514,7 +585,9 @@ end
 
 Return the columns that are predictors in `formula_terms`, the terms of a sum in a formula,
 as a vector of names without repeats: a column that is a term of its own, those of an
-interaction, and those in the terms of varying effects. Used by `check_names_predictors`.
+interaction, those in the terms of varying effects, and those within a function of a column,
+so that a categorical predictor's column within a function gets the error of
+`predictor_of_function`, which says what to do. Used by `check_names_predictors`.
 """
 function columns_of_predictors(formula_terms::Tuple)
     columns = Symbol[]
@@ -522,11 +595,13 @@ function columns_of_predictors(formula_terms::Tuple)
         if term isa Term
             push!(columns, term.sym)
         elseif term isa InteractionTerm
-            append!(columns, (part.sym for part in term.terms if part isa Term))
+            append!(columns, columns_of_predictors(Tuple(term.terms)))
         elseif term isa FunctionTerm{typeof(&)}
-            append!(columns, (part.sym for part in term.args if part isa Term))
+            append!(columns, columns_of_predictors(Tuple(term.args)))
         elseif term isa FunctionTerm{typeof(|)}
             append!(columns, columns_of_predictors(as_tuple_of_terms(first(term.args))))
+        elseif term isa FunctionTerm
+            append!(columns, columns_in_function(term))
         end
     end
     return unique(columns)
