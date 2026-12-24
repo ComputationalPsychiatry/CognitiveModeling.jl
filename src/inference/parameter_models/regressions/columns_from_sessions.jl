@@ -1,0 +1,388 @@
+## Columns of a design that the sessions give when the model runs ##
+
+#The predictors of a regression of data in a downstream model can be what the sessions of the full model give it: a state, an observation or an action of a timestep, or a parameter of a session. Those values aren't in the table, and they differ between the evaluations of the model, so the design has, in the place of such a column, how to read it, and the model of an inference backend reads it on every evaluation
+"""
+    StatesOfSessions()
+
+What a [`ColumnFromSessions`](@ref) reads its values from when they are a state: the states
+that the cognitive model of a session had after each timestep.
+"""
+struct StatesOfSessions end
+
+"""
+    ObservationsOfSessions()
+
+What a [`ColumnFromSessions`](@ref) reads its values from when they are an observation: the
+observations that the cognitive model of a session received on each timestep.
+"""
+struct ObservationsOfSessions end
+
+"""
+    ActionsOfSessions()
+
+What a [`ColumnFromSessions`](@ref) reads its values from when they are an action: the
+actions that the cognitive model of a session gave on each timestep.
+"""
+struct ActionsOfSessions end
+
+"""
+    ParametersOfSessions()
+
+What a [`ColumnFromSessions`](@ref) reads its values from when they are a parameter: the
+parameters that the parameter model gave the cognitive model of each session.
+"""
+struct ParametersOfSessions end
+
+#The name is in the type, so that the compiler knows the type of the values that are read from the NamedTuple of a timestep, which can have values of other types beside it
+"""
+    ColumnFromSessions(kind, name, preprocessing=identity)
+
+A column of the design of a regression whose values are read from the sessions when the
+model runs, in the place of a vector of values from the table: the state, the observation,
+the action or the parameter `name`, as `kind` says, a [`StatesOfSessions`](@ref) or one of
+the others. For a regression with a row for each timestep, a unit has the value of its
+timestep, and for one with a row for each session, a parameter has the value of the
+session, and a state, an observation or an action a vector with the value of every timestep
+of the session. `preprocessing` is the function of the predictor, which takes the vector
+with the value of every unit and returns the values that the column has, a number for each
+unit. Made by [`column_from_sessions`](@ref), and read by [`fill_design_column`](@ref).
+"""
+struct ColumnFromSessions{Tkind,name,Tpreprocessing}
+    kind::Tkind
+    preprocessing::Tpreprocessing
+
+    function ColumnFromSessions(kind, name::Symbol, preprocessing=identity)
+        return new{typeof(kind),name,typeof(preprocessing)}(kind, preprocessing)
+    end
+end
+
+"""
+    ProductOfColumns(columns)
+
+A column of the design of a regression which is the product of `columns`, a tuple of columns
+of which at least one is read from the sessions when the model runs, a
+[`ColumnFromSessions`](@ref): the column of an interaction of a predictor that the sessions
+give. Made by [`product_of_columns`](@ref), and read by [`fill_design_column`](@ref).
+"""
+struct ProductOfColumns{Tcolumns<:Tuple}
+    columns::Tcolumns
+end
+
+"""
+    names_given_by_sessions(sessions_info)
+
+Return the names of what the sessions in `sessions_info` give a downstream model when a
+full model runs, which the predictors of a regression of data can be, in a `NamedTuple`:
+the `parameters` and the `states` of the cognitive model, and its inputs and its outputs as
+the `observations` and the `actions` of the sessions, from [`get_attribute_names`](@ref).
+Used by a downstream model with regressions, for the units of its regressions.
+"""
+function names_given_by_sessions(sessions_info::MultipleSessionsInfo)
+    attribute_names = get_attribute_names(first(sessions_info.sessions).cognitive_model)
+    return (;
+        parameters=attribute_names.parameters,
+        states=attribute_names.states,
+        observations=attribute_names.inputs,
+        actions=attribute_names.outputs,
+    )
+end
+
+"""
+    kind_of_session_name(names_of_sessions, name)
+
+Return what `name` is among `names_of_sessions`, the names of what the sessions give a
+downstream model, from [`names_given_by_sessions`](@ref): a [`ParametersOfSessions`](@ref),
+a [`StatesOfSessions`](@ref), an [`ObservationsOfSessions`](@ref) or an
+[`ActionsOfSessions`](@ref), or `nothing` when it isn't among them. Used by
+[`column_from_sessions`](@ref).
+"""
+function kind_of_session_name(names_of_sessions::NamedTuple, name::Symbol)
+    name in names_of_sessions.parameters && return ParametersOfSessions()
+    name in names_of_sessions.states && return StatesOfSessions()
+    name in names_of_sessions.observations && return ObservationsOfSessions()
+    name in names_of_sessions.actions && return ActionsOfSessions()
+    return nothing
+end
+
+"""
+    describe_kind(kind)
+
+Return what `kind`, a [`StatesOfSessions`](@ref) or one of the others, reads, as text for
+the errors, such as `"a state"`. Used by [`column_from_sessions`](@ref).
+"""
+describe_kind(::ParametersOfSessions) = "a parameter"
+describe_kind(::StatesOfSessions) = "a state"
+describe_kind(::ObservationsOfSessions) = "an observation"
+describe_kind(::ActionsOfSessions) = "an action"
+
+"""
+    column_from_sessions(units, column, reader)
+
+Return a [`ColumnFromSessions`](@ref) when `column`, the name that a predictor of a
+regression reads, is a parameter, a state, an observation or an action of the cognitive
+model of the sessions, among the `names_of_sessions` of `units`, the units of the
+regression, and `nothing` when it isn't, or when the units have no such names, as those of
+the regression of a parameter. An observation or an action is read from the sessions also
+when the table has a column of its name, which is where the sessions have theirs from, so
+that it has the values of the sessions when those are simulated. A parameter or a state
+whose name a column of the table has too is an error, which starts with `reader`, a
+description of what reads it, such as `"RegressionDownstreamModel predicts rating from"`.
+Used by [`read_predictor_values`](@ref) and [`check_is_column_of_table`](@ref).
+"""
+function column_from_sessions(units::RegressionUnits, column::Symbol, reader::String)
+    names_of_sessions = units.names_of_sessions
+    names_of_sessions === nothing && return nothing
+    kind = kind_of_session_name(names_of_sessions, column)
+    kind === nothing && return nothing
+
+    #A column of the table with the name of a parameter or of a state leaves it open which of the two is meant
+    table = units.sessions_info.table
+    if kind isa Union{ParametersOfSessions,StatesOfSessions} &&
+        table isa NamedTuple &&
+        haskey(table, column)
+        throw(
+            ArgumentError(
+                "$reader $column, which is both a column of the table and $(describe_kind(kind)) of the cognitive model. Rename the column of the table, so that the name says which of the two is meant.",
+            ),
+        )
+    end
+    return ColumnFromSessions(kind, column)
+end
+
+#The observations and the actions of the sessions are in the table under the names of its columns, which can be other names than the model has for them. A predictor is what the sessions have, so that it follows them when they are simulated, and is named as the model names it
+"""
+    columns_of_session_data(sessions_info)
+
+Return the columns of the table that the sessions in `sessions_info` read their observations
+and their actions from, each as a pair of the name of the column and a description of what
+it holds, such as `:outcome => "observation reward"`, from the column settings that the
+sessions were read with. Sessions without column settings have none. Used by
+[`check_is_column_of_table`](@ref).
+"""
+function columns_of_session_data(sessions_info::MultipleSessionsInfo)
+    described_columns = Pair{Symbol,String}[]
+    column_settings = sessions_info.column_settings
+    column_settings === nothing && return described_columns
+    cognitive_model = first(sessions_info.sessions).cognitive_model
+    kinds = (
+        ("observation", column_settings.observation_columns, ObservationKind()),
+        ("action", column_settings.action_columns, ActionKind()),
+    )
+    for (word, columns, kind) in kinds
+        for (name, specification) in pairs(column_map(columns, cognitive_model, kind))
+            for column in columns_used(specification)
+                push!(described_columns, column => "$word $name")
+            end
+        end
+    end
+    return described_columns
+end
+
+"""
+    with_preprocessing(column, preprocessing)
+
+Return `column`, a [`ColumnFromSessions`](@ref), with `preprocessing`, the function of its
+predictor, which is applied to its values when they are read. Used by
+[`read_predictor_values`](@ref).
+"""
+function with_preprocessing(
+    column::ColumnFromSessions{<:Any,name}, preprocessing
+) where {name}
+    return ColumnFromSessions(column.kind, name, preprocessing)
+end
+
+"""
+    product_of_columns(columns)
+
+Return the product of `columns`, a tuple with the columns that an interaction multiplies:
+the vector of their products for every unit when all of them are vectors of values, and a
+[`ProductOfColumns`](@ref) when one of them is read from the sessions, which is multiplied
+when the model runs. Used by [`build_interaction_columns`](@ref).
+"""
+function product_of_columns(columns::Tuple{Vararg{AbstractVector}})
+    return reduce((first_column, second_column) -> first_column .* second_column, columns)
+end
+product_of_columns(columns::Tuple) = ProductOfColumns(columns)
+
+## Reading them when the model runs ##
+
+"""
+    fill_design_columns(design_columns, parameters_model_output, saved_trajectories,
+                        session_of_each_unit, timestep_of_each_unit)
+
+Return `design_columns`, the columns of the design of a regression under the names of its
+coefficients, each as a vector with a value for every unit, with those that the sessions
+give read from `parameters_model_output`, the [`ParametersModelOutput`](@ref) of the
+parameter model, and from `saved_trajectories`, a vector with the
+[`SessionTrajectories`](@ref) of each session, by [`fill_design_column`](@ref).
+`session_of_each_unit` has the number of the session of each unit, and
+`timestep_of_each_unit` that of its timestep, or is `nothing` for a regression with a row
+for each session. Used by the model that an inference backend makes of a downstream model
+with regressions, on every evaluation.
+"""
+function fill_design_columns(
+    design_columns::NamedTuple,
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
+)
+    return map(
+        column -> fill_design_column(
+            column,
+            parameters_model_output,
+            saved_trajectories,
+            session_of_each_unit,
+            timestep_of_each_unit,
+        ),
+        design_columns,
+    )
+end
+
+"""
+    fill_design_column(column, parameters_model_output, saved_trajectories,
+                       session_of_each_unit, timestep_of_each_unit)
+
+Return `column`, a column of the design of a regression, as a vector with a value for every
+unit: a vector of values from the table as it is, a [`ColumnFromSessions`](@ref) with the
+values that [`values_from_sessions`](@ref) reads, after its preprocessing, which must give
+a number for every unit, and a [`ProductOfColumns`](@ref) with the product of its columns.
+Used by [`fill_design_columns`](@ref).
+"""
+function fill_design_column(
+    column::AbstractVector,
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
+)
+    return column
+end
+function fill_design_column(
+    column::ColumnFromSessions{<:Any,name},
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
+) where {name}
+    values = column.preprocessing(
+        values_from_sessions(
+            column.kind,
+            Val(name),
+            parameters_model_output,
+            saved_trajectories,
+            session_of_each_unit,
+            timestep_of_each_unit,
+        ),
+    )
+    check_is_column_of_numbers(values, column, length(session_of_each_unit))
+    return values
+end
+function fill_design_column(
+    column::ProductOfColumns,
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
+)
+    filled = map(
+        part -> fill_design_column(
+            part,
+            parameters_model_output,
+            saved_trajectories,
+            session_of_each_unit,
+            timestep_of_each_unit,
+        ),
+        column.columns,
+    )
+    return reduce((first_column, second_column) -> first_column .* second_column, filled)
+end
+
+"""
+    check_is_column_of_numbers(values, column, n_units)
+
+Throw an `ArgumentError` if `values`, what the preprocessing of `column`, a
+[`ColumnFromSessions`](@ref), returned, isn't a vector with a number for each of `n_units`
+units. Used by [`fill_design_column`](@ref).
+"""
+function check_is_column_of_numbers(
+    values, column::ColumnFromSessions{<:Any,name}, n_units::Integer
+) where {name}
+    values isa AbstractVector{<:Real} && length(values) == n_units && return nothing
+    return throw(
+        ArgumentError(
+            "The predictor $name of a regression is $(describe_kind(column.kind)) of the cognitive model, and needs a number for each of the $n_units units of the regression, but after its preprocessing it is $(summary(values)). A state, an observation or an action has a vector with the value of every timestep for each session in a regression with a row for each session, which the preprocessing of the predictor makes a number of, as in preprocessing = trajectories -> last.(trajectories).",
+        ),
+    )
+end
+
+"""
+    values_from_sessions(kind, Val(name), parameters_model_output, saved_trajectories,
+                         session_of_each_unit, timestep_of_each_unit)
+
+Return the value of `name` for every unit of a regression, in a vector, read from what the
+sessions gave, as `kind` says, a [`StatesOfSessions`](@ref) or one of the others: the
+parameter of the unit's session from `parameters_model_output`, or the state, the
+observation or the action of the unit's timestep from `saved_trajectories`. For a
+regression with a row for each session, where `timestep_of_each_unit` is `nothing`, a
+state, an observation or an action is a vector with its value on every timestep of the
+session. Used by [`fill_design_column`](@ref).
+"""
+function values_from_sessions(
+    ::ParametersOfSessions,
+    ::Val{name},
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit,
+) where {name}
+    return getproperty(parameters_model_output.cognitive_parameters, name)[session_of_each_unit]
+end
+function values_from_sessions(
+    kind::Union{StatesOfSessions,ObservationsOfSessions,ActionsOfSessions},
+    ::Val{name},
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit::AbstractVector{Int},
+) where {name}
+    return map(session_of_each_unit, timestep_of_each_unit) do session, timestep
+        return getproperty(
+            trajectory_of_kind(kind, saved_trajectories[session])[timestep], name
+        )
+    end
+end
+function values_from_sessions(
+    kind::Union{StatesOfSessions,ObservationsOfSessions,ActionsOfSessions},
+    ::Val{name},
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    ::Nothing,
+) where {name}
+    return map(session_of_each_unit) do session
+        return map(
+            values_of_timestep -> getproperty(values_of_timestep, name),
+            trajectory_of_kind(kind, saved_trajectories[session]),
+        )
+    end
+end
+
+"""
+    trajectory_of_kind(kind, session_trajectories)
+
+Return the trajectory that `kind` reads from `session_trajectories`, the
+[`SessionTrajectories`](@ref) of a session: its states for [`StatesOfSessions`](@ref), its
+observations for [`ObservationsOfSessions`](@ref) and its actions for
+[`ActionsOfSessions`](@ref), each a vector with a `NamedTuple` for every timestep. Used by
+[`values_from_sessions`](@ref).
+"""
+function trajectory_of_kind(::StatesOfSessions, trajectories::SessionTrajectories)
+    return trajectories.states
+end
+function trajectory_of_kind(::ObservationsOfSessions, trajectories::SessionTrajectories)
+    return trajectories.observations
+end
+function trajectory_of_kind(::ActionsOfSessions, trajectories::SessionTrajectories)
+    return trajectories.actions
+end

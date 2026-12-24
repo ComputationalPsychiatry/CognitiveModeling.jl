@@ -53,6 +53,9 @@ function build_varying_effects_design(
     for (name, column) in pairs(coefficients.columns)
         design_of_fit === nothing || break
         name in intercept_names && continue
+
+        #What the sessions give when the model runs differs between the units of a level
+        column isa AbstractVector || continue
         check_varies_within_levels(
             units, column, levels.level_of_each_unit, name, description
         )

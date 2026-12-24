@@ -150,7 +150,7 @@ function build_coefficients(
     #Then every term's coefficients in the order of the terms, each with the prior of its term
     coefficient_names = Symbol[]
     coefficient_priors = Any[]
-    coefficient_columns = Vector{Float64}[]
+    coefficient_columns = Any[]
     reference_levels = Pair{Symbol,Any}[]
     levels_of_predictors = Pair{Symbol,Any}[]
     for (name, term) in pairs(terms)
@@ -253,12 +253,17 @@ function read_predictor_values(
     units::RegressionUnits, predictor::ContinuousPredictor, regression_name::Symbol
 )
     column = predictor.column
+    reader = "$(units.model_name) predicts $regression_name from"
+
+    #A predictor that the sessions give has its values when the model runs, where its preprocessing is applied to them
+    from_sessions = column_from_sessions(units, column, reader)
+    if from_sessions !== nothing
+        return with_preprocessing(from_sessions, predictor.preprocessing)
+    end
     values = preprocess_column(
         units,
         predictor,
-        read_one_value_of_each_unit(
-            units, column, "$(units.model_name) predicts $regression_name from"
-        ),
+        read_one_value_of_each_unit(units, column, reader),
         regression_name,
     )
     for value in values
@@ -508,7 +513,7 @@ function build_interaction_columns(
         columns -> eachindex(columns.names), columns_of_each_predictor
     )
     names = Symbol[]
-    columns = Vector{Float64}[]
+    columns = Any[]
     for reversed_indices in Iterators.product(reverse(ranges_of_coefficients)...)
         indices = reverse(reversed_indices)
         name = Symbol(
@@ -521,8 +526,7 @@ function build_interaction_columns(
                 "_by_",
             ),
         )
-        column = reduce(
-            .*,
+        column = product_of_columns(
             map(
                 (columns, index) -> columns.columns[index],
                 columns_of_each_predictor,
@@ -530,8 +534,8 @@ function build_interaction_columns(
             ),
         )
 
-        #A coefficient whose column is zero for every unit can't be estimated
-        if kept === nothing && all(iszero, column)
+        #A coefficient whose column is zero for every unit can't be estimated, which a column that the sessions give only shows when the model runs
+        if kept === nothing && column isa AbstractVector && all(iszero, column)
             throw(
                 ArgumentError(
                     "The coefficient $name of the interaction $(interaction.name) of $description is multiplied by zero in every $(unit_names(units).one), such as when no $(unit_names(units).one) has that combination of levels, so it can't be estimated.",
