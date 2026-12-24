@@ -645,11 +645,54 @@ its columns instead.
 """
 struct LeftOutTable end
 
+#The variables of a session are named after its number: its imputed values under sessions[3], and its value of a parameter in the third place of the variable with every session. The sessions of another table than a model was made with keep the numbers that they have in the model, so that a chain of the model has the values of each session under the names that the session has in the copy, whichever sessions that table has and in whichever order
+"""
+    OwnSessionNumbers()
+
+The numbers of the sessions of a [`MultipleSessionsInfo`](@ref) that are numbered as they
+come, the first as 1, which they are unless they were read from another table than their
+model was made with. See [`SessionNumbersOfModel`](@ref).
+"""
+struct OwnSessionNumbers end
+
+"""
+    SessionNumbersOfModel(numbers, session_ids_of_model)
+
+The numbers that the sessions of a [`MultipleSessionsInfo`](@ref) have in a model, when
+they were read from another table than the model was made with, by
+[`condition_sessions`](@ref). `numbers` has the number of each session: that of the session
+of the model with its data identifier, or a number above those of the model for a session
+that the model doesn't have. `session_ids_of_model` has the data identifiers of the
+sessions of the model, in their order, which a session of yet another table is found among.
+
+The variables of a session are named after its number, so a session keeps, in a copy of
+the model for another table, the names that a chain of the model has its values under, and
+a session that the model doesn't have has names that no chain of the model has.
+"""
+struct SessionNumbersOfModel{Tsession_ids<:AbstractVector}
+    numbers::Vector{Int}
+    session_ids_of_model::Tsession_ids
+
+    #Only takes numbers that differ, since two sessions with one number would share their variables
+    function SessionNumbersOfModel(
+        numbers::AbstractVector{Int}, session_ids_of_model::AbstractVector
+    )
+        if !allunique(numbers) || any(<(1), numbers)
+            throw(
+                ArgumentError(
+                    "The numbers of the sessions must be positive and differ, but they are $numbers.",
+                ),
+            )
+        end
+        return new{typeof(session_ids_of_model)}(Vector{Int}(numbers), session_ids_of_model)
+    end
+end
+
 """
     MultipleSessionsInfo(cognitive_model, table; observation_columns, action_columns,
                          session_columns, <keyword arguments>)
     MultipleSessionsInfo(sessions, session_ids; table=nothing, session_rows=nothing,
-                         column_settings=nothing)
+                         column_settings=nothing, session_numbers=OwnSessionNumbers())
 
 Multiple behavioral sessions in a generative model that are fitted together, as a vector of
 [`SessionInfo`](@ref) with a data identifier for each, which an inference backend's models
@@ -671,10 +714,14 @@ a [`HierarchicalRegressionParameters`](@ref). The keyword arguments that say how
 is read, `observation_columns`, `action_columns`, `session_columns`, `timestep_sizes`,
 `missing_observation_values`, `missing_action_values`, `impute_missing_observations` and
 `impute_missing_actions`, are kept in a `NamedTuple` in the field `column_settings`, so that
-[`condition_sessions`](@ref) reads another table with the same sessions in the same way. An
+[`condition_sessions`](@ref) reads another table in the same way. An
 inference backend's full model reads the table when its parts are prepared, and runs the
 sessions without it: the sessions of its [`PreparedFullModel`](@ref) have
 [`LeftOutTable`](@ref) in the field `table`, no `session_rows`, and the column settings.
+The field `session_numbers` has the numbers that the variables of the sessions are named
+after: [`OwnSessionNumbers`](@ref) for sessions numbered as they come, and a
+[`SessionNumbersOfModel`](@ref) for the sessions that `condition_sessions` read from
+another table than their model was made with, which keep their numbers of the model.
 
     MultipleSessionsInfo(sessions_info; save_cognitive_trajectories,
                          save_environment_trajectories)
@@ -781,6 +828,7 @@ struct MultipleSessionsInfo{
     Tsession_ids<:AbstractVector,
     Ttable<:Union{Nothing,NamedTuple,LeftOutTable},
     Tcolumn_settings<:Union{Nothing,NamedTuple},
+    Tsession_numbers<:Union{OwnSessionNumbers,SessionNumbersOfModel},
 }
     sessions::Tsessions
     session_ids::Tsession_ids
@@ -789,16 +837,27 @@ struct MultipleSessionsInfo{
     session_rows::Union{Nothing,Vector{Vector{Int}}}
     #Typed by the settings themselves, for the same reason
     column_settings::Tcolumn_settings
+    #Typed by which numbers they are, so that the compiler knows whether the sessions are numbered as they come, which they are in every fit
+    session_numbers::Tsession_numbers
 
-    #Only takes sessions of one type, with a data identifier for each, and the rows of each in the table when there is one
+    #Only takes sessions of one type, with a data identifier for each, the rows of each in the table when there is one, and a number for each when they have those of a model
     function MultipleSessionsInfo(
         sessions::AbstractVector{<:SessionInfo},
         session_ids::AbstractVector;
         table::Union{Nothing,NamedTuple,LeftOutTable}=nothing,
         session_rows::Union{Nothing,AbstractVector{<:AbstractVector{Int}}}=nothing,
         column_settings::Union{Nothing,NamedTuple}=nothing,
+        session_numbers::Union{OwnSessionNumbers,SessionNumbersOfModel}=OwnSessionNumbers(),
     )
         isempty(sessions) && throw(ArgumentError("There must be at least one session."))
+        if session_numbers isa SessionNumbersOfModel &&
+            length(session_numbers.numbers) != length(sessions)
+            throw(
+                DimensionMismatch(
+                    "There are $(length(sessions)) sessions and numbers for $(length(session_numbers.numbers)), but there must be a number for each session.",
+                ),
+            )
+        end
         if length(sessions) != length(session_ids)
             throw(
                 DimensionMismatch(
@@ -833,9 +892,13 @@ struct MultipleSessionsInfo{
         end
         session_rows = session_rows === nothing ? nothing : map(Vector{Int}, session_rows)
         return new{
-            typeof(sessions),typeof(session_ids),typeof(table),typeof(column_settings)
+            typeof(sessions),
+            typeof(session_ids),
+            typeof(table),
+            typeof(column_settings),
+            typeof(session_numbers),
         }(
-            sessions, session_ids, table, session_rows, column_settings
+            sessions, session_ids, table, session_rows, column_settings, session_numbers
         )
     end
 end
@@ -972,6 +1035,7 @@ function with_sessions(
         table=sessions_info.table,
         session_rows,
         sessions_info.column_settings,
+        sessions_info.session_numbers,
     )
 end
 
@@ -994,6 +1058,22 @@ function without_sessions(
         table=sessions_info.table,
         session_rows=session_rows === nothing ? nothing : session_rows[kept],
         sessions_info.column_settings,
+        session_numbers=numbers_of_kept(sessions_info.session_numbers, kept),
+    )
+end
+
+"""
+    numbers_of_kept(session_numbers, kept)
+
+Return the numbers of the sessions that are left of sessions with `session_numbers`, when
+only those at the places in `kept` are: sessions numbered as they come are numbered as they
+come again, and sessions with the numbers of a model keep theirs. Used by
+[`without_sessions`](@ref).
+"""
+numbers_of_kept(session_numbers::OwnSessionNumbers, kept) = session_numbers
+function numbers_of_kept(session_numbers::SessionNumbersOfModel, kept)
+    return SessionNumbersOfModel(
+        session_numbers.numbers[kept], session_numbers.session_ids_of_model
     )
 end
 
@@ -1015,6 +1095,7 @@ function without_table(sessions_info::MultipleSessionsInfo)
         table=LeftOutTable(),
         session_rows=nothing,
         sessions_info.column_settings,
+        sessions_info.session_numbers,
     )
 end
 

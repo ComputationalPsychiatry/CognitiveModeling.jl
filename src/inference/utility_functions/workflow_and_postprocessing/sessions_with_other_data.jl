@@ -153,8 +153,11 @@ function read_sessions_of_table(sessions_info::MultipleSessionsInfo, table)
         )
     end
 
-    #Read the table with them, and with the other settings of the sessions
+    #A table without the actions can't be read as the sessions' own was, and the error says what to do to predict them
     first_session = first(sessions_info.sessions)
+    check_has_action_columns(table, first_session.cognitive_model, column_settings)
+
+    #Read the table with them, and with the other settings of the sessions
     return MultipleSessionsInfo(
         first_session.cognitive_model,
         table;
@@ -164,19 +167,126 @@ function read_sessions_of_table(sessions_info::MultipleSessionsInfo, table)
 end
 
 """
-    check_same_sessions(conditioned, sessions_info)
+    check_has_action_columns(table, cognitive_model, column_settings)
 
-Throw an `ArgumentError` if `conditioned`, the sessions read from another table, aren't the
-sessions in `sessions_info`, those of a model, with the same data identifiers in the same
-order. Used by [`condition_sessions`](@ref).
+Throw an `ArgumentError` if `table` doesn't have a column that the sessions of
+`cognitive_model` read their actions from, with the `action_columns` in `column_settings`,
+the column settings of a [`MultipleSessionsInfo`](@ref). The error says how the actions of a
+table that has none can be predicted: with the column added, and in every row a value that
+these sessions read as a missing action, from [`describe_missing_action_value`](@ref). Used
+by [`read_sessions_of_table`](@ref).
 """
-function check_same_sessions(
+function check_has_action_columns(
+    table, cognitive_model::AbstractTimestepModel, column_settings::NamedTuple
+)
+    columns_of_table = keys(column_table(table))
+    action_column_map = column_map(
+        column_settings.action_columns, cognitive_model, ActionKind()
+    )
+    for column in Iterators.flatten(map(columns_used, values(action_column_map)))
+        column in columns_of_table && continue
+        throw(
+            ArgumentError(
+                "The table has no column named $column, which the sessions read their actions from. To predict the actions of a table that has none, add the column with $(describe_missing_action_value(column_settings.missing_action_values)). The columns of the table are $columns_of_table.",
+            ),
+        )
+    end
+    return nothing
+end
+
+#The sessions may have been made with other values for a missing action than missing, which is then a value like any other, so the error names a value that these sessions read as missing
+"""
+    describe_missing_action_value(missing_action_values)
+
+Return a description of a value that sessions made with `missing_action_values`, the values
+that stand for a missing action in their column settings, read as a missing action, for the
+error of a table without actions: `missing` when it is among them, otherwise the first of
+them that is a value and not a function, and [`ImputedMissingValue`](@ref) itself, which
+always marks one, when they have neither. Used by [`check_has_action_columns`](@ref).
+"""
+function describe_missing_action_value(missing_action_values)
+    missing_values = as_tuple(missing_action_values)
+    if any(ismissing, missing_values)
+        return "missing in every row"
+    end
+    index = findfirst(value -> !(value isa Function), missing_values)
+    if index === nothing
+        return "ImputedMissingValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
+    end
+    return "$(repr(missing_values[index])) in every row, which the sessions were made to read as a missing action, with missing_action_values = $(repr(missing_action_values))"
+end
+
+"""
+    session_ids_of_model(sessions_info)
+
+Return the data identifiers of the sessions of the model that the sessions in
+`sessions_info`, a [`MultipleSessionsInfo`](@ref), have their numbers of, in the order of
+the model: their own data identifiers for sessions numbered as they come, and those that a
+[`SessionNumbersOfModel`](@ref) keeps otherwise. Used by [`with_numbers_of_model`](@ref).
+"""
+function session_ids_of_model(sessions_info::MultipleSessionsInfo)
+    return session_ids_of_model(sessions_info.session_numbers, sessions_info)
+end
+function session_ids_of_model(::OwnSessionNumbers, sessions_info::MultipleSessionsInfo)
+    return sessions_info.session_ids
+end
+function session_ids_of_model(
+    session_numbers::SessionNumbersOfModel, ::MultipleSessionsInfo
+)
+    return session_numbers.session_ids_of_model
+end
+
+#The sessions of another table are the sessions of the model with the same data identifiers, whichever of them the table has and in whichever order, so each keeps the number that its variables are named after in the model. A session that the model doesn't have gets a number of its own, which no chain of the model has variables under
+"""
+    with_numbers_of_model(conditioned, sessions_info)
+
+Return `conditioned`, the sessions read from another table, with the numbers that they have
+in the model whose sessions are in `sessions_info`, as a [`SessionNumbersOfModel`](@ref):
+each has the number of the session of the model with its data identifier, and a session
+that the model doesn't have a number above those of the model, in the order of the table.
+The sessions of the model, all of them in their order, are numbered as they come, with
+[`OwnSessionNumbers`](@ref), as the model's own are. An info message names the sessions
+that the model doesn't have. Used by [`condition_sessions`](@ref).
+"""
+function with_numbers_of_model(
     conditioned::MultipleSessionsInfo, sessions_info::MultipleSessionsInfo
 )
-    isequal(conditioned.session_ids, sessions_info.session_ids) && return nothing
-    return throw(
-        ArgumentError(
-            "The table has the sessions $(first(conditioned.session_ids, 5)), but the model has $(first(sessions_info.session_ids, 5)), and condition_sessions gives the same sessions other data, in the same order, since what the model was prepared with for each session must still fit. For other sessions, make the model again with them.",
-        ),
+    ids_of_model = session_ids_of_model(sessions_info)
+    n_sessions_of_model = length(ids_of_model)
+
+    #The number of each session of the table: that of the session of the model with its data identifier, or the next number above those of the model
+    new_sessions = Int[]
+    numbers = map(eachindex(conditioned.session_ids)) do i
+        number = findfirst(isequal(conditioned.session_ids[i]), ids_of_model)
+        number === nothing || return number
+        push!(new_sessions, i)
+        return n_sessions_of_model + length(new_sessions)
+    end
+
+    #The sessions that the model doesn't have are named, since a misspelled data identifier makes one
+    if !isempty(new_sessions)
+        named = map(repr, conditioned.session_ids[first(new_sessions, 5)])
+        n_others = length(new_sessions) - length(named)
+        identifiers = if n_others > 0
+            "$(join(named, ", ")) and $n_others others"
+        else
+            join(named, ", ", " and ")
+        end
+        @info "The table has $(length(new_sessions)) session$(length(new_sessions) == 1 ? "" : "s") that the model doesn't have: $identifiers. Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session."
+    end
+
+    #The sessions of the model in their order are numbered as they come, as in the model
+    session_numbers = if numbers == 1:n_sessions_of_model
+        OwnSessionNumbers()
+    else
+        SessionNumbersOfModel(numbers, ids_of_model)
+    end
+    return MultipleSessionsInfo(
+        conditioned.sessions,
+        conditioned.session_ids;
+        conditioned.table,
+        conditioned.session_rows,
+        conditioned.column_settings,
+        session_numbers,
     )
 end

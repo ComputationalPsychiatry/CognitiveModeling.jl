@@ -400,10 +400,15 @@ end
             @test logjoint(from_table, parameters) ≈
                 logjoint(condition_sessions(deconditioned, simulated_choices), parameters)
         end
-        #A table with another session is an error, as is a table for a single session
-        @test_throws "The table has the sessions" condition_sessions(
+        #A table with a session that the model doesn't have gives it a number above those of the model's sessions, and says so
+        with_new_session = @test_logs (
+            :info, r"The table has 1 session that the model doesn't have: \"S9\"\."
+        ) match_mode = :any condition_sessions(
             deconditioned, (; id=["S9"], reward=[1.0], choice=[true])
         )
+        @test with_new_session.args.prepared_full_model.sessions_info.session_numbers.numbers ==
+            [4]
+        #A table for a single session is an error
         single = session_model(
             TuringBackend(),
             sessions_info.sessions[3],
@@ -484,17 +489,637 @@ end
         own_draw = rand(Xoshiro(2), model)
         @test logjoint(back_again, own_draw) ≈ logjoint(model, own_draw)
 
-        #A table whose groups come in another order would number the variables of the groups differently, which is an error
+        #A table whose groups come in another order keeps the groups of the model, so that every session has the group whose variables were estimated for it
         swapped_groups = merge(
             REGRESSION_FULL_TABLE, (; group=["b", "b", "b", "a", "a", "b", "b", "b", "b"])
         )
-        @test_throws "The table gives the parameter model other names than the table that the model was made with: 2.inverse_temperature.group_symbol_names is [:a, :b] in the model and [:b, :a] from the table." condition_sessions(
-            model, swapped_groups
+        with_swapped_groups = condition_sessions(model, swapped_groups)
+        @test groups_of(with_swapped_groups).inverse_temperature.group_symbol_names ==
+            [:a, :b]
+        @test groups_of(with_swapped_groups).inverse_temperature.group_of_each_session ==
+            [2, 1, 2]
+        #With the values of the two groups exchanged, the copy has the log density of the model, since every session has changed group and the groups have the same priors
+        exchanged = Dict{Turing.VarName,Any}(
+            name => own_draw[name] for name in keys(own_draw)
+        )
+        for parameter in (
+            @varname(parameters_model.inverse_temperature.mean.group),
+            @varname(parameters_model.inverse_temperature.sd.group),
+        )
+            (; a, b) = own_draw[parameter]
+            exchanged[parameter] = (; a=b, b=a)
+        end
+        @test logjoint(with_swapped_groups, exchanged) ≈ logjoint(model, own_draw)
+        @test !(logjoint(with_swapped_groups, own_draw) ≈ logjoint(model, own_draw))
+        #A group that the model doesn't have is an error
+        other_group = merge(
+            REGRESSION_FULL_TABLE, (; group=["a", "a", "a", "c", "c", "a", "a", "a", "a"])
+        )
+        @test_throws "The table has the value \"c\" in the column group, which isn't among the groups of inverse_temperature in the model: a, b, those of the table that the model was made with." condition_sessions(
+            model, other_group
         )
         #A table must have every column that the parameter model reads
         @test_throws "The table that the sessions were split from has no column age." condition_sessions(
             model, GROUPED_FULL_TABLE
         )
+    end
+
+    @testset "A table with the levels of a regression in another order, or with one of them only, gives every session what was estimated for its levels" begin
+        #The learning rate of each session by its group, with a deviation for its participant: S1 and S3 are of P1, in group a, and S2 is of P2, in group b
+        parameters_model = HierarchicalRegressionParameters((;
+            learning_rate=Regression(
+                Intercept(Normal(0, 1)),
+                CategoricalPredictor(:group, Normal(0, 1)),
+                VaryingEffects(:participant, Intercept(Exponential(1)));
+                transformation=to_unit_interval,
+            ),
+            inverse_temperature=Regression(Intercept(Normal(0, 0.5)); transformation=exp),
+        ))
+        model = full_model(
+            TuringBackend(),
+            sessions_for_test(
+                WithDefaultParameters(DistributionsJl()),
+                REGRESSION_FULL_TABLE;
+                impute_missing_actions=false,
+            ),
+            parameters_model,
+        )
+        chain = sample(Xoshiro(4), model, Prior(), 4; progress=false)
+
+        #The learning rate of a session by hand, from the group and the participant it has
+        coefficients = vec(chain[@varname(parameters_model.learning_rate.coef)])
+        standard_deviations = vec(
+            chain[@varname(parameters_model.learning_rate.participant.intercept.sd)]
+        )
+        standard_normals = vec(
+            chain[@varname(
+                parameters_model.learning_rate.participant.intercept.deviation_z
+            )],
+        )
+        function learning_rates_by_hand(in_group_b, participant)
+            return map(
+                coefficients, standard_deviations, standard_normals
+            ) do coefficient, sd, z
+                return to_unit_interval(
+                    coefficient.intercept +
+                    coefficient.group_b * in_group_b +
+                    sd * z[participant],
+                )
+            end
+        end
+        #The model itself: S2 alone is in group b, and of the second participant
+        own = sampled_session_parameters(model, chain)
+        @test vec(own[@varname(S1.learning_rate)]) ≈ learning_rates_by_hand(0, 1)
+        @test vec(own[@varname(S2.learning_rate)]) ≈ learning_rates_by_hand(1, 2)
+
+        #A table where the first session is in group b, of the second participant, which would make them the first level if they were found again
+        other_order = merge(
+            REGRESSION_FULL_TABLE,
+            (;
+                group=["b", "b", "b", "a", "a", "b", "b", "b", "b"],
+                participant=["P2", "P2", "P2", "P1", "P1", "P2", "P2", "P2", "P2"],
+            ),
+        )
+        reordered = sampled_session_parameters(
+            condition_sessions(model, other_order), chain
+        )
+        @test vec(reordered[@varname(S1.learning_rate)]) ≈ learning_rates_by_hand(1, 2)
+        @test vec(reordered[@varname(S2.learning_rate)]) ≈ learning_rates_by_hand(0, 1)
+        @test vec(reordered[@varname(S3.learning_rate)]) ≈ learning_rates_by_hand(1, 2)
+
+        #A table where every session is in group b, which nothing warns about, since the coefficient of the group was estimated already
+        all_in_b = merge(REGRESSION_FULL_TABLE, (; group=fill("b", 9)))
+        with_one_level = @test_logs condition_sessions(model, all_in_b)
+        in_b = sampled_session_parameters(with_one_level, chain)
+        @test vec(in_b[@varname(S1.learning_rate)]) ≈ learning_rates_by_hand(1, 1)
+        @test vec(in_b[@varname(S3.learning_rate)]) ≈ learning_rates_by_hand(1, 1)
+
+        #A level of a categorical predictor that the model doesn't have is an error
+        @test_throws "The table has the value \"c\" in the column group, which isn't a level of the categorical predictor group of learning_rate in the model. Its levels are [\"a\", \"b\"]" condition_sessions(
+            model, merge(REGRESSION_FULL_TABLE, (; group=fill("c", 9)))
+        )
+    end
+
+    @testset "A level of varying effects that the model doesn't have has deviations of its own, which are drawn with the standard deviations of each sample" begin
+        sessions_info = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            REGRESSION_FULL_TABLE;
+            impute_missing_actions=false,
+        )
+        #The second session as a session of a participant that the model doesn't have, P9, in group b as the session is: S1 and S3 stay of P1, in group a
+        with_new_participant = merge(
+            REGRESSION_FULL_TABLE,
+            (; participant=["P1", "P1", "P1", "P9", "P9", "P1", "P1", "P1", "P1"]),
+        )
+        #The Turing.jl model of a parameter model which was prepared for the sessions of the model, and again for those of another table
+        function model_for_other_table(parameters_model, table=with_new_participant)
+            sessions_of_table = sessions_for_test(
+                WithDefaultParameters(DistributionsJl()),
+                table;
+                impute_missing_actions=false,
+            )
+            prepared_again = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
+                CognitiveModeling.prepare_parameters_model_again(
+                    parameters_model,
+                    CognitiveModeling.prepare_parameters_model(
+                        parameters_model, sessions_info
+                    ),
+                    sessions_of_table,
+                )
+            end
+            return CognitiveModeling.turing_parameters_model(
+                prepared_again, sessions_of_table
+            )
+        end
+        learning_rate_with(varying_effects) = HierarchicalRegressionParameters((;
+            learning_rate=Regression(Intercept(Normal(0, 1)), varying_effects)
+        ))
+
+        @testset "Independent deviations, as standard normal values and centered" begin
+            #The standard normal value of the new participant is a variable of its own, which the standard deviation scales as it scales those of P1 and P2
+            model = model_for_other_table(
+                learning_rate_with(VaryingEffects(:participant, Intercept(Exponential(1))))
+            )
+            given = Dict(
+                @varname(learning_rate.coef) => (; intercept=0.1),
+                @varname(learning_rate.participant.intercept.sd) => 2.0,
+                @varname(learning_rate.participant.intercept.deviation_z) => [0.3, -0.4],
+                @varname(learning_rate.participant.intercept.deviation_z_of_new_levels) =>
+                    [0.5],
+            )
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+            @test returned(model, given).cognitive_parameters.learning_rate ≈
+                [0.1 + 2.0 * 0.3, 0.1 + 2.0 * 0.5, 0.1 + 2.0 * 0.3]
+            @test logjoint(model, given) ≈
+                logpdf(Normal(0, 1), 0.1) +
+                  logpdf(Exponential(1), 2.0) +
+                  sum(logpdf.(Normal(), [0.3, -0.4, 0.5]))
+
+            #Centered, its deviation is a variable of its own, from the normal distribution of the deviations
+            model = model_for_other_table(
+                learning_rate_with(
+                    VaryingEffects(:participant, Intercept(Exponential(1)); centered=true)
+                ),
+            )
+            given = Dict(
+                @varname(learning_rate.coef) => (; intercept=0.1),
+                @varname(learning_rate.participant.intercept.sd) => 2.0,
+                @varname(learning_rate.participant.intercept.deviation) => [0.6, -0.8],
+                @varname(learning_rate.participant.intercept.deviation_of_new_levels) =>
+                    [1.5],
+            )
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+            @test returned(model, given).cognitive_parameters.learning_rate ≈
+                [0.1 + 0.6, 0.1 + 1.5, 0.1 + 0.6]
+            @test logjoint(model, given) ≈
+                logpdf(Normal(0, 1), 0.1) +
+                  logpdf(Exponential(1), 2.0) +
+                  sum(logpdf.(Normal(0, 2.0), [0.6, -0.8, 1.5]))
+        end
+
+        @testset "With groups, the deviations of a new level have the standard deviation of its group" begin
+            #P1 is in group a and P2 in group b, and the new participant is in group b, as its session is
+            grouped = learning_rate_with(
+                VaryingEffects(:participant, Intercept(Exponential(0.5)); group_by=:group)
+            )
+            given = Dict(
+                @varname(learning_rate.coef) => (; intercept=0.1),
+                @varname(learning_rate.participant.intercept.sd) => (; a=0.5, b=3.0),
+                @varname(learning_rate.participant.intercept.deviation_z) => [0.3, -0.4],
+                @varname(learning_rate.participant.intercept.deviation_z_of_new_levels) =>
+                    [0.5],
+            )
+            model = model_for_other_table(grouped)
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+            @test returned(model, given).cognitive_parameters.learning_rate ≈
+                [0.1 + 0.5 * 0.3, 0.1 + 3.0 * 0.5, 0.1 + 0.5 * 0.3]
+            #In a table where its session is in group a, it has the standard deviation of group a
+            model = model_for_other_table(
+                grouped, merge(with_new_participant, (; group=fill("a", 9)))
+            )
+            @test returned(model, given).cognitive_parameters.learning_rate ≈
+                [0.1 + 0.5 * 0.3, 0.1 + 0.5 * 0.5, 0.1 + 0.5 * 0.3]
+
+            #Centered, its deviation is sampled with the standard deviation of its group
+            model = model_for_other_table(
+                learning_rate_with(
+                    VaryingEffects(
+                        :participant,
+                        Intercept(Exponential(0.5));
+                        group_by=:group,
+                        centered=true,
+                    ),
+                ),
+            )
+            given = Dict(
+                @varname(learning_rate.coef) => (; intercept=0.1),
+                @varname(learning_rate.participant.intercept.sd) => (; a=0.5, b=3.0),
+                @varname(learning_rate.participant.intercept.deviation) => [0.6, -0.8],
+                @varname(learning_rate.participant.intercept.deviation_of_new_levels) =>
+                    [1.5],
+            )
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+            @test returned(model, given).cognitive_parameters.learning_rate ≈
+                [0.1 + 0.6, 0.1 + 1.5, 0.1 + 0.6]
+            @test logjoint(model, given) ≈
+                logpdf(Normal(0, 1), 0.1) +
+                  sum(logpdf.(Exponential(0.5), [0.5, 3.0])) +
+                  logpdf(Normal(0, 0.5), 0.6) +
+                  logpdf(Normal(0, 3.0), -0.8) +
+                  logpdf(Normal(0, 3.0), 1.5)
+        end
+
+        @testset "Correlated, the standard normal values of a new level are correlated by the correlation matrix, that of its group when the levels are grouped" begin
+            #The standard normal values of P1 and P2, with a row for each coefficient, and those of the new participant
+            standard_normals = [0.3 -0.5; 1.0 0.2; -0.4 0.7]
+            of_new_participant = [0.9, -0.6, 0.25]
+            values_of_levels = Dict(
+                @varname(learning_rate.coef) => (; intercept=0.2),
+                @varname(inverse_temperature.coef) => (; intercept=0.5),
+                @varname(learning_rate.participant.intercept.deviation_z) => [0.3, -0.5],
+                @varname(learning_rate.participant.age.deviation_z) => [1.0, 0.2],
+                @varname(inverse_temperature.participant.intercept.deviation_z) =>
+                    [-0.4, 0.7],
+                @varname(learning_rate.participant.intercept.deviation_z_of_new_levels) =>
+                    [0.9],
+                @varname(learning_rate.participant.age.deviation_z_of_new_levels) => [-0.6],
+                @varname(
+                    inverse_temperature.participant.intercept.deviation_z_of_new_levels
+                ) => [0.25],
+            )
+            #S1 and S3 are of P1, aged 20 and 40, and S2 is of the new participant, aged 30, whose values are in the third column
+            ages = [20, 30, 40]
+            level_of_session = [1, 3, 1]
+
+            model = model_for_other_table(
+                regressions_of_participants(;
+                    correlation_priors=(; participant=LKJCholeskyPrior(2.0))
+                ),
+            )
+            factor = cholesky_factor(CORRELATION_OF_THREE)
+            given = merge(
+                values_of_levels,
+                Dict(
+                    @varname(learning_rate.participant.intercept.sd) => 0.8,
+                    @varname(learning_rate.participant.age.sd) => 0.01,
+                    @varname(inverse_temperature.participant.intercept.sd) => 0.6,
+                    @varname(varying_effects.participant.correlation) => factor,
+                ),
+            )
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+            correlated = factor.L * hcat(standard_normals, of_new_participant)
+            parameters = returned(model, given).cognitive_parameters
+            @test parameters.learning_rate ≈ [
+                to_unit_interval(
+                    0.2 +
+                    0.8 * correlated[1, level_of_session[s]] +
+                    0.01 * correlated[2, level_of_session[s]] * ages[s],
+                ) for s in 1:3
+            ]
+            @test parameters.inverse_temperature ≈
+                [exp(0.5 + 0.6 * correlated[3, level_of_session[s]]) for s in 1:3]
+            @test logjoint(model, given) ≈
+                logpdf(Normal(0, 1), 0.2) +
+                  logpdf(Normal(0, 1), 0.5) +
+                  logpdf(Exponential(1), 0.8) +
+                  logpdf(Exponential(0.02), 0.01) +
+                  logpdf(Exponential(0.5), 0.6) +
+                  logpdf(LKJCholesky(3, 2.0), factor) +
+                  sum(logpdf.(Normal(), standard_normals)) +
+                  sum(logpdf.(Normal(), of_new_participant))
+
+            #Grouped, P1 is in group a and the new participant in group b, whose correlation matrix and standard deviations it has
+            model = model_for_other_table(
+                regressions_of_participants(;
+                    group_by=:group,
+                    default_priors=DefaultRegressionPriors(;
+                        correlation=LKJCholeskyPrior(2.0)
+                    ),
+                ),
+            )
+            factor_b = cholesky_factor([1.0 -0.4 0.0; -0.4 1.0 0.6; 0.0 0.6 1.0])
+            given = merge(
+                values_of_levels,
+                Dict(
+                    @varname(learning_rate.participant.intercept.sd) => (; a=0.8, b=0.4),
+                    @varname(learning_rate.participant.age.sd) => (; a=0.01, b=0.03),
+                    @varname(inverse_temperature.participant.intercept.sd) =>
+                        (; a=0.6, b=0.2),
+                    @varname(varying_effects.participant.correlation) =>
+                        (; a=factor, b=factor_b),
+                ),
+            )
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(given))
+            of_p1 = factor.L * standard_normals[:, 1]
+            of_new = factor_b.L * of_new_participant
+            parameters = returned(model, given).cognitive_parameters
+            @test parameters.learning_rate ≈ [
+                to_unit_interval(0.2 + 0.8 * of_p1[1] + 0.01 * of_p1[2] * 20),
+                to_unit_interval(0.2 + 0.4 * of_new[1] + 0.03 * of_new[2] * 30),
+                to_unit_interval(0.2 + 0.8 * of_p1[1] + 0.01 * of_p1[2] * 40),
+            ]
+            @test parameters.inverse_temperature ≈ [
+                exp(0.5 + 0.6 * of_p1[3]),
+                exp(0.5 + 0.2 * of_new[3]),
+                exp(0.5 + 0.6 * of_p1[3]),
+            ]
+        end
+
+        @testset "With a chain of the model, the deviations of a new level are drawn with the standard deviation of each sample" begin
+            #The inverse temperature of each session with a deviation for its participant
+            parameters_model = HierarchicalRegressionParameters((;
+                learning_rate=Regression(
+                    Intercept(Normal(0, 1)); transformation=to_unit_interval
+                ),
+                inverse_temperature=Regression(
+                    Intercept(Normal(0, 0.5)),
+                    VaryingEffects(:participant, Intercept(Exponential(1)));
+                    transformation=exp,
+                ),
+            ))
+            model = full_model(TuringBackend(), sessions_info, parameters_model)
+            chain = sample(Xoshiro(6), model, Prior(), 200; progress=false)
+            own = sampled_session_parameters(model, chain)
+            copy = @test_logs (
+                :info,
+                "The table has 1 level of the varying effects participant that the model doesn't have: P9. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
+            ) condition_sessions(model, with_new_participant)
+
+            #The chain has no deviation for the new participant, so reading what was sampled is an error, and predicting draws it
+            @test_throws Exception sampled_session_parameters(copy, chain)
+            predicted = predict_session_parameters(Xoshiro(7), copy, chain)
+            #The sessions of P1 have what was sampled for them
+            for session in
+                (@varname(S1.inverse_temperature), @varname(S3.inverse_temperature))
+                @test vec(predicted[session]) == vec(own[session])
+            end
+            @test vec(predicted[@varname(S2.learning_rate)]) ==
+                vec(own[@varname(S2.learning_rate)])
+            #The inverse temperature of the session of the new participant, on the scale of the regression: its distance from the sample's intercept in the sample's standard deviations is a standard normal value
+            intercepts = map(
+                coefficients -> coefficients.intercept,
+                vec(chain[@varname(parameters_model.inverse_temperature.coef)]),
+            )
+            standard_deviations = vec(
+                chain[@varname(
+                    parameters_model.inverse_temperature.participant.intercept.sd
+                )],
+            )
+            standardized =
+                (log.(vec(predicted[@varname(S2.inverse_temperature)])) .- intercepts) ./
+                standard_deviations
+            @test abs(sum(standardized) / length(standardized)) < 0.25
+            @test 0.8 < sqrt(sum(abs2, standardized) / length(standardized)) < 1.2
+            #It isn't the deviation of the participant that the session has in the model
+            @test vec(predicted[@varname(S2.inverse_temperature)]) !=
+                vec(own[@varname(S2.inverse_temperature)])
+
+            #Its trajectories are predicted with those parameters
+            trajectories = predict_session_trajectories(Xoshiro(8), copy, chain)
+            @test trajectories isa Turing.FlexiChains.FlexiChain
+        end
+    end
+
+    @testset "The sessions of another table are those of the model with their data identifiers, whichever of them it has and in whichever order" begin
+        #The three sessions without their missing choice imputed, so that every variable is one of the parameter model
+        sessions_info = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            REGRESSION_FULL_TABLE;
+            impute_missing_actions=false,
+        )
+        #The third and the first session, in that order: the rows of S3 and then those of S1
+        rows_of_two = [6, 7, 8, 9, 1, 2, 3]
+        table_of_two = map(column -> column[rows_of_two], REGRESSION_FULL_TABLE)
+        sessions_of(model) = model.args.prepared_full_model.sessions_info
+        parameter_of(parameters, session, parameter) = vec(
+            parameters[Turing.VarName{session}(
+                Turing.DynamicPPL.AbstractPPL.Property{parameter}(
+                    Turing.DynamicPPL.AbstractPPL.Iden()
+                ),
+            )],
+        )
+
+        parameter_models = (;
+            independent=IndependentParameters(FULL_PRIORS),
+            grouped=HierarchicalGroupedParameters((;
+                learning_rate=HierarchicalParameter(
+                    GROUP_PRIORS; transformation=to_unit_interval, group_by=:group
+                ),
+                inverse_temperature=HierarchicalParameter(
+                    GROUP_PRIORS; transformation=exp, centered=true
+                ),
+            )),
+            family=HierarchicalRegressionParameters((;
+                learning_rate=Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:age, Normal(0, 0.05));
+                    transformation=to_unit_interval,
+                ),
+                inverse_temperature=Regression(
+                    Intercept(Normal(0, 0.5));
+                    transformation=DistributionFamily(
+                        LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                    ),
+                ),
+            )),
+        )
+        @testset "$name parameters" for (name, parameters_model) in pairs(parameter_models)
+            model = full_model(TuringBackend(), sessions_info, parameters_model)
+            chain = sample(Xoshiro(5), model, Prior(), 4; progress=false)
+            own = sampled_session_parameters(model, chain)
+
+            #The copy for the table has the two sessions under the numbers that they have in the model
+            copy = condition_sessions(model, table_of_two)
+            @test sessions_of(copy).session_ids == ["S3", "S1"]
+            @test sessions_of(copy).session_numbers.numbers == [3, 1]
+
+            #Each session has the parameters that the chain has for it, and the session that the table lacks has none
+            of_copy = sampled_session_parameters(copy, chain)
+            for session in (:S1, :S3), parameter in (:learning_rate, :inverse_temperature)
+                @test parameter_of(of_copy, session, parameter) ==
+                    parameter_of(own, session, parameter)
+            end
+            @test !any(
+                name -> Turing.DynamicPPL.AbstractPPL.getsym(name) === :S2,
+                Turing.FlexiChains.parameters(of_copy),
+            )
+
+            #The table with every session in its order gives the model's own numbering again
+            @test sessions_of(condition_sessions(copy, REGRESSION_FULL_TABLE)).session_numbers ===
+                CognitiveModeling.OwnSessionNumbers()
+        end
+
+        @testset "A session that the model doesn't have is drawn from the model, with the values of each sample for the rest" begin
+            model = full_model(TuringBackend(), sessions_info, parameter_models.grouped)
+            chain = sample(Xoshiro(6), model, Prior(), 200; progress=false)
+            own = sampled_session_parameters(model, chain)
+
+            #The first session, and a session S9 with the data of the second, which is in group b
+            rows = [1, 2, 3, 4, 5]
+            with_new = merge(
+                map(column -> column[rows], REGRESSION_FULL_TABLE),
+                (; id=["S1", "S1", "S1", "S9", "S9"]),
+            )
+            copy = @test_logs (
+                :info,
+                "The table has 1 session that the model doesn't have: \"S9\". Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session.",
+            ) condition_sessions(model, with_new)
+            @test sessions_of(copy).session_numbers.numbers == [1, 4]
+
+            #The chain has no values for the new session, so reading what was sampled is an error, and predicting draws them
+            @test_throws Exception sampled_session_parameters(copy, chain)
+            predicted = predict_session_parameters(Xoshiro(7), copy, chain)
+            @test parameter_of(predicted, :S1, :learning_rate) ==
+                parameter_of(own, :S1, :learning_rate)
+            @test parameter_of(predicted, :S1, :inverse_temperature) ==
+                parameter_of(own, :S1, :inverse_temperature)
+
+            #The inverse temperature of the new session is drawn from the distribution that each sample has for its sessions: on the scale it is sampled on, its distance from the sample's mean in the sample's standard deviations is a standard normal value
+            means = vec(chain[@varname(parameters_model.inverse_temperature.mean.group)])
+            standard_deviations = vec(
+                chain[@varname(parameters_model.inverse_temperature.sd.group)]
+            )
+            standardized =
+                (log.(parameter_of(predicted, :S9, :inverse_temperature)) .- means) ./
+                standard_deviations
+            @test abs(sum(standardized) / length(standardized)) < 0.25
+            @test 0.8 < sqrt(sum(abs2, standardized) / length(standardized)) < 1.2
+            #It isn't the value of a session of the model
+            @test parameter_of(predicted, :S9, :inverse_temperature) !=
+                parameter_of(own, :S2, :inverse_temperature)
+
+            #Its trajectories are predicted with those parameters
+            trajectories = predict_session_trajectories(Xoshiro(8), copy, chain)
+            @test trajectories isa Turing.FlexiChains.FlexiChain
+        end
+
+        @testset "A fit that imputed choices at different timesteps of different sessions is read with a copy for another table" begin
+            #S2's choice at its second timestep and S3's at its fifth are imputed, so a sample of the chain has values at timesteps of S3 that S2 doesn't have, which FlexiChains.jl can't rebuild a sample from (DynamicPPL 0.42)
+            model = full_model(
+                TuringBackend(),
+                sessions_for_test(
+                    WithDefaultParameters(DistributionsJl()), DIFFERENT_LENGTHS_TABLE
+                ),
+                IndependentParameters(FULL_PRIORS),
+            )
+            chain = sample(Xoshiro(9), model, Prior(), 10; progress=false)
+            own = sampled_session_parameters(model, chain)
+
+            #The third session alone: its parameters are a part of the chain's variables with every session, and its imputed choice is the chain's
+            rows_of_third = 4:8
+            only_third = map(column -> column[rows_of_third], DIFFERENT_LENGTHS_TABLE)
+            copy = condition_sessions(model, only_third)
+            @test sessions_of(copy).session_numbers.numbers == [3]
+            of_copy = sampled_session_parameters(copy, chain)
+            for parameter in (:learning_rate, :inverse_temperature)
+                @test parameter_of(of_copy, :S3, parameter) ==
+                    parameter_of(own, :S3, parameter)
+            end
+            trajectories = sampled_session_trajectories(
+                copy,
+                chain;
+                save_cognitive_trajectories=SaveTrajectories(;
+                    outputs=:choice, save_initial_timestep=false
+                ),
+            )
+            imputed_choices = vec(chain[@varname(sessions[3].timesteps[5].choice.imputed)])
+            @test [choices[5] for choices in vec(trajectories[@varname(S3.choice)])] == imputed_choices
+
+            #With a session that the model doesn't have, whose parameters and whose missing choice are drawn
+            with_new = merge(only_third, (; id=["S3", "S3", "S9", "S9", "S9"]))
+            copy = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
+                condition_sessions(model, with_new)
+            end
+            @test sessions_of(copy).session_numbers.numbers == [3, 4]
+            @test_throws Exception sampled_session_parameters(copy, chain)
+            predicted = predict_session_parameters(Xoshiro(10), copy, chain)
+            @test parameter_of(predicted, :S3, :learning_rate) ==
+                parameter_of(own, :S3, :learning_rate)
+            @test parameter_of(predicted, :S9, :learning_rate) !=
+                parameter_of(own, :S2, :learning_rate)
+            @test predict_session_trajectories(Xoshiro(11), copy, chain) isa
+                Turing.FlexiChains.FlexiChain
+        end
+
+        @testset "The variables of a session keep their names in a copy for another table" begin
+            #With the choice that wasn't recorded imputed, the third session has a variable for it
+            imputing = full_model(
+                TuringBackend(),
+                sessions_for_test(
+                    WithDefaultParameters(DistributionsJl()), REGRESSION_FULL_TABLE
+                ),
+                parameter_models.independent,
+            )
+            imputed = @varname(sessions[3].timesteps[3].choice.imputed)
+            @test imputed in keys(rand(Xoshiro(1), imputing))
+            copy = condition_sessions(imputing, table_of_two)
+            names = collect(keys(rand(Xoshiro(1), copy)))
+            @test imputed in names
+            #The values of the sessions are variables of their own, at the places that the sessions have in the model's variable
+            @test @varname(parameters_model.learning_rate.sessions[3]) in names
+            @test @varname(parameters_model.learning_rate.sessions[1]) in names
+            @test !(@varname(parameters_model.learning_rate.sessions) in names)
+            @test !(@varname(parameters_model.learning_rate.sessions[2]) in names)
+        end
+
+        @testset "A model which takes its sessions by their place only takes its own sessions, in their order" begin
+            #A parameter model of one's own which samples a vector with the value of every session
+            own_model = full_model(TuringBackend(), sessions_info, SharedLearningRate())
+            @test !CognitiveModeling.takes_other_sessions(SharedLearningRate())
+            @test_throws "The table doesn't have the sessions of the model in their order, but the parameter model, a SharedLearningRate, takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order." condition_sessions(
+                own_model, table_of_two
+            )
+            #Its own sessions with other data are fine
+            other_choices = merge(
+                REGRESSION_FULL_TABLE,
+                (; choice=[false, true, true, false, true, true, false, missing, true]),
+            )
+            @test sessions_of(condition_sessions(own_model, other_choices)).session_ids ==
+                ["S1", "S2", "S3"]
+
+            #The parameter models of the package take other sessions, a composite when its parts do, and a regression unless it has a model of the inference backend as a transformation
+            @test all(CognitiveModeling.takes_other_sessions, values(parameter_models))
+            @test CognitiveModeling.takes_other_sessions(
+                CompositeParameters(
+                    parameter_models.independent, FixedParameters((; bias=0.0))
+                ),
+            )
+            @test !CognitiveModeling.takes_other_sessions(
+                CompositeParameters(SharedLearningRate(), FixedParameters((; bias=0.0)))
+            )
+            @test !CognitiveModeling.takes_other_sessions(
+                HierarchicalRegressionParameters((;
+                    learning_rate=Regression(
+                        Intercept(Normal(0, 1)); transformation=RegressionSubmodel(identity)
+                    ),
+                )),
+            )
+
+            #A model of several sessions without a parameter model is given the parameters of its sessions by their place
+            several = multiple_sessions_model(
+                TuringBackend(),
+                sessions_info,
+                (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0]),
+            )
+            @test_throws "The table doesn't have the sessions of the model in their order, and a model of several sessions without a parameter model, made by multiple_sessions_model, is given the parameters of each session by its place" condition_sessions(
+                several, table_of_two
+            )
+        end
+
+        @testset "A parameter model of one's own takes other sessions when it samples the values of its sessions with turing_session_values" begin
+            model = full_model(TuringBackend(), sessions_info, NumbersItsSessions())
+            chain = sample(Xoshiro(9), model, Prior(), 4; progress=false)
+            own = sampled_session_parameters(model, chain)
+            #The model's own sessions have one variable with every session
+            @test @varname(parameters_model.sessions) in
+                Turing.FlexiChains.parameters(chain)
+            copy = condition_sessions(model, table_of_two)
+            of_copy = sampled_session_parameters(copy, chain)
+            for session in (:S1, :S3)
+                @test parameter_of(of_copy, session, :inverse_temperature) ==
+                    parameter_of(own, session, :inverse_temperature)
+            end
+        end
     end
 
     @testset "A downstream model is prepared for the sessions, which save what it reads, and prepared again for another table" begin

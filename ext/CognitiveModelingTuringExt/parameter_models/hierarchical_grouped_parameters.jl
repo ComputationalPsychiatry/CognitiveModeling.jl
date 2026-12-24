@@ -3,13 +3,15 @@
 #Each parameter of every session sampled from the distribution of its group, with the group of every session found when the full model was prepared, by the model that goes through the parameters
 Turing.@model function CognitiveModeling.turing_parameters_model(
     parameters_model::HierarchicalGroupedParameters{<:NamedTuple,<:NamedTuple},
-    ::MultipleSessionsInfo,
+    sessions_info::MultipleSessionsInfo,
 )
     hierarchical_parameters = parameters_model.parameters
     parameters ~ to_submodel(
         turing_hierarchical_grouped_parameters(
             hierarchical_grouped_parameter_submodels(
-                hierarchical_parameters, parameters_model.groups
+                hierarchical_parameters,
+                parameters_model.groups,
+                sessions_info.session_numbers,
             ),
             names_as_types(hierarchical_parameters),
         ),
@@ -30,29 +32,53 @@ function CognitiveModeling.turing_parameters_model(
 end
 
 """
-    hierarchical_grouped_parameter_submodels(parameters, groups)
+    hierarchical_grouped_parameter_submodels(parameters, groups,
+                                             session_numbers=OwnSessionNumbers())
 
 Return a tuple with the submodel of each parameter in `parameters`, the
 [`HierarchicalParameter`](@ref) of each parameter of a
 [`HierarchicalGroupedParameters`](@ref), in their order:
 [`turing_hierarchical_grouped_parameter`](@ref) with the groups that the sessions have for
-the parameter in `groups`, with its variables under the parameter's name. Used by
-`HierarchicalGroupedParameters`, whose [`turing_hierarchical_grouped_parameters`](@ref) runs
-them.
+the parameter in `groups`, with its variables under the parameter's name. For the sessions
+of another table than the model was made with, whose `session_numbers` are a
+[`CognitiveModeling.SessionNumbersOfModel`](@ref), it is the method of that model which has
+the value of each session in a variable of its own. Used by `HierarchicalGroupedParameters`,
+whose [`turing_hierarchical_grouped_parameters`](@ref) runs them.
 """
 function hierarchical_grouped_parameter_submodels(
-    parameters::NamedTuple, groups::NamedTuple
+    parameters::NamedTuple, groups::NamedTuple, session_numbers=OwnSessionNumbers()
 )
     return map(
         (hierarchical_parameter, groups_of_parameter, name) -> submodel_under_name(
-            turing_hierarchical_grouped_parameter(
-                hierarchical_parameter, groups_of_parameter
+            hierarchical_grouped_parameter_model(
+                hierarchical_parameter, groups_of_parameter, session_numbers
             ),
             name,
         ),
         values(parameters),
         values(groups),
         names_as_types(parameters),
+    )
+end
+
+"""
+    hierarchical_grouped_parameter_model(hierarchical_parameter, groups, session_numbers)
+
+Return the Turing.jl model of one parameter of a [`HierarchicalGroupedParameters`](@ref):
+[`turing_hierarchical_grouped_parameter`](@ref), with one variable for the sessions that a
+model was made with, or with a variable for each session, under its number, for sessions
+with the numbers of a model. Used by [`hierarchical_grouped_parameter_submodels`](@ref).
+"""
+function hierarchical_grouped_parameter_model(
+    hierarchical_parameter, groups, ::OwnSessionNumbers
+)
+    return turing_hierarchical_grouped_parameter(hierarchical_parameter, groups)
+end
+function hierarchical_grouped_parameter_model(
+    hierarchical_parameter, groups, session_numbers::SessionNumbersOfModel
+)
+    return turing_hierarchical_grouped_parameter(
+        hierarchical_parameter, groups, session_numbers
     )
 end
 
@@ -143,6 +169,68 @@ Turing.@model function turing_hierarchical_grouped_parameter(hierarchical_parame
 
     #Transform the value of each session to the scale of the parameter, also when the parameter is an array
     return map(hierarchical_parameter.transformation, values_of_sessions(session_values))
+end
+
+#The same for the sessions of another table than the model was made with: the value of each session, or its standard normal value, is a variable of its own under the number that the session has in the model, at its place in the variable sessions or session_z of the model
+Turing.@model function turing_hierarchical_grouped_parameter(
+    hierarchical_parameter, groups, session_numbers::SessionNumbersOfModel
+)
+
+    #Sample the parameters of the group-level distribution, as for the sessions of the model
+    group_priors = groups.group_priors
+    group_parameters ~ to_submodel(
+        turing_group_level_parameters(
+            group_level_parameter_submodels(group_priors), names_as_types(group_priors)
+        ),
+        false,
+    )
+
+    #Sample the value of each session from the distribution of its group, or its standard normal value, under its number
+    group_of_each_session = groups.group_of_each_session
+    if hierarchical_parameter.centered
+        session_values ~ to_submodel(
+            turing_numbered_session_values(
+                group_level_distributions(
+                    hierarchical_parameter.distribution,
+                    group_parameters,
+                    group_priors,
+                    group_of_each_session,
+                ),
+                session_numbers.numbers,
+            ),
+            false,
+        )
+    else
+        standard_normals ~
+        to_submodel(turing_numbered_session_z(session_numbers.numbers), false)
+        means, standard_deviations = values(group_parameters)
+        mean_prior, standard_deviation_prior = values(group_priors)
+        session_values =
+            select_by_group(means, group_of_each_session, mean_prior) .+
+            select_by_group(
+                standard_deviations, group_of_each_session, standard_deviation_prior
+            ) .* standard_normals
+    end
+
+    #Transform the value of each session to the scale of the parameter
+    return map(hierarchical_parameter.transformation, session_values)
+end
+
+"""
+    turing_numbered_session_z(numbers)
+
+Turing.jl model which samples a standard normal value for each session of another table
+than a model was made with, as a variable of its own under the number that the session has
+in the model, in `numbers`: `session_z[3]`, which is where the variable `session_z` of the
+model has the value of its third session. It returns the values in a vector. Used by
+[`turing_hierarchical_grouped_parameter`](@ref).
+"""
+Turing.@model function turing_numbered_session_z(numbers::Vector{Int})
+    session_z = Vector{Any}(undef, maximum(numbers))
+    for number in numbers
+        session_z[number] ~ Normal()
+    end
+    return map(identity, session_z[numbers])
 end
 
 """

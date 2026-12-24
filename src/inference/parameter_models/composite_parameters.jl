@@ -139,6 +139,11 @@ function estimates_parameters(parameters_model::CompositeParameters)
     return any(estimates_parameters, parameters_model.parts)
 end
 
+#A composite takes other sessions when every part does
+function takes_other_sessions(parameters_model::CompositeParameters)
+    return all(takes_other_sessions, parameters_model.parts)
+end
+
 #A session that any of the parts can't give parameters is left out
 function sessions_to_leave_out(
     parameters_model::CompositeParameters, sessions_info::MultipleSessionsInfo
@@ -155,6 +160,22 @@ function prepare_parameters_model(
 )
     prepared_parts = map(
         part -> prepare_parameters_model(part, sessions_info), parameters_model.parts
+    )
+    return CompositeParameters{typeof(prepared_parts),part_names(parameters_model)}(
+        prepared_parts
+    )
+end
+
+#For the sessions of another table, each part is prepared with what it was prepared with before, and keeps its name
+function prepare_parameters_model(
+    parameters_model::CompositeParameters,
+    sessions_info::MultipleSessionsInfo,
+    prepared_before::CompositeParameters,
+)
+    prepared_parts = map(
+        (part, part_before) -> prepare_parameters_model(part, sessions_info, part_before),
+        parameters_model.parts,
+        prepared_before.parts,
     )
     return CompositeParameters{typeof(prepared_parts),part_names(parameters_model)}(
         prepared_parts

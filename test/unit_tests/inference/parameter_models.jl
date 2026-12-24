@@ -982,6 +982,7 @@ end
                 n_groups=2,
                 group_symbol_names=[Symbol("1"), Symbol("2")],
             ),
+            new_levels=nothing,
         )
         @test participant.coefficient_sd_priors === (;
             intercept=NamedTuple{(Symbol("1"), Symbol("2"))}((4, 4)),
@@ -998,6 +999,7 @@ end
             n_levels=4,
             level_symbol_names=[:S1, :S2, :S3, :S4],
             groups=nothing,
+            new_levels=nothing,
         )
         @test session.coefficient_sd_priors === (; intercept=6)
         #A regression with an intercept alone has one column and no varying effects
@@ -1005,6 +1007,7 @@ end
             coefficient_priors=(; intercept=1),
             design_columns=(; intercept=[1.0, 1.0, 1.0, 1.0]),
             reference_levels=(;),
+            levels_of_predictors=(;),
             varying_effects=(;),
         )
         #With an intercept alone, sessions that have no table can be prepared too
@@ -1110,13 +1113,16 @@ end
         @test_throws "The preprocessing of the predictor site of probability takes a vector with the value of each of the 4 sessions and must return a vector with one for each of them, but it returned 2-element Vector{Int64}." design_of(
             CategoricalPredictor(:site, 3; preprocessing=unique)
         )
-        #The values of a continuous predictor must be numbers after it, and a categorical one needs two levels and its reference level after it
+        #The values of a continuous predictor must be numbers after it, and a categorical one has its levels and its reference level after it
         @test_throws "HierarchicalRegressionParameters predicts probability from the column age as a continuous predictor, but it has the value \"30\" after its preprocessing, which isn't a number. Give it as a CategoricalPredictor instead." design_of(
             ContinuousPredictor(:age, 2; preprocessing=ages -> string.(ages))
         )
-        @test_throws "HierarchicalRegressionParameters predicts probability from the column site as a categorical predictor, but every session has the value \"any\" after its preprocessing, so there is no difference between levels to estimate." design_of(
-            CategoricalPredictor(:site, 3; preprocessing=sites -> fill("any", 4))
-        )
+        one_level = @test_logs (
+            :warn,
+            "HierarchicalRegressionParameters predicts probability from the column site as a categorical predictor, but every session has the value \"any\" after its preprocessing, so there is no difference between levels to estimate, and the predictor has no coefficient.",
+        ) design_of(CategoricalPredictor(:site, 3; preprocessing=sites -> fill("any", 4)))
+        @test isempty(one_level.design_columns)
+        @test one_level.reference_levels.site == "any"
         @test_throws "The reference level of the categorical predictor site of probability is 1, which isn't a value of the column site after its preprocessing. Its values are [\"first\", \"second\"]." design_of(
             CategoricalPredictor(:site, 3; preprocessing=site_names, reference_level=1)
         )
@@ -1510,6 +1516,7 @@ end
             n_levels=2,
             level_symbol_names=[:participant_P1__site_1, :participant_P2__site_2],
             groups=nothing,
+            new_levels=nothing,
         )
         #Varying effects over the sessions can be grouped too, each session being a level
         grouped = design_of(VaryingEffects(:id, Intercept(5); group_by=:diagnosis))
@@ -1713,14 +1720,29 @@ end
         @test_throws "The table that the sessions were split from has no column block." design_of(
             VaryingEffects((:id, :block), Intercept(2))
         )
-        #A categorical predictor needs two levels, and its reference level must be one of them
+        #A categorical predictor with one level has no coefficient, or with a coefficient for every level one that is the same in every session, and warns
         one_diagnosis = grouped_sessions(
             merge(REGRESSION_TABLE, (; diagnosis=fill("clinical", 6)))
         )
-        @test_throws "HierarchicalRegressionParameters predicts probability from the column diagnosis as a categorical predictor, but every session has the value \"clinical\", so there is no difference between levels to estimate." design_of(
-            CategoricalPredictor(:diagnosis, 2); sessions=one_diagnosis
+        without_coefficient = @test_logs (
+            :warn,
+            "HierarchicalRegressionParameters predicts probability from the column diagnosis as a categorical predictor, but every session has the value \"clinical\", so there is no difference between levels to estimate, and the predictor has no coefficient.",
+        ) design_of(
+            Intercept(1), CategoricalPredictor(:diagnosis, 2); sessions=one_diagnosis
         )
-        @test_throws "HierarchicalRegressionParameters predicts probability from the columns (:diagnosis, :participant) as a categorical predictor, but every session has the value" design_of(
+        @test keys(without_coefficient.design_columns) === (:intercept,)
+        @test without_coefficient.reference_levels.diagnosis == "clinical"
+        with_one_coefficient = @test_logs (
+            :warn,
+            "HierarchicalRegressionParameters predicts probability from the column diagnosis as a categorical predictor, but every session has the value \"clinical\", so its one coefficient is the same in every session, and can't be told apart from an intercept if the regression has one.",
+        ) design_of(
+            CategoricalPredictor(:diagnosis, 2; coding=:full_dummy); sessions=one_diagnosis
+        )
+        @test with_one_coefficient.design_columns == (; diagnosis_clinical=ones(4))
+        @test_logs (
+            :warn,
+            r"predicts probability from the columns \(:diagnosis, :participant\) as a categorical predictor, but every session has the value",
+        ) design_of(
             CategoricalPredictor((:diagnosis, :participant), 2);
             sessions=grouped_sessions(
                 merge(
@@ -1729,6 +1751,7 @@ end
                 ),
             ),
         )
+        #Its reference level must be one of its levels
         @test_throws "The reference level of the categorical predictor diagnosis of probability is \"healthy\", which isn't a value of the column diagnosis. Its values are [\"clinical\", \"control\"]." design_of(
             CategoricalPredictor(:diagnosis, 2; reference_level="healthy")
         )
@@ -1902,11 +1925,18 @@ end
         conditioned = @test_logs (:info, info) condition_sessions(prepared, other_choices)
         @test conditioned.sessions_info.session_ids == ["S1", "S3"]
         @test conditioned.sessions_info.sessions[1].actions.choice == [false, true]
-        #In a table where S2 has its age, it is a session that the model doesn't have
+        #In a table where S2 has its age, it is a session that the model doesn't have, with a number above those of the model's two sessions
         with_age = merge(other_choices, (; age=[30, 30, 40, 40, 50, 60]))
-        @test_throws "The table has the sessions [\"S1\", \"S2\", \"S3\"], but the model has [\"S1\", \"S3\"]" Base.CoreLogging.with_logger(
-            () -> condition_sessions(prepared, with_age), Base.CoreLogging.NullLogger()
+        with_new_session = @test_logs (
+            :info,
+            "HierarchicalRegressionParameters leaves 1 of the 4 sessions out of the full model, since drop_missing_predictor_rows is true and they have no value of a column that its regressions read: participant in the session \"S4\".",
+        ) (:info, r"The table has 1 session that the model doesn't have: \"S2\"\.") condition_sessions(
+            prepared, with_age
         )
+        @test with_new_session.sessions_info.session_ids == ["S1", "S2", "S3"]
+        @test with_new_session.sessions_info.session_numbers.numbers == [1, 3, 2]
+        @test with_new_session.parameters_model.designs.probability.design_columns.age ==
+            [30.0, 40.0, 50.0]
     end
 
     @testset "CompositeParameters takes parts which give different parameters" begin

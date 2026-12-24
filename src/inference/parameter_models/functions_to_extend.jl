@@ -47,6 +47,33 @@ false
 """
 estimates_parameters(parameters_model) = true
 
+#A model that samples a value for each of its sessions has those values in a chain under names that say which session each belongs to. When the names are the numbers of the sessions, a copy of the model for another table finds the values of each of its sessions in a chain of the model, whichever sessions the table has. A model that takes the values by their place can only be given its own sessions in their order, so that is what a model of one's own is taken to do, unless it says otherwise
+"""
+    takes_other_sessions(model)
+
+Return whether `model`, a parameter model or a downstream model, can be given the sessions
+of another table than it was made with which aren't its own sessions in their order: fewer
+of them, the same in another order, or sessions that it doesn't have. It can when the
+variables that it has for its sessions are named after the numbers of the sessions, from
+[`CognitiveModeling.session_number`](@ref), as those of the parameter models of the package
+are. [`condition_sessions`](@ref) refuses such a table for a full model with a model that
+can't.
+
+# Implementation
+A parameter model or a downstream model of one's own can add a method of this function. The
+default returns `false`. A model returns `true` when it has no variable for a session, or
+when the model that an inference backend makes of it samples the values of its sessions with
+the function that the backend has for it, such as
+[`CognitiveModeling.turing_session_values`](@ref).
+
+# Examples
+```jldoctest
+julia> CognitiveModeling.takes_other_sessions(FixedParameters((; scale = 2.0)))
+true
+```
+"""
+takes_other_sessions(model) = false
+
 """
     prepare_parameters_model(parameters_model, sessions_info)
 
@@ -60,14 +87,32 @@ every regression built, and a [`CompositeParameters`](@ref) has each of its part
 Used by [`prepare_full_model`](@ref), and when the sessions of a full model get another
 table, by [`prepare_parameters_model_again`](@ref).
 
+With a third argument, `prepare_parameters_model(parameters_model, sessions_info,
+prepared_before)` prepares the model for the sessions of another table than it was made
+with, where `prepared_before` is the model as it was prepared for the sessions of that
+table. A [`HierarchicalRegressionParameters`](@ref) and a
+[`HierarchicalGroupedParameters`](@ref) then keep the levels and the groups of
+`prepared_before`, so that the sessions get what was estimated for their levels and groups,
+whichever of them the other table has and in whichever order, and a
+[`CompositeParameters`](@ref) prepares each of its parts in this way.
+
 # Implementation
 A parameter model of one's own can add a method of this function, which returns a parameter
 model that the inference backends have methods for. A full model runs its sessions without
 their table, so a parameter model that reads a column reads it here, and keeps its values.
-The default returns `parameters_model` as it is.
+The default returns `parameters_model` as it is. The default with a third argument prepares
+the model as for any sessions, and the names that it takes from the table must then be
+those that it took before.
 """
 function prepare_parameters_model(
     parameters_model::AbstractParametersModel, sessions_info::MultipleSessionsInfo
 )
     return parameters_model
+end
+
+#A parameter model without a method for the sessions of another table is prepared for them as for any sessions
+function prepare_parameters_model(
+    parameters_model, sessions_info::MultipleSessionsInfo, prepared_before
+)
+    return prepare_parameters_model(parameters_model, sessions_info)
 end

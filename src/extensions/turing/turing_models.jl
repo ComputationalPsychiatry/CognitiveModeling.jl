@@ -393,3 +393,25 @@ doesn't read them: [`condition_sessions`](@ref) prepares them again for the sess
 another table. This needs Turing.jl to be loaded.
 """
 function turing_full_model end
+
+#A parameter model of one's own which samples a value for each session does it with this, so that it takes the sessions of another table than it was made with, as the parameter models of the package do
+"""
+    turing_session_values(distributions, sessions_info)
+
+Create a Turing.jl model which samples a value for each session in `sessions_info`, a
+[`MultipleSessionsInfo`](@ref), from its distribution in `distributions`, a vector with the
+distribution of each session, and returns the value of each session in a vector. The
+values of the sessions that a model was made with are one variable, `sessions`, with the
+value of each session along its last dimension. For the sessions of another table than the
+model was made with, which [`condition_sessions`](@ref) gives the numbers that they have in
+the model, each value is a variable of its own at the place that the session has in that
+variable, such as `sessions[3]`, so that a chain of the model has the value of every one of
+its sessions, and a session that the model doesn't have is drawn from its distribution
+when the chain's values are used for the rest. This needs Turing.jl to be loaded.
+
+Useful for the Turing.jl model of a parameter model of one's own, which samples the values
+of its sessions with it as a submodel, `values ~ to_submodel(
+CognitiveModeling.turing_session_values(distributions, sessions_info), false)`, and then
+has [`CognitiveModeling.takes_other_sessions`](@ref) return `true`.
+"""
+function turing_session_values end

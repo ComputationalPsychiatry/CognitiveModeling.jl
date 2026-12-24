@@ -181,14 +181,50 @@ recovered = sample(recovery_model, NUTS(), 1000)
 does, and the data in the forms the sessions are made from: a table of several sessions,
 which it reads with the column settings that the sessions were read with, such as one
 written from simulations, or the observations and the actions of a single session, as
-[`SessionInfo`](@ref) takes them. A table must have the same sessions, in the same order,
-since what the model was prepared with for each session must still fit.
+[`SessionInfo`](@ref) takes them. The sessions of a table are those of the model with the
+same data identifiers, as the next section describes.
 
 ```julia
 recovery_model = condition_sessions(deconditioned_model, @varname(simulated_sessions[1].timesteps[1].choice.simulated) => true)
 recovery_model = condition_sessions(model, simulated_table)
 single_recovery_model = condition_sessions(single_session_model, (; reward = rewards), (; choice = choices))
 ```
+
+### Predicting for another table
+
+[`condition_sessions`](@ref) with a table gives a copy of a full model for the sessions of
+that table, and the chain of the fit is read with the copy. Its sessions are those of the
+model with the same data identifiers, with the variables that they have in the model: the
+table can have some of them, in any order. With other values of the predictors,
+[`sampled_session_parameters`](@ref) and [`sampled_session_trajectories`](@ref) give what
+the fit says for them. A chain has no values for a session that the model doesn't have, for
+a level of varying effects that it doesn't have, such as a new participant, or for the
+actions that are missing in the table. [`predict_session_parameters`](@ref) and
+[`predict_session_trajectories`](@ref) draw those from the model, with the values of each
+sample for everything else. The tutorial
+[Predicting for other data](../generated/predicting_for_other_data.md) does each.
+
+```julia
+chain = sample(model, NUTS(), 1000)
+model_of_other_table = condition_sessions(model, other_table)
+parameters = predict_session_parameters(model_of_other_table, chain)
+simulated = predict_session_trajectories(model_of_other_table, chain; save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
+```
+
+The variables of a session of the copy are named after the number that the session has in
+the model: those of the model's third session are under `sessions[3]`, whichever place it
+has in the table, and a session that the model doesn't have has a number above those of the
+model. A parameter model of the package which samples a value for each session, such as
+[`IndependentParameters`](@ref), has the value of each session of the copy in a variable of
+its own, at the place that the session has in the model's variable, such as
+`parameters_model.learning_rate.sessions[3]`, which Turing.jl looks up in the chain's
+variable with every session. The deviations of the levels of varying effects that the model
+doesn't have are variables of their own, after those of the model's levels, such as
+`parameters_model.learning_rate.participant.intercept.deviation_z_of_new_levels`. A
+parameter model of one's own takes other sessions when it samples the values of its
+sessions with [`CognitiveModeling.turing_session_values`](@ref) and has a method of
+[`CognitiveModeling.takes_other_sessions`](@ref) which returns `true`. A model made by
+[`multiple_sessions_model`](@ref) takes the sessions that it was made with, in their order.
 
 ## Saving a fit and reading it again
 

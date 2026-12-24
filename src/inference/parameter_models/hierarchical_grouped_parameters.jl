@@ -193,6 +193,7 @@ end
 function parameter_names(parameters_model::HierarchicalGroupedParameters)
     return keys(parameters_model.parameters)
 end
+takes_other_sessions(::HierarchicalGroupedParameters) = true
 
 #The group of every session is found once for each parameter, when a full model is prepared, and kept in the field for the groups, with the priors of the group-level parameters under the symbol name of each group
 function prepare_parameters_model(
@@ -215,6 +216,38 @@ function prepare_parameters_model(
                 hierarchical_parameter.priors,
             )
             return merge(groups_of_parameter, (; group_priors))
+        end,
+    )
+    return HierarchicalGroupedParameters(parameters_model, groups)
+end
+
+#For the sessions of another table, the groups of each parameter are those of the fit, with their priors, and every session has its group among them
+function prepare_parameters_model(
+    parameters_model::HierarchicalGroupedParameters,
+    sessions_info::MultipleSessionsInfo,
+    prepared_before::HierarchicalGroupedParameters,
+)
+    #The groups to keep are those that the model was prepared with
+    groups_before = prepared_before.groups
+    if groups_before === nothing
+        throw(
+            ArgumentError(
+                "A HierarchicalGroupedParameters is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose groups it keeps, but it was given one that wasn't prepared, which has no groups.",
+            ),
+        )
+    end
+    names = keys(parameters_model.parameters)
+    groups = NamedTuple{names}(
+        map(names, values(parameters_model.parameters)) do name, hierarchical_parameter
+            groups_of_fit = getproperty(groups_before, name)
+            groups_of_parameter = group_sessions(
+                sessions_info,
+                hierarchical_parameter.group_by,
+                "HierarchicalGroupedParameters groups $name by",
+                groups_of_fit,
+                "the groups of $name",
+            )
+            return merge(groups_of_parameter, (; groups_of_fit.group_priors))
         end,
     )
     return HierarchicalGroupedParameters(parameters_model, groups)

@@ -345,6 +345,12 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
     if distribution_family.data_values isa DataColumn
         return turing_distribution_family_with_missing_data(distribution_family, outcomes)
     end
+
+    #The sessions of another table than the model was made with have the values that are sampled for them under their numbers, when the family has no data to give them
+    if distribution_family.session_numbers isa SessionNumbersOfModel &&
+        distribution_family.data_values === nothing
+        return turing_distribution_family_of_other_sessions(distribution_family, outcomes)
+    end
     return turing_distribution_family(distribution_family, outcomes)
 end
 
@@ -374,6 +380,37 @@ Turing.@model function turing_distribution_family(
     return values_of_sessions(sessions)
 end
 
+#The same for the sessions of another table than the model was made with: the value of each session is a variable of its own under the number that the session has in the model
+"""
+    turing_distribution_family_of_other_sessions(distribution_family, outcomes)
+
+Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref) without data, for
+the sessions of another table than the model was made with, as
+[`turing_distribution_family`](@ref) is for the sessions of the model: it samples the other
+parameters of its distribution as the variable `family`, and the value of each session as a
+variable of its own, under the number that the session has in the model, with
+[`turing_numbered_session_values`](@ref), and returns the value of each session. Used by
+[`model_of_distribution_family`](@ref).
+"""
+Turing.@model function turing_distribution_family_of_other_sessions(
+    distribution_family::DistributionFamily, outcomes
+)
+    family_priors = distribution_family.priors
+    if isempty(family_priors)
+        distributions = family_distributions(distribution_family, outcomes, ())
+    else
+        family ~ product_distribution(family_priors)
+        distributions = family_distributions(distribution_family, outcomes, family)
+    end
+    session_values ~ to_submodel(
+        turing_numbered_session_values(
+            distributions, distribution_family.session_numbers.numbers
+        ),
+        false,
+    )
+    return session_values
+end
+
 #The sessions with a value in the data are one variable, as when every session has one, so that the model is conditioned on them in the same way, and the others are sampled one by one under their numbers, as the missing actions of a session are under their timesteps
 """
     turing_distribution_family_with_missing_data(distribution_family, outcomes)
@@ -384,8 +421,9 @@ variable `sessions` has the values of the sessions that have one, for
 [`conditioned_on_values`](@ref) to condition it on, and each session without one has its
 value in a variable of its own, named after the number of the session, like
 `learning_rate.sessions[3].imputed`, from [`turing_impute_value`](@ref), as a missing action
-of a session has. It returns the value of each session, in the order of the sessions. Used
-by [`model_of_distribution_family`](@ref).
+of a session has, where the number is the one that the session has in the model for the
+sessions of another table. It returns the value of each session, in the order of the
+sessions. Used by [`model_of_distribution_family`](@ref).
 """
 Turing.@model function turing_distribution_family_with_missing_data(
     distribution_family::DistributionFamily, outcomes
@@ -406,10 +444,12 @@ Turing.@model function turing_distribution_family_with_missing_data(
     #The first session without one, whose value says which type the values of the sessions have together
     sessions_without_data = distribution_family.sessions_without_data::Vector{Int}
     first_session = first(sessions_without_data)
+    session_numbers = distribution_family.session_numbers
+    number_of_first_session = session_number(session_numbers, first_session)
     first_value ~ to_submodel(
         prefix(
             turing_impute_value(STATUS_OF_MISSING_DATA_VALUE, distributions[first_session]),
-            @varname(sessions[first_session]),
+            @varname(sessions[number_of_first_session]),
         ),
         false,
     )
@@ -421,10 +461,11 @@ Turing.@model function turing_distribution_family_with_missing_data(
     #The other sessions without one
     for index in 2:length(sessions_without_data)
         session = sessions_without_data[index]
+        number = session_number(session_numbers, session)
         value ~ to_submodel(
             prefix(
                 turing_impute_value(STATUS_OF_MISSING_DATA_VALUE, distributions[session]),
-                @varname(sessions[session]),
+                @varname(sessions[number]),
             ),
             false,
         )
@@ -811,28 +852,54 @@ as the variable `deviation_z`, named like `learning_rate.participant.intercept.d
 and the deviation is that value times the standard deviation. When the varying effects are
 correlated, `correlated_row` has the coefficient's correlated standard normal values, which
 the standard deviation scales, and is `nothing` otherwise. `levels` has the number of levels
-and their groups. Used by [`deviations_submodels`](@ref).
+and their groups.
+
+For the sessions of another table with levels that the model doesn't have, in the
+`new_levels` of `levels`, the deviations of those levels are sampled in the same way as
+variables of their own, `deviation_of_new_levels` and `deviation_z_of_new_levels`, and come
+after those of the model's levels in what is returned. Used by
+[`deviations_submodels`](@ref).
 """
 Turing.@model function turing_regression_deviations(
     sd_prior, levels, centered, correlated_row
 )
 
-    #Sample the standard deviation, one value, or one for each group when the levels are grouped, and give every level the one of its group
+    #Sample the standard deviation, one value, or one for each group when the levels are grouped
     sd ~ standard_deviation_distribution(sd_prior)
-    sd_of_levels = standard_deviation_of_levels(sd, levels.groups)
 
-    #Correlated, the deviation of every level is its correlated standard normal value, which the standard deviation scales
+    #Correlated, the deviation of every level is its correlated standard normal value, which the standard deviation of its group scales
     if correlated_row !== nothing
-        return sd_of_levels .* correlated_row
+        return standard_deviation_of_levels(sd, groups_of_every_level(levels)) .*
+               correlated_row
     end
 
-    #Otherwise sample the deviation of every level from a normal distribution around zero, or non-centered, as a standard normal value which the standard deviation scales
+    #Otherwise sample the deviation of every level from a normal distribution around zero, with the standard deviation of its group, or non-centered, as a standard normal value which the standard deviation scales
+    sd_of_levels = standard_deviation_of_levels(sd, levels.groups)
+    new_levels = levels.new_levels
     if centered
         deviation ~ deviation_distribution(sd_of_levels, levels.n_levels)
-        return deviation
+        if new_levels === nothing
+            return deviation
+        end
+
+        #A chain of the model has no values for the levels that the model doesn't have, so their deviations are variables of their own, which are drawn from this distribution with the standard deviation of each sample
+        deviation_of_new_levels ~ deviation_distribution(
+            standard_deviation_of_levels(sd, new_levels.groups), new_levels.n_levels
+        )
+        return vcat(deviation, deviation_of_new_levels)
     else
         deviation_z ~ filldist(Normal(), levels.n_levels)
-        return sd_of_levels .* deviation_z
+        if new_levels === nothing
+            return sd_of_levels .* deviation_z
+        end
+
+        #The same for their standard normal values
+        deviation_z_of_new_levels ~ filldist(Normal(), new_levels.n_levels)
+        return vcat(
+            sd_of_levels .* deviation_z,
+            standard_deviation_of_levels(sd, new_levels.groups) .*
+            deviation_z_of_new_levels,
+        )
     end
 end
 
@@ -1009,11 +1076,13 @@ Turing.@model function turing_correlated_varying_effects(
             block.coefficients_of_regressions,
             block.names_of_regressions,
             Val(name),
-            block.levels.n_levels,
+            block.levels,
         ),
         false,
     )
-    values = correlate_standard_normals(standard_normals, correlation, block.levels.groups)
+    values = correlate_standard_normals(
+        standard_normals, correlation, groups_of_every_level(block.levels)
+    )
     other_values ~
     to_submodel(turing_correlated_varying_effects(Base.tail(correlation_blocks)), false)
     return merge(NamedTuple{(name,)}((values,)), other_values)
@@ -1038,11 +1107,11 @@ end
 
 """
     turing_standard_normals_of_regressions(coefficients_of_regressions,
-                                           names_of_regressions, Val(name), n_levels)
-    turing_standard_normals_of_coefficients(coefficients, n_levels)
+                                           names_of_regressions, Val(name), levels)
+    turing_standard_normals_of_coefficients(coefficients, levels)
 
 Turing.jl models which sample a standard normal value of each coefficient of the correlated
-varying effects `name` for each of `n_levels` levels, one regression at a time from
+varying effects `name` for every level in `levels`, one regression at a time from
 `coefficients_of_regressions`, a tuple with the names of the coefficients of each
 regression as the names of a `NamedTuple`, and one coefficient at a time, as the variable
 `deviation_z` under the names of the regression, the varying effects and the coefficient, as
@@ -1056,13 +1125,13 @@ the first is taken off until that many are left. Used by
 [`turing_correlated_varying_effects`](@ref).
 """
 Turing.@model function turing_standard_normals_of_regressions(
-    coefficients_of_regressions::Tuple, names_of_regressions::Tuple, ::Val{name}, n_levels
+    coefficients_of_regressions::Tuple, names_of_regressions::Tuple, ::Val{name}, levels
 ) where {name}
     values_of_regression ~ to_submodel(
         prefix(
             prefix(
                 turing_standard_normals_of_coefficients(
-                    first(coefficients_of_regressions), n_levels
+                    first(coefficients_of_regressions), levels
                 ),
                 VarName{name}(),
             ),
@@ -1075,7 +1144,7 @@ Turing.@model function turing_standard_normals_of_regressions(
             Base.tail(coefficients_of_regressions),
             Base.tail(names_of_regressions),
             Val(name),
-            n_levels,
+            levels,
         ),
         false,
     )
@@ -1083,27 +1152,26 @@ Turing.@model function turing_standard_normals_of_regressions(
 end
 
 Turing.@model function turing_standard_normals_of_regressions(
-    coefficients_of_regressions::Tuple{}, names_of_regressions::Tuple{}, ::Val, n_levels
+    coefficients_of_regressions::Tuple{}, names_of_regressions::Tuple{}, ::Val, levels
 )
     return ()
 end
 
 #The standard normal values of the coefficients of one regression, see turing_standard_normals_of_regressions
 Turing.@model function turing_standard_normals_of_coefficients(
-    coefficients::NamedTuple{coefficient_names}, n_levels
+    coefficients::NamedTuple{coefficient_names}, levels
 ) where {coefficient_names}
     coefficient_name = first(coefficient_names)
-    values_of_coefficient ~ to_submodel(
-        prefix(turing_standard_normals(n_levels), VarName{coefficient_name}()), false
-    )
+    values_of_coefficient ~
+    to_submodel(prefix(turing_standard_normals(levels), VarName{coefficient_name}()), false)
     other_values ~ to_submodel(
-        turing_standard_normals_of_coefficients(Base.tail(coefficients), n_levels), false
+        turing_standard_normals_of_coefficients(Base.tail(coefficients), levels), false
     )
     return (values_of_coefficient, other_values...)
 end
 
 Turing.@model function turing_standard_normals_of_coefficients(
-    coefficients::NamedTuple{()}, n_levels
+    coefficients::NamedTuple{()}, levels
 )
     return ()
 end
@@ -1159,7 +1227,7 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
                             correlation_blocks[$index].coefficients_of_regressions,
                             correlation_blocks[$index].names_of_regressions,
                             Val(names[$index]),
-                            correlation_blocks[$index].levels.n_levels,
+                            correlation_blocks[$index].levels,
                         ),
                         false,
                     )
@@ -1174,7 +1242,7 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
                     :(correlate_standard_normals(
                         $(standard_normals[index]),
                         $(correlations[index]),
-                        correlation_blocks[$index].levels.groups,
+                        groups_of_every_level(correlation_blocks[$index].levels),
                     )) for index in indices
                 ]...
             ),
@@ -1185,7 +1253,7 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
         coefficients_of_regressions::NTuple{$n_written_out,Any},
         names_of_regressions::NTuple{$n_written_out,Any},
         ::Val{name},
-        n_levels,
+        levels,
     ) where {name}
 
         #The values of the coefficients of each regression, under the names of the regression and of the varying effects
@@ -1196,7 +1264,7 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
                         prefix(
                             prefix(
                                 turing_standard_normals_of_coefficients(
-                                    coefficients_of_regressions[$index], n_levels
+                                    coefficients_of_regressions[$index], levels
                                 ),
                                 VarName{name}(),
                             ),
@@ -1211,7 +1279,7 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
     end
 
     @eval Turing.@model function turing_standard_normals_of_coefficients(
-        coefficients::NamedTuple{coefficient_names,<:NTuple{$n_written_out,Any}}, n_levels
+        coefficients::NamedTuple{coefficient_names,<:NTuple{$n_written_out,Any}}, levels
     ) where {coefficient_names}
 
         #The values of each coefficient, under the name of the coefficient
@@ -1220,7 +1288,7 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
                 :(
                     $(values_of_each[index]) ~ to_submodel(
                         prefix(
-                            turing_standard_normals(n_levels),
+                            turing_standard_normals(levels),
                             VarName{coefficient_names[$index]}(),
                         ),
                         false,
@@ -1233,15 +1301,25 @@ for n_written_out in 1:MOST_CORRELATED_WRITTEN_OUT
 end
 
 """
-    turing_standard_normals(n_levels)
+    turing_standard_normals(levels)
 
-Turing.jl model which samples a standard normal value for each of `n_levels` levels as the
-variable `deviation_z`, and returns them. Used by
+Turing.jl model which samples a standard normal value for every level in `levels`, the
+levels of varying effects, as the variable `deviation_z`, and returns them. For the sessions
+of another table with levels that the model doesn't have, in the `new_levels` of `levels`,
+the values of those levels are a variable of their own, `deviation_z_of_new_levels`, and
+come after those of the model's levels. Used by
 [`turing_standard_normals_of_regressions`](@ref).
 """
-Turing.@model function turing_standard_normals(n_levels)
-    deviation_z ~ filldist(Normal(), n_levels)
-    return deviation_z
+Turing.@model function turing_standard_normals(levels)
+    deviation_z ~ filldist(Normal(), levels.n_levels)
+    new_levels = levels.new_levels
+    if new_levels === nothing
+        return deviation_z
+    end
+
+    #A chain of the model has no values for the levels that the model doesn't have, so theirs are a variable of their own, which is drawn
+    deviation_z_of_new_levels ~ filldist(Normal(), new_levels.n_levels)
+    return vcat(deviation_z, deviation_z_of_new_levels)
 end
 
 """

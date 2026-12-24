@@ -7,7 +7,9 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
     priors = parameters_model.priors
     parameters ~ to_submodel(
         turing_independent_parameters(
-            independent_parameter_submodels(priors, n_sessions(sessions_info)),
+            independent_parameter_submodels(
+                priors, n_sessions(sessions_info), sessions_info.session_numbers
+            ),
             names_as_types(priors),
         ),
         false,
@@ -16,21 +18,44 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
 end
 
 """
-    independent_parameter_submodels(priors, n_sessions)
+    independent_parameter_submodels(priors, n_sessions, session_numbers=OwnSessionNumbers())
 
-Return a tuple with the submodel of each parameter in `priors`, in their order:
-[`turing_independent_parameter`](@ref) with the prior of the parameter for each of
-`n_sessions` sessions, with its variables under the parameter's name. Used by
+Return a tuple with the submodel of each parameter in `priors`, in their order, with its
+variables under the parameter's name: [`turing_independent_parameter`](@ref) with the prior
+of the parameter for each of `n_sessions` sessions, or, for the sessions of another table
+than the model was made with, whose `session_numbers` are a
+[`CognitiveModeling.SessionNumbersOfModel`](@ref),
+[`turing_numbered_session_values`](@ref), which has the value of each session in a variable
+of its own under the number that the session has in the model. Used by
 [`IndependentParameters`](@ref), whose [`turing_independent_parameters`](@ref) runs them.
 """
-function independent_parameter_submodels(priors::NamedTuple, n_sessions)
+function independent_parameter_submodels(
+    priors::NamedTuple, n_sessions, session_numbers=OwnSessionNumbers()
+)
     return map(
         (prior, name) -> submodel_under_name(
-            turing_independent_parameter(filldist(prior, n_sessions)), name
+            independent_parameter_model(prior, n_sessions, session_numbers), name
         ),
         values(priors),
         names_as_types(priors),
     )
+end
+
+"""
+    independent_parameter_model(prior, n_sessions, session_numbers)
+
+Return the Turing.jl model which samples one parameter for each of `n_sessions` sessions
+from `prior`: [`turing_independent_parameter`](@ref) with one variable for the sessions
+that a model was made with, and [`turing_numbered_session_values`](@ref) for sessions with
+the numbers of a model. Used by [`independent_parameter_submodels`](@ref).
+"""
+function independent_parameter_model(prior, n_sessions, ::OwnSessionNumbers)
+    return turing_independent_parameter(filldist(prior, n_sessions))
+end
+function independent_parameter_model(
+    prior, n_sessions, session_numbers::SessionNumbersOfModel
+)
+    return turing_numbered_session_values(fill(prior, n_sessions), session_numbers.numbers)
 end
 
 #The compiler follows a Turing.jl model which calls itself for the parameters after the first, so that the model which uses the parameters knows their types, only when two things hold, which every model of this kind in the extension keeps to. The submodels are made before the model runs and come in a tuple, of which the call to itself takes those after the first: a submodel made inside the model from the rest of a NamedTuple has a type that the compiler takes for one that could grow without end. And both statements have the same name on their left: the name is part of the type of the statement, and with two names the compiler stops following the model from the second parameter on
