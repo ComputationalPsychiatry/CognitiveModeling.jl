@@ -161,6 +161,22 @@ function prepare_parameters_model(
     )
 end
 
+#For the sessions of another table, each part is prepared with what it was prepared with before, and keeps its name
+function prepare_parameters_model(
+    parameters_model::CompositeParameters,
+    sessions_info::MultipleSessionsInfo,
+    prepared_before::CompositeParameters,
+)
+    prepared_parts = map(
+        (part, part_before) -> prepare_parameters_model(part, sessions_info, part_before),
+        parameters_model.parts,
+        prepared_before.parts,
+    )
+    return CompositeParameters{typeof(prepared_parts),part_names(parameters_model)}(
+        prepared_parts
+    )
+end
+
 """
     check_parts_give_different_parameters(parts)
 

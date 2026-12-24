@@ -102,9 +102,13 @@ those without a predictor of a [`HierarchicalRegressionParameters`](@ref) whose
 `drop_missing_predictor_rows` is `true`, are left out of the table as well, before its
 sessions are compared. The parameter model of a full model is prepared again for the table,
 so that its predictors and the groups of its sessions are those of the table, which must
-have every column that the parameter model reads. Other levels of its categorical predictors
-or of its varying effects than those of the table that the model was made with are an error,
-and so are other groups, and the same ones in another order. The third form gives a single
+have every column that the parameter model reads. The levels of its categorical predictors
+and of its varying effects, and its groups, stay those of the table that the model was made
+with, so that every session gets what was estimated for its levels and its group: the table
+can have fewer of them, also one only, in any order, and one that the model doesn't have is
+an error. A table without a column of the actions is an error too, which says how the
+actions of such a table can be predicted: with the column added, and in every row a value
+that the sessions read as a missing action, such as `missing`. The third form gives a single
 session `observations` and `actions`, in the forms that [`SessionInfo`](@ref) takes them,
 with the session's sizes of timesteps unless others are given as `timestep_sizes`. In both,
 the values that stand for a missing one, by default `missing`, become

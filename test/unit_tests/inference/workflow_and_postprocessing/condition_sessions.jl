@@ -154,6 +154,27 @@ end
         @test_throws "The sessions were given already prepared, without the column settings that read them from a table" condition_sessions(
             given, COUNTER_TABLE
         )
+        #A table without the column of the actions says how its actions can be predicted
+        without_choices = (; id=["S1", "S2"], outcome=[1.0, 0.0], dt=[1.0, 1.0])
+        @test_throws "The table has no column named choice, which the sessions read their actions from. To predict the actions of a table that has none, add the column with missing in every row. The columns of the table are (:id, :outcome, :dt)." condition_sessions(
+            sessions_info, without_choices
+        )
+        with_missing_choices = merge(without_choices, (; choice=[missing, missing]))
+        @test isequal(
+            condition_sessions(sessions_info, with_missing_choices).sessions[1].actions.choice,
+            [ImputedMissingValue()],
+        )
+        #Sessions made with another value for a missing action are told that value, since missing is a value like any other for them
+        describe = CognitiveModeling.describe_missing_action_value
+        @test describe((missing,)) == "missing in every row"
+        @test describe((-1, missing)) == "missing in every row"
+        @test describe(-1) ==
+            "-1 in every row, which the sessions were made to read as a missing action, with missing_action_values = -1"
+        @test describe((isnothing, "none")) ==
+            "\"none\" in every row, which the sessions were made to read as a missing action, with missing_action_values = (isnothing, \"none\")"
+        @test describe(()) ==
+            "ImputedMissingValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
+        @test describe((isnothing,)) == describe(())
     end
 
     @testset "A single session takes observations and actions, in the forms SessionInfo takes them" begin

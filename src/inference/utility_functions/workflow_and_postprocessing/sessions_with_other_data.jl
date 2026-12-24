@@ -153,14 +153,67 @@ function read_sessions_of_table(sessions_info::MultipleSessionsInfo, table)
         )
     end
 
-    #Read the table with them, and with the other settings of the sessions
+    #A table without the actions can't be read as the sessions' own was, and the error says what to do to predict them
     first_session = first(sessions_info.sessions)
+    check_has_action_columns(table, first_session.cognitive_model, column_settings)
+
+    #Read the table with them, and with the other settings of the sessions
     return MultipleSessionsInfo(
         first_session.cognitive_model,
         table;
         session_settings(first_session)...,
         column_settings...,
     )
+end
+
+"""
+    check_has_action_columns(table, cognitive_model, column_settings)
+
+Throw an `ArgumentError` if `table` doesn't have a column that the sessions of
+`cognitive_model` read their actions from, with the `action_columns` in `column_settings`,
+the column settings of a [`MultipleSessionsInfo`](@ref). The error says how the actions of a
+table that has none can be predicted: with the column added, and in every row a value that
+these sessions read as a missing action, from [`describe_missing_action_value`](@ref). Used
+by [`read_sessions_of_table`](@ref).
+"""
+function check_has_action_columns(
+    table, cognitive_model::AbstractTimestepModel, column_settings::NamedTuple
+)
+    columns_of_table = keys(column_table(table))
+    action_column_map = column_map(
+        column_settings.action_columns, cognitive_model, ActionKind()
+    )
+    for column in Iterators.flatten(map(columns_used, values(action_column_map)))
+        column in columns_of_table && continue
+        throw(
+            ArgumentError(
+                "The table has no column named $column, which the sessions read their actions from. To predict the actions of a table that has none, add the column with $(describe_missing_action_value(column_settings.missing_action_values)). The columns of the table are $columns_of_table.",
+            ),
+        )
+    end
+    return nothing
+end
+
+#The sessions may have been made with other values for a missing action than missing, which is then a value like any other, so the error names a value that these sessions read as missing
+"""
+    describe_missing_action_value(missing_action_values)
+
+Return a description of a value that sessions made with `missing_action_values`, the values
+that stand for a missing action in their column settings, read as a missing action, for the
+error of a table without actions: `missing` when it is among them, otherwise the first of
+them that is a value and not a function, and [`ImputedMissingValue`](@ref) itself, which
+always marks one, when they have neither. Used by [`check_has_action_columns`](@ref).
+"""
+function describe_missing_action_value(missing_action_values)
+    missing_values = as_tuple(missing_action_values)
+    if any(ismissing, missing_values)
+        return "missing in every row"
+    end
+    index = findfirst(value -> !(value isa Function), missing_values)
+    if index === nothing
+        return "ImputedMissingValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
+    end
+    return "$(repr(missing_values[index])) in every row, which the sessions were made to read as a missing action, with missing_action_values = $(repr(missing_action_values))"
 end
 
 """

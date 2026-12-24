@@ -99,3 +99,53 @@ function group_sessions(
         group_symbol_names=map(session_id_to_symbol, groups),
     )
 end
+
+#For the sessions of another table than a model was made with, the groups and the levels of the fit are kept, so that what was estimated for each of them is what the sessions of that group or level get, whichever groups that table has and in whichever order
+"""
+    group_sessions(sessions_info, group_by, reader, groups_of_fit, description)
+
+Return the groups of the sessions in `sessions_info`, the sessions of another table than a
+model was made with, among `groups_of_fit`, the groups that the sessions of that table have
+by the columns in `group_by`, as the method above returns them: the group of every session
+among them, by its symbol name, with their number and their symbol names as they are. The
+sessions can be in fewer groups, in any order. A session in a group that isn't among them
+is an error, which names what is grouped as `description`, such as
+`"the varying effects participant of learning_rate"`. Used by
+[`prepare_parameters_model`](@ref) for the sessions of another table.
+"""
+function group_sessions(
+    sessions_info::MultipleSessionsInfo,
+    ::Tuple{},
+    reader::String,
+    groups_of_fit::NamedTuple,
+    description::String,
+)
+    return group_sessions(sessions_info, (), reader)
+end
+function group_sessions(
+    sessions_info::MultipleSessionsInfo,
+    group_by::Tuple{Vararg{Symbol}},
+    reader::String,
+    groups_of_fit::NamedTuple,
+    description::String,
+)
+    symbol_names_of_fit = groups_of_fit.group_symbol_names
+    group_of_each_session = map(
+        read_level_of_each_session(sessions_info, group_by, reader)
+    ) do group
+        index = findfirst(==(session_id_to_symbol(group)), symbol_names_of_fit)
+        if index === nothing
+            throw(
+                ArgumentError(
+                    "The table has the value $(repr(group)) in $(describe_columns(group_by)), which isn't among $description in the model: $(join(symbol_names_of_fit, ", ")), those of the table that the model was made with. What the model estimated belongs to each of them, so a session of another one has nothing estimated for it.",
+                ),
+            )
+        end
+        return index
+    end
+    return (;
+        group_of_each_session,
+        n_groups=groups_of_fit.n_groups,
+        group_symbol_names=symbol_names_of_fit,
+    )
+end

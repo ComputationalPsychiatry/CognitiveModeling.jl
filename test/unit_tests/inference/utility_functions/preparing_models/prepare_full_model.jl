@@ -326,7 +326,6 @@ end
         regression, sessions_info
     )
     prepared_grouped = CognitiveModeling.prepare_parameters_model(grouped, sessions_info)
-    explanation = "A parameter model takes the levels of its categorical predictors and of its varying effects, and its groups, from the table, in the order of their first session, and the variables of the model are named and numbered after them, so a copy of the model for another table needs the same ones in the same order. For a table with others, make a new model with full_model."
 
     @testset "The full model keeps the parameter model as it was before it was prepared, combined with the fixed values" begin
         prepared = CognitiveModeling.prepare_full_model(sessions_info, regression)
@@ -342,9 +341,11 @@ end
         @test CognitiveModeling.names_from_table(prepared_regression) == [
             (:probability, :coefficient_priors) => (:intercept, :age, :diagnosis_control),
             (:probability, :reference_levels) => (; diagnosis="clinical"),
+            (:probability, :levels_of_predictors) => (; diagnosis=["clinical", "control"]),
             (:probability, :varying_effects, :participant, :coefficient_sd_priors) =>
                 (:intercept,),
             (:probability, :varying_effects, :participant, :reference_levels) => (;),
+            (:probability, :varying_effects, :participant, :levels_of_predictors) => (;),
             (:probability, :varying_effects, :participant, :levels, :level_symbol_names) =>
                 [:P1, :P2],
         ]
@@ -392,8 +393,9 @@ end
         @test regrouped.groups.probability.group_of_each_session == [1, 2, 2, 1]
     end
 
-    @testset "A table with other levels or groups, or the same in another order, is an error, which names the first that differs" begin
-        #The groups in another order, since the first session is in the other group
+    @testset "The model keeps its levels and its groups for another table, which can have fewer of them in any order, and one that the model doesn't have is an error" begin
+        prepare_again = CognitiveModeling.prepare_parameters_model_again
+        #The groups in another order, since the first session is in the other group: every session is in its group of the model
         swapped = merge(
             REGRESSION_TABLE,
             (;
@@ -402,21 +404,19 @@ end
                 ],
             ),
         )
-        @test_throws ArgumentError(
-            "The table gives the parameter model other names than the table that the model was made with: probability.group_symbol_names is [:clinical, :control] in the model and [:control, :clinical] from the table. $explanation",
-        ) CognitiveModeling.prepare_parameters_model_again(
-            grouped, prepared_grouped, grouped_sessions(swapped)
+        regrouped = prepare_again(grouped, prepared_grouped, grouped_sessions(swapped))
+        @test regrouped.groups.probability.group_symbol_names == [:clinical, :control]
+        @test regrouped.groups.probability.group_of_each_session == [2, 1, 1, 2]
+        @test regrouped.groups.probability.group_priors ===
+            prepared_grouped.groups.probability.group_priors
+        #A table with one of the groups only has both, with every session in its own
+        one_diagnosis = merge(REGRESSION_TABLE, (; diagnosis=fill("control", 6)))
+        only_controls = prepare_again(
+            grouped, prepared_grouped, grouped_sessions(one_diagnosis)
         )
-        #The levels of varying effects in another order
-        other_participants = merge(
-            REGRESSION_TABLE, (; participant=["P2", "P2", "P1", "P1", "P2", "P2"])
-        )
-        @test_throws ArgumentError(
-            "The table gives the parameter model other names than the table that the model was made with: probability.varying_effects.participant.levels.level_symbol_names is [:P1, :P2] in the model and [:P2, :P1] from the table. $explanation",
-        ) CognitiveModeling.prepare_parameters_model_again(
-            regression, prepared_regression, grouped_sessions(other_participants)
-        )
-        #A level that the model doesn't have, which gives the regression another coefficient
+        @test only_controls.groups.probability.n_groups == 2
+        @test only_controls.groups.probability.group_of_each_session == [2, 2, 2, 2]
+        #A group that the model doesn't have
         third_level = merge(
             REGRESSION_TABLE,
             (;
@@ -426,14 +426,117 @@ end
             ),
         )
         @test_throws ArgumentError(
-            "The table gives the parameter model other names than the table that the model was made with: probability.coefficient_priors is (:intercept, :age, :diagnosis_control) in the model and (:intercept, :age, :diagnosis_control, :diagnosis_other) from the table. $explanation",
-        ) CognitiveModeling.prepare_parameters_model_again(
-            regression, prepared_regression, grouped_sessions(third_level)
+            "The table has the value \"other\" in the column diagnosis, which isn't among the groups of probability in the model: clinical, control, those of the table that the model was made with. What the model estimated belongs to each of them, so a session of another one has nothing estimated for it.",
+        ) prepare_again(grouped, prepared_grouped, grouped_sessions(third_level))
+
+        #The levels of varying effects in another order: every session has its level of the model
+        other_participants = merge(
+            REGRESSION_TABLE, (; participant=["P2", "P2", "P1", "P1", "P2", "P2"])
         )
+        again = prepare_again(
+            regression, prepared_regression, grouped_sessions(other_participants)
+        )
+        levels = again.designs.probability.varying_effects.participant.levels
+        @test levels.level_symbol_names == [:P1, :P2] && levels.n_levels == 2
+        @test levels.level_of_each_session == [2, 1, 2, 2]
+        #A level of varying effects that the model doesn't have
+        new_participant = merge(
+            REGRESSION_TABLE, (; participant=["P1", "P1", "P1", "P1", "P3", "P2"])
+        )
+        @test_throws ArgumentError(
+            "The table has the value \"P3\" in the column participant, which isn't among the varying effects participant of probability in the model: P1, P2, those of the table that the model was made with. What the model estimated belongs to each of them, so a session of another one has nothing estimated for it.",
+        ) prepare_again(regression, prepared_regression, grouped_sessions(new_participant))
+
+        #The levels of a categorical predictor in another order keep their coefficients and their reference level
+        again = prepare_again(regression, prepared_regression, grouped_sessions(swapped))
+        design = again.designs.probability
+        @test keys(design.design_columns) === (:intercept, :age, :diagnosis_control)
+        @test design.design_columns.diagnosis_control == [1.0, 0.0, 0.0, 1.0]
+        @test design.reference_levels.diagnosis == "clinical"
+        @test design.levels_of_predictors.diagnosis == ["clinical", "control"]
+        #A table with one of the levels only has the column of the other, without a warning, since nothing is estimated from it
+        again = @test_logs prepare_again(
+            regression, prepared_regression, grouped_sessions(one_diagnosis)
+        )
+        @test again.designs.probability.design_columns.diagnosis_control == ones(4)
+        #A level that the model doesn't have
+        @test_throws ArgumentError(
+            "The table has the value \"other\" in the column diagnosis, which isn't a level of the categorical predictor diagnosis of probability in the model. Its levels are [\"clinical\", \"control\"], those of the table that the model was made with, and each has the coefficient that was estimated for it, so a session of another level has none.",
+        ) prepare_again(regression, prepared_regression, grouped_sessions(third_level))
         #A table without a column that the parameter model reads is the error of its preparation
-        @test_throws "The table that the sessions were split from has no column age." CognitiveModeling.prepare_parameters_model_again(
+        @test_throws "The table that the sessions were split from has no column age." prepare_again(
             regression, prepared_regression, grouped_sessions(GROUPS_TABLE)
         )
+        #The levels and the groups to keep are those of a model that was prepared
+        @test_throws "A HierarchicalRegressionParameters is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs." CognitiveModeling.prepare_parameters_model(
+            regression, sessions_info, regression
+        )
+        @test_throws "A HierarchicalGroupedParameters is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose groups it keeps, but it was given one that wasn't prepared, which has no groups." CognitiveModeling.prepare_parameters_model(
+            grouped, sessions_info, grouped
+        )
+    end
+
+    @testset "A predictor that an interaction has itself, and the predictors and the groups of varying effects, keep what the model has" begin
+        prepare_again = CognitiveModeling.prepare_parameters_model_again
+        #P1 is clinical and P2 a control in all their sessions, so the participants can be grouped by diagnosis
+        table = merge(
+            REGRESSION_TABLE,
+            (;
+                diagnosis=[
+                    "clinical", "clinical", "clinical", "clinical", "control", "control"
+                ],
+                age=[30, 30, 40, 40, 50, 60],
+            ),
+        )
+        with_own_predictor = HierarchicalRegressionParameters(
+            (;
+                probability=Regression(
+                    Intercept(1),
+                    ContinuousPredictor(:age, 2),
+                    Interaction((:age, CategoricalPredictor(:site)), 3),
+                    VaryingEffects(
+                        :participant,
+                        Intercept(4),
+                        CategoricalPredictor(:wave, 5);
+                        group_by=:diagnosis,
+                    ),
+                ),
+            );
+            default_priors=DefaultRegressionPriors(; correlation=nothing),
+        )
+        #The wave differs within a participant, as a varying slope needs, where it is the same in all the sessions of one in the other table
+        waves = merge(table, (; wave=[1, 1, 2, 2, 1, 2]))
+        prepared = CognitiveModeling.prepare_parameters_model(
+            with_own_predictor, grouped_sessions(waves)
+        )
+        design = prepared.designs.probability
+        @test design.levels_of_predictors == (; age_by_site=(; site=[1, 2]))
+        @test design.varying_effects.participant.levels_of_predictors == (; wave=[1, 2])
+
+        #The other table has the sites in the other order, one wave, and a combination of age and site that is zero in every session
+        other = merge(waves, (; site=[2, 2, 2, 2, 2, 2], wave=[2, 2, 2, 2, 2, 2]))
+        again = prepare_again(with_own_predictor, prepared, grouped_sessions(other))
+        design_again = again.designs.probability
+        @test keys(design_again.design_columns) === keys(design.design_columns)
+        @test design_again.design_columns.age_by_site_2 == [30.0, 40.0, 50.0, 60.0]
+        @test design_again.levels_of_predictors == design.levels_of_predictors
+        @test design_again.reference_levels == design.reference_levels
+        varying = design_again.varying_effects.participant
+        @test varying.design_columns.wave_2 == ones(4)
+        @test varying.levels.groups == design.varying_effects.participant.levels.groups
+
+        #A participant in another group than in the model is an error
+        regrouped = merge(
+            waves,
+            (;
+                diagnosis=[
+                    "clinical", "clinical", "clinical", "clinical", "control", "clinical"
+                ],
+            ),
+        )
+        @test_throws ArgumentError(
+            "HierarchicalRegressionParameters groups the varying effects participant of probability by (:diagnosis,), and the table has a session of P2 in the group clinical, but in the model P2 is in the group control, as in the table that the model was made with. The standard deviation of the deviations of a level is that of its group, so a level keeps its group.",
+        ) prepare_again(with_own_predictor, prepared, grouped_sessions(regrouped))
     end
 
     @testset "The first difference between the names is described by its place, or by how many there are" begin
@@ -651,7 +754,7 @@ end
         @test prepared.downstream_model.sites == [1, 1, 2, 2]
     end
 
-    @testset "prepare_full_model_again refuses a table that gives a model other names" begin
+    @testset "prepare_full_model_again keeps the groups of the model, and refuses a table with a group that the model doesn't have" begin
         grouped = HierarchicalGroupedParameters((;
             probability=HierarchicalParameter((; mean=1, sd=2); group_by=:diagnosis)
         ))
@@ -666,9 +769,23 @@ end
                 ]
             ),
         )
-        @test_throws "The table gives the parameter model other names than the table that the model was made with: probability.group_symbol_names is [:clinical, :control] in the model and [:control, :clinical] from the table." CognitiveModeling.prepare_full_model_again(
+        again = CognitiveModeling.prepare_full_model_again(
             prepared_grouped,
             condition_sessions(prepared_grouped.sessions_info, other_order),
+        )
+        groups = again.parameters_model.groups.probability
+        @test groups.group_symbol_names ==
+            prepared_grouped.parameters_model.groups.probability.group_symbol_names
+        @test groups.group_of_each_session == [2, 1, 2, 1]
+        other_group = merge(
+            GROUPS_TABLE,
+            (;
+                diagnosis=["clinical", "clinical", "control", "control", "other", "control"]
+            ),
+        )
+        @test_throws "The table has the value \"other\" in the column diagnosis, which isn't among the groups of probability in the model: clinical, control" CognitiveModeling.prepare_full_model_again(
+            prepared_grouped,
+            condition_sessions(prepared_grouped.sessions_info, other_group),
         )
     end
 end

@@ -60,14 +60,32 @@ every regression built, and a [`CompositeParameters`](@ref) has each of its part
 Used by [`prepare_full_model`](@ref), and when the sessions of a full model get another
 table, by [`prepare_parameters_model_again`](@ref).
 
+With a third argument, `prepare_parameters_model(parameters_model, sessions_info,
+prepared_before)` prepares the model for the sessions of another table than it was made
+with, where `prepared_before` is the model as it was prepared for the sessions of that
+table. A [`HierarchicalRegressionParameters`](@ref) and a
+[`HierarchicalGroupedParameters`](@ref) then keep the levels and the groups of
+`prepared_before`, so that the sessions get what was estimated for their levels and groups,
+whichever of them the other table has and in whichever order, and a
+[`CompositeParameters`](@ref) prepares each of its parts in this way.
+
 # Implementation
 A parameter model of one's own can add a method of this function, which returns a parameter
 model that the inference backends have methods for. A full model runs its sessions without
 their table, so a parameter model that reads a column reads it here, and keeps its values.
-The default returns `parameters_model` as it is.
+The default returns `parameters_model` as it is. The default with a third argument prepares
+the model as for any sessions, and the names that it takes from the table must then be
+those that it took before.
 """
 function prepare_parameters_model(
     parameters_model::AbstractParametersModel, sessions_info::MultipleSessionsInfo
 )
     return parameters_model
+end
+
+#A parameter model without a method for the sessions of another table is prepared for them as for any sessions
+function prepare_parameters_model(
+    parameters_model, sessions_info::MultipleSessionsInfo, prepared_before
+)
+    return prepare_parameters_model(parameters_model, sessions_info)
 end

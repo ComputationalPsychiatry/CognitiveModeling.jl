@@ -484,16 +484,117 @@ end
         own_draw = rand(Xoshiro(2), model)
         @test logjoint(back_again, own_draw) ≈ logjoint(model, own_draw)
 
-        #A table whose groups come in another order would number the variables of the groups differently, which is an error
+        #A table whose groups come in another order keeps the groups of the model, so that every session has the group whose variables were estimated for it
         swapped_groups = merge(
             REGRESSION_FULL_TABLE, (; group=["b", "b", "b", "a", "a", "b", "b", "b", "b"])
         )
-        @test_throws "The table gives the parameter model other names than the table that the model was made with: 2.inverse_temperature.group_symbol_names is [:a, :b] in the model and [:b, :a] from the table." condition_sessions(
-            model, swapped_groups
+        with_swapped_groups = condition_sessions(model, swapped_groups)
+        @test groups_of(with_swapped_groups).inverse_temperature.group_symbol_names ==
+            [:a, :b]
+        @test groups_of(with_swapped_groups).inverse_temperature.group_of_each_session ==
+            [2, 1, 2]
+        #With the values of the two groups exchanged, the copy has the log density of the model, since every session has changed group and the groups have the same priors
+        exchanged = Dict{Turing.VarName,Any}(
+            name => own_draw[name] for name in keys(own_draw)
+        )
+        for parameter in (
+            @varname(parameters_model.inverse_temperature.mean.group),
+            @varname(parameters_model.inverse_temperature.sd.group),
+        )
+            (; a, b) = own_draw[parameter]
+            exchanged[parameter] = (; a=b, b=a)
+        end
+        @test logjoint(with_swapped_groups, exchanged) ≈ logjoint(model, own_draw)
+        @test !(logjoint(with_swapped_groups, own_draw) ≈ logjoint(model, own_draw))
+        #A group that the model doesn't have is an error
+        other_group = merge(
+            REGRESSION_FULL_TABLE, (; group=["a", "a", "a", "c", "c", "a", "a", "a", "a"])
+        )
+        @test_throws "The table has the value \"c\" in the column group, which isn't among the groups of inverse_temperature in the model: a, b, those of the table that the model was made with." condition_sessions(
+            model, other_group
         )
         #A table must have every column that the parameter model reads
         @test_throws "The table that the sessions were split from has no column age." condition_sessions(
             model, GROUPED_FULL_TABLE
+        )
+    end
+
+    @testset "A table with the levels of a regression in another order, or with one of them only, gives every session what was estimated for its levels" begin
+        #The learning rate of each session by its group, with a deviation for its participant: S1 and S3 are of P1, in group a, and S2 is of P2, in group b
+        parameters_model = HierarchicalRegressionParameters((;
+            learning_rate=Regression(
+                Intercept(Normal(0, 1)),
+                CategoricalPredictor(:group, Normal(0, 1)),
+                VaryingEffects(:participant, Intercept(Exponential(1)));
+                transformation=to_unit_interval,
+            ),
+            inverse_temperature=Regression(Intercept(Normal(0, 0.5)); transformation=exp),
+        ))
+        model = full_model(
+            TuringBackend(),
+            sessions_for_test(
+                WithDefaultParameters(DistributionsJl()),
+                REGRESSION_FULL_TABLE;
+                impute_missing_actions=false,
+            ),
+            parameters_model,
+        )
+        chain = sample(Xoshiro(4), model, Prior(), 4; progress=false)
+
+        #The learning rate of a session by hand, from the group and the participant it has
+        coefficients = vec(chain[@varname(parameters_model.learning_rate.coef)])
+        standard_deviations = vec(
+            chain[@varname(parameters_model.learning_rate.participant.intercept.sd)]
+        )
+        standard_normals = vec(
+            chain[@varname(
+                parameters_model.learning_rate.participant.intercept.deviation_z
+            )],
+        )
+        function learning_rates_by_hand(in_group_b, participant)
+            return map(
+                coefficients, standard_deviations, standard_normals
+            ) do coefficient, sd, z
+                return to_unit_interval(
+                    coefficient.intercept +
+                    coefficient.group_b * in_group_b +
+                    sd * z[participant],
+                )
+            end
+        end
+        #The model itself: S2 alone is in group b, and of the second participant
+        own = sampled_session_parameters(model, chain)
+        @test vec(own[@varname(S1.learning_rate)]) ≈ learning_rates_by_hand(0, 1)
+        @test vec(own[@varname(S2.learning_rate)]) ≈ learning_rates_by_hand(1, 2)
+
+        #A table where the first session is in group b, of the second participant, which would make them the first level if they were found again
+        other_order = merge(
+            REGRESSION_FULL_TABLE,
+            (;
+                group=["b", "b", "b", "a", "a", "b", "b", "b", "b"],
+                participant=["P2", "P2", "P2", "P1", "P1", "P2", "P2", "P2", "P2"],
+            ),
+        )
+        reordered = sampled_session_parameters(
+            condition_sessions(model, other_order), chain
+        )
+        @test vec(reordered[@varname(S1.learning_rate)]) ≈ learning_rates_by_hand(1, 2)
+        @test vec(reordered[@varname(S2.learning_rate)]) ≈ learning_rates_by_hand(0, 1)
+        @test vec(reordered[@varname(S3.learning_rate)]) ≈ learning_rates_by_hand(1, 2)
+
+        #A table where every session is in group b, which nothing warns about, since the coefficient of the group was estimated already
+        all_in_b = merge(REGRESSION_FULL_TABLE, (; group=fill("b", 9)))
+        with_one_level = @test_logs condition_sessions(model, all_in_b)
+        in_b = sampled_session_parameters(with_one_level, chain)
+        @test vec(in_b[@varname(S1.learning_rate)]) ≈ learning_rates_by_hand(1, 1)
+        @test vec(in_b[@varname(S3.learning_rate)]) ≈ learning_rates_by_hand(1, 1)
+
+        #A group or a participant that the model doesn't have is an error
+        @test_throws "The table has the value \"c\" in the column group, which isn't a level of the categorical predictor group of learning_rate in the model. Its levels are [\"a\", \"b\"]" condition_sessions(
+            model, merge(REGRESSION_FULL_TABLE, (; group=fill("c", 9)))
+        )
+        @test_throws "The table has the value \"P3\" in the column participant, which isn't among the varying effects participant of learning_rate in the model: P1, P2" condition_sessions(
+            model, merge(REGRESSION_FULL_TABLE, (; participant=fill("P3", 9)))
         )
     end
 
