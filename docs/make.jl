@@ -116,6 +116,7 @@ makedocs(;
             "api/saving_trajectories.md",
             "api/fitting.md",
             "api/parameter_models.md",
+            "api/regressions.md",
             "api/fitting_with_turing.md",
         ],
         "Internals" => [
@@ -128,7 +129,11 @@ makedocs(;
             "Fitting" => [
                 "Sessions" => "internals/fitting.md",
                 "Parameter models" => "internals/parameter_models.md",
-                "Regressions" => "internals/regressions.md",
+                "Regressions" => [
+                    "Terms and regressions" => "internals/regressions.md",
+                    "The parameter model" => "internals/regression_parameters.md",
+                    "Designs" => "internals/regression_designs.md",
+                ],
                 "Preparing models" => "internals/preparing_models.md",
                 "Preparing full models" => "internals/preparing_full_models.md",
                 "Within models" => "internals/within_models.md",

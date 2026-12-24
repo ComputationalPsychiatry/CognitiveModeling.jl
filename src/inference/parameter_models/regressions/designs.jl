@@ -1,0 +1,600 @@
+## The design of a regression: its coefficients and their values in every session ##
+
+"""
+    build_regression_design(sessions_info, parameter_regression, parameter_name,
+                            design_of_fit=nothing)
+
+Return the design of the regression of the parameter `parameter_name` for the sessions in
+`sessions_info`, as [`HierarchicalRegressionParameters`](@ref) keeps it in its field
+`designs`: the prior and the values of each coefficient of the intercept, the predictors and
+the interactions, from [`build_coefficients`](@ref), and the design of the varying effects
+of each column, from [`build_varying_effects_design`](@ref).
+
+For the sessions of another table than the model was made with, `design_of_fit` is the
+design that the regression has for the sessions of that table. The design then keeps the
+levels of its categorical predictors, with their reference levels, and the levels and the
+groups of its varying effects, so that it has the same coefficients and deviations: the
+sessions can have fewer of them, in any order. A level of a categorical predictor or a group
+that `design_of_fit` doesn't have is an error, and a level of varying effects that it
+doesn't have comes after its levels, as [`find_levels_among_those_of_fit`](@ref) describes.
+Used by [`prepare_parameters_model`](@ref).
+"""
+function build_regression_design(
+    sessions_info::MultipleSessionsInfo,
+    parameter_regression::Regression,
+    parameter_name::Symbol,
+    design_of_fit=nothing,
+)
+
+    #The coefficients of the intercept, the predictors and the interactions, with the values that each is multiplied by
+    non_varying_terms = select_terms(
+        term -> !(term isa VaryingEffects), parameter_regression.terms
+    )
+    coefficients = build_coefficients(
+        sessions_info,
+        non_varying_terms,
+        parameter_name,
+        "the regression of $parameter_name",
+        levels_of_fit(design_of_fit),
+    )
+
+    #The level of every session for the varying effects of each column, and the values that their deviations are multiplied by
+    varying_effects = select_terms(
+        term -> term isa VaryingEffects, parameter_regression.terms
+    )
+    varying_effects_names = keys(varying_effects)
+    varying_effects_designs = NamedTuple{varying_effects_names}(
+        map(varying_effects_names) do name
+            design_of_fit_of_column = if design_of_fit === nothing
+                nothing
+            else
+                getproperty(design_of_fit.varying_effects, name)
+            end
+            return build_varying_effects_design(
+                sessions_info,
+                getproperty(varying_effects, name),
+                parameter_name,
+                design_of_fit_of_column,
+            )
+        end,
+    )
+
+    return (;
+        coefficient_priors=coefficients.priors,
+        design_columns=coefficients.columns,
+        reference_levels=coefficients.reference_levels,
+        levels_of_predictors=coefficients.levels_of_predictors,
+        varying_effects=varying_effects_designs,
+    )
+end
+
+#A design built for the sessions of another table keeps the levels and the reference levels that the fit found for its categorical predictors, so that the coefficients of the levels are those of the fit, whichever levels that table has and in whichever order
+"""
+    levels_of_fit(design_of_fit)
+
+Return what a design keeps of `design_of_fit`, the design of a regression or of its varying
+effects for the sessions that the model was made with, for its categorical predictors: their
+levels, `levels_of_predictors`, and their `reference_levels`, in a `NamedTuple`, or `nothing`
+when `design_of_fit` is `nothing`, for the design of those sessions themselves. Used by
+[`build_regression_design`](@ref) and [`build_varying_effects_design`](@ref).
+"""
+levels_of_fit(::Nothing) = nothing
+function levels_of_fit(design_of_fit::NamedTuple)
+    return (;
+        levels_of_predictors=design_of_fit.levels_of_predictors,
+        reference_levels=design_of_fit.reference_levels,
+    )
+end
+
+"""
+    levels_of_fit_of_term(kept, name, term)
+
+Return what `term`, a term named `name`, keeps of `kept`, the levels and the reference levels
+of the fit from [`levels_of_fit`](@ref): for a [`CategoricalPredictor`](@ref) its `levels`
+and its `reference_level`, for an [`Interaction`](@ref) those of the categorical predictors
+that it was given themselves, under their names, and `nothing` for any other term, and when
+`kept` is `nothing`. Used by [`build_coefficients`](@ref).
+"""
+levels_of_fit_of_term(::Nothing, ::Symbol, term) = nothing
+levels_of_fit_of_term(kept::NamedTuple, ::Symbol, term) = nothing
+function levels_of_fit_of_term(kept::NamedTuple, name::Symbol, ::CategoricalPredictor)
+    return (;
+        levels=getproperty(kept.levels_of_predictors, name),
+        reference_level=getproperty(kept.reference_levels, name),
+    )
+end
+function levels_of_fit_of_term(kept::NamedTuple, name::Symbol, ::Interaction)
+    return (;
+        levels_of_predictors=get(kept.levels_of_predictors, name, (;)),
+        reference_levels=get(kept.reference_levels, name, (;)),
+    )
+end
+
+"""
+    build_coefficients(sessions_info, terms, parameter_name, description, kept=nothing)
+
+Return the coefficients of `terms`, a `NamedTuple` with an intercept, predictors and
+interactions of `description`, such as `"the regression of learning_rate"`, for the
+sessions in `sessions_info`, as a `NamedTuple` with the prior of each coefficient, `priors`,
+and the values it is multiplied by in every session, `columns`, both under the name of the
+coefficient and in the order of the terms, and with the reference level of each categorical
+predictor, `reference_levels`, and its levels in their order, `levels_of_predictors`, under
+the names of the predictors, and those of the categorical predictors that an interaction was
+given themselves in a `NamedTuple` under the name of the interaction. The coefficients of
+each term come from [`build_term_columns`](@ref) and [`build_interaction_columns`](@ref),
+and must have names of their own. For the sessions of another table than the model was made
+with, `kept` has the levels and the reference levels of the fit, from
+[`levels_of_fit`](@ref), which the categorical predictors keep. Used by
+[`build_regression_design`](@ref) and [`build_varying_effects_design`](@ref).
+"""
+function build_coefficients(
+    sessions_info::MultipleSessionsInfo,
+    terms::NamedTuple,
+    parameter_name::Symbol,
+    description::String,
+    kept=nothing,
+)
+
+    #The intercept and the predictors first, since an interaction multiplies the columns of predictors
+    columns_of_predictors = Dict{Symbol,Any}()
+    for (name, term) in pairs(terms)
+        term isa Interaction && continue
+        columns_of_predictors[name] = build_term_columns(
+            sessions_info, term, parameter_name, levels_of_fit_of_term(kept, name, term)
+        )
+    end
+
+    #Then every term's coefficients in the order of the terms, each with the prior of its term
+    coefficient_names = Symbol[]
+    coefficient_priors = Any[]
+    coefficient_columns = Vector{Float64}[]
+    reference_levels = Pair{Symbol,Any}[]
+    levels_of_predictors = Pair{Symbol,Any}[]
+    for (name, term) in pairs(terms)
+        columns_of_term = if term isa Interaction
+            build_interaction_columns(
+                sessions_info,
+                term,
+                columns_of_predictors,
+                parameter_name,
+                description,
+                levels_of_fit_of_term(kept, name, term),
+            )
+        else
+            columns_of_predictors[name]
+        end
+        append!(coefficient_names, columns_of_term.names)
+        append!(coefficient_columns, columns_of_term.columns)
+        append!(coefficient_priors, fill(term.prior, length(columns_of_term.names)))
+        if term isa CategoricalPredictor
+            push!(reference_levels, name => columns_of_term.reference_level)
+            push!(levels_of_predictors, name => columns_of_term.levels)
+        elseif term isa Interaction && !isempty(columns_of_term.reference_levels)
+            push!(reference_levels, name => columns_of_term.reference_levels)
+            push!(levels_of_predictors, name => columns_of_term.levels_of_predictors)
+        end
+    end
+
+    #Every coefficient needs a name of its own, which it is named by
+    check_unique_coefficient_names(coefficient_names, description)
+    names = Tuple(coefficient_names)
+    return (;
+        priors=NamedTuple{names}(Tuple(coefficient_priors)),
+        columns=NamedTuple{names}(Tuple(coefficient_columns)),
+        reference_levels=(; reference_levels...),
+        levels_of_predictors=(; levels_of_predictors...),
+    )
+end
+
+"""
+    check_unique_coefficient_names(coefficient_names, description)
+
+Throw an informative error if two coefficients in `coefficient_names`, the names of the
+coefficients of `description`, such as `"the regression of learning_rate"`, are the same.
+Used by [`build_coefficients`](@ref).
+"""
+function check_unique_coefficient_names(coefficient_names, description::String)
+    allunique(coefficient_names) && return nothing
+    repeated_names = unique(
+        name for name in coefficient_names if count(==(name), coefficient_names) > 1
+    )
+    return throw(
+        ArgumentError(
+            "The coefficients of $description must each have a name of their own, but more than one is named $(join(repeated_names, ", ")). The coefficient of a level of a categorical predictor is named after the predictor and the level, as in diagnosis_clinical.",
+        ),
+    )
+end
+
+"""
+    build_term_columns(sessions_info, term, parameter_name, kept=nothing)
+
+Return the coefficients of `term`, an [`Intercept`](@ref) or a predictor in the regression
+of the parameter `parameter_name`, for the sessions in `sessions_info`, as a `NamedTuple`
+with the name of each coefficient, `names`, and the values it is multiplied by in every
+session, `columns`: 1 for the intercept, the values of a continuous predictor, and the
+columns of the levels of a categorical predictor, from [`build_contrast_columns`](@ref),
+with its `reference_level` and its `levels`. For the sessions of another table than the
+model was made with, `kept` has the levels and the reference level that a categorical
+predictor keeps, from [`levels_of_fit_of_term`](@ref). Used by [`build_coefficients`](@ref).
+"""
+function build_term_columns(
+    sessions_info::MultipleSessionsInfo,
+    term::Intercept,
+    parameter_name::Symbol,
+    kept=nothing,
+)
+    return (; names=[term.name], columns=[ones(n_sessions(sessions_info))])
+end
+function build_term_columns(
+    sessions_info::MultipleSessionsInfo,
+    term::ContinuousPredictor,
+    parameter_name::Symbol,
+    kept=nothing,
+)
+    values = read_predictor_values(sessions_info, term, parameter_name)
+    return (; names=[term.name], columns=[values])
+end
+function build_term_columns(
+    sessions_info::MultipleSessionsInfo,
+    term::CategoricalPredictor,
+    parameter_name::Symbol,
+    kept=nothing,
+)
+    return build_contrast_columns(sessions_info, term, parameter_name, kept)
+end
+
+"""
+    read_predictor_values(sessions_info, predictor, parameter_name)
+
+Return the value of the column of `predictor`, a [`ContinuousPredictor`](@ref), in every
+session, as a vector of `Float64`, for the regression of the parameter `parameter_name`,
+after the values went through the predictor's preprocessing, with
+[`preprocess_column`](@ref). A value that isn't a number is an error. Used by
+[`build_term_columns`](@ref).
+"""
+function read_predictor_values(
+    sessions_info::MultipleSessionsInfo,
+    predictor::ContinuousPredictor,
+    parameter_name::Symbol,
+)
+    column = predictor.column
+    values = preprocess_column(
+        predictor,
+        read_one_value_of_each_session(
+            sessions_info,
+            column,
+            "HierarchicalRegressionParameters predicts $parameter_name from",
+        ),
+        parameter_name,
+    )
+    for value in values
+        if !(value isa Real)
+            throw(
+                ArgumentError(
+                    "HierarchicalRegressionParameters predicts $parameter_name from the column $column as a continuous predictor, but it has the value $(repr(value))$(describe_preprocessed(predictor)), which isn't a number. Give it as a CategoricalPredictor instead.",
+                ),
+            )
+        end
+    end
+    return Float64[value for value in values]
+end
+
+"""
+    preprocess_column(predictor, column, parameter_name)
+
+Return what the preprocessing of `predictor`, a [`ContinuousPredictor`](@ref) or a
+[`CategoricalPredictor`](@ref) in the regression of the parameter `parameter_name`, makes of
+`column`, a vector with its value or its level in every session. It is an error when the
+function doesn't return a vector with an element for each session. Used by
+[`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
+"""
+function preprocess_column(
+    predictor::Union{ContinuousPredictor,CategoricalPredictor},
+    column::AbstractVector,
+    parameter_name::Symbol,
+)
+    preprocessed = predictor.preprocessing(column)
+    if !(preprocessed isa AbstractVector) || length(preprocessed) != length(column)
+        throw(
+            ArgumentError(
+                "The preprocessing of the predictor $(predictor.name) of $parameter_name takes a vector with the value of each of the $(length(column)) sessions and must return a vector with one for each of them, but it returned $(summary(preprocessed)).",
+            ),
+        )
+    end
+    return preprocessed
+end
+
+"""
+    describe_preprocessed(predictor)
+
+Return `" after its preprocessing"` for a predictor with a preprocessing of its own, and an
+empty string for one without, for the errors about the values of its column. Used by
+[`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
+"""
+function describe_preprocessed(predictor::Union{ContinuousPredictor,CategoricalPredictor})
+    return predictor.preprocessing === identity ? "" : " after its preprocessing"
+end
+
+"""
+    build_contrast_columns(sessions_info, predictor, parameter_name, kept=nothing)
+
+Return the coefficients of `predictor`, a [`CategoricalPredictor`](@ref) in the regression
+of the parameter `parameter_name`, in a `NamedTuple` with `names`, `columns`,
+`reference_level` and `levels`: for each level other than the reference level, or for every
+level with the coding `:full_dummy`, in the order of their first session, the name of its
+coefficient and a vector with 1 for the sessions of that level and 0 for the others, and
+every level in that order. The levels are the
+values of a single column, whose coefficients are named after the predictor and the level,
+as in `diagnosis_clinical`, or the `NamedTuple`s of the values of several, whose
+coefficients are named by the symbol name of the level alone, as in
+`diagnosis_clinical__site_2`, after they went through the predictor's preprocessing, with
+[`preprocess_column`](@ref). With the coding `:effects`, the sessions of the reference
+level have -1 in every column. The reference level is the predictor's, or the level of the
+first session, and `nothing` with the coding `:full_dummy`. With one level only, it warns
+that the predictor has no coefficient, or with the coding `:full_dummy` one that can't be
+told apart from an intercept. It is an error when the reference level isn't one of the
+levels.
+
+For the sessions of another table than the model was made with, `kept` has the `levels` and
+the `reference_level` that the predictor has for the sessions of that table. They are kept,
+so that the coefficients are those of the fit: the sessions can have fewer levels, also one
+only, in any order, and a level that isn't among them is an error. Used by
+[`build_term_columns`](@ref).
+"""
+function build_contrast_columns(
+    sessions_info::MultipleSessionsInfo,
+    predictor::CategoricalPredictor,
+    parameter_name::Symbol,
+    kept=nothing,
+)
+    columns = predictor.columns
+    level_of_each_session = preprocess_column(
+        predictor,
+        read_level_of_each_session(
+            sessions_info,
+            columns,
+            "HierarchicalRegressionParameters predicts $parameter_name from",
+        ),
+        parameter_name,
+    )
+
+    #The levels and the reference level of the fit are kept for the sessions of another table, which must have no level beside them
+    if kept !== nothing
+        check_levels_are_of_fit(
+            level_of_each_session, kept.levels, predictor, parameter_name
+        )
+        return contrast_columns_of_levels(
+            predictor, level_of_each_session, kept.levels, kept.reference_level
+        )
+    end
+
+    #The levels are the values of the columns, in the order of their first session
+    levels = unique(level_of_each_session)
+
+    #With one level there is no difference between levels to estimate. The sessions can still be fitted, so it is a warning that says what the predictor then is
+    if length(levels) < 2
+        consequence = if predictor.coding === :full_dummy
+            "its one coefficient is the same in every session, and can't be told apart from an intercept if the regression has one"
+        else
+            "there is no difference between levels to estimate, and the predictor has no coefficient"
+        end
+        @warn "HierarchicalRegressionParameters predicts $parameter_name from $(describe_columns(columns)) as a categorical predictor, but every session has the value $(repr(only(levels)))$(describe_preprocessed(predictor)), so $consequence."
+    end
+
+    #Every level has a coefficient with the coding full_dummy, and otherwise every level but the reference level, which is the one that is given or the level of the first session
+    reference_level = if predictor.coding === :full_dummy
+        nothing
+    elseif predictor.reference_level === nothing
+        first(levels)
+    else
+        predictor.reference_level
+    end
+
+    #A reference level that no session has can't be what the other levels are compared with, as when a model is fitted to a part of the data without it. The level of the first session is the reference level then, with a warning, since a misspelled level comes here too
+    if reference_level !== nothing && !any(isequal(reference_level), levels)
+        @warn "The reference level of the categorical predictor $(predictor.name) of $parameter_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns))$(describe_preprocessed(predictor)). Its values are $levels. The level of the first session, $(repr(first(levels))), is the reference level instead, so the coefficients of the other levels are their differences from it."
+        reference_level = first(levels)
+    end
+    return contrast_columns_of_levels(
+        predictor, level_of_each_session, levels, reference_level
+    )
+end
+
+"""
+    check_levels_are_of_fit(level_of_each_session, levels_of_fit, predictor, parameter_name)
+
+Throw an `ArgumentError` if a level in `level_of_each_session`, the level of every session
+of another table than the model was made with for `predictor`, a
+[`CategoricalPredictor`](@ref) in the regression of the parameter `parameter_name`, isn't
+among `levels_of_fit`, the levels that the predictor has in the model. Used by
+[`build_contrast_columns`](@ref).
+"""
+function check_levels_are_of_fit(
+    level_of_each_session::AbstractVector,
+    levels_of_fit::AbstractVector,
+    predictor::CategoricalPredictor,
+    parameter_name::Symbol,
+)
+    for level in level_of_each_session
+        any(isequal(level), levels_of_fit) && continue
+        throw(
+            ArgumentError(
+                "The table has the value $(repr(level)) in $(describe_columns(predictor.columns))$(describe_preprocessed(predictor)), which isn't a level of the categorical predictor $(predictor.name) of $parameter_name in the model. Its levels are $levels_of_fit, those of the table that the model was made with, and each has the coefficient that was estimated for it, so a session of another level has none.",
+            ),
+        )
+    end
+    return nothing
+end
+
+"""
+    contrast_columns_of_levels(predictor, level_of_each_session, levels, reference_level)
+
+Return the coefficients of `predictor`, a [`CategoricalPredictor`](@ref), for sessions with
+the levels in `level_of_each_session`, as [`build_contrast_columns`](@ref) returns them:
+for each of `levels` other than `reference_level`, or for every one when it is `nothing`,
+the name of its coefficient and its column, with `reference_level` and `levels`. Used by
+[`build_contrast_columns`](@ref).
+"""
+function contrast_columns_of_levels(
+    predictor::CategoricalPredictor,
+    level_of_each_session::AbstractVector,
+    levels::AbstractVector,
+    reference_level,
+)
+    columns = predictor.columns
+    levels_with_coefficients = if reference_level === nothing
+        levels
+    else
+        filter(!isequal(reference_level), levels)
+    end
+
+    #Each of these levels has a column with 1 for its sessions, and with -1 for the sessions of the reference level with effects coding, so that the coefficients sum to zero
+    value_of_reference_level = predictor.coding === :effects ? -1.0 : 0.0
+    contrast_columns = map(levels_with_coefficients) do level
+        return map(level_of_each_session) do level_of_session
+            if isequal(level_of_session, level)
+                1.0
+            elseif reference_level !== nothing && isequal(level_of_session, reference_level)
+                value_of_reference_level
+            else
+                0.0
+            end
+        end
+    end
+
+    #A level of one column is named after the predictor and its value, and a level of several columns by its symbol name, which has the names of the columns
+    names = map(levels_with_coefficients) do level
+        if length(columns) == 1
+            return Symbol(predictor.name, "_", session_id_to_symbol(level))
+        else
+            return session_id_to_symbol(level)
+        end
+    end
+    return (; names, columns=contrast_columns, reference_level, levels)
+end
+
+"""
+    build_interaction_columns(sessions_info, interaction, columns_of_predictors,
+                              parameter_name, description, kept=nothing)
+
+Return the coefficients of `interaction`, an [`Interaction`](@ref) of `description`, such as
+`"the regression of learning_rate"`, as [`build_term_columns`](@ref) returns those of a
+predictor: one for each combination of one coefficient of each of its predictors, named
+after the coefficients it multiplies joined by `_by_`, with the product of their columns.
+The coefficients of each predictor come from [`columns_of_interaction_predictor`](@ref). The
+combinations are in the order of the coefficients of the first predictor, then of the
+second, and so on. The reference levels of the categorical predictors that the interaction
+was given themselves are returned as `reference_levels`, and their levels as
+`levels_of_predictors`, under their names. A column that is zero in every session is an
+error, since no session informs its coefficient. For the sessions of another table than the
+model was made with, `kept` has the levels and the reference levels that those predictors
+keep, from [`levels_of_fit_of_term`](@ref), and a column that is zero in every session is
+fine, since its coefficient was estimated from the sessions of the fit. Used by
+[`build_coefficients`](@ref).
+"""
+function build_interaction_columns(
+    sessions_info::MultipleSessionsInfo,
+    interaction::Interaction,
+    columns_of_predictors::AbstractDict,
+    parameter_name::Symbol,
+    description::String,
+    kept=nothing,
+)
+    columns_of_each_predictor = map(
+        predictor -> columns_of_interaction_predictor(
+            sessions_info, predictor, columns_of_predictors, parameter_name, kept
+        ),
+        interaction.predictors,
+    )
+
+    #One coefficient for each combination of one coefficient of each predictor, with the coefficients of the first predictor changing slowest
+    ranges_of_coefficients = map(
+        columns -> eachindex(columns.names), columns_of_each_predictor
+    )
+    names = Symbol[]
+    columns = Vector{Float64}[]
+    for reversed_indices in Iterators.product(reverse(ranges_of_coefficients)...)
+        indices = reverse(reversed_indices)
+        name = Symbol(
+            join(
+                map(
+                    (columns, index) -> columns.names[index],
+                    columns_of_each_predictor,
+                    indices,
+                ),
+                "_by_",
+            ),
+        )
+        column = reduce(
+            .*,
+            map(
+                (columns, index) -> columns.columns[index],
+                columns_of_each_predictor,
+                indices,
+            ),
+        )
+
+        #A coefficient whose column is zero in every session can't be estimated
+        if kept === nothing && all(iszero, column)
+            throw(
+                ArgumentError(
+                    "The coefficient $name of the interaction $(interaction.name) of $description is multiplied by zero in every session, such as when no session has that combination of levels, so it can't be estimated.",
+                ),
+            )
+        end
+        push!(names, name)
+        push!(columns, column)
+    end
+
+    #The reference levels and the levels of the categorical predictors that the interaction was given themselves, which aren't terms
+    reference_levels = Pair{Symbol,Any}[]
+    levels_of_predictors = Pair{Symbol,Any}[]
+    for (predictor, columns_of_predictor) in
+        zip(interaction.predictors, columns_of_each_predictor)
+        predictor isa CategoricalPredictor || continue
+        push!(reference_levels, predictor.name => columns_of_predictor.reference_level)
+        push!(levels_of_predictors, predictor.name => columns_of_predictor.levels)
+    end
+    return (;
+        names,
+        columns,
+        reference_levels=(; reference_levels...),
+        levels_of_predictors=(; levels_of_predictors...),
+    )
+end
+
+"""
+    columns_of_interaction_predictor(sessions_info, predictor, columns_of_predictors,
+                                     parameter_name, kept=nothing)
+
+Return the coefficients of `predictor`, a predictor of an [`Interaction`](@ref), as
+[`build_term_columns`](@ref) returns them: those in `columns_of_predictors` under its name
+for a predictor given by its name, which is a term of its own, and those that
+`build_term_columns` builds for a predictor that the interaction was given itself, which
+keeps its levels and its reference level in `kept`, those of the interaction's own
+predictors from [`levels_of_fit_of_term`](@ref), for the sessions of another table than the
+model was made with. Used by [`build_interaction_columns`](@ref).
+"""
+function columns_of_interaction_predictor(
+    sessions_info::MultipleSessionsInfo,
+    name::Symbol,
+    columns_of_predictors::AbstractDict,
+    parameter_name::Symbol,
+    kept=nothing,
+)
+    return columns_of_predictors[name]
+end
+function columns_of_interaction_predictor(
+    sessions_info::MultipleSessionsInfo,
+    predictor::Union{ContinuousPredictor,CategoricalPredictor},
+    columns_of_predictors::AbstractDict,
+    parameter_name::Symbol,
+    kept=nothing,
+)
+    return build_term_columns(
+        sessions_info,
+        predictor,
+        parameter_name,
+        levels_of_fit_of_term(kept, predictor.name, predictor),
+    )
+end

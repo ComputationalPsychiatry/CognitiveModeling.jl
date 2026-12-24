@@ -40,11 +40,8 @@ Pages = [
 
 ## Regressions
 
-```@autodocs
-Modules = [CognitiveModeling]
-Private = false
-Pages = ["inference/parameter_models/hierarchical_regression_parameters.jl"]
-```
+[`HierarchicalRegressionParameters`](@ref), and what its regressions are written with, are on
+the page [Regression parameter models](regressions.md).
 
 ## Functions that a parameter model can implement
 

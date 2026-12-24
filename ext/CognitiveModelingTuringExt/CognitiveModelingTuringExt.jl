@@ -161,7 +161,11 @@ include("parameter_models/sessionwise_fixed_parameters.jl")
 include("parameter_models/identical_parameters.jl")
 include("parameter_models/independent_parameters.jl")
 include("parameter_models/hierarchical_grouped_parameters.jl")
-include("parameter_models/hierarchical_regression_parameters.jl")
+include("parameter_models/regressions/hierarchical_regression_parameters.jl")
+include("parameter_models/regressions/regression.jl")
+include("parameter_models/regressions/transformations.jl")
+include("parameter_models/regressions/effects.jl")
+include("parameter_models/regressions/correlated_varying_effects.jl")
 include("parameter_models/composite_parameters.jl")
 
 #Reading the trajectories and the parameters of fitted sessions from a chain, simulating the sessions again, and taking their data out of them and putting it back
