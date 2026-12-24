@@ -260,15 +260,8 @@ Turing.@model function turing_run_all_timesteps(
     #A session whose parameters turned invalid on the first timestep gives them a log density of -Inf, keeps nothing of the timestep, scores nothing and ends
     if !parameters_are_valid(timestep_values.parameters_valid)
         Turing.@addlogprob! -Inf
-        map_saved(vector -> resize!(vector, 0), storage)
-        return saved_trajectories(
-            storage,
-            timestep_sizes_until(session_info.saved_timestep_sizes, 0),
-            initial_saved,
-            false,
-            0,
-            nothing,
-            submodel_states,
+        return trajectories_of_timesteps_that_ran(
+            session_info, storage, initial_saved, 0, false, submodel_states
         )
     end
 
@@ -296,21 +289,18 @@ Turing.@model function turing_run_all_timesteps(
         )
             if data_continues_after(session_info, t - 1)
                 Turing.@addlogprob! -Inf
-                map_saved(vector -> resize!(vector, t - 1), storage)
-                return saved_trajectories(
+                return trajectories_of_timesteps_that_ran(
+                    session_info,
                     storage,
-                    timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
                     initial_saved,
-                    session_parameters_valid(timestep_values.parameters_valid, false),
                     t - 1,
-                    nothing,
+                    session_parameters_valid(timestep_values.parameters_valid, false),
                     submodel_states,
                 )
             end
-            n_timesteps_that_ran = t - 1
 
-            #Keep only the timesteps that ran, shortening the vectors in place. The function uses t and not n_timesteps_that_ran, since a variable that is assigned in two places is boxed when a function uses it: its type is then unknown, and the session slower
-            map_saved(vector -> resize!(vector, t - 1), storage)
+            #Only the timesteps that ran are kept, when the trajectories are returned after the loop
+            n_timesteps_that_ran = t - 1
             break
         end
 
@@ -331,14 +321,12 @@ Turing.@model function turing_run_all_timesteps(
         #A session whose parameters turned invalid on this timestep gives them a log density of -Inf, keeps nothing of the timestep, scores nothing and ends before it
         if !parameters_are_valid(next_timestep_values.parameters_valid)
             Turing.@addlogprob! -Inf
-            map_saved(vector -> resize!(vector, t - 1), storage)
-            return saved_trajectories(
+            return trajectories_of_timesteps_that_ran(
+                session_info,
                 storage,
-                timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
                 initial_saved,
-                session_parameters_valid(next_timestep_values.parameters_valid, true),
                 t - 1,
-                nothing,
+                session_parameters_valid(next_timestep_values.parameters_valid, true),
                 submodel_states,
             )
         end
@@ -364,11 +352,47 @@ Turing.@model function turing_run_all_timesteps(
         )
     end
 
+    return trajectories_of_timesteps_that_ran(
+        session_info,
+        storage,
+        initial_saved,
+        n_timesteps_that_ran,
+        session_parameters_valid(timestep_values.parameters_valid, true),
+        submodel_states,
+    )
+end
+
+#A function of its own for every place where a session ends, which shortens the vectors outside the model: a function inside the model which used the number of timesteps that ran, a variable that is assigned in two places, would have it boxed
+"""
+    trajectories_of_timesteps_that_ran(session_info, storage, initial_saved,
+                                       n_timesteps_that_ran, parameters_valid,
+                                       submodel_states)
+
+Return the [`SessionTrajectories`](@ref) of a fitted session which kept
+`n_timesteps_that_ran` timesteps: what is in `storage`, shortened in place to those
+timesteps, with the sizes of the saved timesteps up to there, what was saved from before the
+first timestep, `initial_saved`, whether the parameters stayed valid, `parameters_valid`,
+and which states hold the states of submodels, `submodel_states`. Used by
+[`turing_run_all_timesteps`](@ref), wherever a session ends.
+"""
+function trajectories_of_timesteps_that_ran(
+    session_info,
+    storage,
+    initial_saved,
+    n_timesteps_that_ran,
+    parameters_valid,
+    submodel_states,
+)
+
+    #Keep only the timesteps that ran, shortening the vectors in place
+    map_saved(vector -> resize!(vector, n_timesteps_that_ran), storage)
+
+    #A fitted session keeps no values of its last timestep to continue from
     return saved_trajectories(
         storage,
         timestep_sizes_until(session_info.saved_timestep_sizes, n_timesteps_that_ran),
         initial_saved,
-        session_parameters_valid(timestep_values.parameters_valid, true),
+        parameters_valid,
         n_timesteps_that_ran,
         nothing,
         submodel_states,
