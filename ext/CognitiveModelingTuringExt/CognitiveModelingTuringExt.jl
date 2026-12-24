@@ -53,7 +53,8 @@ using CognitiveModeling:
     part_names,
     build_family_distribution,
     places_of_regressions,
-    collect_values
+    collect_values,
+    Regression
 using CognitiveModeling:
     initialize_output_distributions_for_conditioning,
     store_output_distributions_for_conditioning,

@@ -2,6 +2,7 @@
 #own, functions of one's own that the parameter model keeps, the data, and the full model made from them. A process
 #that reads a fit needs the definitions that the process which saved it had, and the same packages loaded
 using CognitiveModeling
+using CognitiveModeling: Regression
 using Random: Xoshiro
 using Serialization: serialize, deserialize
 using JLD2: jldsave, load
@@ -57,12 +58,12 @@ function model_of_saved_fit()
         who_starts=EnvironmentStarts(),
     )
     parameters_model = HierarchicalRegressionParameters((;
-        learning_rate=ParameterRegression(
+        learning_rate=Regression(
             Intercept(Normal(0, 1)),
             ContinuousPredictor(:age, Normal(0, 1));
             transformation=logistic,
         ),
-        inverse_temperature=ParameterRegression(
+        inverse_temperature=Regression(
             Intercept(Normal(1, 0.5)); transformation=outcome -> exp(outcome)
         ),
     ))

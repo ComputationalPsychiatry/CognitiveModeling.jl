@@ -117,7 +117,6 @@ export AbstractParametersModel,
     HierarchicalGroupedParameters,
     HierarchicalParameter,
     HierarchicalRegressionParameters,
-    ParameterRegression,
     CombinedRegressions,
     DistributionFamily,
     RegressionOutcome,
@@ -163,5 +162,7 @@ public DataColumn
 public parameter_names, estimates_parameters, prepare_parameters_model, prepare_full_model
 public PreparedFullModel
 public prepare_downstream_model, trajectories_to_save
+#The regression of one parameter, whose name other packages may well have too, so it is brought in by name
+public Regression
 
 end

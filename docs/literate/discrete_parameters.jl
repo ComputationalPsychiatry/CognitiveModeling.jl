@@ -9,6 +9,7 @@
 # parameter is fitted.
 
 using CognitiveModeling
+using CognitiveModeling: Regression
 using LogExpFunctions: logistic, softmax
 using Random: Xoshiro
 using Turing
@@ -136,15 +137,15 @@ chain = sample(Xoshiro(1), model, sampler, 20; nadapts=10, discard_initial=10)
 
 # ## A regression on a discrete parameter
 #
-# A [`ParameterRegression`](@ref) gives a number for each session, which a discrete
-# parameter can't be. With a [`DistributionFamily`](@ref) as its `transformation`, the value
-# of each session is sampled from a distribution instead, as a variable of its own, and the
-# regression gives a parameter of that distribution. Here it gives the log odds that a
-# session uses its rewards, which rise or fall with age:
+# A [`Regression`](@ref CognitiveModeling.Regression) gives a number for each session,
+# which a discrete parameter can't be. With a [`DistributionFamily`](@ref) as its
+# `transformation`, the value of each session is sampled from a distribution instead, as a
+# variable of its own, and the regression gives a parameter of that distribution. Here it
+# gives the log odds that a session uses its rewards, which rise or fall with age:
 
 parameters_model = HierarchicalRegressionParameters((;
-    learning_rate=ParameterRegression(Intercept(Normal(0, 1)); transformation=logistic),
-    uses_rewards=ParameterRegression(
+    learning_rate=Regression(Intercept(Normal(0, 1)); transformation=logistic),
+    uses_rewards=Regression(
         Intercept(Normal(0, 1)),
         ContinuousPredictor(:age, Normal(0, 0.5));
         transformation=DistributionFamily(BernoulliLogit),
@@ -180,7 +181,7 @@ chain = sample(Xoshiro(1), model, sampler, 20; nadapts=10, discard_initial=10)
 # [`RegressionOutcome`](@ref) for the one that the regression gives and a prior for each of
 # the others. The regression has no intercept, since the cutpoints take its place:
 
-planning_steps = ParameterRegression(
+planning_steps = Regression(
     ContinuousPredictor(:age, Normal(0, 1));
     transformation=DistributionFamily(
         OrderedLogistic,
@@ -195,7 +196,7 @@ planning_steps = ParameterRegression(
 # outcome first, such as with `exp` for a count without an upper bound, whose expected value
 # must be positive:
 
-memory_span = ParameterRegression(
+memory_span = Regression(
     Intercept(Normal(0, 1)),
     ContinuousPredictor(:age, Normal(0, 1));
     transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
@@ -212,12 +213,7 @@ memory_span = ParameterRegression(
 # together. The first category has an outcome of 0:
 
 strategy = CombinedRegressions(
-    fill(
-        ParameterRegression(
-            Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 1))
-        ),
-        2,
-    );
+    fill(Regression(Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 1))), 2);
     transformation=DistributionFamily(outcomes -> Categorical(softmax([0.0; outcomes]))),
 );
 

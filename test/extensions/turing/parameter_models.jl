@@ -477,7 +477,7 @@ end
     #The deviations of the varying effects are independent here; their correlations are tested below
     regression = HierarchicalRegressionParameters(
         (;
-            learning_rate=ParameterRegression(
+            learning_rate=Regression(
                 Intercept(Normal(0, 1)),
                 ContinuousPredictor(:age, Normal(0, 0.5)),
                 CategoricalPredictor(:group, Normal(0, 2)),
@@ -490,9 +490,7 @@ end
                 VaryingEffects(:id, Intercept(Exponential(0.5)); name=:session);
                 transformation=to_unit_interval,
             ),
-            inverse_temperature=ParameterRegression(
-                Intercept(Normal(0, 1)); transformation=exp
-            ),
+            inverse_temperature=Regression(Intercept(Normal(0, 1)); transformation=exp),
         );
         default_priors=DefaultRegressionPriors(; correlation=nothing),
     )
@@ -545,7 +543,7 @@ end
 
     @testset "Centered varying effects are sampled as deviation, and grouped ones have a standard deviation for each group, under the group's name" begin
         centered_and_grouped = HierarchicalRegressionParameters((;
-            learning_rate=ParameterRegression(
+            learning_rate=Regression(
                 VaryingEffects(:participant, Intercept(Exponential(1)); centered=true),
                 VaryingEffects(
                     :id, Intercept(Exponential(0.5)); group_by=:group, name=:session
@@ -570,7 +568,7 @@ end
               sum(logpdf.(Normal(), [0.1, 0.2, -0.3]))
         #Centered and grouped, each deviation is sampled with the standard deviation of its group
         both = HierarchicalRegressionParameters((;
-            learning_rate=ParameterRegression(
+            learning_rate=Regression(
                 VaryingEffects(
                     :id,
                     Intercept(Exponential(0.5));
@@ -598,7 +596,7 @@ end
         for centered in (false, true)
             as_regression = prepared_turing_model(
                 HierarchicalRegressionParameters((;
-                    learning_rate=ParameterRegression(
+                    learning_rate=Regression(
                         Intercept(GROUP_PRIORS.mean),
                         VaryingEffects(
                             :id, Intercept(GROUP_PRIORS.sd); centered, name=:session
@@ -646,7 +644,7 @@ end
     @testset "With a coefficient for every level of a categorical predictor and no intercept, the coefficient of each level is its value" begin
         every_level = prepared_turing_model(
             HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     CategoricalPredictor(:group, Normal(0, 1); coding=:full_dummy);
                     transformation=to_unit_interval,
                 ),
@@ -666,7 +664,7 @@ end
         composite = CompositeParameters(
             FixedParameters((; inverse_temperature=2.0));
             learning=HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.5))
                 ),
             )),
@@ -720,7 +718,7 @@ end
             TuringBackend(),
             sessions_info,
             HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(Normal(0, 1)); transformation=to_unit_interval
                 ),
             ));
@@ -744,7 +742,7 @@ end
             (
                 FixedParameters((; learning_rate=0.3)),
                 HierarchicalRegressionParameters((;
-                    environment__mean_reward=ParameterRegression(
+                    environment__mean_reward=Regression(
                         Intercept(Normal(0, 1)), CategoricalPredictor(:group, Normal(0, 2))
                     ),
                 )),
@@ -762,25 +760,25 @@ end
     @testset "With a DistributionFamily, the value of every session is sampled from its distribution, as name.sessions" begin
         with_families = HierarchicalRegressionParameters((;
             #A distribution whose only parameter is the outcome of the regression
-            uses_rewards=ParameterRegression(
+            uses_rewards=Regression(
                 Intercept(Normal(0, 1)),
                 ContinuousPredictor(:age, Normal(0, 0.05));
                 transformation=DistributionFamily(BernoulliLogit),
             ),
             #One whose only parameter is a function of the outcome
-            planning_steps=ParameterRegression(
+            planning_steps=Regression(
                 Intercept(Normal(0, 1));
                 transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
             ),
             #A distribution with another parameter after the one that the regression gives
-            inverse_temperature=ParameterRegression(
+            inverse_temperature=Regression(
                 Intercept(Normal(0, 1));
                 transformation=DistributionFamily(
                     LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
                 ),
             ),
             #A distribution with another parameter before the one that the regression gives, which is a function of the outcome
-            bias=ParameterRegression(
+            bias=Regression(
                 Intercept(Normal(0, 1));
                 transformation=DistributionFamily(
                     (mean, log_sd) -> Normal(mean, exp(log_sd)),
@@ -830,7 +828,7 @@ end
 
     @testset "The other parameters of a DistributionFamily can be of any kind, such as the cutpoints between ordered levels" begin
         ordered_levels = HierarchicalRegressionParameters((;
-            planning_steps=ParameterRegression(
+            planning_steps=Regression(
                 ContinuousPredictor(:age, Normal(0, 0.05));
                 transformation=DistributionFamily(
                     OrderedLogistic,
@@ -865,13 +863,13 @@ end
     @testset "A RegressionSubmodel gives the values of the sessions from the outcomes of them all, with its variables under submodel" begin
         with_submodels = HierarchicalRegressionParameters((;
             #One that samples variables of its own
-            learning_rate=ParameterRegression(
+            learning_rate=Regression(
                 Intercept(Normal(0, 1)),
                 ContinuousPredictor(:age, Normal(0, 0.05));
                 transformation=RegressionSubmodel(normal_around_outcomes),
             ),
             #One that samples nothing, whose value of a session depends on the outcomes of the others
-            bias=ParameterRegression(
+            bias=Regression(
                 Intercept(Normal(0, 1)),
                 ContinuousPredictor(:age, Normal(0, 0.05));
                 transformation=RegressionSubmodel(difference_from_mean),
@@ -906,9 +904,7 @@ end
                 TuringBackend(),
                 sessions_info,
                 HierarchicalRegressionParameters((;
-                    learning_rate=ParameterRegression(
-                        Intercept(Normal(0, 1)); transformation
-                    )
+                    learning_rate=Regression(Intercept(Normal(0, 1)); transformation)
                 ));
                 fixed_parameters=(; inverse_temperature=2.0),
             ),
@@ -936,10 +932,8 @@ end
         discrete_sessions = sessions_for_test(
             LearnsOrNot(), REGRESSION_FULL_TABLE; impute_missing_actions=false
         )
-        learning_rate = ParameterRegression(
-            Intercept(Normal(0, 1)); transformation=to_unit_interval
-        )
-        uses_rewards = ParameterRegression(
+        learning_rate = Regression(Intercept(Normal(0, 1)); transformation=to_unit_interval)
+        uses_rewards = Regression(
             Intercept(Normal(0, 1)),
             ContinuousPredictor(:age, Normal(0, 0.05));
             transformation=DistributionFamily(BernoulliLogit),
@@ -1003,7 +997,7 @@ end
             discrete_sessions,
             HierarchicalRegressionParameters((;
                 learning_rate,
-                uses_rewards=ParameterRegression(
+                uses_rewards=Regression(
                     Intercept(Normal(0, 1)); transformation=to_unit_interval
                 ),
             )),
@@ -1027,10 +1021,8 @@ end
             TuringBackend(),
             bounded_sessions,
             HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(Intercept(Normal(0, 1))),
-                inverse_temperature=ParameterRegression(
-                    Intercept(Normal(0, 1)); transformation=exp
-                ),
+                learning_rate=Regression(Intercept(Normal(0, 1))),
+                inverse_temperature=Regression(Intercept(Normal(0, 1)); transformation=exp),
             )),
         )
         given_intercept(intercept) = Dict(
@@ -1052,7 +1044,7 @@ end
 function regressions_of_participants(; group_by=nothing, keywords...)
     return HierarchicalRegressionParameters(
         (;
-            learning_rate=ParameterRegression(
+            learning_rate=Regression(
                 Intercept(Normal(0, 1)),
                 VaryingEffects(
                     :participant,
@@ -1062,7 +1054,7 @@ function regressions_of_participants(; group_by=nothing, keywords...)
                 );
                 transformation=to_unit_interval,
             ),
-            inverse_temperature=ParameterRegression(
+            inverse_temperature=Regression(
                 Intercept(Normal(0, 1)),
                 VaryingEffects(:participant, Intercept(Exponential(0.5)); group_by);
                 transformation=exp,
@@ -1256,12 +1248,12 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
             with_environment,
             HierarchicalRegressionParameters(
                 (;
-                    learning_rate=ParameterRegression(
+                    learning_rate=Regression(
                         Intercept(Normal(0, 1)),
                         VaryingEffects(:participant, Intercept(Exponential(1)));
                         transformation=to_unit_interval,
                     ),
-                    environment__mean_reward=ParameterRegression(
+                    environment__mean_reward=Regression(
                         Intercept(Normal(0, 1)),
                         VaryingEffects(:participant, Intercept(Exponential(0.5))),
                     ),
@@ -1366,7 +1358,7 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         #The participants' intercept and slope of the learning rate, and the sessions' intercepts of the two parameters
         regressions(; keywords...) = HierarchicalRegressionParameters(
             (;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(Normal(0, 1)),
                     VaryingEffects(
                         :participant,
@@ -1376,7 +1368,7 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
                     VaryingEffects(:id, Intercept(Exponential(0.5)); name=:session);
                     transformation=to_unit_interval,
                 ),
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     Intercept(Normal(0, 1)),
                     VaryingEffects(:id, Intercept(Exponential(0.5)); name=:session);
                     transformation=exp,
@@ -1442,10 +1434,8 @@ end
         impute_missing_actions=false,
     )
     #Two regressions of their own, whose outcomes for S1, S2 and S3, which are of age 20, 30 and 40, are those below at the coefficients given with them
-    of_age = ParameterRegression(
-        Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.05))
-    )
-    of_intercept = ParameterRegression(Intercept(Normal(0, 2)); transformation=exp)
+    of_age = Regression(Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 0.05)))
+    of_intercept = Regression(Intercept(Normal(0, 2)); transformation=exp)
     coefficients_of_age = (; intercept=0.5, age=-0.01)
     coefficients_of_intercept = (; intercept=0.2)
     values_of_age = 0.5 .- 0.01 .* [20, 30, 40]
@@ -1586,14 +1576,14 @@ end
 
     @testset "A regression in an array or a Tuple has its variables, also those of its own transformation, under regressions and its index, apart from those of the combination" begin
         #A regression whose values are sampled around its outcomes, and one with a submodel, in a combination with a distribution of its own
-        with_noise = ParameterRegression(
+        with_noise = Regression(
             Intercept(Normal(0, 1)),
             ContinuousPredictor(:age, Normal(0, 0.05));
             transformation=DistributionFamily(
                 Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
             ),
         )
-        with_submodel = ParameterRegression(
+        with_submodel = Regression(
             Intercept(Normal(0, 2));
             transformation=RegressionSubmodel(normal_around_outcomes),
         )
@@ -1714,7 +1704,7 @@ end
     end
 
     @testset "Varying effects of one name are correlated across the regressions of a combination and of other parameters" begin
-        with_participant(sd_prior) = ParameterRegression(
+        with_participant(sd_prior) = Regression(
             Intercept(Normal(0, 1)), VaryingEffects(:participant, Intercept(sd_prior))
         )
         combined = HierarchicalRegressionParameters(
@@ -1827,7 +1817,7 @@ end
     @testset "The sessions have the values, which aren't sampled, and the log density of the values under the distribution of each session is added" begin
         function inverse_temperature_with(data; missing_data_values=(missing,))
             return HierarchicalRegressionParameters((;
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     terms...;
                     transformation=DistributionFamily(
                         LogNormal,
@@ -1919,7 +1909,7 @@ end
         #Whether the second session uses its rewards isn't in the data, so it is a discrete variable
         of_uses_rewards = prepared_turing_model(
             HierarchicalRegressionParameters((;
-                uses_rewards=ParameterRegression(
+                uses_rewards=Regression(
                     terms...;
                     transformation=DistributionFamily(
                         BernoulliLogit; data=[true, missing, true]
@@ -1948,8 +1938,8 @@ end
             HierarchicalRegressionParameters((;
                 probabilities=CombinedRegressions(
                     [
-                        ParameterRegression(terms...),
-                        ParameterRegression(Intercept(Normal(0, 2)); transformation=exp),
+                        Regression(terms...),
+                        Regression(Intercept(Normal(0, 2)); transformation=exp),
                     ];
                     transformation=DistributionFamily(
                         (outcomes, concentration) -> Dirichlet(
@@ -1996,7 +1986,7 @@ end
     @testset "A discrete parameter that is conditioned on leaves only continuous variables" begin
         model = prepared_turing_model(
             HierarchicalRegressionParameters((;
-                uses_rewards=ParameterRegression(
+                uses_rewards=Regression(
                     terms...;
                     transformation=DistributionFamily(BernoulliLogit; data=:uses_rewards),
                 ),
@@ -2013,8 +2003,8 @@ end
     end
 
     @testset "The family of a combination, the family of one of its regressions, and a family of vectors are conditioned on their own values" begin
-        of_age = ParameterRegression(terms...)
-        of_intercept = ParameterRegression(Intercept(Normal(0, 2)); transformation=exp)
+        of_age = Regression(terms...)
+        of_intercept = Regression(Intercept(Normal(0, 2)); transformation=exp)
         model = prepared_turing_model(
             HierarchicalRegressionParameters((;
                 #The mean and the standard deviation of the distribution of the measured values, from a regression each
@@ -2026,7 +2016,7 @@ end
                 ),
                 #The first of two values of each session is measured, and the second is sampled
                 both=CombinedRegressions([
-                    ParameterRegression(
+                    Regression(
                         terms...;
                         transformation=DistributionFamily(
                             Normal,
@@ -2034,7 +2024,7 @@ end
                             data=:measured,
                         ),
                     ),
-                    ParameterRegression(
+                    Regression(
                         Intercept(Normal(0, 2));
                         transformation=DistributionFamily(
                             Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
@@ -2100,10 +2090,10 @@ end
             TuringBackend(),
             sessions_info,
             HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(Normal(0, 1)); transformation=to_unit_interval
                 ),
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     terms...;
                     transformation=DistributionFamily(
                         LogNormal,
@@ -2137,10 +2127,10 @@ end
             TuringBackend(),
             sessions_info,
             HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(Normal(0, 1)); transformation=to_unit_interval
                 ),
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     terms...;
                     transformation=DistributionFamily(
                         LogNormal,
@@ -2203,7 +2193,7 @@ end
     by_group(; settings...) = HierarchicalParameter(
         GROUP_PRIORS; transformation=to_unit_interval, group_by=:group, settings...
     )
-    regression_of_learning_rate = ParameterRegression(
+    regression_of_learning_rate = Regression(
         Intercept(Normal(0, 1)),
         ContinuousPredictor(:age, Normal(0, 0.5)),
         VaryingEffects(
@@ -2235,21 +2225,19 @@ end
         "HierarchicalRegressionParameters" => HierarchicalRegressionParameters(
             (;
                 learning_rate=regression_of_learning_rate,
-                inverse_temperature=ParameterRegression(
-                    Intercept(Normal(0, 1)); transformation=exp
-                ),
+                inverse_temperature=Regression(Intercept(Normal(0, 1)); transformation=exp),
             );
             default_priors=DefaultRegressionPriors(; correlation=nothing),
         ),
         "HierarchicalRegressionParameters with families" =>
             HierarchicalRegressionParameters((;
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(
                         LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
                     ),
                 ),
-                uses_rewards=ParameterRegression(
+                uses_rewards=Regression(
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(BernoulliLogit),
                 ),
@@ -2257,7 +2245,7 @@ end
         #Families with the values of the sessions as their data: one of a regression, and one of a combination
         "HierarchicalRegressionParameters with families that have data" =>
             HierarchicalRegressionParameters((;
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(
                         LogNormal,
@@ -2267,8 +2255,8 @@ end
                 ),
                 bias=CombinedRegressions(
                     (;
-                        mean=ParameterRegression(Intercept(Normal(0, 1))),
-                        sd=ParameterRegression(Intercept(Normal(0, 1)); transformation=exp),
+                        mean=Regression(Intercept(Normal(0, 1))),
+                        sd=Regression(Intercept(Normal(0, 1)); transformation=exp),
                     );
                     transformation=DistributionFamily(
                         outcomes -> Normal(outcomes.mean, outcomes.sd);
@@ -2279,7 +2267,7 @@ end
         #A family whose data has no value for one session, which is sampled in a variable of its own
         "HierarchicalRegressionParameters with a family whose data misses a value" =>
             HierarchicalRegressionParameters((;
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(
                         LogNormal,
@@ -2290,11 +2278,11 @@ end
             )),
         "HierarchicalRegressionParameters with submodels" =>
             HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(Normal(0, 1));
                     transformation=RegressionSubmodel(normal_around_outcomes),
                 ),
-                bias=ParameterRegression(
+                bias=Regression(
                     Intercept(Normal(0, 1));
                     transformation=RegressionSubmodel(difference_from_mean),
                 ),
@@ -2308,7 +2296,7 @@ end
             HierarchicalRegressionParameters(
                 (;
                     learning_rates=fill(
-                        ParameterRegression(
+                        Regression(
                             Intercept(Normal(0, 1)),
                             VaryingEffects(:participant, Intercept(Exponential(1))),
                         ),
@@ -2323,25 +2311,20 @@ end
                 (;
                     from_vector=fill(regression_of_learning_rate, 3),
                     from_tuple=CombinedRegressions(
-                        (
-                            regression_of_learning_rate,
-                            ParameterRegression(Intercept(Normal(0, 1))),
-                        );
+                        (regression_of_learning_rate, Regression(Intercept(Normal(0, 1))));
                         transformation=sum,
                     ),
                     from_named_tuple=CombinedRegressions(
                         (;
                             mean=regression_of_learning_rate,
-                            sd=ParameterRegression(
-                                Intercept(Normal(0, 1)); transformation=exp
-                            ),
+                            sd=Regression(Intercept(Normal(0, 1)); transformation=exp),
                         );
                         transformation=DistributionFamily(
                             outcomes -> Normal(outcomes.mean, outcomes.sd)
                         ),
                     ),
                     from_submodel=CombinedRegressions(
-                        fill(ParameterRegression(Intercept(Normal(0, 1))), 2);
+                        fill(Regression(Intercept(Normal(0, 1))), 2);
                         transformation=RegressionSubmodel(correlated_around_outcomes),
                     ),
                     from_matrix=CombinedRegressions(

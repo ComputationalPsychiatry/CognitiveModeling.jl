@@ -36,7 +36,7 @@ end
 Turing.jl model of a [`HierarchicalRegressionParameters`](@ref): it samples the correlated
 varying effects first, with [`turing_correlated_varying_effects`](@ref), since the
 regressions of several parameters can share them, and then gives one parameter at a time
-from `parameters`, the [`ParameterRegression`](@ref) or the [`CombinedRegressions`](@ref)
+from `parameters`, the [`Regression`](@ref) or the [`CombinedRegressions`](@ref)
 of each parameter, with [`turing_hierarchical_regression_parameters`](@ref). It returns the
 parameters in a [`ParametersModelOutput`](@ref), each as a vector with a value for each of
 `n_sessions` sessions. `designs` has the design of each regression, and
@@ -62,7 +62,7 @@ end
     parameter_regression_submodels(parameters, designs, correlated, n_sessions)
 
 Return a tuple with the submodel of each parameter in `parameters`, the
-[`ParameterRegression`](@ref) or the [`CombinedRegressions`](@ref) of each parameter of a
+[`Regression`](@ref) or the [`CombinedRegressions`](@ref) of each parameter of a
 [`HierarchicalRegressionParameters`](@ref), in their order, as
 [`submodel_of_parameter`](@ref) makes it with the design of its regression, or of each of
 its regressions, in `designs`. `correlated` has the correlated standard normal values of
@@ -86,7 +86,7 @@ end
     submodel_of_parameter(regression, design, correlated, n_sessions, Val(name))
 
 Return the submodel of the parameter `name`, which gives it to each of `n_sessions`
-sessions: for a [`ParameterRegression`](@ref),
+sessions: for a [`Regression`](@ref),
 [`turing_hierarchical_regression_parameter`](@ref) with its design `design`, with its
 variables under the parameter's name, and for a [`CombinedRegressions`](@ref),
 [`turing_combined_regressions`](@ref) with such a submodel of each of its regressions, whose
@@ -95,7 +95,7 @@ designs are in `design`, with its variables under its place among the parameters
 each name. Used by [`parameter_regression_submodels`](@ref).
 """
 function submodel_of_parameter(
-    parameter_regression::ParameterRegression, design, correlated, n_sessions, name::Val
+    parameter_regression::Regression, design, correlated, n_sessions, name::Val
 )
     return submodel_under_place(
         turing_hierarchical_regression_parameter(
@@ -257,7 +257,7 @@ end
                                              n_sessions)
 
 Turing.jl model which gives one parameter to every session, as `parameter_regression`, a
-[`ParameterRegression`](@ref), says. It samples the non-varying coefficients of the
+[`Regression`](@ref), says. It samples the non-varying coefficients of the
 intercept, the predictors and the interactions as one variable `coef`, a `NamedTuple` with
 each under its name, so that under the parameter's prefix one is named like
 `learning_rate.coef.age`, and adds up their effects with [`add_up_effects`](@ref). It
@@ -306,7 +306,7 @@ end
 
 Turing.jl model which gives the value of a parameter for every session, in a vector, from
 `outcomes`, the outcome of its regression for each session, as `transformation`, the
-transformation of its [`ParameterRegression`](@ref), says. A function is applied to each
+transformation of its [`Regression`](@ref), says. A function is applied to each
 outcome, without sampling anything. For a [`DistributionFamily`](@ref), it is
 [`turing_distribution_family`](@ref), which samples the values of the sessions, or, for a
 family with data, that model conditioned on the values of the sessions that have one, with
@@ -560,7 +560,7 @@ end
     check_transformed_outcomes(transformed_outcomes)
 
 Throw an informative error if `transformed_outcomes`, what the transformation of a
-[`ParameterRegression`](@ref) or a [`CombinedRegressions`](@ref) that is a function gave for
+[`Regression`](@ref) or a [`CombinedRegressions`](@ref) that is a function gave for
 each session, are distributions or Turing.jl models, as of a distribution that wasn't given
 in a [`DistributionFamily`](@ref), or a function made with `@model` that wasn't given in a
 [`RegressionSubmodel`](@ref). Used by [`turing_regression_transformation`](@ref).

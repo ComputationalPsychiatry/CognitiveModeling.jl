@@ -30,16 +30,14 @@ const FORMULA_PRIORS = DefaultRegressionPriors(;
 #The terms of the regression of a formula, with a default prior for every kind of term, after a HierarchicalRegressionParameters
 #gave them their default priors and settings
 function regression_terms_of(formula; keywords...)
-    parameter_regression = ParameterRegression(
-        formula; default_priors=FORMULA_PRIORS, keywords...
-    )
+    parameter_regression = Regression(formula; default_priors=FORMULA_PRIORS, keywords...)
     name = parameter_regression.name
     return HierarchicalRegressionParameters(NamedTuple{(name,)}((parameter_regression,))).parameters[name].terms
 end
 
-@testset "ParameterRegression from a formula" begin
+@testset "Regression from a formula" begin
     @testset "A formula gives the same regression as its terms, named by its left-hand side" begin
-        from_formula = ParameterRegression(
+        from_formula = Regression(
             @formula(
                 learning_rate ~
                     1 +
@@ -59,7 +57,7 @@ end
             transformation=exp,
             default_priors=FORMULA_PRIORS,
         )
-        by_hand = ParameterRegression(
+        by_hand = Regression(
             Intercept(),
             ContinuousPredictor(:age, 0.5),
             CategoricalPredictor(:diagnosis; coding=:effects, reference_level="control"),
@@ -285,7 +283,7 @@ end
         prepared = CognitiveModeling.prepare_parameters_model(
             HierarchicalRegressionParameters(
                 (;
-                    learning_rate=ParameterRegression(
+                    learning_rate=Regression(
                         @formula(
                             learning_rate ~
                                 1 +
@@ -359,9 +357,7 @@ end
         #A function that is written twice is one term, as StatsModels.jl reads it, and two terms that are named the same are an error of the regression, as for terms given by hand
         @test keys(regression_terms_of(@formula(learning_rate ~ log(age) + log(age)))) ===
             (:intercept, :log_age)
-        @test_throws ArgumentError ParameterRegression(
-            @formula(learning_rate ~ log_age + log(age))
-        )
+        @test_throws ArgumentError Regression(@formula(learning_rate ~ log_age + log(age)))
     end
 
     @testset "A function is named after what is written when its name says what it is, and is given after the formula with a name of its own otherwise" begin
@@ -398,7 +394,7 @@ end
             @formula(learning_rate ~ (1 + (age == 30) | participant))
         )
         #Such a predictor is given after the formula
-        given_after = ParameterRegression(
+        given_after = Regression(
             @formula(learning_rate ~ 1 + age),
             ContinuousPredictor(:age; name=:is_adult, preprocessing=ages -> ages .>= 18),
         )
@@ -425,12 +421,12 @@ end
             DistributionFamily(value_and_spread, (; value=RegressionOutcome(), spread=2)),
             RegressionSubmodel(identity),
         )
-            from_formula = ParameterRegression(
+            from_formula = Regression(
                 @formula(learning_rate ~ 1 + age);
                 transformation,
                 default_priors=FORMULA_PRIORS,
             )
-            @test from_formula === ParameterRegression(
+            @test from_formula === Regression(
                 Intercept(),
                 ContinuousPredictor(:age);
                 transformation,
@@ -442,7 +438,7 @@ end
     end
 
     @testset "Terms that a formula can't express are given after it" begin
-        grouped = ParameterRegression(
+        grouped = Regression(
             @formula(learning_rate ~ 1 + age),
             VaryingEffects(:participant, Intercept(); group_by=:diagnosis);
             default_priors=FORMULA_PRIORS,
@@ -452,7 +448,7 @@ end
         #So is a predictor whose column goes through a function first, and a CategoricalPredictor of a column of the formula keeps the one it has
         age_squared(ages) = ages .^ 2
         clinical_or_not(diagnoses) = diagnoses .== "clinical"
-        with_functions = ParameterRegression(
+        with_functions = Regression(
             @formula(learning_rate ~ 1 + age + diagnosis),
             ContinuousPredictor(:age; name=:age_squared, preprocessing=age_squared);
             categorical_predictors=CategoricalPredictor(
@@ -469,9 +465,7 @@ end
     end
 
     @testset "The name of the parameter is checked against the name the regression is given under" begin
-        named = ParameterRegression(
-            @formula(learning_rate ~ 1); default_priors=FORMULA_PRIORS
-        )
+        named = Regression(@formula(learning_rate ~ 1); default_priors=FORMULA_PRIORS)
         @test named.name === :learning_rate
         @test HierarchicalRegressionParameters((; learning_rate=named)) isa
             HierarchicalRegressionParameters
@@ -481,12 +475,12 @@ end
     end
 
     @testset "Names joined by + on the left-hand side are those of several parameters, which have the same regression each" begin
-        several = ParameterRegression(
+        several = Regression(
             @formula(left + middle + right ~ 1 + age);
             transformation=(; left=exp, middle=identity, right=sqrt),
             default_priors=FORMULA_PRIORS,
         )
-        @test several === ParameterRegression(
+        @test several === Regression(
             Intercept(),
             ContinuousPredictor(:age);
             transformation=(; left=exp, middle=identity, right=sqrt),
@@ -495,12 +489,11 @@ end
         )
         #Given without the names of the parameters, it gives each parameter its regression, beside regressions of one name
         parameters = HierarchicalRegressionParameters(
-            several,
-            ParameterRegression(@formula(bias ~ 0 + age); default_priors=FORMULA_PRIORS),
+            several, Regression(@formula(bias ~ 0 + age); default_priors=FORMULA_PRIORS)
         ).parameters
         @test keys(parameters) === (:left, :middle, :right, :bias)
         @test parameters.right === HierarchicalRegressionParameters((;
-            right=ParameterRegression(
+            right=Regression(
                 @formula(right ~ 1 + age);
                 transformation=sqrt,
                 default_priors=FORMULA_PRIORS,
@@ -514,7 +507,7 @@ end
             @test bias.regressions.left.transformation === exp
         end
         #Regressions in a vector have the name of the parameter that they give together
-        repeated = ParameterRegression(
+        repeated = Regression(
             @formula(expected_rewards ~ 1 + age); default_priors=FORMULA_PRIORS
         )
         @test CognitiveModeling.parameter_names(
@@ -565,10 +558,10 @@ end
             @formula(learning_rate ~ (1 | participant)); priors=(; participant=(; age=0.5))
         )
         #A left-hand side that isn't a name, constants other than 0, -1 and 1, and terms that aren't terms of a regression
-        @test_throws "The left-hand side of the formula of a ParameterRegression is the name of the parameter, as in @formula(learning_rate ~ 1 + age), or the names of several joined by +, as in @formula(left + right ~ 1 + age), but it is 0." regression_terms_of(
+        @test_throws "The left-hand side of the formula of a Regression is the name of the parameter, as in @formula(learning_rate ~ 1 + age), or the names of several joined by +, as in @formula(left + right ~ 1 + age), but it is 0." regression_terms_of(
             @formula(0 ~ age)
         )
-        @test_throws "but it is left + 1." ParameterRegression(@formula(left + 1 ~ age))
+        @test_throws "but it is left + 1." Regression(@formula(left + 1 ~ age))
         @test_throws "The sum of the formula of learning_rate has the constant 2, but a constant in a formula is 1 for an intercept, or 0 or -1 for none, as in @formula(learning_rate ~ 0 + age)." regression_terms_of(
             @formula(learning_rate ~ 2 + age)
         )

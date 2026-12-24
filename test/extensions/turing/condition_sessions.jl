@@ -427,7 +427,7 @@ end
         #The learning rate of each session by a regression on its age, and the inverse temperature with a mean for each group
         parameters_model = (
             HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(Normal(0, 1)),
                     ContinuousPredictor(:age, Normal(0, 0.5));
                     transformation=to_unit_interval,

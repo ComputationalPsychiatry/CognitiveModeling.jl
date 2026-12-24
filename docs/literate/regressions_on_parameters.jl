@@ -9,6 +9,7 @@
 # regressions give one parameter together.
 
 using CognitiveModeling
+using CognitiveModeling: Regression
 using LinearAlgebra: Symmetric
 using LogExpFunctions: logistic, softmax
 using Random: Xoshiro
@@ -119,13 +120,14 @@ sessions_info = MultipleSessionsInfo(
 
 # ## A regression for each parameter
 #
-# A [`HierarchicalRegressionParameters`](@ref) has a [`ParameterRegression`](@ref) for each
-# parameter. With StatsModels.jl loaded, a regression can be written as a formula, whose
-# left-hand side is the name of the parameter. The learning rate depends on the age and the
-# treatment here, and varies between the participants beyond that, and the inverse
-# temperature is the same in every session. `transformation` maps the outcome of a
-# regression, the sum of its effects on a session, to the values that the parameter can
-# have.
+# A [`HierarchicalRegressionParameters`](@ref) has a
+# [`Regression`](@ref CognitiveModeling.Regression) for each parameter. `Regression` is
+# public but not exported, so it is brought in by name above. With StatsModels.jl loaded, a
+# regression can be written as a formula, whose left-hand side is the name of the
+# parameter. The learning rate depends on the age and the treatment here, and varies
+# between the participants beyond that, and the inverse temperature is the same in every
+# session. `transformation` maps the outcome of a regression, the sum of its effects on a
+# session, to the values that the parameter can have.
 #
 # The `~` of a formula doesn't mean that the learning rate is sampled around its outcome, as
 # the data are around the predictions of a regression of data. The learning rate of a session
@@ -136,12 +138,12 @@ sessions_info = MultipleSessionsInfo(
 # way:
 
 parameters_model = HierarchicalRegressionParameters(
-    ParameterRegression(
+    Regression(
         @formula(learning_rate ~ 1 + age + treatment + (1 | participant));
         categorical_predictors=CategoricalPredictor(:treatment; reference_level="placebo"),
         transformation=logistic,
     ),
-    ParameterRegression(@formula(inverse_temperature ~ 1); transformation=exp);
+    Regression(@formula(inverse_temperature ~ 1); transformation=exp);
     default_priors=DefaultRegressionPriors(;
         intercept=Normal(0, 1.5),
         continuous_predictor=Normal(0, 1),
@@ -173,7 +175,7 @@ effects = (;
 # have a name and of `+`, `-`, `*`, `/` and `^`. Anything else, such as `age > 30`, is given
 # after the formula with a name of its own, as the standardized age is below.
 
-learning_rate_with_curve = ParameterRegression(
+learning_rate_with_curve = Regression(
     @formula(learning_rate ~ 1 + age + age^2 + treatment);
     categorical_predictors=:treatment,
     priors=(; age_power_2=Normal(0, 0.01)),
@@ -189,7 +191,7 @@ learning_rate_with_curve = ParameterRegression(
 standardized_age = ContinuousPredictor(
     :age; name=:standardized_age, preprocessing=ages -> (ages .- mean(ages)) ./ std(ages)
 )
-learning_rate_with_standardized_age = ParameterRegression(
+learning_rate_with_standardized_age = Regression(
     @formula(learning_rate ~ 1 + treatment),
     standardized_age;
     categorical_predictors=:treatment,
@@ -213,7 +215,7 @@ learning_rate_with_standardized_age = ParameterRegression(
 # another parameter of the distribution, which is given after it with a prior, and
 # [`RegressionOutcome`](@ref) is in the place of the parameter that the regression gives:
 
-learning_rate_from_beta = ParameterRegression(
+learning_rate_from_beta = Regression(
     @formula(learning_rate ~ 1 + age + treatment);
     categorical_predictors=:treatment,
     transformation=DistributionFamily(
@@ -226,7 +228,7 @@ learning_rate_from_beta = ParameterRegression(
 # With one parameter, the distribution is enough, such as for a count whose expected value is
 # the exponential of the outcome:
 
-memory_span = ParameterRegression(
+memory_span = Regression(
     @formula(memory_span ~ 1 + age);
     transformation=DistributionFamily(outcome -> Poisson(exp(outcome))),
 );
@@ -240,7 +242,7 @@ memory_span = ParameterRegression(
 # `memory_span.sessions[3].imputed`, and `missing_data_values` gives other values that stand
 # for a missing one:
 
-measured_memory_span = ParameterRegression(
+measured_memory_span = Regression(
     @formula(memory_span ~ 1 + age);
     transformation=DistributionFamily(
         outcome -> Poisson(exp(outcome)); data=:measured_span
@@ -257,7 +259,7 @@ measured_memory_span = ParameterRegression(
     deviation_z ~ filldist(Normal(), length(outcomes))
     return logistic.(outcomes .+ sd .* deviation_z)
 end
-learning_rate_from_submodel = ParameterRegression(
+learning_rate_from_submodel = Regression(
     @formula(learning_rate ~ 1 + age + treatment);
     categorical_predictors=:treatment,
     transformation=RegressionSubmodel(normal_around_outcomes),
@@ -276,7 +278,7 @@ end
 # terms, and a `NamedTuple` gives each the transformation of its own. Regressions written
 # with terms take the names in `name = (:learning_rate, :inverse_temperature)`:
 
-both_parameters = ParameterRegression(
+both_parameters = Regression(
     @formula(learning_rate + inverse_temperature ~ 1 + age + (1 | participant));
     transformation=(; learning_rate=logistic, inverse_temperature=exp),
 );
@@ -295,10 +297,7 @@ both_parameters = ParameterRegression(
 # whose name is that of the parameter:
 
 starting_rewards = CombinedRegressions(
-    fill(
-        ParameterRegression(@formula(starting_rewards ~ 1 + age); transformation=logistic),
-        2,
-    ),
+    fill(Regression(@formula(starting_rewards ~ 1 + age); transformation=logistic), 2)
 );
 
 # The variables of each regression are under `regressions` and its number then, as in
@@ -311,7 +310,7 @@ starting_rewards = CombinedRegressions(
 # outcome is 0, since a softmax only depends on the differences between the outcomes:
 
 selection_probabilities = CombinedRegressions(
-    fill(ParameterRegression(@formula(selection_probabilities ~ 1 + age)), 2);
+    fill(Regression(@formula(selection_probabilities ~ 1 + age)), 2);
     transformation=outcomes -> softmax([0.0; outcomes]),
 );
 
@@ -325,7 +324,7 @@ selection_probabilities = CombinedRegressions(
 # `transition_probabilities.regressions[2, 1].coef`:
 
 transition_probabilities = CombinedRegressions(
-    fill(ParameterRegression(@formula(transition_probabilities ~ 1 + age)), 2, 2);
+    fill(Regression(@formula(transition_probabilities ~ 1 + age)), 2, 2);
     transformation=outcomes -> stack(softmax.(eachrow(outcomes)); dims=1),
 );
 
@@ -341,19 +340,19 @@ parameters_model = HierarchicalRegressionParameters(
     (;
         learning_rate=CombinedRegressions(
             (;
-                mean=ParameterRegression(
+                mean=Regression(
                     @formula(mean ~ 1 + age + treatment);
                     categorical_predictors=CategoricalPredictor(
                         :treatment; reference_level="placebo"
                     ),
                 ),
-                sd=ParameterRegression(@formula(sd ~ 1 + age); transformation=exp),
+                sd=Regression(@formula(sd ~ 1 + age); transformation=exp),
             );
             transformation=DistributionFamily(
                 outcomes -> LogitNormal(outcomes.mean, outcomes.sd)
             ),
         ),
-        inverse_temperature=ParameterRegression(
+        inverse_temperature=Regression(
             @formula(inverse_temperature ~ 1); transformation=exp
         ),
     );
@@ -390,7 +389,7 @@ function around_outcomes(outcomes, sds, correlation)
     return MvNormal(outcomes, Symmetric(factor * factor'))
 end
 correlated_rewards = CombinedRegressions(
-    fill(ParameterRegression(@formula(starting_rewards ~ 1 + age)), 2);
+    fill(Regression(@formula(starting_rewards ~ 1 + age)), 2);
     transformation=DistributionFamily(
         around_outcomes,
         (;

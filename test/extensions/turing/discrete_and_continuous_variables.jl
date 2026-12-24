@@ -71,12 +71,12 @@ end
     end
 
     @testset "The variables of a regression with a family are of both kinds" begin
-        learning_rate = ParameterRegression(
+        learning_rate = Regression(
             Intercept(Normal(0, 1)),
             VaryingEffects(:id, Intercept(Exponential(1)));
             transformation=to_unit_interval,
         )
-        uses_rewards = ParameterRegression(
+        uses_rewards = Regression(
             Intercept(Normal(0, 1)); transformation=DistributionFamily(BernoulliLogit)
         )
         model = full_model(

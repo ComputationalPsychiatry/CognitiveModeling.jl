@@ -5,6 +5,8 @@ using CognitiveModeling:
 #that every inference backend has make them
 using CognitiveModeling:
     turing_behavioral_session, turing_multiple_behavioral_sessions, turing_full_model
+#The regression of one parameter, which is public but not exported too
+using CognitiveModeling: Regression
 using Test
 using JET: JET
 using Random: Random, Xoshiro

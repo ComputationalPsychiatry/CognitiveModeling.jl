@@ -230,14 +230,14 @@ const TURING_FULL_MODEL_CASES = [
         parameters_model=HierarchicalRegressionParameters((;
             learning_rates=CombinedRegressions(
                 fill(
-                    ParameterRegression(
+                    Regression(
                         Intercept(Normal(0, 1)), ContinuousPredictor(:age, Normal(0, 1))
                     ),
                     3,
                 );
                 transformation=RegressionSubmodel(multivariate_normal_around_outcomes),
             ),
-            noise=ParameterRegression(
+            noise=Regression(
                 Intercept(Normal(-1, 0.5));
                 transformation=RegressionSubmodel(normal_around_outcomes),
             ),
@@ -253,7 +253,7 @@ const TURING_FULL_MODEL_CASES = [
             (;
                 learning_rates=CombinedRegressions(
                     fill(
-                        ParameterRegression(
+                        Regression(
                             Intercept(Normal(0, 1)),
                             VaryingEffects(:participant, Intercept(Exponential(1)));
                             transformation=DistributionFamily(
@@ -266,7 +266,7 @@ const TURING_FULL_MODEL_CASES = [
                     );
                     transformation=vec,
                 ),
-                noise=ParameterRegression(Intercept(Normal(-1, 0.5)); transformation=exp),
+                noise=Regression(Intercept(Normal(-1, 0.5)); transformation=exp),
             );
             #The varying intercepts of the participants are correlated across the three regressions
             default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
