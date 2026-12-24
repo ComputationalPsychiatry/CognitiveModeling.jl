@@ -2,14 +2,18 @@
 
 #The regression of a parameter has a value of each predictor for every session, and a regression of data, in a downstream model, for every timestep of every session. The functions that build the design of a regression take its units, and read one value of each column for every unit, so that the same functions build the designs of both
 """
-    SessionsAsUnits(sessions_info, model_name, names_of_sessions=nothing)
+    SessionsAsUnits(sessions_info, model_name; names_of_sessions=nothing)
+    SessionsAsUnits(sessions_info, model_name, session_of_each_unit;
+                    names_of_sessions=nothing)
 
-The units of a regression whose design has a row for each session in `sessions_info`, a
+The units of a regression whose design has a row for a session in `sessions_info`, a
 [`MultipleSessionsInfo`](@ref) with the table that the sessions were split from, as the
-regression of a parameter in a [`HierarchicalRegressionParameters`](@ref) has them. A column
-that the regression reads has one value in each session. `model_name` is the name of the
-model that the regression is in, such as `"HierarchicalRegressionParameters"`, which the
-errors of the functions that build the design name.
+regression of a parameter in a [`HierarchicalRegressionParameters`](@ref) has them. The
+first form has every session, in their order, and the second the sessions in
+`session_of_each_unit`, a vector with the number of the session of each unit. A column that
+the regression reads has one value in each session. `model_name` is the name of the model
+that the regression is in, such as `"HierarchicalRegressionParameters"`, which the errors of
+the functions that build the design name.
 
 `names_of_sessions` is `nothing` for a regression that only reads the table, as the
 regression of a parameter does, since the sessions haven't run when the parameters are
@@ -20,10 +24,41 @@ be, as [`column_from_sessions`](@ref) describes. Used by [`prepare_regressions`]
 struct SessionsAsUnits{Tsessions_info<:MultipleSessionsInfo,Tnames_of_sessions}
     sessions_info::Tsessions_info
     model_name::String
+    session_of_each_unit::Vector{Int}
     names_of_sessions::Tnames_of_sessions
+
+    #Only takes sessions that there are
+    function SessionsAsUnits(
+        sessions_info::MultipleSessionsInfo,
+        model_name::String,
+        session_of_each_unit::AbstractVector{<:Integer};
+        names_of_sessions=nothing,
+    )
+        for session in session_of_each_unit
+            if !(session in eachindex(sessions_info.sessions))
+                throw(
+                    ArgumentError(
+                        "A unit of a regression is session number $session, but there are $(n_sessions(sessions_info)) sessions.",
+                    ),
+                )
+            end
+        end
+        return new{typeof(sessions_info),typeof(names_of_sessions)}(
+            sessions_info, model_name, Vector{Int}(session_of_each_unit), names_of_sessions
+        )
+    end
 end
-function SessionsAsUnits(sessions_info::MultipleSessionsInfo, model_name::String)
-    return SessionsAsUnits(sessions_info, model_name, nothing)
+
+#Every session, in their order
+function SessionsAsUnits(
+    sessions_info::MultipleSessionsInfo, model_name::String; names_of_sessions=nothing
+)
+    return SessionsAsUnits(
+        sessions_info,
+        model_name,
+        collect(eachindex(sessions_info.sessions));
+        names_of_sessions,
+    )
 end
 
 """
@@ -136,12 +171,11 @@ const RegressionUnits = Union{SessionsAsUnits,TimestepsAsUnits}
 """
     n_units(units)
 
-Return the number of units in `units`, the units of a regression: its sessions, or the
-timesteps of its sessions that it has. Used by the functions that build the design of a
+Return the number of units in `units`, the units of a regression: the sessions or the
+timesteps of sessions that it has. Used by the functions that build the design of a
 regression, such as [`build_term_columns`](@ref).
 """
-n_units(units::SessionsAsUnits) = n_sessions(units.sessions_info)
-n_units(units::TimestepsAsUnits) = length(units.session_of_each_unit)
+n_units(units::RegressionUnits) = length(units.session_of_each_unit)
 
 """
     unit_names(units)
@@ -154,11 +188,54 @@ unit_names(::SessionsAsUnits) = (; one="session", several="sessions")
 unit_names(::TimestepsAsUnits) = (; one="timestep", several="timesteps")
 
 """
+    select_units(units, kept)
+
+Return the units at the places in `kept` among `units`, the units of a regression, as units
+of the same kind, in the order of `kept`. Used by a downstream model with regressions, for
+the units that a regression has a row for.
+"""
+function select_units(units::SessionsAsUnits, kept::AbstractVector{<:Integer})
+    return SessionsAsUnits(
+        units.sessions_info,
+        units.model_name,
+        units.session_of_each_unit[kept];
+        names_of_sessions=units.names_of_sessions,
+    )
+end
+function select_units(units::TimestepsAsUnits, kept::AbstractVector{<:Integer})
+    return TimestepsAsUnits(
+        units.sessions_info,
+        units.model_name,
+        units.session_of_each_unit[kept],
+        units.timestep_of_each_unit[kept];
+        names_of_sessions=units.names_of_sessions,
+    )
+end
+
+"""
+    describe_unit(units, unit)
+
+Return a description of the unit at the place `unit` among `units`, the units of a
+regression, for the errors: its session, as in `the session "S2"`, or its timestep and its
+session, as in `timestep 2 of the session "S2"`. Used by a downstream model with
+regressions.
+"""
+function describe_unit(units::SessionsAsUnits, unit::Integer)
+    session = units.session_of_each_unit[unit]
+    return "the session $(repr(units.sessions_info.session_ids[session]))"
+end
+function describe_unit(units::TimestepsAsUnits, unit::Integer)
+    session = units.session_of_each_unit[unit]
+    timestep = units.timestep_of_each_unit[unit]
+    return "timestep $timestep of the session $(repr(units.sessions_info.session_ids[session]))"
+end
+
+"""
     read_one_value_of_each_unit(units, column, reader; missing_allowed=false)
 
 Return the value of `column`, a column of the table that the sessions were split from, for
 every unit in `units`, the units of a regression, as a vector in their order: for sessions,
-the one value that the column has in the session, from
+the one value that the column has in the session of the unit, from
 [`read_one_value_of_each_session`](@ref), and for timesteps, the value in the row of the
 timestep. A missing value is an error unless `missing_allowed` is `true`. The errors start
 with `reader`, a description of what reads the column, such as
@@ -171,7 +248,11 @@ function read_one_value_of_each_unit(
 )
     check_is_column_of_table(units, column, reader)
     return read_one_value_of_each_session(
-        units.sessions_info, column, reader; missing_allowed
+        units.sessions_info,
+        column,
+        reader;
+        missing_allowed,
+        sessions=units.session_of_each_unit,
     )
 end
 function read_one_value_of_each_unit(

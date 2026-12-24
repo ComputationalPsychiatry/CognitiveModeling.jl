@@ -528,6 +528,92 @@ end
             (; rating=RATING_TABLE.rating[rows])
     end
 
+    @testset "A regression with a row for each session regresses a measurement of the sessions on their parameters and on what their states come to" begin
+        #The symptoms of each session, which the second session lacks
+        sessions_with_symptoms = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            merge(
+                RATING_TABLE,
+                (; symptoms=[3.0, 3.0, 3.0, missing, missing, 7.0, 7.0, 7.0, 7.0]),
+            ),
+        )
+        last_of_each(trajectories) = map(last, trajectories)
+        symptoms = Regression(
+            Intercept(Normal(0, 1)),
+            ContinuousPredictor(:learning_rate, Normal(0, 1)),
+            ContinuousPredictor(:expected_reward, Normal(0, 2); preprocessing=last_of_each),
+            ContinuousPredictor(:age, Normal(0, 0.1));
+            name=:symptoms,
+            transformation=normal_family,
+        )
+        model = @test_logs (:warn, r"^The downstream model") full_model(
+            TuringBackend(),
+            sessions_with_symptoms,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=RegressionDownstreamModel(; per_session=symptoms),
+        )
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.symptoms.coef) =>
+                    (; intercept=0.1, learning_rate=-0.4, expected_reward=1.5, age=0.01),
+                @varname(downstream_model.symptoms.family) => (; sd=0.5),
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+
+        #The mean of the symptoms of the first and the third session, by hand: the learning rate of the session, its
+        #expected reward after its last timestep, and its age
+        expected_rewards = expected_rewards_by_hand(learning_rates)
+        means = [
+            0.1 - 0.4 * learning_rates[session] +
+            1.5 * last(expected_rewards[session]) +
+            0.01 * age for (session, age) in ((1, 20), (3, 40))
+        ]
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 1), -0.4) +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Normal(0, 0.1), 0.01) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), [3.0, 7.0]))
+        @test returned(model, values).downstream_values == (; symptoms=[3.0, 7.0])
+
+        #Beside a regression with a row for each timestep, and with the measurements sampled, the session without
+        #symptoms has them in a variable that is named after it, as the timestep without a rating has its rating
+        with_both = @test_logs (:warn, r"^The downstream model") full_model(
+            TuringBackend(),
+            sessions_with_symptoms,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)); name=:rating, transformation=normal_family
+                );
+                per_session=symptoms,
+                impute_missing_data=true,
+            ),
+        )
+        names_of_both = keys(rand(Xoshiro(1), with_both))
+        @test @varname(downstream_model.symptoms.sessions[2].imputed) in names_of_both
+        @test @varname(downstream_model.rating.sessions[1].timesteps[3].imputed) in
+            names_of_both
+        returned_by_both = returned(
+            with_both,
+            merge(
+                values,
+                Dict(
+                    @varname(downstream_model.rating.coef) => (; intercept=0.3),
+                    @varname(downstream_model.rating.family) => (; sd=0.2),
+                    @varname(downstream_model.rating.sessions[1].timesteps[3].imputed) => 0.35,
+                    @varname(downstream_model.symptoms.sessions[2].imputed) => 5.5,
+                ),
+            ),
+        ).downstream_values
+        @test returned_by_both.symptoms == [3.0, 5.5, 7.0]
+        @test returned_by_both.rating == [0.9, 0.2, 0.35, 0.4, 0.6, 0.8, 0.7, 0.1, 0.5]
+    end
+
     @testset "One that wasn't prepared is an error when its model is made" begin
         @test_throws "A RegressionDownstreamModel must be prepared for the sessions with CognitiveModeling.prepare_downstream_model(downstream_model, sessions_info) before turing_downstream_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_downstream_model(
             RegressionDownstreamModel(

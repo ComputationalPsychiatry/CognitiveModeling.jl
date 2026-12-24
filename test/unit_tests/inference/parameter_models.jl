@@ -1311,7 +1311,7 @@ end
 
         #With a row for each session, a parameter has the value of the session, and a state the vector of its values, which a preprocessing makes a number of
         sessions = CognitiveModeling.SessionsAsUnits(
-            sessions_info, "RegressionDownstreamModel", names
+            sessions_info, "RegressionDownstreamModel"; names_of_sessions=names
         )
         last_of_each(trajectories) = map(last, trajectories)
         per_session = CognitiveModeling.build_regression_design(
@@ -1538,7 +1538,7 @@ end
         @test combined.regressions.sd.transformation === exp
         @test combined.form === CognitiveModeling.NamedTupleForm()
         #A column must have one value in each session, and a vector a value for each session
-        @test_throws "HierarchicalRegressionParameters reads the data of probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." prepared_probability(
+        @test_throws "HierarchicalRegressionParameters reads the data of probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that is read for the sessions." prepared_probability(
             DistributionFamily(tuple; data=:wave)
         )
         @test_throws "The table that the sessions were split from has no column iq." prepared_probability(
@@ -2047,7 +2047,7 @@ end
                 units_of(sessions), Regression(terms...), :probability
             )
         end
-        @test_throws "HierarchicalRegressionParameters predicts probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." design_of(
+        @test_throws "HierarchicalRegressionParameters predicts probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that is read for the sessions." design_of(
             ContinuousPredictor(:wave, 2)
         )
         @test_throws "HierarchicalRegressionParameters has varying effects of probability for each value of the column wave, which has the values [1, 2] in the session \"S1\"." design_of(

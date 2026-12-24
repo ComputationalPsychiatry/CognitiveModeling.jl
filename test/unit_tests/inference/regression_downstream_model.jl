@@ -206,7 +206,7 @@
             RegressionDownstreamModel(rating),
             grouped_sessions(merge(table, (; rating=fill(missing, 6)))),
         )
-        @test_throws "RegressionDownstreamModel was given the measurement rating as a vector of 2 values, but the sessions have 6 timesteps." CognitiveModeling.prepare_downstream_model(
+        @test_throws "RegressionDownstreamModel was given the measurement rating as a vector of 2 values, but there are 6 timesteps." CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(
                 Regression(
                     Intercept(1);
@@ -490,6 +490,160 @@
                 default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
             ),
             sessions_info,
+        )
+    end
+
+    @testset "A regression given as per_session has a row for each session" begin
+        #The symptoms of each session, which the third session lacks
+        with_symptoms = merge(table, (; symptoms=[3.0, 3.0, 5.0, 5.0, missing, 7.0]))
+        sessions_with_symptoms = grouped_sessions(with_symptoms)
+        last_of_each(trajectories) = map(last, trajectories)
+        symptoms = Regression(
+            Intercept(1),
+            ContinuousPredictor(:probability, 2),
+            ContinuousPredictor(:n_timesteps, 3; preprocessing=last_of_each),
+            ContinuousPredictor(:site, 4);
+            name=:symptoms,
+            transformation=family,
+        )
+
+        #It is kept after those with a row for each timestep, and the model has its name
+        downstream_model = RegressionDownstreamModel(rating; per_session=symptoms)
+        @test downstream_model.per_session === (:symptoms,)
+        @test keys(downstream_model.regressions.parameters) === (:rating, :symptoms)
+        @test RegressionDownstreamModel(rating).per_session === ()
+        #Several are given in a tuple, or under the names of their measurements, and a model can have only such regressions
+        @test RegressionDownstreamModel(rating; per_session=(symptoms,)).per_session ===
+            (:symptoms,)
+        only_per_session = RegressionDownstreamModel(;
+            per_session=(; symptoms=Regression(Intercept(1); transformation=family))
+        )
+        @test only_per_session.per_session === (:symptoms,)
+        @test keys(only_per_session.regressions.parameters) === (:symptoms,)
+
+        #The third session has no symptoms, so the regression has the three others, with their value of each column
+        prepared = CognitiveModeling.prepare_downstream_model(
+            downstream_model, sessions_with_symptoms
+        )
+        @test prepared.units.symptoms ==
+            (; session_of_each_unit=[1, 2, 4], timestep_of_each_unit=nothing)
+        @test prepared.units.rating.timestep_of_each_unit == [1, 1, 2, 1, 1]
+        design = prepared.regressions.designs.symptoms
+        @test design.design_columns.site == [1.0, 1.0, 2.0]
+        @test design.design_columns.probability === CognitiveModeling.ColumnFromSessions(
+            CognitiveModeling.ParametersOfSessions(), :probability
+        )
+        prepared_family = prepared.regressions.parameters.symptoms.transformation
+        @test prepared_family.data_values == [3.0, 5.0, 7.0]
+        #The values that it samples are named after the numbers of its sessions
+        @test prepared_family.session_numbers.numbers == [1, 2, 4]
+
+        #The columns that the sessions give have the parameter of each of its sessions, and what the preprocessing makes of
+        #the values of a state over the timesteps of each
+        output = ParametersModelOutput((; probability=[0.1, 0.2, 0.3, 0.4]))
+        trajectories_of(counts) = SessionTrajectories(
+            [(; n_timesteps=count) for count in counts],
+            [(;) for _ in counts],
+            [(;) for _ in counts],
+            (;),
+            NoEnvironment(),
+            fill(1, length(counts)),
+            NoInitialValue(),
+            true,
+            length(counts),
+            nothing,
+        )
+        saved = [
+            trajectories_of([1.0, 2.0]),
+            trajectories_of([1.5, 2.5]),
+            trajectories_of([3.0]),
+            trajectories_of([4.0]),
+        ]
+        designs = CognitiveModeling.fill_designs(prepared, output, saved)
+        @test designs.symptoms.design_columns.probability == [0.1, 0.2, 0.4]
+        @test designs.symptoms.design_columns.n_timesteps == [2.0, 2.5, 4.0]
+        @test designs.rating.design_columns.n_timesteps == [1.0, 1.5, 2.5, 3.0, 4.0]
+
+        #The sessions save the state that it reads
+        @test CognitiveModeling.trajectories_to_save(
+            RegressionDownstreamModel(; per_session=symptoms), sessions_with_symptoms
+        ).save_cognitive_trajectories ===
+            SaveTrajectories(; states=:n_timesteps, save_initial_timestep=false)
+
+        #With the measurements sampled, every session has a row, and the family has the session without one
+        imputing = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(; per_session=symptoms, impute_missing_data=true),
+            sessions_with_symptoms,
+        )
+        @test imputing.units.symptoms.session_of_each_unit == [1, 2, 3, 4]
+        imputing_family = imputing.regressions.parameters.symptoms.transformation
+        @test imputing_family.sessions_without_data == [3]
+        @test imputing_family.session_numbers.numbers == [1, 2, 3, 4]
+
+        #The measurement can be a vector with the value of each session
+        from_vector = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(;
+                per_session=Regression(
+                    Intercept(1);
+                    name=:symptoms,
+                    transformation=DistributionFamily(
+                        Pair,
+                        (; first=RegressionOutcome(), second=5);
+                        data=[3.0, missing, 5.0, 7.0],
+                    ),
+                ),
+            ),
+            sessions_info,
+        )
+        @test from_vector.units.symptoms.session_of_each_unit == [1, 3, 4]
+        @test from_vector.regressions.parameters.symptoms.transformation.data_values ==
+            [3.0, 5.0, 7.0]
+
+        #A session without a value of a column, which is missing in every one of its rows, is an error, or is left out
+        without_a_site = grouped_sessions(
+            merge(with_symptoms, (; site=[1, 1, 1, 1, 2, missing]))
+        )
+        @test_throws "RegressionDownstreamModel predicts symptoms from the column site, which is missing in 1 of the 3 sessions that the regression has a row for, the first of them the session \"S4\". A regression needs a value of every predictor in every row. With drop_missing_predictor_rows = true, the rows without one are left out of the regression." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(; per_session=symptoms), without_a_site
+        )
+        dropped = @test_logs (
+            :info,
+            "RegressionDownstreamModel leaves 1 of the 3 sessions out of the regression of symptoms, since drop_missing_predictor_rows is true and they have no value of a predictor: the column site in 1 session.",
+        ) CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(;
+                per_session=symptoms, drop_missing_predictor_rows=true
+            ),
+            without_a_site,
+        )
+        @test dropped.units.symptoms.session_of_each_unit == [1, 2]
+
+        #A measurement of a session is one value, a measurement has one regression, and a model has a regression
+        @test_throws "RegressionDownstreamModel reads the measurement symptoms of each session from the column symptoms, which has the values [3.0, 4.0] in the session \"S1\". Each session must have one value of every column that is read for the sessions." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(; per_session=symptoms),
+            grouped_sessions(merge(table, (; symptoms=[3.0, 4.0, 5.0, 5.0, 6.0, 7.0]))),
+        )
+        @test_throws "RegressionDownstreamModel reads the measurement symptoms from the column symptoms, which has no value for any session. With impute_missing_data = true, the model samples the measurement of every session without one, as a prediction of it." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(; per_session=symptoms),
+            grouped_sessions(merge(table, (; symptoms=fill(missing, 6)))),
+        )
+        @test_throws "RegressionDownstreamModel was given the measurement symptoms as a vector of 6 values, but there are 4 sessions. The data of a DistributionFamily in a RegressionDownstreamModel has the value of every session, in the order of the sessions." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(;
+                per_session=Regression(
+                    Intercept(1);
+                    name=:symptoms,
+                    transformation=DistributionFamily(
+                        Pair, (; first=RegressionOutcome(), second=5); data=collect(1.0:6.0)
+                    ),
+                ),
+            ),
+            sessions_info,
+        )
+        @test_throws "RegressionDownstreamModel was given a regression of rating with a row for each timestep and another with a row for each session. Each measurement has one regression." RegressionDownstreamModel(
+            rating; per_session=(; rating=rating)
+        )
+        @test_throws "A RegressionDownstreamModel needs a regression: one with a row for each timestep, given first, or one with a row for each session, given as per_session." RegressionDownstreamModel()
+        @test_throws "The per_session of a RegressionDownstreamModel has its regressions with a row for each session: a Regression, several in a tuple, or a NamedTuple of them under the names of their measurements, but it was given a Int64." RegressionDownstreamModel(
+            rating; per_session=5
         )
     end
 

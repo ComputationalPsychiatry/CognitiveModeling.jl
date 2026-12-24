@@ -64,6 +64,7 @@ using CognitiveModeling:
     groups_of_every_level,
     fill_designs,
     PreparedRegressionDownstreamModel,
+    UnpreparedRegressionDownstreamModel,
     select_row,
     select_row_values,
     statuses_of_row,

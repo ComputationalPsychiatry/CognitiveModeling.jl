@@ -22,7 +22,7 @@ end
 
 #One that wasn't prepared is an error when its model is made, since it has no designs
 function CognitiveModeling.turing_downstream_model(
-    ::RegressionDownstreamModel{<:HierarchicalRegressionParameters,Nothing},
+    ::UnpreparedRegressionDownstreamModel,
     ::MultipleSessionsInfo,
     parameters_model_output,
     saved_trajectories,
@@ -46,7 +46,8 @@ regression are data of. It returns the values of each measurement under its name
 has the design of each regression, with every column as a vector of values,
 `correlation_blocks` the correlated varying effects of each name, as
 [`turing_correlation_block`](@ref) makes them, and `units` the session and the timestep of
-each row of each regression. Used by `turing_downstream_model` of a
+each row of each regression, without the timesteps for a regression with a row for each
+session. Used by `turing_downstream_model` of a
 `RegressionDownstreamModel`.
 """
 Turing.@model function turing_regressions_of_measurements(
