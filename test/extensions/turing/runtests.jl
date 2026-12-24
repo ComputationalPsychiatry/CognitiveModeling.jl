@@ -13,6 +13,8 @@ using LinearAlgebra: Cholesky, cholesky, I
 using Turing
 #For PSIS-LOO of the pointwise log-likelihoods, which PosteriorStats.jl smooths with PSIS.jl
 using PosteriorStats: PosteriorStats
+#For the checks that the test of saved fits reads from the process that read the fit
+using Serialization: deserialize
 
 #The code that the suites share, the package in test/common, whose extension for Turing.jl loads with Turing.jl above and
 #adds the distributions of Distributions.jl, the priors of the inference cases and the Turing.jl methods of the models
@@ -73,6 +75,7 @@ end
         include("vector_parameters.jl")
         include("multivariate_attributes.jl")
         include("outputs_of_any_type.jl")
+        include("saved_fits.jl")
     end
 
     #What holds for every inference case that the suites share

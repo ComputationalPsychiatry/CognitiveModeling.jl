@@ -190,6 +190,48 @@ recovery_model = condition_sessions(model, simulated_table)
 single_recovery_model = condition_sessions(single_session_model, (; reward = rewards), (; choice = choices))
 ```
 
+## Saving a fit and reading it again
+
+A fit is saved with Julia's `Serialization` standard library: the chain that `sample` gives,
+and, when wanted, the model and the results of the functions on this page. A later Julia
+session reads them, and the analysis goes on as if the fit had just been made.
+[`sampled_session_trajectories`](@ref), [`sampled_session_parameters`](@ref) and
+[`predict_session_trajectories`](@ref) give what they gave in the session that saved the
+fit, with the model that was read or with a model made again from the same code and data,
+and Turing.jl's `returned` and `predict` take the model and the chain. A chain sampled with
+`save_state = true` also keeps the state of the sampler, which Turing.jl's `loadstate`
+reads, and `sample` draws more samples from there.
+
+```julia
+using Serialization
+
+#In the session that fits the model
+chain = sample(model, NUTS(), 1000; save_state = true)
+serialize("chain.jls", chain)
+
+#In a later session, after loading the packages and defining the models as before
+chain = deserialize("chain.jls")
+parameters = sampled_session_parameters(model, chain)
+
+#More samples, from where the sampler ended
+more_samples = sample(model, NUTS(), 1000; initial_state = only(loadstate(chain)))
+```
+
+The session that reads the files first loads the packages that the fit used, and defines
+what the fit used of one's own: the types and the methods of the cognitive model and of the
+environment model, and the functions that the parameter model was given, such as the
+transformation of a regression. Reading throws an error without them. The files are read
+with the versions of Julia and of the packages that wrote them, so the `Manifest.toml` of
+the analysis belongs with them.
+
+[JLD2.jl](https://github.com/JuliaIO/JLD2.jl) reads the chain, the model and the results in
+the same way, and the analysis continues from them. With JLD2.jl 0.6, the state of the
+sampler isn't read as it was saved, so sampling can't go on from it: more samples then
+start from the last draw of the chain, with a sampler that adapts again.
+
+The tests of the Turing.jl extension save a fit in one Julia process and read it in another,
+in both formats.
+
 ## Functions that a model can implement for Turing.jl
 
 A model can add methods of these to change how it runs when it is fitted with Turing.jl,

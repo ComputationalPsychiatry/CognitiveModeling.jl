@@ -16,6 +16,7 @@ include("cognitive_models.jl")
 include("environments.jl")
 include("model_pairs.jl")
 include("helpers.jl")
+include("new_processes.jl")
 include("traced_stand_ins.jl")
 include("simulation_cases.jl")
 include("inference_cases.jl")
@@ -69,6 +70,9 @@ export inputs_received, timesteps_of, sizes_of_timesteps, columns, WHO_STARTS
 
 #What the models sampled in a session of an inference backend, read by the names of its variables
 export latents_from_variables, variables_of
+
+#Scripts that run in a Julia process of their own, for the tests of saved files
+export run_script_in_new_process
 
 #Stand-ins for the values that a compiler traces
 export TracedBoolStandIn, TracedIndexStandIn
