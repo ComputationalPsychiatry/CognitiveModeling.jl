@@ -1,4 +1,6 @@
 using CognitiveModeling
+#The regression of one parameter, which is public but not exported
+using CognitiveModeling: Regression
 using Test
 using ADTypes
 using DifferentiationInterface: DifferentiationInterface as DI

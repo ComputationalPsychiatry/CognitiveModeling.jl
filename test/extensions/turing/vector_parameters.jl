@@ -162,7 +162,7 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
 
     @testset "A vector for each session from a regression for every option but the first: HierarchicalRegressionParameters" begin
         #The outcomes of the two regressions are 0.2 and -0.3 in S1 and S3, of group a, and 0.7 and 0.7 in S2, of group b
-        of_group = ParameterRegression(
+        of_group = Regression(
             Intercept(Normal(0, 1)), CategoricalPredictor(:group, Normal(0, 2))
         )
         coefficients = [(; intercept=0.2, group_b=0.5), (; intercept=-0.3, group_b=1.0)]

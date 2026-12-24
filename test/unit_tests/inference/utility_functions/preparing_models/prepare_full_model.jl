@@ -310,7 +310,7 @@ end
     sessions_info = grouped_sessions(REGRESSION_TABLE)
     regression = HierarchicalRegressionParameters(
         (;
-            probability=ParameterRegression(
+            probability=Regression(
                 Intercept(1),
                 ContinuousPredictor(:age, 2),
                 CategoricalPredictor(:diagnosis, 3),

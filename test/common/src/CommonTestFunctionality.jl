@@ -9,6 +9,8 @@ module CommonTestFunctionality
 
 using CognitiveModeling
 using CognitiveModeling: timestep_model, initialize_state, attribute_names
+#The regression of one parameter, which is public but not exported
+using CognitiveModeling: Regression
 using Random: Random, AbstractRNG, Xoshiro
 
 include("distributions.jl")

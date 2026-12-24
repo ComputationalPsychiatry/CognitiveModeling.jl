@@ -741,7 +741,7 @@ function full_model_cases(distributions; missing_values=true)
             pair=baseline,
             parameters_model=HierarchicalRegressionParameters(
                 (;
-                    learning_rate=ParameterRegression(
+                    learning_rate=Regression(
                         Intercept(normal(distributions, 0, 1)),
                         ContinuousPredictor(:age, normal(distributions, 0, 1)),
                         CategoricalPredictor(:group, normal(distributions, 0, 1)),
@@ -759,7 +759,7 @@ function full_model_cases(distributions; missing_values=true)
                         );
                         transformation=to_unit_interval,
                     ),
-                    inverse_temperature=ParameterRegression(
+                    inverse_temperature=Regression(
                         Intercept(normal(distributions, 0, 1));
                         transformation=DistributionFamily(
                             Base.Fix1(log_normal, distributions),
@@ -776,13 +776,13 @@ function full_model_cases(distributions; missing_values=true)
             distributions;
             pair=baseline,
             parameters_model=HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(normal(distributions, 0, 1)),
                     ContinuousPredictor(:age, normal(distributions, 0, 1));
                     transformation=to_unit_interval,
                 ),
                 #The inverse temperature of each session is the one in the column, whose distribution depends on the age
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     Intercept(normal(distributions, 0, 1)),
                     ContinuousPredictor(:age, normal(distributions, 0, 1));
                     transformation=DistributionFamily(
@@ -798,13 +798,13 @@ function full_model_cases(distributions; missing_values=true)
             distributions;
             pair=baseline,
             parameters_model=HierarchicalRegressionParameters((;
-                learning_rate=ParameterRegression(
+                learning_rate=Regression(
                     Intercept(normal(distributions, 0, 1)),
                     ContinuousPredictor(:age, normal(distributions, 0, 1));
                     transformation=to_unit_interval,
                 ),
                 #The inverse temperature of the second session isn't in the column, so it is sampled, in a variable of its own
-                inverse_temperature=ParameterRegression(
+                inverse_temperature=Regression(
                     Intercept(normal(distributions, 0, 1)),
                     ContinuousPredictor(:age, normal(distributions, 0, 1));
                     transformation=DistributionFamily(
@@ -825,7 +825,7 @@ function full_model_cases(distributions; missing_values=true)
                     #A learning rate of each option, whose varying intercepts of the participants are correlated between the options
                     learning_rates=CombinedRegressions(
                         fill(
-                            ParameterRegression(
+                            Regression(
                                 Intercept(normal(distributions, 0, 1)),
                                 ContinuousPredictor(:age, normal(distributions, 0, 1)),
                                 VaryingEffects(
@@ -839,11 +839,11 @@ function full_model_cases(distributions; missing_values=true)
                     #A noise around a mean which depends on the age, with a standard deviation which depends on the group
                     noise=CombinedRegressions(
                         (;
-                            mean=ParameterRegression(
+                            mean=Regression(
                                 Intercept(normal(distributions, -1, 0.5)),
                                 ContinuousPredictor(:age, normal(distributions, 0, 0.5)),
                             ),
-                            sd=ParameterRegression(
+                            sd=Regression(
                                 Intercept(normal(distributions, -1, 0.5)),
                                 CategoricalPredictor(:group, normal(distributions, 0, 0.5));
                                 transformation=exp,
@@ -921,7 +921,7 @@ function full_model_cases(distributions; missing_values=true)
             missing_actions=((; rating=(3,)), (;), (; rating=(2,))),
             parameters_model=CompositeParameters(
                 HierarchicalRegressionParameters((;
-                    stickiness=ParameterRegression(
+                    stickiness=Regression(
                         Intercept(normal(distributions, 1, 0.5)),
                         ContinuousPredictor(:age, normal(distributions, 0, 0.5)),
                     ),
@@ -989,7 +989,7 @@ function full_model_cases(distributions; missing_values=true)
                 HierarchicalRegressionParameters((;
                     selection_probabilities=CombinedRegressions(
                         [
-                            ParameterRegression(
+                            Regression(
                                 Intercept(normal(distributions, 0, 1)),
                                 ContinuousPredictor(:age, normal(distributions, 0, 1)),
                             ),
