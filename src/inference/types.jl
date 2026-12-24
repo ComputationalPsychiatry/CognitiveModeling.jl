@@ -1042,7 +1042,11 @@ default.
 
 # Implementation
 Create a subtype, and for each inference backend it is used with, add a method of that
-backend's function for downstream models, as the backend's documentation describes.
+backend's function for downstream models, as the backend's documentation describes. A
+method of [`CognitiveModeling.trajectories_to_save`](@ref) says which trajectories of the
+sessions it reads, so that a full model makes its sessions save them, and a method of
+[`CognitiveModeling.prepare_downstream_model`](@ref) reads what it needs from the table of
+the sessions when a full model is prepared.
 """
 abstract type AbstractDownstreamModel end
 

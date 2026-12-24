@@ -22,6 +22,14 @@ Public = false
 Pages = ["saving_trajectories/utility_functions/read_selection.jl"]
 ```
 
+### Combining what two SaveTrajectories select
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["saving_trajectories/utility_functions/combine_selections.jl"]
+```
+
 ### Selecting the values to save
 
 ```@autodocs

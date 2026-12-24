@@ -5,11 +5,13 @@
                        downstream_model=NoDownstreamModel(), fixed_parameters=(;))
 
 Prepare the parts of a full model once, before an inference backend makes its model of
-them, and return them in a `NamedTuple` with `sessions_info`, `parameters_model`,
-`downstream_model` and `unprepared_parameters_model`, the parameter model as it was before
-it was prepared for the sessions, which [`prepare_parameters_model_again`](@ref) prepares
-for the sessions of another table. Useful for an inference backend, whose full model calls
-it, so that what doesn't change between the evaluations of the model is worked out once.
+them, and return them in a `NamedTuple` with `sessions_info`, `parameters_model` and
+`downstream_model`, and with `unprepared_parameters_model` and `unprepared_downstream_model`,
+the two models as they were before they were prepared for the sessions, which
+[`prepare_parameters_model_again`](@ref) and [`prepare_downstream_model_again`](@ref)
+prepare for the sessions of another table. Useful for an inference backend, whose full
+model calls it, so that what doesn't change between the evaluations of the model is worked
+out once.
 
 The parameter model gives the parameters of the cognitive model and those of the environment
 model, whose names start with `environment__`, as in `environment__reward_probability`. Its
@@ -28,10 +30,13 @@ knows them, against those of the cognitive model and of the environment model: a
 that isn't in the attributes of either is an error, and so is one in their attributes which
 is neither given nor has a default value, unless it is a parameter of an environment that no
 session runs. It prepares the parameter model for the sessions with
-[`CognitiveModeling.prepare_parameters_model`](@ref). When the parameter model estimates a
+[`CognitiveModeling.prepare_parameters_model`](@ref), and the downstream model with
+[`CognitiveModeling.prepare_downstream_model`](@ref). When the parameter model estimates a
 parameter of the environment, every session with an environment includes it in the returned
-`sessions_info`. It warns when the sessions save anything and there is no downstream model
-to use what they save.
+`sessions_info`, whose sessions also save the trajectories that the downstream model reads,
+from [`CognitiveModeling.trajectories_to_save`](@ref), with a warning when they weren't made
+to save them. It warns when the sessions save anything and there is no downstream model to
+use what they save.
 """
 function prepare_full_model(
     sessions_info::MultipleSessionsInfo,
@@ -74,13 +79,128 @@ function prepare_full_model(
     #Saving adds a cost to every evaluation of a model, which nothing in it uses without a downstream model
     warn_if_saving_without_downstream_model(sessions_info, downstream_model)
 
-    #Prepare the parameter model for the sessions, and keep it as it was before too, so that it can be prepared again when the sessions get another table
+    #The sessions save the trajectories that the downstream model reads, beside what they save already
+    sessions_info = with_trajectories_of_downstream_model(sessions_info, downstream_model)
+
+    #Prepare the two models for the sessions, and keep them as they were before too, so that they can be prepared again when the sessions get another table
     return (;
         sessions_info,
         parameters_model=prepare_parameters_model(parameters_model, sessions_info),
-        downstream_model,
+        downstream_model=prepare_downstream_model(downstream_model, sessions_info),
         unprepared_parameters_model=parameters_model,
+        unprepared_downstream_model=downstream_model,
     )
+end
+
+## The trajectories that the downstream model reads ##
+
+#A downstream model reads what the sessions save, so it says what it reads, and the sessions save that, where they would otherwise have to be made to save it by hand. Saving adds a cost to every evaluation, so the user is told
+"""
+    with_trajectories_of_downstream_model(sessions_info, downstream_model)
+
+Return `sessions_info` with sessions that save the trajectories that `downstream_model`
+reads, as [`trajectories_to_save`](@ref) gives them, beside what they save already, combined
+with [`combine_save_trajectories`](@ref), or `sessions_info` itself when its sessions save
+them already. It warns when the sessions then save more than they were made to, with what
+the downstream model reads. Used by [`prepare_full_model`](@ref).
+"""
+function with_trajectories_of_downstream_model(
+    sessions_info::MultipleSessionsInfo, downstream_model
+)
+    to_save = trajectories_to_save(downstream_model, sessions_info)
+    check_trajectories_to_save(to_save, downstream_model)
+
+    #What the sessions save with those of the downstream model, where every session saves the same
+    first_session = first(sessions_info.sessions)
+    save_cognitive_trajectories = combine_save_trajectories(
+        first_session.save_cognitive_trajectories, to_save.save_cognitive_trajectories
+    )
+    save_environment_trajectories = combine_save_trajectories(
+        first_session.save_environment_trajectories, to_save.save_environment_trajectories
+    )
+    if save_cognitive_trajectories === first_session.save_cognitive_trajectories &&
+        save_environment_trajectories === first_session.save_environment_trajectories
+        return sessions_info
+    end
+    @warn "The downstream model, a $(nameof(typeof(downstream_model))), reads trajectories that the sessions weren't made to save, so the sessions of the full model save them too: $(describe_trajectories_to_save(to_save)). Saving adds a cost to each gradient. Sessions that are made to save them, with save_cognitive_trajectories and save_environment_trajectories, give no warning."
+    return MultipleSessionsInfo(
+        sessions_info; save_cognitive_trajectories, save_environment_trajectories
+    )
+end
+
+"""
+    check_trajectories_to_save(to_save, downstream_model)
+
+Throw an informative error if `to_save`, what [`trajectories_to_save`](@ref) returned for
+`downstream_model`, isn't a `NamedTuple` with a [`SaveTrajectories`](@ref) under
+`save_cognitive_trajectories` and one under `save_environment_trajectories`. Used by
+[`with_trajectories_of_downstream_model`](@ref).
+"""
+function check_trajectories_to_save(
+    ::NamedTuple{
+        (:save_cognitive_trajectories, :save_environment_trajectories),
+        <:Tuple{SaveTrajectories,SaveTrajectories},
+    },
+    downstream_model,
+)
+    return nothing
+end
+function check_trajectories_to_save(to_save, downstream_model)
+    return throw(
+        ArgumentError(
+            "trajectories_to_save of a downstream model of type $(nameof(typeof(downstream_model))) returned $(repr(to_save)), but it must return a NamedTuple with a SaveTrajectories for each model, such as (; save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward), save_environment_trajectories = SaveTrajectories()).",
+        ),
+    )
+end
+
+"""
+    describe_trajectories_to_save(to_save)
+
+Return a description of the trajectories that a downstream model reads, as warnings write
+it, from what [`trajectories_to_save`](@ref) returned: for each model that it reads
+something of, what [`describe_selections`](@ref) gives, as in
+`of the cognitive model, the states expected_reward`. Used by
+[`with_trajectories_of_downstream_model`](@ref).
+"""
+function describe_trajectories_to_save(to_save::NamedTuple)
+    described = String[]
+    for (model, save_trajectories) in (
+        ("cognitive model", to_save.save_cognitive_trajectories),
+        ("environment model", to_save.save_environment_trajectories),
+    )
+        saves_nothing(save_trajectories) && continue
+        push!(described, "of the $model, $(describe_selections(save_trajectories))")
+    end
+    return join(described, "; ")
+end
+
+"""
+    describe_selections(save_trajectories)
+
+Return what `save_trajectories`, a [`SaveTrajectories`](@ref), selects, on one line, with
+the kinds that it selects something of: `the states expected_reward and the outputs choice`,
+with `every` for a kind that it saves everything of, as in `every state`. Used by
+[`describe_trajectories_to_save`](@ref).
+"""
+function describe_selections(save_trajectories::SaveTrajectories)
+    described = String[]
+    for (kind, kinds, selection) in (
+        ("state", "states", save_trajectories.states),
+        ("input", "inputs", save_trajectories.inputs),
+        ("output", "outputs", save_trajectories.outputs),
+        (
+            "output distribution",
+            "output distributions",
+            save_trajectories.output_distributions,
+        ),
+    )
+        if selection isa SaveEverything
+            push!(described, "every $kind")
+        elseif !isempty(selection)
+            push!(described, "the $kinds $(join(selected_names_to_show(selection), ", "))")
+        end
+    end
+    return join(described, ", ", " and ")
 end
 
 ## Preparing the parameter model again for the sessions of another table ##
@@ -103,28 +223,54 @@ function prepare_parameters_model_again(
     sessions_info::MultipleSessionsInfo,
 )
     prepared_again = prepare_parameters_model(unprepared_parameters_model, sessions_info)
-    check_same_names_from_table(prepared_parameters_model, prepared_again)
+    check_same_names_from_table(
+        prepared_parameters_model, prepared_again, "parameter model"
+    )
+    return prepared_again
+end
+
+"""
+    prepare_downstream_model_again(unprepared_downstream_model, prepared_downstream_model,
+                                   sessions_info)
+
+Return `unprepared_downstream_model`, the downstream model of a full model as
+[`prepare_full_model`](@ref) keeps it, prepared with [`prepare_downstream_model`](@ref) for
+the sessions in `sessions_info`, which were read from another table than those that
+`prepared_downstream_model` was prepared for. The names that it takes from the table must be
+those it took before, as [`check_same_names_from_table`](@ref) checks. Used by an inference
+backend's method of [`condition_sessions`](@ref) for a table.
+"""
+function prepare_downstream_model_again(
+    unprepared_downstream_model,
+    prepared_downstream_model,
+    sessions_info::MultipleSessionsInfo,
+)
+    prepared_again = prepare_downstream_model(unprepared_downstream_model, sessions_info)
+    check_same_names_from_table(
+        prepared_downstream_model, prepared_again, "downstream model"
+    )
     return prepared_again
 end
 
 #The variables of a parameter model are named and numbered after the levels and the groups that it finds in the table, so a copy of a model for a table with others would have other variables than the model, and than a chain of it
 """
-    check_same_names_from_table(prepared_before, prepared_again)
+    check_same_names_from_table(prepared_before, prepared_again, kind)
 
-Throw an `ArgumentError` if `prepared_again`, a parameter model prepared for the sessions of
-another table, took other names from that table than `prepared_before`, the same parameter
-model prepared for the sessions of the first table, as [`names_from_table`](@ref) gives
-those of each: other coefficients, reference levels, levels of varying effects or groups, or
-the same in another order. The error names the first that differs. Used by
-[`prepare_parameters_model_again`](@ref).
+Throw an `ArgumentError` if `prepared_again`, a parameter model or a downstream model
+prepared for the sessions of another table, took other names from that table than
+`prepared_before`, the same model prepared for the sessions of the first table, as
+[`names_from_table`](@ref) gives those of each: other coefficients, reference levels, levels
+of varying effects or groups, or the same in another order. The error names the first that
+differs, and `kind`, which the model is, as in `"parameter model"`. Used by
+[`prepare_parameters_model_again`](@ref) and [`prepare_downstream_model_again`](@ref).
 """
-function check_same_names_from_table(prepared_before, prepared_again)
+function check_same_names_from_table(prepared_before, prepared_again, kind::String)
     names_before = names_from_table(prepared_before)
     names_again = names_from_table(prepared_again)
     isequal(names_before, names_again) && return nothing
     return throw(
         ArgumentError(
-            "The table gives the parameter model other names than the table that the model was made with: $(describe_first_difference(names_before, names_again)). A parameter model takes the levels of its categorical predictors and of its varying effects, and its groups, from the table, in the order of their first session, and the variables of the model are named and numbered after them, so a copy of the model for another table needs the same ones in the same order. For a table with others, make a new model with full_model.",
+            "The table gives the $kind other names than the table that the model was made with: $(describe_first_difference(names_before, names_again)). A $kind takes the levels of its categorical predictors and of its varying effects, and its groups, from the table, in the order of their first session, and the variables of the model are named and numbered after them, so a copy of the model for another table needs the same ones in the same order. For a table with others, make a new model with full_model.",
         ),
     )
 end
@@ -153,13 +299,14 @@ end
     names_from_table(prepared_parameters_model)
 
 Return the names that `prepared_parameters_model`, a parameter model prepared for sessions,
-took from the table of the sessions, which name and number the variables of its model, as a
+or a downstream model, took from the table of the sessions, which name and number the
+variables of its model, as a
 vector with the place of each in the prepared model and what is there: the names of the
 coefficients of each regression of a [`HierarchicalRegressionParameters`](@ref), which
 include the levels of its categorical predictors, its reference levels, the levels and the
 groups of its varying effects, the groups of each parameter of a
 [`HierarchicalGroupedParameters`](@ref), and those of every part of a
-[`CompositeParameters`](@ref). Every other parameter model takes none. Used by
+[`CompositeParameters`](@ref). Every other model takes none. Used by
 [`check_same_names_from_table`](@ref).
 """
 function names_from_table(prepared_parameters_model)

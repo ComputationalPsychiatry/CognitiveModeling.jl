@@ -1,3 +1,47 @@
+#A downstream model of its own, which regresses a measurement of each session on its last expected reward and on its age: it says that it reads the expected rewards, so that the sessions save them, and reads the ages from the table when it is prepared, as a model of another type
+struct RegressesOnStateAndAge{T} <: AbstractDownstreamModel
+    measurements::T
+end
+struct PreparedRegressionOnStateAndAge{T} <: AbstractDownstreamModel
+    measurements::T
+    ages::Vector{Float64}
+end
+function CognitiveModeling.trajectories_to_save(
+    ::RegressesOnStateAndAge, sessions_info::MultipleSessionsInfo
+)
+    return (;
+        save_cognitive_trajectories=SaveTrajectories(;
+            states=:expected_reward, save_initial_timestep=false
+        ),
+        save_environment_trajectories=SaveTrajectories(),
+    )
+end
+function CognitiveModeling.prepare_downstream_model(
+    downstream_model::RegressesOnStateAndAge, sessions_info::MultipleSessionsInfo
+)
+    ages = map(
+        ages_of_session -> Float64(first(ages_of_session)),
+        CognitiveModeling.session_column_values(sessions_info, :age),
+    )
+    return PreparedRegressionOnStateAndAge(downstream_model.measurements, ages)
+end
+Turing.@model function CognitiveModeling.turing_downstream_model(
+    downstream_model::PreparedRegressionOnStateAndAge,
+    sessions_info::MultipleSessionsInfo,
+    parameters_model_output,
+    saved_trajectories,
+)
+    slope ~ Normal(0, 1)
+    age_slope ~ Normal(0, 1)
+    last_expected_rewards = [
+        saved.states[end].expected_reward for saved in saved_trajectories
+    ]
+    predictions =
+        slope .* last_expected_rewards .+ age_slope .* downstream_model.ages ./ 100
+    downstream_model.measurements ~ MvNormal(predictions, 1.0)
+    return slope
+end
+
 @testset "condition_sessions on a Turing.jl model" begin
     #The deconditioned full model of sessions of one, two and five timesteps, and a draw from its prior, whose choices
     #are simulated with the draw's parameters
@@ -413,6 +457,60 @@
         @test_throws "The table that the sessions were split from has no column age." condition_sessions(
             model, GROUPED_FULL_TABLE
         )
+    end
+
+    @testset "A downstream model is prepared for the sessions, which save what it reads, and prepared again for another table" begin
+        downstream_model = RegressesOnStateAndAge([0.4, 0.5, 0.6])
+        function made_with(table)
+            return full_model(
+                TuringBackend(),
+                sessions_for_test(WithDefaultParameters(DistributionsJl()), table),
+                IndependentParameters(FULL_PRIORS);
+                downstream_model,
+            )
+        end
+
+        #The sessions weren't made to save the expected rewards, so the full model warns that they do
+        model = @test_logs (
+            :warn, r"^The downstream model, a RegressesOnStateAndAge, reads trajectories"
+        ) made_with(REGRESSION_FULL_TABLE)
+        @test first(model.args.sessions_info.sessions).save_cognitive_trajectories ===
+            SaveTrajectories(; states=:expected_reward, save_initial_timestep=false)
+
+        #The model has the downstream model prepared with the ages of the table, and as it was before too
+        @test model.defaults.prepared_downstream_model isa PreparedRegressionOnStateAndAge
+        @test model.defaults.prepared_downstream_model.ages == [20.0, 30.0, 40.0]
+        @test model.defaults.unprepared_downstream_model === downstream_model
+        draw = rand(Xoshiro(1), model)
+        @test isfinite(logjoint(model, draw))
+
+        #Another table of the same sessions gives the downstream model the ages of that table, as a model made from it has them
+        other_table = merge(
+            REGRESSION_FULL_TABLE, (; age=[25, 25, 25, 50, 50, 35, 35, 35, 35])
+        )
+        conditioned = condition_sessions(model, other_table)
+        @test conditioned.defaults.prepared_downstream_model.ages == [25.0, 50.0, 35.0]
+        @test model.defaults.prepared_downstream_model.ages == [20.0, 30.0, 40.0]
+        from_other_table = @test_logs (:warn, r"^The downstream model") made_with(
+            other_table
+        )
+        @test logjoint(conditioned, draw) ≈ logjoint(from_other_table, draw)
+        @test !(logjoint(conditioned, draw) ≈ logjoint(model, draw))
+
+        #The functions that read a fit leave the downstream model out, as it was before it was prepared too
+        extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
+        left_out = extension.without_downstream_model(model)
+        @test left_out.defaults.prepared_downstream_model === NoDownstreamModel()
+        @test left_out.defaults.unprepared_downstream_model === NoDownstreamModel()
+        chain = sample(Xoshiro(2), model, Prior(), 3; progress=false)
+        trajectories = sampled_session_trajectories(
+            model,
+            chain;
+            save_cognitive_trajectories=SaveTrajectories(;
+                states=:expected_reward, save_initial_timestep=false
+            ),
+        )
+        @test size(trajectories) == (3, 1)
     end
 
     @testset "A model of one's own is an error, which says what condition_sessions takes" begin

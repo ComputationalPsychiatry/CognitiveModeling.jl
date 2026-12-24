@@ -176,7 +176,13 @@ function without_downstream_model(
     model::DynamicPPL.Model{F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
 ) where {F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded}
     model.f === CognitiveModeling.turing_full_model || return model
-    defaults = merge(model.defaults, (; prepared_downstream_model=NoDownstreamModel()))
+    defaults = merge(
+        model.defaults,
+        (;
+            prepared_downstream_model=NoDownstreamModel(),
+            unprepared_downstream_model=NoDownstreamModel(),
+        ),
+    )
     return DynamicPPL.Model{Threaded,missings}(model.f, model.args, defaults, model.context)
 end
 
