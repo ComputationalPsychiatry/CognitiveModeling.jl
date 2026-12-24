@@ -1,0 +1,329 @@
+@testset "RegressionDownstreamModel" begin
+    #The counter has the parameter probability, the state n_timesteps, the observation reward and the action choice. The four
+    #sessions of GROUPS_TABLE have six timesteps, with a rating on every one but the second, and a confidence on the first three
+    table = merge(
+        GROUPS_TABLE,
+        (;
+            rating=[0.9, missing, 0.4, 0.6, 0.8, 0.7],
+            confidence=[1.0, 2.0, 3.0, -1.0, -1.0, -1.0],
+        ),
+    )
+    sessions_info = grouped_sessions(table)
+    #Pair stands in for a distribution, with first for the outcome of the regression and second for its other parameter
+    family = DistributionFamily(Pair, (; first=RegressionOutcome(), second=5))
+    rating = Regression(
+        Intercept(1),
+        ContinuousPredictor(:n_timesteps, 2),
+        ContinuousPredictor(:wave, 3),
+        CategoricalPredictor(:diagnosis, 4);
+        name=:rating,
+        transformation=family,
+    )
+
+    @testset "It keeps a regression for each measurement, named after the measurement, with the defaults of its terms" begin
+        downstream_model = RegressionDownstreamModel(rating)
+        @test downstream_model isa AbstractDownstreamModel
+        @test keys(downstream_model.regressions.parameters) === (:rating,)
+        @test downstream_model.units === nothing
+        #The regressions can be given under their names, and terms without a prior take the default ones
+        with_defaults = RegressionDownstreamModel(
+            (;
+                rating=Regression(
+                    Intercept(), ContinuousPredictor(:n_timesteps); transformation=family
+                ),
+            );
+            default_priors=DefaultRegressionPriors(; intercept=1, continuous_predictor=2),
+        )
+        terms = with_defaults.regressions.parameters.rating.terms
+        @test terms.intercept.prior === 1 && terms.n_timesteps.prior === 2
+
+        #A regression gives the distribution of its measurement, so its transformation is a family
+        @test_throws "The regression of rating in a RegressionDownstreamModel gives the distribution of a measurement, so its transformation is a DistributionFamily, such as DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))) for a normal distribution around the outcome of the regression, but it is exp." RegressionDownstreamModel(
+            Regression(Intercept(1); name=:rating, transformation=exp)
+        )
+        @test_throws "A RegressionDownstreamModel takes one Regression for each measurement, but for rating it was given a CombinedRegressions." RegressionDownstreamModel((;
+            rating=CombinedRegressions((;
+                mean=Regression(Intercept(1)), sd=Regression(Intercept(2))
+            )),
+        ))
+        @test_throws "A RegressionDownstreamModel takes one Regression for each measurement, but for rating it was given a Tuple." RegressionDownstreamModel((;
+            rating=(rating, rating),
+        ))
+    end
+
+    @testset "Its errors name it and its measurements" begin
+        #A regression with a name of its own is given under that name
+        @test_throws "RegressionDownstreamModel was given the regression of rating for the measurement confidence. The name of a Regression, which the left-hand side of a formula gives, must be the name it is given under." RegressionDownstreamModel((;
+            confidence=rating,
+        ))
+        #Without the names of the measurements, each regression has a name, and each measurement one regression
+        @test_throws "RegressionDownstreamModel was given a Regression without a name. Give it under the name of its measurement in a NamedTuple, as in (; rating = Regression(Intercept(Normal(0, 1)); transformation = DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))))), or give it the name itself, as in name = :rating, or by the left-hand side of a formula." RegressionDownstreamModel(
+            rating, Regression(Intercept(1); transformation=family)
+        )
+        @test_throws "RegressionDownstreamModel was given more than one regression of rating. Each measurement has one regression." RegressionDownstreamModel(
+            rating, rating
+        )
+        @test_throws "RegressionDownstreamModel was given more than one regression of rating. Each measurement has one regression." RegressionDownstreamModel(
+            rating,
+            Regression(Intercept(1); name=(:confidence, :rating), transformation=family),
+        )
+
+        #A regression with several names stands for one of each measurement, with the same terms
+        of_two = RegressionDownstreamModel(
+            Regression(
+                Intercept(1),
+                ContinuousPredictor(:wave, 2);
+                name=(:rating, :confidence),
+                transformation=family,
+            ),
+        )
+        @test keys(of_two.regressions.parameters) === (:rating, :confidence)
+        @test of_two.regressions.parameters.confidence.terms.wave.prior === 2
+
+        #The priors and their defaults are those of the downstream model
+        @test_throws "The term wave of the regression of rating has no prior. Give it one, as in ContinuousPredictor(:age, Normal(0, 1)), or give default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 1)) to the RegressionDownstreamModel, or to the Regression, for every term of its kind without one." RegressionDownstreamModel(
+            Regression(ContinuousPredictor(:wave); name=:rating, transformation=family)
+        )
+        @test_throws "The term intercept of the varying effects id of the regression of rating has no prior. Give it the prior of the standard deviation of its deviations, as in Intercept(Exponential(1)), or give default_priors = DefaultRegressionPriors(; varying_intercept = Exponential(1)) to the RegressionDownstreamModel, or to the Regression, for every term of its kind without one." RegressionDownstreamModel(
+            Regression(
+                Intercept(1),
+                VaryingEffects(:id, Intercept());
+                name=:rating,
+                transformation=family,
+            ),
+        )
+        @test_throws "so their default prior is given to the RegressionDownstreamModel, as in default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0))" RegressionDownstreamModel(
+            Regression(
+                Intercept(1);
+                name=:rating,
+                transformation=family,
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(1.0)),
+            ),
+        )
+
+        #Varying effects with several coefficients need the prior of their correlations when the model is prepared
+        uncorrelated = RegressionDownstreamModel(
+            Regression(
+                Intercept(1),
+                VaryingEffects(:id, Intercept(2), ContinuousPredictor(:n_timesteps, 3));
+                name=:rating,
+                transformation=family,
+            ),
+        )
+        @test_throws "The varying effects id have the coefficients rating.intercept, rating.n_timesteps, whose deviations can be correlated, but no prior of their correlations is given. Give the RegressionDownstreamModel default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0)) for all varying effects, or correlation_priors = (; id = LKJCholeskyPrior(1.0)) for these, or nothing in either for independent deviations." CognitiveModeling.prepare_downstream_model(
+            uncorrelated, sessions_info
+        )
+    end
+
+    @testset "The sessions save the states, the observations and the actions that its predictors are" begin
+        downstream_model = RegressionDownstreamModel(
+            rating,
+            Regression(
+                ContinuousPredictor(:choice, 1),
+                ContinuousPredictor(:reward, 2),
+                ContinuousPredictor(:probability, 3);
+                name=:confidence,
+                transformation=family,
+            ),
+        )
+        to_save = CognitiveModeling.trajectories_to_save(downstream_model, sessions_info)
+        @test to_save.save_cognitive_trajectories === SaveTrajectories(;
+            states=:n_timesteps,
+            inputs=:reward,
+            outputs=:choice,
+            save_initial_timestep=false,
+        )
+        @test to_save.save_environment_trajectories === SaveTrajectories()
+        #Predictors from the table alone need nothing of the sessions
+        only_table = RegressionDownstreamModel(
+            Regression(ContinuousPredictor(:wave, 3); name=:rating, transformation=family)
+        )
+        @test CognitiveModeling.trajectories_to_save(only_table, sessions_info).save_cognitive_trajectories ===
+            SaveTrajectories(; save_initial_timestep=false)
+    end
+
+    @testset "It is prepared with a row for each timestep that has the measurement, whose values its family has as data" begin
+        prepared = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(rating), sessions_info
+        )
+        #The second timestep of the first session has no rating, so the regression has the five others
+        @test prepared.units.rating == (;
+            session_of_each_unit=[1, 2, 2, 3, 4], timestep_of_each_unit=[1, 1, 2, 1, 1]
+        )
+        design = prepared.regressions.designs.rating
+        @test design.design_columns.intercept == ones(5)
+        @test design.design_columns.wave == [1.0, 1.0, 1.0, 1.0, 1.0]
+        @test design.design_columns.diagnosis_control == [0.0, 1.0, 1.0, 0.0, 1.0]
+        @test design.design_columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
+            CognitiveModeling.StatesOfSessions(), :n_timesteps
+        )
+        prepared_family = prepared.regressions.parameters.rating.transformation
+        @test prepared_family.data === :rating
+        @test prepared_family.data_values == [0.9, 0.4, 0.6, 0.8, 0.7]
+        @test prepared_family.data_values isa Vector{Float64}
+        @test prepared.regressions.correlations === (;)
+
+        #The measurement can be another column than the one of the regression's name, with its own values that stand for a missing one, or a vector with a value for every timestep
+        from_column = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(1);
+                    name=:rating,
+                    transformation=DistributionFamily(
+                        Pair,
+                        (; first=RegressionOutcome(), second=5);
+                        data=:confidence,
+                        missing_data_values=-1.0,
+                    ),
+                ),
+            ),
+            sessions_info,
+        )
+        @test from_column.units.rating.session_of_each_unit == [1, 1, 2]
+        @test from_column.regressions.parameters.rating.transformation.data_values ==
+            [1.0, 2.0, 3.0]
+        from_vector = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(1);
+                    name=:rating,
+                    transformation=DistributionFamily(
+                        Pair,
+                        (; first=RegressionOutcome(), second=5);
+                        data=[missing, 2.0, missing, 4.0, 5.0, missing],
+                    ),
+                ),
+            ),
+            sessions_info,
+        )
+        @test from_vector.units.rating ==
+            (; session_of_each_unit=[1, 2, 3], timestep_of_each_unit=[2, 2, 1])
+        @test from_vector.regressions.parameters.rating.transformation.data_values ==
+            [2.0, 4.0, 5.0]
+
+        #A measurement without any value, a vector of another length than the timesteps, and a column that the table doesn't have
+        @test_throws "RegressionDownstreamModel reads the measurement rating from the column rating, which has no value for any timestep." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(rating),
+            grouped_sessions(merge(table, (; rating=fill(missing, 6)))),
+        )
+        @test_throws "RegressionDownstreamModel was given the measurement rating as a vector of 2 values, but the sessions have 6 timesteps." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(1);
+                    name=:rating,
+                    transformation=DistributionFamily(
+                        Pair, (; first=RegressionOutcome(), second=5); data=[1.0, 2.0]
+                    ),
+                ),
+            ),
+            sessions_info,
+        )
+        @test_throws "RegressionDownstreamModel reads the measurement symptoms from symptoms, which is neither a column of the table that the sessions were split from nor a parameter, a state, an observation or an action of the cognitive model." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                Regression(Intercept(1); name=:symptoms, transformation=family)
+            ),
+            sessions_info,
+        )
+        #A predictor from the table must have a value in every row of the regression
+        @test_throws "RegressionDownstreamModel predicts rating from the column wave, which is missing in timestep 1 of the session \"S2\"." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(rating),
+            grouped_sessions(merge(table, (; wave=[1, 2, missing, 1, 1, 1]))),
+        )
+    end
+
+    @testset "The columns that the sessions give are read for the rows of each regression" begin
+        prepared = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                rating,
+                Regression(
+                    ContinuousPredictor(:probability, 1),
+                    VaryingEffects(:id, Intercept(2), ContinuousPredictor(:n_timesteps, 3));
+                    name=:confidence,
+                    transformation=DistributionFamily(
+                        Pair,
+                        (; first=RegressionOutcome(), second=5);
+                        missing_data_values=-1.0,
+                    ),
+                );
+                default_priors=DefaultRegressionPriors(; correlation=nothing),
+            ),
+            sessions_info,
+        )
+        output = ParametersModelOutput((; probability=[0.1, 0.2, 0.3, 0.4]))
+        trajectories_of(counts) = SessionTrajectories(
+            [(; n_timesteps=count) for count in counts],
+            [(;) for _ in counts],
+            [(;) for _ in counts],
+            (;),
+            NoEnvironment(),
+            fill(1, length(counts)),
+            NoInitialValue(),
+            true,
+            length(counts),
+            nothing,
+        )
+        saved = [
+            trajectories_of([1.0, 2.0]),
+            trajectories_of([1.5, 2.5]),
+            trajectories_of([3.0]),
+            trajectories_of([4.0]),
+        ]
+        designs = CognitiveModeling.fill_designs(prepared, output, saved)
+        #The rating has the five timesteps with a rating, and the confidence the first three timesteps
+        @test designs.rating.design_columns.n_timesteps == [1.0, 1.5, 2.5, 3.0, 4.0]
+        @test designs.rating.design_columns.wave == [1.0, 1.0, 1.0, 1.0, 1.0]
+        @test designs.confidence.design_columns.probability == [0.1, 0.1, 0.2]
+        @test designs.confidence.varying_effects.id.design_columns.n_timesteps ==
+            [1.0, 2.0, 1.5]
+        @test designs.confidence.varying_effects.id.levels.level_of_each_unit == [1, 1, 2]
+        @test (@inferred CognitiveModeling.fill_designs(prepared, output, saved)) == designs
+    end
+
+    @testset "A full model prepares it, and its sessions save what it reads" begin
+        prepared = @test_logs (
+            :warn, r"^The downstream model, a RegressionDownstreamModel, reads trajectories"
+        ) CognitiveModeling.prepare_full_model(
+            sessions_info,
+            IdenticalParameters((; probability=1));
+            downstream_model=RegressionDownstreamModel(rating),
+        )
+        @test prepared.downstream_model.units.rating.session_of_each_unit == [1, 2, 2, 3, 4]
+        @test first(prepared.sessions_info.sessions).save_cognitive_trajectories.states ===
+            (:n_timesteps,)
+        @test prepared.unprepared_downstream_model.units === nothing
+    end
+
+    @testset "Varying effects that are correlated between two regressions need the same levels in both" begin
+        varying(name; settings...) = Regression(
+            Intercept(1),
+            VaryingEffects(:id, Intercept(2));
+            name,
+            transformation=DistributionFamily(
+                Pair, (; first=RegressionOutcome(), second=5); settings...
+            ),
+        )
+        correlated(table) = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                varying(:rating),
+                varying(:confidence);
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            ),
+            grouped_sessions(table),
+        )
+        #Both measurements on every timestep: the sessions are the levels of both
+        prepared = correlated(merge(table, (; rating=[0.9, 0.5, 0.4, 0.6, 0.8, 0.7])))
+        @test keys(prepared.regressions.correlations) === (:id,)
+        @test prepared.regressions.designs.rating.varying_effects.id.correlated_rows == 1:1
+        @test prepared.regressions.designs.confidence.varying_effects.id.correlated_rows ==
+            2:2
+        #The confidence of the last three timesteps stands for a missing one, so the confidence has no rows of S3 and S4
+        @test_throws "The varying effects id are correlated between the regressions of rating, confidence in a RegressionDownstreamModel, but they don't have the same levels in each, since a level has rows with one of the measurements and none with another. Give correlation_priors = (; id = nothing) for independent deviations." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                varying(:rating),
+                varying(:confidence; missing_data_values=-1.0);
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            ),
+            sessions_info,
+        )
+    end
+end

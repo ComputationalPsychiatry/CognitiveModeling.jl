@@ -1,0 +1,43 @@
+# Downstream models
+
+A downstream model is the last part of a full model: it runs after the sessions, with the
+parameters that the parameter model gave them and the trajectories that they saved, and
+samples what depends on them, as on the page [Fitting](fitting.md). The package has one,
+[`RegressionDownstreamModel`](@ref), which regresses measurements in the data on what the
+sessions did. A downstream model of one's own is a subtype of
+[`AbstractDownstreamModel`](@ref) with a model of the inference backend, as in the section
+on downstream models of the tutorial
+[Custom Turing.jl models](../generated/custom_turing_models.md).
+
+```@index
+Pages = ["downstream_models.md"]
+```
+
+## Regressions of measurements
+
+A [`RegressionDownstreamModel`](@ref) has a regression for each measurement, written with
+the terms, the priors and the settings on the page
+[Regression parameter models](regressions.md). It differs from the regression of a
+parameter in three ways: it has a row for each timestep of each session, a predictor can be
+what the sessions give when the model runs, and its outcome gives the distribution of a
+measurement in the data.
+
+```@autodocs
+Modules = [CognitiveModeling]
+Private = false
+Pages = ["inference/downstream_models/regression_downstream_model.jl"]
+```
+
+## Functions that a downstream model can implement
+
+A downstream model of one's own can add methods of these: one for what it reads from the
+table of the sessions, once, when the full model is prepared, and one for the trajectories
+that the sessions must save for it. They are public, but not exported. The model that an
+inference backend runs for it is a method of a function of the backend, such as
+[`CognitiveModeling.turing_downstream_model`](@ref) on the page
+[Fitting with Turing.jl](fitting_with_turing.md).
+
+```@docs
+CognitiveModeling.prepare_downstream_model
+CognitiveModeling.trajectories_to_save
+```

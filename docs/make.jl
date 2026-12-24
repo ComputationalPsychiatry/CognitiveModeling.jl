@@ -117,6 +117,7 @@ makedocs(;
             "api/fitting.md",
             "api/parameter_models.md",
             "api/regressions.md",
+            "api/downstream_models.md",
             "api/fitting_with_turing.md",
         ],
         "Internals" => [
@@ -132,8 +133,10 @@ makedocs(;
                 "Regressions" => [
                     "Terms and regressions" => "internals/regressions.md",
                     "The parameter model" => "internals/regression_parameters.md",
+                    "Units" => "internals/regression_units.md",
                     "Designs" => "internals/regression_designs.md",
                 ],
+                "Downstream models" => "internals/downstream_models.md",
                 "Preparing models" => "internals/preparing_models.md",
                 "Preparing full models" => "internals/preparing_full_models.md",
                 "Within models" => "internals/within_models.md",

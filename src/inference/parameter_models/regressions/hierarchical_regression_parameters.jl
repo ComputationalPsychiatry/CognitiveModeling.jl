@@ -171,9 +171,10 @@ struct HierarchicalRegressionParameters{
     correlations::Tcorrelations
     drop_missing_predictor_rows::Bool
 
-    #Takes a regression for each parameter, or several which are combined, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet
+    #Takes a regression for each parameter, or several which are combined, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet. model_name is what the errors call the model that has the regressions, which another model that keeps its regressions in this one gives as its own name
     function HierarchicalRegressionParameters(
-        parameters::NamedTuple;
+        parameters::NamedTuple,
+        model_name::String="HierarchicalRegressionParameters";
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
@@ -191,7 +192,7 @@ struct HierarchicalRegressionParameters{
         regressions_with_defaults = NamedTuple{regression_names}(
             map(
                 (name, regression) -> with_default_priors_and_settings(
-                    regression, default_priors, default_settings, name
+                    regression, default_priors, default_settings, name, model_name
                 ),
                 regression_names,
                 values(regressions),
@@ -376,7 +377,9 @@ function prepare_regressions(
         end,
     )
     designs_of_fit === nothing || inform_of_new_levels(designs)
-    correlations = build_correlated_varying_effects(parameters_model, designs)
+    correlations = build_correlated_varying_effects(
+        parameters_model, designs, units.model_name
+    )
     designs_of_parameters = regroup_by_parameter(
         parameters_model.parameters, with_correlated_rows(designs, correlations)
     )

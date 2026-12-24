@@ -1,0 +1,283 @@
+## The downstream model that regresses a measurement of each timestep on what the sessions did ##
+
+#The three sessions of FULL_TABLE with every choice recorded, a rating on every timestep but the third, the age of each session, and its participant: S1 and S3 are of P1
+const RATING_TABLE = merge(
+    FULL_TABLE,
+    (;
+        choice=[true, false, true, false, true, true, true, false, true],
+        rating=[0.9, 0.2, missing, 0.4, 0.6, 0.8, 0.7, 0.1, 0.5],
+        age=[20, 20, 20, 30, 30, 40, 40, 40, 40],
+        participant=["P1", "P1", "P1", "P2", "P2", "P1", "P1", "P1", "P1"],
+    ),
+)
+
+#The session and the timestep of each row that has a rating, and the values of the table's columns in those rows
+const ROWS_WITH_RATING = [1, 2, 4, 5, 6, 7, 8, 9]
+const SESSION_OF_RATING = [1, 1, 2, 2, 3, 3, 3, 3]
+const TIMESTEP_OF_RATING = [1, 2, 1, 2, 1, 2, 3, 4]
+
+#The expected reward after each timestep of every session, by hand, for the learning rates of the sessions
+function expected_rewards_by_hand(learning_rates)
+    return map(enumerate(unique(RATING_TABLE.id))) do (session, id)
+        rows = findall(==(id), RATING_TABLE.id)
+        return session_by_hand(
+            RATING_TABLE.reward[rows],
+            RATING_TABLE.choice[rows],
+            learning_rates[session],
+            1.0,
+            EnvironmentStarts(),
+        )[2]
+    end
+end
+
+@testset "RegressionDownstreamModel" begin
+    sessions_info = sessions_for_test(
+        WithDefaultParameters(DistributionsJl()), RATING_TABLE
+    )
+    normal_family = DistributionFamily(
+        Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+    )
+    #The model with the downstream model, whose sessions save what it reads, with a warning
+    with_downstream(downstream_model; parameters_model=IndependentParameters(FULL_PRIORS)) =
+        @test_logs (
+            :warn, r"^The downstream model, a RegressionDownstreamModel, reads trajectories"
+        ) full_model(TuringBackend(), sessions_info, parameters_model; downstream_model)
+    learning_rates = [0.2, 0.3, 0.4]
+    inverse_temperatures = [1.0, 2.0, 3.0]
+    session_values = Dict(
+        @varname(parameters_model.learning_rate.sessions) => learning_rates,
+        @varname(parameters_model.inverse_temperature.sessions) => inverse_temperatures,
+    )
+    log_density_of_sessions =
+        sum(logpdf.(Beta(2, 2), learning_rates)) +
+        sum(logpdf.(LogNormal(0, 0.5), inverse_temperatures)) +
+        sessions_by_hand(RATING_TABLE, learning_rates, inverse_temperatures)
+    ratings = RATING_TABLE.rating[ROWS_WITH_RATING]
+
+    @testset "A measurement is regressed on a state, an observation, an action and a parameter of the sessions and on a column of the table, for the timesteps that have it" begin
+        model = with_downstream(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:expected_reward, Normal(0, 2)),
+                    ContinuousPredictor(:reward, Normal(0, 1)),
+                    ContinuousPredictor(:choice, Normal(0, 1)),
+                    ContinuousPredictor(:learning_rate, Normal(0, 1)),
+                    ContinuousPredictor(:age, Normal(0, 0.1));
+                    name=:rating,
+                    transformation=normal_family,
+                ),
+            ),
+        )
+        #The variables of the regression are under downstream_model and the name of the measurement, and the ratings are data
+        @test Set(keys(rand(Xoshiro(1), model))) == Set([
+            keys(session_values)...,
+            @varname(downstream_model.rating.coef),
+            @varname(downstream_model.rating.family),
+        ])
+        coefficients = (;
+            intercept=0.1,
+            expected_reward=1.5,
+            reward=-0.2,
+            choice=0.3,
+            learning_rate=-0.4,
+            age=0.01,
+        )
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.rating.coef) => coefficients,
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+            ),
+        )
+        #The mean of the rating of each timestep that has one, by hand: the expected reward after the timestep, its reward and its choice, the learning rate of its session, and the age in its row
+        expected_rewards = expected_rewards_by_hand(learning_rates)
+        means = map(
+            ROWS_WITH_RATING, SESSION_OF_RATING, TIMESTEP_OF_RATING
+        ) do row, session, timestep
+            return 0.1 +
+                   1.5 * expected_rewards[session][timestep] +
+                   -0.2 * RATING_TABLE.reward[row] +
+                   0.3 * RATING_TABLE.choice[row] +
+                   -0.4 * learning_rates[session] +
+                   0.01 * RATING_TABLE.age[row]
+        end
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Normal(0, 1), -0.2) +
+              logpdf(Normal(0, 1), 0.3) +
+              logpdf(Normal(0, 1), -0.4) +
+              logpdf(Normal(0, 0.1), 0.01) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), ratings))
+        #The ratings are part of the likelihood, with the choices of the sessions
+        @test loglikelihood(model, values) ≈
+            sessions_by_hand(RATING_TABLE, learning_rates, inverse_temperatures) +
+              sum(logpdf.(Normal.(means, 0.5), ratings))
+        #The model returns the values of the measurement under its name: the eight ratings
+        @test returned(model, values).downstream_values == (; rating=ratings)
+    end
+
+    @testset "An interaction with a state, a categorical predictor of the table, and varying effects of a column with a varying slope of a state" begin
+        model = with_downstream(
+            RegressionDownstreamModel(
+                Regression(
+                    ContinuousPredictor(:expected_reward, Normal(0, 2)),
+                    ContinuousPredictor(:age, Normal(0, 0.1)),
+                    CategoricalPredictor(:participant, Normal(0, 1)),
+                    Interaction((:expected_reward, :age), Normal(0, 0.1)),
+                    VaryingEffects(
+                        :id,
+                        Intercept(Exponential(1)),
+                        ContinuousPredictor(:expected_reward, Exponential(1)),
+                    );
+                    name=:rating,
+                    transformation=normal_family,
+                );
+                default_priors=DefaultRegressionPriors(; correlation=nothing),
+            ),
+        )
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.rating.coef) => (;
+                    expected_reward=1.5,
+                    age=0.01,
+                    participant_P2=0.4,
+                    expected_reward_by_age=0.02,
+                ),
+                @varname(downstream_model.rating.id.intercept.sd) => 0.8,
+                @varname(downstream_model.rating.id.intercept.deviation_z) =>
+                    [0.3, -0.5, 0.2],
+                @varname(downstream_model.rating.id.expected_reward.sd) => 0.6,
+                @varname(downstream_model.rating.id.expected_reward.deviation_z) =>
+                    [1.0, 0.1, -0.7],
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        expected_rewards = expected_rewards_by_hand(learning_rates)
+        means = map(
+            ROWS_WITH_RATING, SESSION_OF_RATING, TIMESTEP_OF_RATING
+        ) do row, session, timestep
+            expected_reward = expected_rewards[session][timestep]
+            age = RATING_TABLE.age[row]
+            return 1.5 * expected_reward +
+                   0.01 * age +
+                   0.4 * (RATING_TABLE.participant[row] == "P2") +
+                   0.02 * expected_reward * age +
+                   0.8 * [0.3, -0.5, 0.2][session] +
+                   0.6 * [1.0, 0.1, -0.7][session] * expected_reward
+        end
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Normal(0, 0.1), 0.01) +
+              logpdf(Normal(0, 1), 0.4) +
+              logpdf(Normal(0, 0.1), 0.02) +
+              logpdf(Exponential(1), 0.8) +
+              sum(logpdf.(Normal(), [0.3, -0.5, 0.2])) +
+              logpdf(Exponential(1), 0.6) +
+              sum(logpdf.(Normal(), [1.0, 0.1, -0.7])) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), ratings))
+    end
+
+    @testset "Two measurements have a regression each, with their own rows, and their varying effects can be correlated" begin
+        #The confidence is measured on every timestep, where the rating has eight of the nine
+        confidences = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]
+        varying(name; settings...) = Regression(
+            ContinuousPredictor(:expected_reward, Normal(0, 2)),
+            VaryingEffects(:id, Intercept(Exponential(1)));
+            name,
+            transformation=DistributionFamily(
+                Normal, (; mean=RegressionOutcome(), sd=Exponential(1)); settings...
+            ),
+        )
+        model = with_downstream(
+            RegressionDownstreamModel(
+                varying(:rating),
+                varying(:confidence; data=confidences);
+                default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+            ),
+        )
+        factor = cholesky_factor([1.0 0.5; 0.5 1.0])
+        standard_normals = [0.3 -0.5 0.2; 1.0 0.1 -0.7]
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.rating.coef) => (; expected_reward=1.5),
+                @varname(downstream_model.confidence.coef) => (; expected_reward=-2.0),
+                @varname(downstream_model.rating.id.intercept.sd) => 0.8,
+                @varname(downstream_model.confidence.id.intercept.sd) => 0.6,
+                @varname(downstream_model.rating.id.intercept.deviation_z) =>
+                    standard_normals[1, :],
+                @varname(downstream_model.confidence.id.intercept.deviation_z) =>
+                    standard_normals[2, :],
+                @varname(downstream_model.varying_effects.id.correlation) => factor,
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+                @varname(downstream_model.confidence.family) => (; sd=2.0),
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        expected_rewards = expected_rewards_by_hand(learning_rates)
+        correlated = factor.L * standard_normals
+        means_of_ratings = map(SESSION_OF_RATING, TIMESTEP_OF_RATING) do session, timestep
+            return 1.5 * expected_rewards[session][timestep] + 0.8 * correlated[1, session]
+        end
+        means_of_confidences = map(
+            [1, 1, 1, 2, 2, 3, 3, 3, 3], [1, 2, 3, 1, 2, 1, 2, 3, 4]
+        ) do session, timestep
+            return -2.0 * expected_rewards[session][timestep] + 0.6 * correlated[2, session]
+        end
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Normal(0, 2), -2.0) +
+              logpdf(Exponential(1), 0.8) +
+              logpdf(Exponential(1), 0.6) +
+              sum(logpdf.(Normal(), standard_normals)) +
+              logpdf(LKJCholesky(2, 2.0), factor) +
+              logpdf(Exponential(1), 0.5) +
+              logpdf(Exponential(1), 2.0) +
+              sum(logpdf.(Normal.(means_of_ratings, 0.5), ratings)) +
+              sum(logpdf.(Normal.(means_of_confidences, 2.0), confidences))
+        @test returned(model, values).downstream_values ==
+            (; rating=ratings, confidence=confidences)
+    end
+
+    @testset "A fit samples the coefficients with the parameters of the sessions, and the functions that read a fit give its variables" begin
+        model = with_downstream(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:expected_reward, Normal(0, 2));
+                    name=:rating,
+                    transformation=normal_family,
+                ),
+            ),
+        )
+        chain = sample(Xoshiro(3), model, NUTS(), 20; progress=false)
+        variables = sampled_downstream_model(model, chain)
+        @test Set(Turing.FlexiChains.parameters(variables)) ==
+            Set([@varname(rating.coef), @varname(rating.family)])
+        #The parameters and the trajectories of the sessions are read without the downstream model
+        @test size(sampled_session_parameters(model, chain)[@varname(S1.learning_rate)]) ==
+            (20, 1)
+    end
+
+    @testset "One that wasn't prepared is an error when its model is made" begin
+        @test_throws "A RegressionDownstreamModel must be prepared for the sessions with CognitiveModeling.prepare_downstream_model(downstream_model, sessions_info) before turing_downstream_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_downstream_model(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)); name=:rating, transformation=normal_family
+                ),
+            ),
+            sessions_info,
+            ParametersModelOutput((; learning_rate=learning_rates)),
+            nothing,
+        )
+    end
+end

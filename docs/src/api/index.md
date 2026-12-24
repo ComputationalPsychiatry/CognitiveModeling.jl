@@ -11,6 +11,8 @@ What users work with, by topic:
 - [Parameter models](parameter_models.md): how the parameters of several sessions are given.
 - [Regression parameter models](regressions.md): the parameter model that gives each
   parameter from a regression, and what a regression is written with.
+- [Downstream models](downstream_models.md): what runs after the sessions, with what they
+  saved, and the downstream model that regresses measurements on it.
 - [Fitting with Turing.jl](fitting_with_turing.md): the Turing.jl models of the sessions,
   and reading the trajectories they saved from a chain.
 
@@ -28,6 +30,7 @@ Pages = [
     "fitting.md",
     "parameter_models.md",
     "regressions.md",
+    "downstream_models.md",
     "fitting_with_turing.md",
 ]
 ```

@@ -1,0 +1,473 @@
+## A downstream model that regresses data on what the sessions did ##
+
+"""
+    NAME_OF_REGRESSION_DOWNSTREAM_MODEL
+
+The name that the errors of the functions which a [`RegressionDownstreamModel`](@ref)
+shares with [`HierarchicalRegressionParameters`](@ref) call the model.
+"""
+const NAME_OF_REGRESSION_DOWNSTREAM_MODEL = "RegressionDownstreamModel"
+
+#The regressions are kept as HierarchicalRegressionParameters keeps the regressions of parameters, and prepared and run with the same functions: their terms, priors, designs, varying effects and their correlations are those of a regression of a parameter. What differs is that a design has a row for each timestep of each session, that a predictor can be what the sessions give when the model runs, and that the outcome of a regression is the distribution of a measurement in the data
+"""
+    RegressionDownstreamModel(regressions...; <keyword arguments>)
+    RegressionDownstreamModel(regressions::NamedTuple; <keyword arguments>)
+
+A downstream model which regresses measurements in the data on what the sessions did: each
+[`Regression`](@ref CognitiveModeling.Regression) gives the distribution of one
+measurement, with a row for each timestep of each session. Its predictors are columns of
+the table that the sessions were split from, with the value of the timestep's row, and what
+the sessions give when the model runs: a state of the cognitive model after the timestep,
+an observation that it received or an action that it gave on it, or a parameter of the
+session. The regressions are fitted with the parameters of the sessions, in one model, so
+the uncertainty of what the cognitive model did is in their coefficients.
+
+A regression is written as for a [`HierarchicalRegressionParameters`](@ref), with terms or
+with a formula, and is named after its measurement: the name on the left of a formula, or
+its `name`, or the name it has in a `NamedTuple`. Its `transformation` is a
+[`DistributionFamily`](@ref), which gives the distribution of the measurement from the
+outcome of the regression, as `DistributionFamily(Normal, (; mean = RegressionOutcome(),
+sd = Exponential(1)))` does for a normal distribution around the outcome. The measurement
+is the column of the table with the name of the regression, or the column that the family
+names as its `data`, or a vector that it has as its `data`, with a value for every row of
+the table that is a timestep of a session. A timestep without a measurement, where the
+column has one of the family's `missing_data_values`, by default `missing`, has no row in
+the regression.
+
+A predictor is named as the table names its column, or as the cognitive model names its
+state, observation, action or parameter. A [`ContinuousPredictor`](@ref) can be any of
+them, and the levels of a [`CategoricalPredictor`](@ref), the levels of
+[`VaryingEffects`](@ref) and their groups are read from columns of the table. A column of
+the table must have a value in every row that a regression has. The sessions of the full
+model save the states, the observations and the actions that the regressions read, with a
+warning when they weren't made to.
+
+The variables of each regression are named under its name, as those of the regression of a
+parameter are, and the full model has them under `downstream_model`, as in
+`downstream_model.rating.coef`. The model returns the values of each measurement under its
+name.
+
+# Keyword arguments
+- `default_priors=DefaultRegressionPriors()`: the priors of the terms that have none of
+  their own, as for [`HierarchicalRegressionParameters`](@ref).
+- `default_settings=DefaultRegressionSettings()`: the settings of the terms that have none.
+- `correlation_priors=(;)`: the priors of the correlations of varying effects, under their
+  names.
+
+# Examples
+```jldoctest
+julia> using CognitiveModeling: Regression
+
+julia> using Distributions: Normal, Exponential
+
+julia> downstream_model = RegressionDownstreamModel(
+           Regression(
+               Intercept(Normal(0, 1)),
+               ContinuousPredictor(:expected_reward, Normal(0, 1));
+               name = :rating,
+               transformation = DistributionFamily(
+                   Normal, (; mean = RegressionOutcome(), sd = Exponential(1))
+               ),
+           ),
+       );
+
+julia> keys(downstream_model.regressions.parameters)
+(:rating,)
+```
+"""
+struct RegressionDownstreamModel{
+    Tregressions<:HierarchicalRegressionParameters,Tunits<:Union{Nothing,NamedTuple}
+} <: AbstractDownstreamModel
+    regressions::Tregressions
+    units::Tunits
+
+    #Checks that each measurement has one regression which gives its distribution, and keeps the regressions as a HierarchicalRegressionParameters does, which gives their terms their default priors and settings
+    function RegressionDownstreamModel(
+        regressions::NamedTuple;
+        default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
+        default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
+        correlation_priors::NamedTuple=(;),
+    )
+        foreach(check_is_regression_of_measurement, keys(regressions), values(regressions))
+        kept_regressions = HierarchicalRegressionParameters(
+            regressions,
+            NAME_OF_REGRESSION_DOWNSTREAM_MODEL;
+            default_priors,
+            default_settings,
+            correlation_priors,
+        )
+        return new{typeof(kept_regressions),Nothing}(kept_regressions, nothing)
+    end
+
+    #The same model prepared for the sessions: its regressions with their designs and their measurements, and the session and the timestep of each row of each regression
+    function RegressionDownstreamModel(
+        prepared_regressions::HierarchicalRegressionParameters, units::NamedTuple
+    )
+        return new{typeof(prepared_regressions),typeof(units)}(prepared_regressions, units)
+    end
+end
+
+#Regressions that have names are given for the measurements of those names, such as regressions written as formulas
+function RegressionDownstreamModel(
+    regression::Regression, regressions::Regression...; keyword_arguments...
+)
+    return RegressionDownstreamModel(
+        collect_regressions_of_measurements((regression, regressions...));
+        keyword_arguments...,
+    )
+end
+
+"""
+    PreparedRegressionDownstreamModel
+
+A [`RegressionDownstreamModel`](@ref) that was prepared for the sessions, whose regressions
+have their designs and their correlated varying effects, and which has the session and the
+timestep of each row of each regression. The functions that run the model take it.
+"""
+const PreparedRegressionDownstreamModel = RegressionDownstreamModel{
+    <:HierarchicalRegressionParameters{
+        <:NamedTuple,<:NamedTuple,<:Any,<:Any,<:Any,<:NamedTuple
+    },
+    <:NamedTuple,
+}
+
+"""
+    check_is_regression_of_measurement(name, regression)
+
+Throw an `ArgumentError` unless `regression`, what a [`RegressionDownstreamModel`](@ref)
+was given for the measurement `name`, is one [`Regression`](@ref) without another name than
+`name`, whose transformation is a [`DistributionFamily`](@ref), which gives the
+distribution of the measurement. Used by the constructor of `RegressionDownstreamModel`.
+"""
+function check_is_regression_of_measurement(name::Symbol, regression::Regression)
+    #A name of its own, as from the left-hand side of a formula, is the name it is given under
+    if !(regression.name === nothing || regression.name === name)
+        throw(
+            ArgumentError(
+                "RegressionDownstreamModel was given the regression of $(regression.name) for the measurement $name. The name of a Regression, which the left-hand side of a formula gives, must be the name it is given under.",
+            ),
+        )
+    end
+    regression.transformation isa DistributionFamily && return nothing
+    return throw(
+        ArgumentError(
+            "The regression of $name in a RegressionDownstreamModel gives the distribution of a measurement, so its transformation is a DistributionFamily, such as DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))) for a normal distribution around the outcome of the regression, but it is $(repr(regression.transformation)).",
+        ),
+    )
+end
+function check_is_regression_of_measurement(name::Symbol, given)
+    return throw(
+        ArgumentError(
+            "A RegressionDownstreamModel takes one Regression for each measurement, but for $name it was given a $(nameof(typeof(given))).",
+        ),
+    )
+end
+
+"""
+    collect_regressions_of_measurements(regressions)
+
+Return `regressions`, a tuple of [`Regression`](@ref)s, in a `NamedTuple` with each under
+its name, the name of its measurement, and those that a `Regression` with several names
+stands for under theirs, as [`collect_regressions_by_name`](@ref) does. One without a name,
+and a name that is given twice, are informative errors. Used by the constructor of
+[`RegressionDownstreamModel`](@ref) that takes regressions without the names of their
+measurements.
+"""
+function collect_regressions_of_measurements(regressions::Tuple{Vararg{Regression}})
+    #A regression without a name has no measurement
+    if any(regression -> regression.name === nothing, regressions)
+        throw(
+            ArgumentError(
+                "RegressionDownstreamModel was given a Regression without a name. Give it under the name of its measurement in a NamedTuple, as in (; rating = Regression(Intercept(Normal(0, 1)); transformation = DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))))), or give it the name itself, as in name = :rating, or by the left-hand side of a formula.",
+            ),
+        )
+    end
+
+    #Each measurement has one regression
+    names = collect(
+        Iterators.flatten(
+            map(
+                regression ->
+                    regression.name isa Symbol ? (regression.name,) : regression.name,
+                regressions,
+            ),
+        ),
+    )
+    repeated_names = unique(name for name in names if count(==(name), names) > 1)
+    if !isempty(repeated_names)
+        throw(
+            ArgumentError(
+                "RegressionDownstreamModel was given more than one regression of $(join(repeated_names, ", ", " and ")). Each measurement has one regression.",
+            ),
+        )
+    end
+    return collect_regressions_by_name(regressions)
+end
+
+## The trajectories that its regressions read ##
+
+#The sessions save what the predictors of the regressions read of them, so that the model has it when it runs
+function trajectories_to_save(
+    downstream_model::RegressionDownstreamModel, sessions_info::MultipleSessionsInfo
+)
+    names_of_sessions = names_given_by_sessions(sessions_info)
+    names_read = columns_read_by_regressions(downstream_model.regressions)
+    return (;
+        save_cognitive_trajectories=SaveTrajectories(;
+            states=Tuple(name for name in names_read if name in names_of_sessions.states),
+            inputs=Tuple(
+                name for name in names_read if name in names_of_sessions.observations
+            ),
+            outputs=Tuple(name for name in names_read if name in names_of_sessions.actions),
+            save_initial_timestep=false,
+        ),
+        save_environment_trajectories=SaveTrajectories(),
+    )
+end
+
+## Preparing it for the sessions ##
+
+#The design of every regression is built once, when the full model is prepared, for the timesteps that have its measurement, which the family of the regression is given as its data
+function prepare_downstream_model(
+    downstream_model::RegressionDownstreamModel, sessions_info::MultipleSessionsInfo
+)
+    kept_regressions = downstream_model.regressions
+    names_of_sessions = names_given_by_sessions(sessions_info)
+    every_timestep = TimestepsAsUnits(
+        sessions_info, NAME_OF_REGRESSION_DOWNSTREAM_MODEL; names_of_sessions
+    )
+
+    #The measurement of each regression, and the timesteps that have one, which are its units
+    regressions = kept_regressions.parameters
+    regression_names = keys(regressions)
+    measurements = map(
+        (name, regression) -> read_measurement(every_timestep, regression, name),
+        regression_names,
+        values(regressions),
+    )
+    units = map(
+        measurement -> TimestepsAsUnits(
+            sessions_info,
+            NAME_OF_REGRESSION_DOWNSTREAM_MODEL,
+            every_timestep.session_of_each_unit[measurement.units_with_value],
+            every_timestep.timestep_of_each_unit[measurement.units_with_value];
+            names_of_sessions,
+        ),
+        measurements,
+    )
+
+    #The design of each regression for its units, and the varying effects that are correlated between the regressions
+    designs = NamedTuple{regression_names}(
+        map(build_regression_design, units, values(regressions), regression_names)
+    )
+    correlations = build_correlated_varying_effects(
+        kept_regressions, designs, NAME_OF_REGRESSION_DOWNSTREAM_MODEL
+    )
+    check_same_levels_of_correlated_effects(designs, correlations)
+
+    #Each regression with the values of its measurement in its family
+    regressions_with_measurements = NamedTuple{regression_names}(
+        map(
+            (regression, measurement) ->
+                Regression(regression, measurement.family_with_values),
+            values(regressions),
+            measurements,
+        ),
+    )
+    prepared_regressions = HierarchicalRegressionParameters(
+        kept_regressions,
+        regressions_with_measurements,
+        with_correlated_rows(designs, correlations),
+        correlations,
+    )
+    return RegressionDownstreamModel(
+        prepared_regressions,
+        NamedTuple{regression_names}(
+            map(
+                units_of_regression -> (;
+                    session_of_each_unit=units_of_regression.session_of_each_unit,
+                    timestep_of_each_unit=units_of_regression.timestep_of_each_unit,
+                ),
+                units,
+            ),
+        ),
+    )
+end
+
+"""
+    read_measurement(every_timestep, regression, name)
+
+Return the measurement of `regression`, the regression of the measurement `name` in a
+[`RegressionDownstreamModel`](@ref), from the table of the sessions, in a `NamedTuple`: the
+units in `every_timestep`, a [`TimestepsAsUnits`](@ref) with every timestep of every
+session, that have a value of it, `units_with_value`, and the family of the regression with
+those values as its data values, `family_with_values`. The measurement is the column named
+`name`, or the column or the vector that the family has as its `data`, and a value that is
+one of the family's `missing_data_values` is no value. A measurement without a value for
+any timestep is an error. Used by [`prepare_downstream_model`](@ref).
+"""
+function read_measurement(
+    every_timestep::TimestepsAsUnits, regression::Regression, name::Symbol
+)
+    family = regression.transformation
+    data = family.data === nothing ? name : family.data
+    values = values_of_measurement(every_timestep, data, name)
+
+    #The values that stand for a missing one are marked as those of the actions of a session are
+    marked = mark_missing_values(values, family.missing_data_values, true)
+    units_with_value = findall(value -> !(value isa ImputedMissingValue), marked)
+    if isempty(units_with_value)
+        throw(
+            ArgumentError(
+                "RegressionDownstreamModel reads the measurement $name from $(describe_measurement(data)), which has no value for any timestep.",
+            ),
+        )
+    end
+
+    #The values of the timesteps that have one, with the type that they have without the missing ones
+    values_of_units = map(identity, values[units_with_value])
+    family_with_data = DistributionFamily(
+        family.distribution,
+        family.distribution_parameters;
+        data,
+        missing_data_values=family.missing_data_values,
+    )
+    return (;
+        units_with_value,
+        family_with_values=DistributionFamily(family_with_data, values_of_units),
+    )
+end
+
+"""
+    values_of_measurement(every_timestep, data, name)
+
+Return the value of the measurement `name` for every unit in `every_timestep`, a
+[`TimestepsAsUnits`](@ref) with every timestep of every session, where a missing value is
+allowed: the values of the column `data` in the rows of the timesteps, or the vector `data`
+itself, which must have a value for each of them. Used by [`read_measurement`](@ref).
+"""
+function values_of_measurement(
+    every_timestep::TimestepsAsUnits, column::Symbol, name::Symbol
+)
+    return read_one_value_of_each_unit(
+        every_timestep,
+        column,
+        "RegressionDownstreamModel reads the measurement $name from";
+        missing_allowed=true,
+    )
+end
+function values_of_measurement(
+    every_timestep::TimestepsAsUnits, values::AbstractVector, name::Symbol
+)
+    if length(values) != n_units(every_timestep)
+        throw(
+            ArgumentError(
+                "RegressionDownstreamModel was given the measurement $name as a vector of $(length(values)) values, but the sessions have $(n_units(every_timestep)) timesteps. The data of a DistributionFamily in a RegressionDownstreamModel has the value of every timestep of every session, in the order of the sessions.",
+            ),
+        )
+    end
+    return values
+end
+
+"""
+    describe_measurement(data)
+
+Return what `data`, the data of the family of a regression in a
+[`RegressionDownstreamModel`](@ref), is, for the errors: the column of its name, or a vector
+of values. Used by [`read_measurement`](@ref).
+"""
+describe_measurement(column::Symbol) = "the column $column"
+describe_measurement(::AbstractVector) = "a vector of values"
+
+#The correlated standard normal values of varying effects have a column for each level, which the regressions that share them read by the numbers of their levels. The levels of each regression are those of its own rows, so they are the same only when the regressions have rows of the same levels
+"""
+    check_same_levels_of_correlated_effects(designs, correlations)
+
+Throw an `ArgumentError` if varying effects that are correlated between regressions, in
+`correlations`, as [`build_correlated_varying_effects`](@ref) gives them, don't have the
+same levels in the designs of those regressions, in `designs`, which can happen when a
+level has rows with one measurement and none with another. Used by
+[`prepare_downstream_model`](@ref).
+"""
+function check_same_levels_of_correlated_effects(
+    designs::NamedTuple, correlations::NamedTuple
+)
+    for (name, correlation) in pairs(correlations)
+        regression_names = keys(correlation.coefficients_of_regressions)
+        levels_of_regressions = map(
+            regression_name ->
+                getproperty(getproperty(designs, regression_name).varying_effects, name).levels.level_symbol_names,
+            regression_names,
+        )
+        allequal(levels_of_regressions) && continue
+        throw(
+            ArgumentError(
+                "The varying effects $name are correlated between the regressions of $(join(regression_names, ", ")) in a RegressionDownstreamModel, but they don't have the same levels in each, since a level has rows with one of the measurements and none with another. Give correlation_priors = (; $name = nothing) for independent deviations.",
+            ),
+        )
+    end
+    return nothing
+end
+
+## Reading what the sessions give when the model runs ##
+
+"""
+    fill_designs(downstream_model, parameters_model_output, saved_trajectories)
+
+Return the designs of the regressions of `downstream_model`, a prepared
+[`RegressionDownstreamModel`](@ref), under their names, with the columns that the sessions
+give read from `parameters_model_output` and `saved_trajectories`, for the units of each
+regression, by [`fill_design`](@ref). Used by the model that an inference backend makes of
+the downstream model, on every evaluation.
+"""
+function fill_designs(
+    downstream_model::PreparedRegressionDownstreamModel,
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+)
+    return map(
+        (design, units) -> fill_design(
+            design,
+            parameters_model_output,
+            saved_trajectories,
+            units.session_of_each_unit,
+            units.timestep_of_each_unit,
+        ),
+        downstream_model.regressions.designs,
+        downstream_model.units,
+    )
+end
+
+"""
+    fill_design(design, parameters_model_output, saved_trajectories, session_of_each_unit,
+                timestep_of_each_unit)
+
+Return `design`, the design of a regression, with every column that the sessions give read
+by [`fill_design_columns`](@ref): the columns of its coefficients, and those of the
+coefficients of its varying effects. Used by [`fill_designs`](@ref).
+"""
+function fill_design(
+    design::NamedTuple,
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
+)
+    fill_columns(columns) = fill_design_columns(
+        columns,
+        parameters_model_output,
+        saved_trajectories,
+        session_of_each_unit,
+        timestep_of_each_unit,
+    )
+    varying_effects = map(
+        varying_design -> merge(
+            varying_design,
+            (; design_columns=fill_columns(varying_design.design_columns)),
+        ),
+        design.varying_effects,
+    )
+    return merge(
+        design, (; design_columns=fill_columns(design.design_columns), varying_effects)
+    )
+end

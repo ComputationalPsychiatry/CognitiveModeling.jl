@@ -5,7 +5,8 @@ are the same for every inference backend. A backend fits several sessions with a
 in three parts: a parameter model gives or samples the parameters of every session,
 for the cognitive model and for the environment model, as on the page
 [Parameter models](parameter_models.md), the sessions run with them, and a
-downstream model can use the trajectories the sessions saved. Each backend has a page of its
+downstream model can use the trajectories the sessions saved, as on the page
+[Downstream models](downstream_models.md). Each backend has a page of its
 own, with the models it makes and what a model can add for it:
 [Fitting with Turing.jl](fitting_with_turing.md).
 
@@ -59,17 +60,6 @@ Pages = ["inference/utility_functions/preparing_models/prepare_full_model.jl"]
 
 ```@docs
 CognitiveModeling.PreparedFullModel
-```
-
-## Functions that a downstream model can implement
-
-A downstream model of one's own can add methods of these: one for what it reads from the
-table of the sessions, once, when the full model is prepared, and one for the trajectories
-that the sessions must save for it. They are public, but not exported.
-
-```@docs
-CognitiveModeling.prepare_downstream_model
-CognitiveModeling.trajectories_to_save
 ```
 
 ## Reading the sessions

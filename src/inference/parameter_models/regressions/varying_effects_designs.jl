@@ -117,16 +117,20 @@ function check_correlation_priors(correlation_priors::NamedTuple, regressions::N
 end
 
 """
-    build_correlated_varying_effects(parameters_model, designs)
+    build_correlated_varying_effects(parameters_model, designs, model_name)
 
 Return the correlated [`VaryingEffects`](@ref) of `parameters_model`, a
 [`HierarchicalRegressionParameters`](@ref), whose regressions have the designs `designs`,
 each under its name, as [`flatten_regressions`](@ref) names them, as a `NamedTuple` with
 those of each name that are correlated under the name, as
-[`build_correlated_block`](@ref) gives them. Used by [`prepare_parameters_model`](@ref).
+[`build_correlated_block`](@ref) gives them. `model_name` is what the errors call the model
+that has the regressions. Used by [`prepare_parameters_model`](@ref) and
+[`prepare_downstream_model`](@ref).
 """
 function build_correlated_varying_effects(
-    parameters_model::HierarchicalRegressionParameters, designs::NamedTuple
+    parameters_model::HierarchicalRegressionParameters,
+    designs::NamedTuple,
+    model_name::String,
 )
     (; regressions, places) = flatten_regressions(parameters_model.parameters)
     names = varying_effects_names(regressions)
@@ -138,6 +142,7 @@ function build_correlated_varying_effects(
             designs,
             parameters_model.correlation_priors,
             parameters_model.default_priors.correlation,
+            model_name,
         ),
         names,
     )
@@ -147,7 +152,7 @@ end
 
 """
     build_correlated_block(name, regressions, places, designs, correlation_priors,
-                           default_prior)
+                           default_prior, model_name)
 
 Return the correlated [`VaryingEffects`](@ref) named `name` in `regressions`, whose places
 among the parameters are in `places` and whose designs are in `designs`, each under its
@@ -158,7 +163,8 @@ name, as [`flatten_regressions`](@ref) gives them, as
 varying effects, and those with one coefficient, unless `correlation_priors` gives them a
 prior, which is an error then. A prior that isn't given, for varying effects whose
 coefficients can be correlated, is an error, as is a difference between the varying effects
-of one name in their columns, their groups or whether they are centered. Used by
+of one name in their columns, their groups or whether they are centered. `model_name` is
+what the errors call the model that has the regressions. Used by
 [`build_correlated_varying_effects`](@ref).
 """
 function build_correlated_block(
@@ -168,6 +174,7 @@ function build_correlated_block(
     designs::NamedTuple,
     correlation_priors::NamedTuple,
     default_prior,
+    model_name::String,
 )
     #The regressions that have varying effects of this name, with them and their designs
     regression_names = Tuple(
@@ -237,7 +244,7 @@ function build_correlated_block(
     if prior isa CorrelationPriorNotGiven
         throw(
             ArgumentError(
-                "The varying effects $name have the coefficients $description, whose deviations can be correlated, but no prior of their correlations is given. Give the HierarchicalRegressionParameters default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0)) for all varying effects, or correlation_priors = (; $name = LKJCholeskyPrior(1.0)) for these, or nothing in either for independent deviations.",
+                "The varying effects $name have the coefficients $description, whose deviations can be correlated, but no prior of their correlations is given. Give the $model_name default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0)) for all varying effects, or correlation_priors = (; $name = LKJCholeskyPrior(1.0)) for these, or nothing in either for independent deviations.",
             ),
         )
     end

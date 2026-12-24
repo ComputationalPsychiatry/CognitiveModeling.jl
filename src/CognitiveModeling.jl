@@ -68,6 +68,7 @@ include("inference/parameter_models/regressions/varying_effects_designs.jl")
 include("inference/parameter_models/composite_parameters.jl")
 include("inference/parameter_models/functions_to_extend.jl")
 include("inference/downstream_models/functions_to_extend.jl")
+include("inference/downstream_models/regression_downstream_model.jl")
 include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_full_model.jl")
@@ -143,7 +144,7 @@ export AbstractParametersModel,
     DefaultRegressionSettings,
     LKJCholeskyPrior,
     CompositeParameters
-export AbstractDownstreamModel, NoDownstreamModel
+export AbstractDownstreamModel, NoDownstreamModel, RegressionDownstreamModel
 export SerialSessions, ParallelSessions
 export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
