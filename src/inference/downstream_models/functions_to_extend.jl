@@ -56,3 +56,6 @@ function trajectories_to_save(
         save_environment_trajectories=SaveTrajectories(),
     )
 end
+
+#Without a downstream model, nothing takes the values of the sessions by their place
+takes_other_sessions(::NoDownstreamModel) = true

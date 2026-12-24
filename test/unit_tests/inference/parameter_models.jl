@@ -1922,11 +1922,18 @@ end
         conditioned = @test_logs (:info, info) condition_sessions(prepared, other_choices)
         @test conditioned.sessions_info.session_ids == ["S1", "S3"]
         @test conditioned.sessions_info.sessions[1].actions.choice == [false, true]
-        #In a table where S2 has its age, it is a session that the model doesn't have
+        #In a table where S2 has its age, it is a session that the model doesn't have, with a number above those of the model's two sessions
         with_age = merge(other_choices, (; age=[30, 30, 40, 40, 50, 60]))
-        @test_throws "The table has the sessions [\"S1\", \"S2\", \"S3\"], but the model has [\"S1\", \"S3\"]" Base.CoreLogging.with_logger(
-            () -> condition_sessions(prepared, with_age), Base.CoreLogging.NullLogger()
+        with_new_session = @test_logs (
+            :info,
+            "HierarchicalRegressionParameters leaves 1 of the 4 sessions out of the full model, since drop_missing_predictor_rows is true and they have no value of a column that its regressions read: participant in the session \"S4\".",
+        ) (:info, r"The table has 1 session that the model doesn't have: \"S2\"\.") condition_sessions(
+            prepared, with_age
         )
+        @test with_new_session.sessions_info.session_ids == ["S1", "S2", "S3"]
+        @test with_new_session.sessions_info.session_numbers.numbers == [1, 3, 2]
+        @test with_new_session.parameters_model.designs.probability.design_columns.age ==
+            [30.0, 40.0, 50.0]
     end
 
     @testset "CompositeParameters takes parts which give different parameters" begin

@@ -141,15 +141,85 @@ end
               SaveTrajectories(; states=:n_timesteps)
         @test conditioned.column_settings === sessions_info.column_settings &&
             conditioned.table === other_data
+        #The sessions of the table are those it was read for, in their order, so they are numbered as they come
+        @test conditioned.session_numbers === CognitiveModeling.OwnSessionNumbers()
+        @test CognitiveModeling.session_number(conditioned, 2) == 2
     end
 
-    @testset "A table with other sessions, and sessions without column settings, are errors" begin
-        other_sessions = (;
+    @testset "The sessions of a table are found by their data identifiers, and keep the numbers that they have among the sessions it is read for" begin
+        #The sessions in another order
+        other_order = (;
             id=["S2", "S1"], outcome=[1.0, 0.0], choice=[true, false], dt=[1.0, 1.0]
         )
-        @test_throws "The table has the sessions [\"S2\", \"S1\"], but the model has [\"S1\", \"S2\"]" condition_sessions(
-            sessions_info, other_sessions
+        reordered = condition_sessions(sessions_info, other_order)
+        @test reordered.session_ids == ["S2", "S1"]
+        @test reordered.session_numbers isa CognitiveModeling.SessionNumbersOfModel
+        @test reordered.session_numbers.numbers == [2, 1]
+        @test reordered.session_numbers.session_ids_of_model == ["S1", "S2"]
+        @test CognitiveModeling.session_number(reordered, 1) == 2
+        @test CognitiveModeling.session_ids_of_model(reordered) == ["S1", "S2"]
+        @test CognitiveModeling.session_ids_of_model(sessions_info) == ["S1", "S2"]
+        #One of the sessions only
+        only_second = condition_sessions(
+            sessions_info, (; id=["S2"], outcome=[1.0], choice=[true], dt=[1.0])
         )
+        @test only_second.session_numbers.numbers == [2]
+
+        #A session that they don't have gets a number above theirs, with an info message that names it
+        info = (
+            :info,
+            "The table has 1 session that the model doesn't have: \"S9\". Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session.",
+        )
+        with_new = @test_logs info condition_sessions(
+            sessions_info,
+            (; id=["S9", "S1"], outcome=[1.0, 0.0], choice=[true, false], dt=[1.0, 1.0]),
+        )
+        @test with_new.session_numbers.numbers == [3, 1]
+        #Several of them are named, and counted beyond the first five
+        many_new = (;
+            id=["A", "B", "C", "D", "E", "F", "G"],
+            outcome=ones(7),
+            choice=trues(7),
+            dt=ones(7),
+        )
+        @test_logs (
+            :info,
+            r"The table has 7 sessions that the model doesn't have: \"A\", \"B\", \"C\", \"D\", \"E\" and 2 others\.",
+        ) condition_sessions(sessions_info, many_new)
+
+        #The sessions of yet another table are found among those of the first sessions, whose numbers they keep
+        once_more = condition_sessions(
+            reordered, (; id=["S1"], outcome=[1.0], choice=[true], dt=[1.0])
+        )
+        @test once_more.session_numbers.numbers == [1]
+        @test once_more.session_numbers.session_ids_of_model == ["S1", "S2"]
+        #With all of them in their order again, they are numbered as they come
+        @test condition_sessions(reordered, COUNTER_TABLE).session_numbers ===
+            CognitiveModeling.OwnSessionNumbers()
+
+        #The copies of sessions keep their numbers, and those that are left of them keep theirs
+        @test decondition_sessions(reordered).session_numbers === reordered.session_numbers
+        @test MultipleSessionsInfo(
+            reordered; save_cognitive_trajectories=SaveTrajectories()
+        ).session_numbers === reordered.session_numbers
+        @test CognitiveModeling.without_table(reordered).session_numbers ===
+            reordered.session_numbers
+        @test CognitiveModeling.without_sessions(reordered, [1]).session_numbers.numbers ==
+            [1]
+        @test CognitiveModeling.without_sessions(sessions_info, [1]).session_numbers ===
+            CognitiveModeling.OwnSessionNumbers()
+        #Numbers must differ, and there is one for each session
+        @test_throws "The numbers of the sessions must be positive and differ, but they are [1, 1]." CognitiveModeling.SessionNumbersOfModel(
+            [1, 1], ["S1", "S2"]
+        )
+        @test_throws "There are 2 sessions and numbers for 1, but there must be a number for each session." MultipleSessionsInfo(
+            sessions_info.sessions,
+            sessions_info.session_ids;
+            session_numbers=CognitiveModeling.SessionNumbersOfModel([1], ["S1", "S2"]),
+        )
+    end
+
+    @testset "Sessions without column settings, and a table without the actions, are errors" begin
         given = MultipleSessionsInfo(sessions_info.sessions, sessions_info.session_ids)
         @test_throws "The sessions were given already prepared, without the column settings that read them from a table" condition_sessions(
             given, COUNTER_TABLE

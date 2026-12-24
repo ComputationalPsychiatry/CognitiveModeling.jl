@@ -400,10 +400,15 @@ end
             @test logjoint(from_table, parameters) ≈
                 logjoint(condition_sessions(deconditioned, simulated_choices), parameters)
         end
-        #A table with another session is an error, as is a table for a single session
-        @test_throws "The table has the sessions" condition_sessions(
+        #A table with a session that the model doesn't have gives it a number above those of the model's sessions, and says so
+        with_new_session = @test_logs (
+            :info, r"The table has 1 session that the model doesn't have: \"S9\"\."
+        ) match_mode = :any condition_sessions(
             deconditioned, (; id=["S9"], reward=[1.0], choice=[true])
         )
+        @test with_new_session.args.prepared_full_model.sessions_info.session_numbers.numbers ==
+            [4]
+        #A table for a single session is an error
         single = session_model(
             TuringBackend(),
             sessions_info.sessions[3],
@@ -596,6 +601,200 @@ end
         @test_throws "The table has the value \"P3\" in the column participant, which isn't among the varying effects participant of learning_rate in the model: P1, P2" condition_sessions(
             model, merge(REGRESSION_FULL_TABLE, (; participant=fill("P3", 9)))
         )
+    end
+
+    @testset "The sessions of another table are those of the model with their data identifiers, whichever of them it has and in whichever order" begin
+        #The three sessions without their missing choice imputed, so that every variable is one of the parameter model
+        sessions_info = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            REGRESSION_FULL_TABLE;
+            impute_missing_actions=false,
+        )
+        #The third and the first session, in that order: the rows of S3 and then those of S1
+        rows_of_two = [6, 7, 8, 9, 1, 2, 3]
+        table_of_two = map(column -> column[rows_of_two], REGRESSION_FULL_TABLE)
+        sessions_of(model) = model.args.prepared_full_model.sessions_info
+        parameter_of(parameters, session, parameter) = vec(
+            parameters[Turing.VarName{session}(
+                Turing.DynamicPPL.AbstractPPL.Property{parameter}(
+                    Turing.DynamicPPL.AbstractPPL.Iden()
+                ),
+            )],
+        )
+
+        parameter_models = (;
+            independent=IndependentParameters(FULL_PRIORS),
+            grouped=HierarchicalGroupedParameters((;
+                learning_rate=HierarchicalParameter(
+                    GROUP_PRIORS; transformation=to_unit_interval, group_by=:group
+                ),
+                inverse_temperature=HierarchicalParameter(
+                    GROUP_PRIORS; transformation=exp, centered=true
+                ),
+            )),
+            family=HierarchicalRegressionParameters((;
+                learning_rate=Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:age, Normal(0, 0.05));
+                    transformation=to_unit_interval,
+                ),
+                inverse_temperature=Regression(
+                    Intercept(Normal(0, 0.5));
+                    transformation=DistributionFamily(
+                        LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                    ),
+                ),
+            )),
+        )
+        @testset "$name parameters" for (name, parameters_model) in pairs(parameter_models)
+            model = full_model(TuringBackend(), sessions_info, parameters_model)
+            chain = sample(Xoshiro(5), model, Prior(), 4; progress=false)
+            own = sampled_session_parameters(model, chain)
+
+            #The copy for the table has the two sessions under the numbers that they have in the model
+            copy = condition_sessions(model, table_of_two)
+            @test sessions_of(copy).session_ids == ["S3", "S1"]
+            @test sessions_of(copy).session_numbers.numbers == [3, 1]
+
+            #Each session has the parameters that the chain has for it, and the session that the table lacks has none
+            of_copy = sampled_session_parameters(copy, chain)
+            for session in (:S1, :S3), parameter in (:learning_rate, :inverse_temperature)
+                @test parameter_of(of_copy, session, parameter) ==
+                    parameter_of(own, session, parameter)
+            end
+            @test !any(
+                name -> Turing.DynamicPPL.AbstractPPL.getsym(name) === :S2,
+                Turing.FlexiChains.parameters(of_copy),
+            )
+
+            #The table with every session in its order gives the model's own numbering again
+            @test sessions_of(condition_sessions(copy, REGRESSION_FULL_TABLE)).session_numbers ===
+                CognitiveModeling.OwnSessionNumbers()
+        end
+
+        @testset "A session that the model doesn't have is drawn from the model, with the values of each sample for the rest" begin
+            model = full_model(TuringBackend(), sessions_info, parameter_models.grouped)
+            chain = sample(Xoshiro(6), model, Prior(), 200; progress=false)
+            own = sampled_session_parameters(model, chain)
+
+            #The first session, and a session S9 with the data of the second, which is in group b
+            rows = [1, 2, 3, 4, 5]
+            with_new = merge(
+                map(column -> column[rows], REGRESSION_FULL_TABLE),
+                (; id=["S1", "S1", "S1", "S9", "S9"]),
+            )
+            copy = @test_logs (
+                :info,
+                "The table has 1 session that the model doesn't have: \"S9\". Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session.",
+            ) condition_sessions(model, with_new)
+            @test sessions_of(copy).session_numbers.numbers == [1, 4]
+
+            #The chain has no values for the new session, so reading what was sampled is an error, and predicting draws them
+            @test_throws Exception sampled_session_parameters(copy, chain)
+            predicted = predict_session_parameters(Xoshiro(7), copy, chain)
+            @test parameter_of(predicted, :S1, :learning_rate) ==
+                parameter_of(own, :S1, :learning_rate)
+            @test parameter_of(predicted, :S1, :inverse_temperature) ==
+                parameter_of(own, :S1, :inverse_temperature)
+
+            #The inverse temperature of the new session is drawn from the distribution that each sample has for its sessions: on the scale it is sampled on, its distance from the sample's mean in the sample's standard deviations is a standard normal value
+            means = vec(chain[@varname(parameters_model.inverse_temperature.mean.group)])
+            standard_deviations = vec(
+                chain[@varname(parameters_model.inverse_temperature.sd.group)]
+            )
+            standardized =
+                (log.(parameter_of(predicted, :S9, :inverse_temperature)) .- means) ./
+                standard_deviations
+            @test abs(sum(standardized) / length(standardized)) < 0.25
+            @test 0.8 < sqrt(sum(abs2, standardized) / length(standardized)) < 1.2
+            #It isn't the value of a session of the model
+            @test parameter_of(predicted, :S9, :inverse_temperature) !=
+                parameter_of(own, :S2, :inverse_temperature)
+
+            #Its trajectories are predicted with those parameters
+            trajectories = predict_session_trajectories(Xoshiro(8), copy, chain)
+            @test trajectories isa Turing.FlexiChains.FlexiChain
+        end
+
+        @testset "The variables of a session keep their names in a copy for another table" begin
+            #With the choice that wasn't recorded imputed, the third session has a variable for it
+            imputing = full_model(
+                TuringBackend(),
+                sessions_for_test(
+                    WithDefaultParameters(DistributionsJl()), REGRESSION_FULL_TABLE
+                ),
+                parameter_models.independent,
+            )
+            imputed = @varname(sessions[3].timesteps[3].choice.imputed)
+            @test imputed in keys(rand(Xoshiro(1), imputing))
+            copy = condition_sessions(imputing, table_of_two)
+            names = collect(keys(rand(Xoshiro(1), copy)))
+            @test imputed in names
+            #The values of the sessions are variables of their own, at the places that the sessions have in the model's variable
+            @test @varname(parameters_model.learning_rate.sessions[3]) in names
+            @test @varname(parameters_model.learning_rate.sessions[1]) in names
+            @test !(@varname(parameters_model.learning_rate.sessions) in names)
+            @test !(@varname(parameters_model.learning_rate.sessions[2]) in names)
+        end
+
+        @testset "A model which takes its sessions by their place only takes its own sessions, in their order" begin
+            #A parameter model of one's own which samples a vector with the value of every session
+            own_model = full_model(TuringBackend(), sessions_info, SharedLearningRate())
+            @test !CognitiveModeling.takes_other_sessions(SharedLearningRate())
+            @test_throws "The table doesn't have the sessions of the model in their order, but the parameter model, a SharedLearningRate, takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order." condition_sessions(
+                own_model, table_of_two
+            )
+            #Its own sessions with other data are fine
+            other_choices = merge(
+                REGRESSION_FULL_TABLE,
+                (; choice=[false, true, true, false, true, true, false, missing, true]),
+            )
+            @test sessions_of(condition_sessions(own_model, other_choices)).session_ids ==
+                ["S1", "S2", "S3"]
+
+            #The parameter models of the package take other sessions, a composite when its parts do, and a regression unless it has a model of the inference backend as a transformation
+            @test all(CognitiveModeling.takes_other_sessions, values(parameter_models))
+            @test CognitiveModeling.takes_other_sessions(
+                CompositeParameters(
+                    parameter_models.independent, FixedParameters((; bias=0.0))
+                ),
+            )
+            @test !CognitiveModeling.takes_other_sessions(
+                CompositeParameters(SharedLearningRate(), FixedParameters((; bias=0.0)))
+            )
+            @test !CognitiveModeling.takes_other_sessions(
+                HierarchicalRegressionParameters((;
+                    learning_rate=Regression(
+                        Intercept(Normal(0, 1)); transformation=RegressionSubmodel(identity)
+                    ),
+                )),
+            )
+
+            #A model of several sessions without a parameter model is given the parameters of its sessions by their place
+            several = multiple_sessions_model(
+                TuringBackend(),
+                sessions_info,
+                (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0]),
+            )
+            @test_throws "The table doesn't have the sessions of the model in their order, and a model of several sessions without a parameter model, made by multiple_sessions_model, is given the parameters of each session by its place" condition_sessions(
+                several, table_of_two
+            )
+        end
+
+        @testset "A parameter model of one's own takes other sessions when it samples the values of its sessions with turing_session_values" begin
+            model = full_model(TuringBackend(), sessions_info, NumbersItsSessions())
+            chain = sample(Xoshiro(9), model, Prior(), 4; progress=false)
+            own = sampled_session_parameters(model, chain)
+            #The model's own sessions have one variable with every session
+            @test @varname(parameters_model.sessions) in
+                Turing.FlexiChains.parameters(chain)
+            copy = condition_sessions(model, table_of_two)
+            of_copy = sampled_session_parameters(copy, chain)
+            for session in (:S1, :S3)
+                @test parameter_of(of_copy, session, :inverse_temperature) ==
+                    parameter_of(own, session, :inverse_temperature)
+            end
+        end
     end
 
     @testset "A downstream model is prepared for the sessions, which save what it reads, and prepared again for another table" begin

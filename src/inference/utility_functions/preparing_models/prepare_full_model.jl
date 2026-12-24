@@ -182,6 +182,33 @@ end
 
 ## Preparing a full model again for the sessions of another table ##
 
+"""
+    check_models_take_other_sessions(prepared_full_model, sessions_info)
+
+Throw an `ArgumentError` if the sessions in `sessions_info`, which were read from another
+table than `prepared_full_model` was made with, aren't the sessions of the model in their
+order, and its parameter model or its downstream model can only be given those, as
+[`takes_other_sessions`](@ref) says. Used by [`condition_sessions`](@ref).
+"""
+function check_models_take_other_sessions(
+    prepared_full_model::PreparedFullModel, sessions_info::MultipleSessionsInfo
+)
+    sessions_info.session_numbers isa OwnSessionNumbers && return nothing
+    models = (
+        "parameter model" => prepared_full_model.unprepared_parameters_model,
+        "downstream model" => prepared_full_model.unprepared_downstream_model,
+    )
+    for (kind, model) in models
+        takes_other_sessions(model) && continue
+        throw(
+            ArgumentError(
+                "The table doesn't have the sessions of the model in their order, but the $kind, a $(nameof(typeof(model))), takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order. A model of one's own takes other sessions when the model that the inference backend makes of it names the variables of its sessions after their numbers, as CognitiveModeling.takes_other_sessions describes.",
+            ),
+        )
+    end
+    return nothing
+end
+
 #The two models read their predictors, and the groups and the rows of the sessions, from the table when they are prepared, so a model whose sessions get another table would otherwise keep those of the first
 """
     prepare_full_model_again(prepared_full_model, sessions_info)

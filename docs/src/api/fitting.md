@@ -82,6 +82,7 @@ of a fit name its entries after. These functions are public, but not exported.
 ```@docs
 CognitiveModeling.n_sessions
 CognitiveModeling.session_index
+CognitiveModeling.session_number
 CognitiveModeling.session_id_to_symbol
 CognitiveModeling.session_column_values
 ```

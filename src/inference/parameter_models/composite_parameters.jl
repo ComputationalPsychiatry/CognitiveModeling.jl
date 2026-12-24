@@ -139,6 +139,11 @@ function estimates_parameters(parameters_model::CompositeParameters)
     return any(estimates_parameters, parameters_model.parts)
 end
 
+#A composite takes other sessions when every part does
+function takes_other_sessions(parameters_model::CompositeParameters)
+    return all(takes_other_sessions, parameters_model.parts)
+end
+
 #A session that any of the parts can't give parameters is left out
 function sessions_to_leave_out(
     parameters_model::CompositeParameters, sessions_info::MultipleSessionsInfo

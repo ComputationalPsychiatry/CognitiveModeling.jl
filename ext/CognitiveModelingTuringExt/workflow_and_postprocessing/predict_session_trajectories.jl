@@ -45,6 +45,42 @@ function CognitiveModeling.predict_session_trajectories(
     return predict_session_trajectories(default_rng(), model, chain; keywords...)
 end
 
+### THE PARAMETERS OF SESSIONS THAT A CHAIN HAS NO VALUES FOR ###
+
+#Runs a full model without its downstream model, several sessions or a single session for every sample of the chain, with the values of the sample and everything else drawn, as predict draws it, and makes a chain of the parameters each session was given
+function CognitiveModeling.predict_session_parameters(
+    rng::AbstractRNG, model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+)
+    if !is_session_model(model)
+        throw(
+            ArgumentError(
+                "predict_session_parameters(model, chain) takes a model made by full_model, multiple_sessions_model or session_model, but this one is made by $(model.f).",
+            ),
+        )
+    end
+    returned_values = returned_with_prior_fallback(
+        rng, without_downstream_model(model), chain
+    )
+    numbering = sample_numbering(chain)
+    session_info = info_of(model)
+    if session_info isa SessionInfo
+        return sampled_session_parameters(returned_values; numbering...)
+    else
+        return sampled_session_parameters(returned_values, session_info; numbering...)
+    end
+end
+
+#A chain of another kind is an error, which says what the function takes
+function CognitiveModeling.predict_session_parameters(
+    rng::AbstractRNG, model::DynamicPPL.Model, chain
+)
+    return throw_not_flexichain("predict_session_parameters(model, chain)", chain)
+end
+
+function CognitiveModeling.predict_session_parameters(model::DynamicPPL.Model, chain)
+    return predict_session_parameters(default_rng(), model, chain)
+end
+
 #Turing.jl's predict gives a chain of the simulated variables, not what the model returns, which has the trajectories of the sessions. Reading those from that chain with returned would run the model a second time, and fails when the sessions have simulated actions at different timesteps, as sessions of different lengths always do in a predictive check: FlexiChains.jl rebuilds such a sample wrongly (DynamicPPL 0.42). So the model runs once for every sample, as predict runs it, and what it returns is kept
 """
     returned_with_prior_fallback(rng, model, chain)

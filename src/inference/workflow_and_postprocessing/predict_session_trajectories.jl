@@ -27,3 +27,24 @@ be loaded. Which models they take, and the form of the chain they return, are de
 the documentation of the inference backend.
 """
 function predict_session_trajectories end
+
+## The parameters of sessions that a chain has no values for ##
+
+"""
+    predict_session_parameters([rng,] model, chain)
+
+Return the parameters that each session of `model`, an inference backend's model of fitted
+sessions, gets for every sample of `chain`, in the form that
+[`sampled_session_parameters`](@ref) returns them in, where every variable that the chain
+has no value for is drawn from the model, with the values of the sample for the others.
+Useful for the sessions of another table than the model was fitted to, from
+[`condition_sessions`](@ref): a session that the model has gets the parameters that were
+sampled for it, and a session that the model doesn't have, such as a new participant, gets
+parameters drawn from what each sample has for the population, as a prediction for a new
+session. `sampled_session_parameters` is for the sessions of the fit: it reads what was
+sampled, and a variable that the chain doesn't have is an error there.
+
+Each inference backend has methods for its own models and chains, which need its package to
+be loaded.
+"""
+function predict_session_parameters end

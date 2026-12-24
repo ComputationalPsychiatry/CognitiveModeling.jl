@@ -29,6 +29,8 @@ function parameter_names(parameters_model::SessionwiseFixedParameters)
     return keys(first(values(parameters_by_session)))
 end
 estimates_parameters(::SessionwiseFixedParameters) = false
+#The values of a session are looked up by its symbol name, so any session with values can be given
+takes_other_sessions(::SessionwiseFixedParameters) = true
 
 #The parameters of every session are looked up once, when a full model is prepared, and kept as one vector for each parameter
 function prepare_parameters_model(

@@ -345,6 +345,12 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
     if distribution_family.data_values isa DataColumn
         return turing_distribution_family_with_missing_data(distribution_family, outcomes)
     end
+
+    #The sessions of another table than the model was made with have the values that are sampled for them under their numbers, when the family has no data to give them
+    if distribution_family.session_numbers isa SessionNumbersOfModel &&
+        distribution_family.data_values === nothing
+        return turing_distribution_family_of_other_sessions(distribution_family, outcomes)
+    end
     return turing_distribution_family(distribution_family, outcomes)
 end
 
@@ -374,6 +380,37 @@ Turing.@model function turing_distribution_family(
     return values_of_sessions(sessions)
 end
 
+#The same for the sessions of another table than the model was made with: the value of each session is a variable of its own under the number that the session has in the model
+"""
+    turing_distribution_family_of_other_sessions(distribution_family, outcomes)
+
+Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref) without data, for
+the sessions of another table than the model was made with, as
+[`turing_distribution_family`](@ref) is for the sessions of the model: it samples the other
+parameters of its distribution as the variable `family`, and the value of each session as a
+variable of its own, under the number that the session has in the model, with
+[`turing_numbered_session_values`](@ref), and returns the value of each session. Used by
+[`model_of_distribution_family`](@ref).
+"""
+Turing.@model function turing_distribution_family_of_other_sessions(
+    distribution_family::DistributionFamily, outcomes
+)
+    family_priors = distribution_family.priors
+    if isempty(family_priors)
+        distributions = family_distributions(distribution_family, outcomes, ())
+    else
+        family ~ product_distribution(family_priors)
+        distributions = family_distributions(distribution_family, outcomes, family)
+    end
+    session_values ~ to_submodel(
+        turing_numbered_session_values(
+            distributions, distribution_family.session_numbers.numbers
+        ),
+        false,
+    )
+    return session_values
+end
+
 #The sessions with a value in the data are one variable, as when every session has one, so that the model is conditioned on them in the same way, and the others are sampled one by one under their numbers, as the missing actions of a session are under their timesteps
 """
     turing_distribution_family_with_missing_data(distribution_family, outcomes)
@@ -384,8 +421,9 @@ variable `sessions` has the values of the sessions that have one, for
 [`conditioned_on_values`](@ref) to condition it on, and each session without one has its
 value in a variable of its own, named after the number of the session, like
 `learning_rate.sessions[3].imputed`, from [`turing_impute_value`](@ref), as a missing action
-of a session has. It returns the value of each session, in the order of the sessions. Used
-by [`model_of_distribution_family`](@ref).
+of a session has, where the number is the one that the session has in the model for the
+sessions of another table. It returns the value of each session, in the order of the
+sessions. Used by [`model_of_distribution_family`](@ref).
 """
 Turing.@model function turing_distribution_family_with_missing_data(
     distribution_family::DistributionFamily, outcomes
@@ -406,10 +444,12 @@ Turing.@model function turing_distribution_family_with_missing_data(
     #The first session without one, whose value says which type the values of the sessions have together
     sessions_without_data = distribution_family.sessions_without_data::Vector{Int}
     first_session = first(sessions_without_data)
+    session_numbers = distribution_family.session_numbers
+    number_of_first_session = session_number(session_numbers, first_session)
     first_value ~ to_submodel(
         prefix(
             turing_impute_value(STATUS_OF_MISSING_DATA_VALUE, distributions[first_session]),
-            @varname(sessions[first_session]),
+            @varname(sessions[number_of_first_session]),
         ),
         false,
     )
@@ -421,10 +461,11 @@ Turing.@model function turing_distribution_family_with_missing_data(
     #The other sessions without one
     for index in 2:length(sessions_without_data)
         session = sessions_without_data[index]
+        number = session_number(session_numbers, session)
         value ~ to_submodel(
             prefix(
                 turing_impute_value(STATUS_OF_MISSING_DATA_VALUE, distributions[session]),
-                @varname(sessions[session]),
+                @varname(sessions[number]),
             ),
             false,
         )

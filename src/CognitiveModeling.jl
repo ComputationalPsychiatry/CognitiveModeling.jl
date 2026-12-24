@@ -136,6 +136,7 @@ export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
 export sampled_session_trajectories, sampled_session_parameters
 export sampled_parameters_model, sampled_downstream_model, predict_session_trajectories
+export predict_session_parameters
 export model_selection_posterior
 
 #What users call with the package's name, as in CognitiveModeling.timestep_model
@@ -160,6 +161,8 @@ public TrajectoryHistory,
     n_sessions, session_index, session_id_to_symbol, session_column_values
 public DataColumn
 public parameter_names, estimates_parameters, prepare_parameters_model, prepare_full_model
+public takes_other_sessions, turing_session_values, session_number
+public OwnSessionNumbers, SessionNumbersOfModel
 public PreparedFullModel
 public prepare_downstream_model, trajectories_to_save
 #The regression of one parameter, whose name other packages may well have too, so it is brought in by name

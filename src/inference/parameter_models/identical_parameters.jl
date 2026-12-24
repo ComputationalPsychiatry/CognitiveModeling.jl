@@ -16,3 +16,4 @@ end
 function parameter_names(parameters_model::IdenticalParameters)
     return keys(parameters_model.priors)
 end
+takes_other_sessions(::IdenticalParameters) = true

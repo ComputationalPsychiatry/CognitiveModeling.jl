@@ -95,26 +95,38 @@ place in the data, and with each session ending after its last value.
 
 The second form gives the sessions of `model`, several of them, the data in `table`, read
 with the column settings that the sessions were made with, from the `column_settings` of
-their [`MultipleSessionsInfo`](@ref), and with their other settings. The table must have the
-same sessions, with the same data identifiers in the same order, and a session can have
-other timesteps. The sessions that the parameter model of a full model leaves out, such as
-those without a predictor of a [`HierarchicalRegressionParameters`](@ref) whose
-`drop_missing_predictor_rows` is `true`, are left out of the table as well, before its
-sessions are compared. The parameter model of a full model is prepared again for the table,
-so that its predictors and the groups of its sessions are those of the table, which must
-have every column that the parameter model reads. The levels of its categorical predictors
-and of its varying effects, and its groups, stay those of the table that the model was made
-with, so that every session gets what was estimated for its levels and its group: the table
-can have fewer of them, also one only, in any order, and one that the model doesn't have is
-an error. A table without a column of the actions is an error too, which says how the
-actions of such a table can be predicted: with the column added, and in every row a value
-that the sessions read as a missing action, such as `missing`. The third form gives a single
-session `observations` and `actions`, in the forms that [`SessionInfo`](@ref) takes them,
-with the session's sizes of timesteps unless others are given as `timestep_sizes`. In both,
-the values that stand for a missing one, by default `missing`, become
-[`ImputedMissingValue`](@ref), as when the sessions were made. The same forms take a
-`MultipleSessionsInfo` or a `SessionInfo` in place of `model`, and return the sessions with
-the data. A table which isn't a `NamedTuple` of columns needs Tables.jl to be loaded.
+their [`MultipleSessionsInfo`](@ref), and with their other settings. The sessions of the
+table are those of the model with the same data identifiers, and a session can have other
+timesteps: the table can have fewer of the model's sessions, in any order, and each has, in
+the copy, the variables that it has in the model, under the numbers that the sessions have
+there, as a [`SessionNumbersOfModel`](@ref CognitiveModeling.SessionNumbersOfModel) keeps
+them. A session that the model doesn't have, such as a new participant, gets a number above
+those of the model, and an info message names it: no chain of the model has values for it,
+so [`predict_session_parameters`](@ref) and [`predict_session_trajectories`](@ref) draw what
+was sampled for each session of the model from the model for it, with the values of each
+sample for everything else, which is a prediction for a new session. This needs a parameter
+model that names the variables of its sessions after their numbers, as those of the package
+do and as [`CognitiveModeling.takes_other_sessions`](@ref) says. A parameter model of one's
+own which doesn't, and a model of several sessions without a parameter model, take the
+sessions they were made with, in their order. The sessions that the parameter model of a
+full model leaves out, such as those without a predictor of a
+[`HierarchicalRegressionParameters`](@ref) whose `drop_missing_predictor_rows` is `true`,
+are left out of the table as well, before its sessions are found among those of the model.
+The parameter model of a full model is prepared again for the table, so that its predictors
+and the groups of its sessions are those of the table, which must have every column that the
+parameter model reads. The levels of its categorical predictors and of its varying effects,
+and its groups, stay those of the table that the model was made with, so that every session
+gets what was estimated for its levels and its group: the table can have fewer of them, also
+one only, in any order, and one that the model doesn't have is an error. A table without a
+column of the actions is an error too, which says how the actions of such a table can be
+predicted: with the column added, and in every row a value that the sessions read as a
+missing action, such as `missing`. The third form gives a single session `observations` and
+`actions`, in the forms that [`SessionInfo`](@ref) takes them, with the session's sizes of
+timesteps unless others are given as `timestep_sizes`. In both, the values that stand for a
+missing one, by default `missing`, become [`ImputedMissingValue`](@ref), as when the
+sessions were made. The same forms take a `MultipleSessionsInfo` or a `SessionInfo` in place
+of `model`, and return the sessions with the data. A table which isn't a `NamedTuple` of
+columns needs Tables.jl to be loaded.
 
 Each inference backend has a method for its own models, which needs its package to be
 loaded. Its documentation describes how the variables of the sessions are named, and in
@@ -122,20 +134,23 @@ which collections the values can be given.
 """
 function condition_sessions end
 
-#Reads the table with the settings that read the sessions' own, and checks that it has the same sessions, since the parameter model of a full model is prepared for them
+#Reads the table with the settings that read the sessions' own, and gives its sessions the numbers that they have among those sessions, by their data identifiers
 function condition_sessions(sessions_info::MultipleSessionsInfo, table)
-    conditioned = read_sessions_of_table(sessions_info, table)
-    check_same_sessions(conditioned, sessions_info)
-    return conditioned
+    return with_numbers_of_model(
+        read_sessions_of_table(sessions_info, table), sessions_info
+    )
 end
 
-#The sessions that the parameter model leaves out of a full model are left out of the table too, before its sessions are compared with those of the model, which doesn't have them
+#The sessions that the parameter model leaves out of a full model are left out of the table too, before its sessions get their numbers in the model, which doesn't have them. The two models are then prepared again for the sessions of the table
 function condition_sessions(prepared_full_model::PreparedFullModel, table)
-    conditioned = without_sessions_left_out(
-        prepared_full_model.unprepared_parameters_model,
-        read_sessions_of_table(prepared_full_model.sessions_info, table),
+    conditioned = with_numbers_of_model(
+        without_sessions_left_out(
+            prepared_full_model.unprepared_parameters_model,
+            read_sessions_of_table(prepared_full_model.sessions_info, table),
+        ),
+        prepared_full_model.sessions_info,
     )
-    check_same_sessions(conditioned, prepared_full_model.sessions_info)
+    check_models_take_other_sessions(prepared_full_model, conditioned)
     return prepare_full_model_again(prepared_full_model, conditioned)
 end
 

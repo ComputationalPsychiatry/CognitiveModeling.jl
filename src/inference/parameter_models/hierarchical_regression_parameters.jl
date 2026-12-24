@@ -713,6 +713,7 @@ struct DistributionFamily{
     Tdata_values<:Union{Nothing,AbstractVector},
     Tvalues_in_data<:Union{Nothing,AbstractVector},
     Tsessions<:Union{Nothing,Vector{Int}},
+    Tsession_numbers<:Union{OwnSessionNumbers,SessionNumbersOfModel},
 }
     distribution::Tdistribution
     distribution_parameters::Tdistribution_parameters
@@ -723,6 +724,8 @@ struct DistributionFamily{
     values_in_data::Tvalues_in_data
     sessions_with_data::Tsessions
     sessions_without_data::Tsessions
+    #The numbers that the values it samples for the sessions are named after, which are those of the sessions it is prepared for
+    session_numbers::Tsession_numbers
 
     #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order, and the data that the family is fitted to
     function DistributionFamily(
@@ -786,6 +789,7 @@ struct DistributionFamily{
             Nothing,
             Nothing,
             Nothing,
+            OwnSessionNumbers,
         }(
             kept_distribution,
             distribution_parameters,
@@ -796,13 +800,22 @@ struct DistributionFamily{
             nothing,
             nothing,
             nothing,
+            OwnSessionNumbers(),
         )
     end
 
     #The same family with the values of the sessions that it is prepared for, in which those that stand for a missing one are marked: all of them, those of the sessions that have one, and the numbers of the sessions with and without one
     function DistributionFamily(
         family::DistributionFamily{
-            Tdistribution,Tdistribution_parameters,Tpriors,Tdata,Tmissing_data_values
+            Tdistribution,
+            Tdistribution_parameters,
+            Tpriors,
+            Tdata,
+            Tmissing_data_values,
+            <:Any,
+            <:Any,
+            <:Any,
+            Tsession_numbers,
         },
         data_values::AbstractVector,
     ) where {
@@ -811,6 +824,7 @@ struct DistributionFamily{
         Tpriors,
         Tdata<:Union{Symbol,AbstractVector},
         Tmissing_data_values,
+        Tsession_numbers,
     }
         sessions_without_data = findall(
             session -> data_values[session] isa ImputedMissingValue, eachindex(data_values)
@@ -834,6 +848,7 @@ struct DistributionFamily{
             typeof(kept_values),
             typeof(values_in_data),
             Vector{Int},
+            Tsession_numbers,
         }(
             family.distribution,
             family.distribution_parameters,
@@ -844,6 +859,54 @@ struct DistributionFamily{
             values_in_data,
             sessions_with_data,
             sessions_without_data,
+            family.session_numbers,
+        )
+    end
+
+    #The same family for sessions that were read from another table than their model was made with, with the numbers that they have in the model
+    function DistributionFamily(
+        family::DistributionFamily{
+            Tdistribution,
+            Tdistribution_parameters,
+            Tpriors,
+            Tdata,
+            Tmissing_data_values,
+            Tdata_values,
+            Tvalues_in_data,
+            Tsessions,
+        },
+        session_numbers::SessionNumbersOfModel,
+    ) where {
+        Tdistribution,
+        Tdistribution_parameters,
+        Tpriors,
+        Tdata,
+        Tmissing_data_values,
+        Tdata_values,
+        Tvalues_in_data,
+        Tsessions,
+    }
+        return new{
+            Tdistribution,
+            Tdistribution_parameters,
+            Tpriors,
+            Tdata,
+            Tmissing_data_values,
+            Tdata_values,
+            Tvalues_in_data,
+            Tsessions,
+            typeof(session_numbers),
+        }(
+            family.distribution,
+            family.distribution_parameters,
+            family.priors,
+            family.data,
+            family.missing_data_values,
+            family.data_values,
+            family.values_in_data,
+            family.sessions_with_data,
+            family.sessions_without_data,
+            session_numbers,
         )
     end
 end
@@ -1907,6 +1970,25 @@ end
 function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)
 end
+#A transformation that is a model of the inference backend samples the values of the sessions in its own way, by their place, so such a model only takes its own sessions in their order
+function takes_other_sessions(parameters_model::HierarchicalRegressionParameters)
+    return !any(has_regression_submodel, values(parameters_model.parameters))
+end
+
+"""
+    has_regression_submodel(regression)
+
+Return whether `regression`, the [`Regression`](@ref) or the [`CombinedRegressions`](@ref)
+of a parameter, has a [`RegressionSubmodel`](@ref) as a transformation, its own or that of
+one of the regressions of a combination. Used by [`takes_other_sessions`](@ref).
+"""
+function has_regression_submodel(regression::Regression)
+    return regression.transformation isa RegressionSubmodel
+end
+function has_regression_submodel(combined_regressions::CombinedRegressions)
+    return combined_regressions.transformation isa RegressionSubmodel ||
+           any(has_regression_submodel, values(combined_regressions.regressions))
+end
 
 #The design of every regression is built once, when a full model is prepared, and kept in the field for the designs, with the correlated varying effects, whose coefficients come from the designs. The values that distribution families are conditioned on are read then too, and kept in the families
 function prepare_parameters_model(
@@ -2198,6 +2280,8 @@ end
 function transformation_with_data_values(
     sessions_info::MultipleSessionsInfo, family::DistributionFamily, parameter_name::Symbol
 )
+    #The values that the family samples for the sessions are named after the numbers of the sessions, which those of another table than the model was made with bring along
+    family = with_session_numbers(family, sessions_info.session_numbers)
     family.data === nothing && return family
     return DistributionFamily(
         family,
@@ -2205,6 +2289,23 @@ function transformation_with_data_values(
             sessions_info, family.data, family.missing_data_values, parameter_name
         ),
     )
+end
+
+"""
+    with_session_numbers(family, session_numbers)
+
+Return `family`, a [`DistributionFamily`](@ref), with `session_numbers` as the numbers that
+the values which it samples for the sessions are named after: the family itself for sessions
+numbered as they come, with [`OwnSessionNumbers`](@ref), which is what a family has until
+then, and a copy with the numbers of a [`SessionNumbersOfModel`](@ref) for sessions that
+were read from another table than their model was made with. Used by
+[`transformation_with_data_values`](@ref).
+"""
+with_session_numbers(family::DistributionFamily, ::OwnSessionNumbers) = family
+function with_session_numbers(
+    family::DistributionFamily, session_numbers::SessionNumbersOfModel
+)
+    return DistributionFamily(family, session_numbers)
 end
 
 #The values that stand for a missing one are marked as those of the actions of a session are, so that the same values are missing in both, and a session without one gets its value sampled

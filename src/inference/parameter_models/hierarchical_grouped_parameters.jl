@@ -193,6 +193,7 @@ end
 function parameter_names(parameters_model::HierarchicalGroupedParameters)
     return keys(parameters_model.parameters)
 end
+takes_other_sessions(::HierarchicalGroupedParameters) = true
 
 #The group of every session is found once for each parameter, when a full model is prepared, and kept in the field for the groups, with the priors of the group-level parameters under the symbol name of each group
 function prepare_parameters_model(

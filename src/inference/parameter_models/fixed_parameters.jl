@@ -15,3 +15,4 @@ function parameter_names(parameters_model::FixedParameters)
     return keys(parameters_model.parameters)
 end
 estimates_parameters(::FixedParameters) = false
+takes_other_sessions(::FixedParameters) = true
