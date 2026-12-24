@@ -1029,14 +1029,16 @@ MixedModels.jl correlates those within one bar. Terms that a formula can't expre
 
 A function of a column, such as `log(age)` or `age^2`, is a `ContinuousPredictor` of that
 column whose `preprocessing` applies the function to the value of each session, as
-StatsModels.jl applies it to each row. It is named after what is written, with `plus`,
-`minus`, `times`, `over` and `power` for the arithmetic operators and an underscore in the
-place of everything else that isn't a letter, a digit or an underscore, as in `log_age`,
-`age_power_2` and `age_minus_30_over_10` for `(age - 30) / 10`, and it can be part of an
-interaction and of varying effects, as in `log(age) & diagnosis`. A function of the values
-of all sessions together, such as one that standardizes them, is the `preprocessing` of a
-predictor that is given after the formula, and a predictor made from several columns is a
-column of the table.
+StatsModels.jl applies it to each row. It is named after what is written: the names of its
+functions, the column and its numbers, joined by underscores, with `plus`, `minus`, `times`,
+`over` and `power` for the arithmetic operators, as in `log_age`, `age_power_2` and
+`age_minus_30_over_10` for `(age - 30) / 10`, and it can be part of an interaction and of
+varying effects, as in `log(age) & diagnosis`. A function with anything else in it, such as
+a comparison or a function without a name, has no name of this kind and is an error: it is
+given after the formula, as a `ContinuousPredictor` with a `name` and a `preprocessing`. So
+are a function of the values of all sessions together, such as one that standardizes them,
+and a function of a column that is a categorical predictor, which is the `preprocessing` of
+its `CategoricalPredictor`. A predictor made from several columns is a column of the table.
 
 A column is a `ContinuousPredictor`, unless `categorical_predictors` has it, which makes it
 a `CategoricalPredictor`. `categorical_predictors` takes the name of a column, such as

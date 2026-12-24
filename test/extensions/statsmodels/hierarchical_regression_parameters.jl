@@ -249,7 +249,7 @@ end
         terms = regression_terms_of(
             @formula(learning_rate ~ 1 + log(age) + age^2 + log(1 + age) + (age - 30) / 10)
         )
-        #Each is named after what is written, with words for the arithmetic operators, and an underscore in the place of what else isn't a letter, a digit or an underscore
+        #Each is named after what is written: the names of its functions, its column and its numbers, with words for the arithmetic operators
         @test keys(terms) ===
             (:intercept, :log_age, :age_power_2, :log_1_plus_age, :age_minus_30_over_10)
         @test keys(
@@ -342,8 +342,18 @@ end
         @test_throws "The term :(log(2)) of the formula of learning_rate is a function of no column, but a function in a formula is a function of one column" regression_terms_of(
             @formula(learning_rate ~ log(2))
         )
-        @test_throws "The term :(uppercase(diagnosis)) of the formula of learning_rate is a function of the column diagnosis, which categorical_predictors has as a categorical predictor, but a function in a formula gives the values of a continuous predictor. A CategoricalPredictor whose levels go through a function has it as its preprocessing." regression_terms_of(
+        categorical_message = "The term :(uppercase(diagnosis)) of the formula of learning_rate is a function of the column diagnosis, which categorical_predictors has as a categorical predictor, but a function in a formula gives the values of a continuous predictor. For a categorical predictor whose levels go through a function, write the column itself in the formula, and give categorical_predictors a CategoricalPredictor with the function as its preprocessing, which takes the levels of all sessions, as in CategoricalPredictor(:diagnosis; preprocessing = levels -> uppercase.(levels))."
+        @test_throws categorical_message regression_terms_of(
             @formula(learning_rate ~ diagnosis + uppercase(diagnosis));
+            categorical_predictors=:diagnosis,
+        )
+        #The same when the column is only within the function, on its own and in an interaction
+        @test_throws categorical_message regression_terms_of(
+            @formula(learning_rate ~ uppercase(diagnosis));
+            categorical_predictors=:diagnosis,
+        )
+        @test_throws categorical_message regression_terms_of(
+            @formula(learning_rate ~ age + age & uppercase(diagnosis));
             categorical_predictors=:diagnosis,
         )
         #A function that is written twice is one term, as StatsModels.jl reads it, and two terms that are named the same are an error of the regression, as for terms given by hand
@@ -352,6 +362,47 @@ end
         @test_throws ArgumentError ParameterRegression(
             @formula(learning_rate ~ log_age + log(age))
         )
+    end
+
+    @testset "A function is named after what is written when its name says what it is, and is given after the formula with a name of its own otherwise" begin
+        name_of(expression) =
+            Base.get_extension(CognitiveModeling, :CognitiveModelingStatsModelsExt).name_parts_of(
+                expression
+            )
+        #The name of a function before its arguments, also of one within a module, and the words of the operators between theirs
+        @test name_of(:(log(age))) == ["log", "age"]
+        @test name_of(:(max(age, 30))) == ["max", "age", "30"]
+        @test name_of(:(LogExpFunctions.logistic(age))) == ["logistic", "age"]
+        @test name_of(:(age - 30 + 5)) == ["age", "minus", "30", "plus", "5"]
+        @test name_of(:(+age)) == ["plus", "age"]
+        #A number has an underscore for its point, and minus before a negative one
+        @test name_of(:(age / 2.5)) == ["age", "over", "2_5"]
+        @test name_of(:(age * -1)) == ["age", "times", "minus", "1"]
+        @test keys(
+            regression_terms_of(@formula(learning_rate ~ exp(-age) + clamp(age, 18, 65)))
+        ) === (:intercept, :exp_minus_age, :clamp_age_18_65)
+
+        #A comparison, another operator, a function without a name and a broadcast call have no name of this kind
+        @test name_of(:(age > 30)) === nothing
+        @test name_of(:(age % 10)) === nothing
+        @test name_of(:((x -> x^2)(age))) === nothing
+        @test name_of(:(log.(age))) === nothing
+        @test name_of(:(log(age > 30))) === nothing
+        message = "has no name to give its predictor. A function in a formula is named after what is written when it is made of functions that have a name, the operators +, -, *, / and ^, a column and numbers, as log(age) is named log_age and age^2 is named age_power_2. Give this predictor after the formula instead, with a name of its own, as in ContinuousPredictor(:age; name = :is_adult, preprocessing = ages -> ages .>= 18)."
+        @test_throws message regression_terms_of(@formula(learning_rate ~ (age > 30)))
+        @test_throws message regression_terms_of(@formula(learning_rate ~ (x -> x^2)(age)))
+        @test_throws message regression_terms_of(
+            @formula(learning_rate ~ age + age & (age % 10))
+        )
+        @test_throws message regression_terms_of(
+            @formula(learning_rate ~ (1 + (age == 30) | participant))
+        )
+        #Such a predictor is given after the formula
+        given_after = ParameterRegression(
+            @formula(learning_rate ~ 1 + age),
+            ContinuousPredictor(:age; name=:is_adult, preprocessing=ages -> ages .>= 18),
+        )
+        @test keys(given_after.terms) === (:intercept, :age, :is_adult)
     end
 
     @testset "Priors are given by the names of the terms, with a NamedTuple for varying effects, and the other terms have the default priors" begin
