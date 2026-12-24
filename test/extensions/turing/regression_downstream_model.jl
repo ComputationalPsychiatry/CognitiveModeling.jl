@@ -481,6 +481,53 @@ end
         end
     end
 
+    @testset "With drop_missing_predictor_rows, a timestep without a value of a predictor has no row" begin
+        #The age is missing in the fourth row, the first timestep of the second session
+        sessions_without_an_age = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            merge(RATING_TABLE, (; age=[20, 20, 20, missing, 30, 40, 40, 40, 40])),
+        )
+        model = @test_logs (:warn, r"^The downstream model") (
+            :info,
+            r"^RegressionDownstreamModel leaves 1 of the 8 timesteps out of the regression of rating",
+        ) match_mode = :any full_model(
+            TuringBackend(),
+            sessions_without_an_age,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=RegressionDownstreamModel(
+                Regression(
+                    ContinuousPredictor(:expected_reward, Normal(0, 2)),
+                    ContinuousPredictor(:age, Normal(0, 0.1));
+                    name=:rating,
+                    transformation=normal_family,
+                );
+                drop_missing_predictor_rows=true,
+            ),
+        )
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.rating.coef) => (; expected_reward=1.5, age=0.01),
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+            ),
+        )
+        #The seven rows that have a rating and an age
+        rows = [1, 2, 5, 6, 7, 8, 9]
+        expected_rewards = expected_rewards_by_hand(learning_rates)
+        means = [
+            1.5 * expected_rewards[SESSION_OF_EVERY_ROW[row]][TIMESTEP_OF_EVERY_ROW[row]] +
+            0.01 * RATING_TABLE.age[row] for row in rows
+        ]
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Normal(0, 0.1), 0.01) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), RATING_TABLE.rating[rows]))
+        @test returned(model, values).downstream_values ==
+            (; rating=RATING_TABLE.rating[rows])
+    end
+
     @testset "One that wasn't prepared is an error when its model is made" begin
         @test_throws "A RegressionDownstreamModel must be prepared for the sessions with CognitiveModeling.prepare_downstream_model(downstream_model, sessions_info) before turing_downstream_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_downstream_model(
             RegressionDownstreamModel(

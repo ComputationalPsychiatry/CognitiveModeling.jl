@@ -37,10 +37,11 @@ the regression, unless `impute_missing_data` is `true`.
 A predictor is named as the table names its column, or as the cognitive model names its
 state, observation, action or parameter. A [`ContinuousPredictor`](@ref) can be any of
 them, and the levels of a [`CategoricalPredictor`](@ref), the levels of
-[`VaryingEffects`](@ref) and their groups are read from columns of the table. A column of
-the table must have a value in every row that a regression has. The sessions of the full
-model save the states, the observations and the actions that the regressions read, with a
-warning when they weren't made to.
+[`VaryingEffects`](@ref) and their groups are read from columns of the table. A regression
+needs a value of every predictor in every row that it has, unless
+`drop_missing_predictor_rows` is `true`. The sessions of the full model save the states, the
+observations and the actions that the regressions read, with a warning when they weren't
+made to.
 
 The variables of each regression are named under its name, as those of the regression of a
 parameter are, and the full model has them under `downstream_model`, as in
@@ -65,6 +66,11 @@ its own.
   `downstream_model.rating.sessions[3].timesteps[2].imputed`. Every timestep then has a
   row. With it, the measurements of another table are predicted by giving the table with
   the measurement missing, as [`predict_downstream_values`](@ref) describes.
+- `drop_missing_predictor_rows=false`: whether a timestep without a value of a predictor
+  is left out of the regression that reads it, with an info message that says how many
+  are, where it is an error by default. A predictor has no value where its column of the
+  table is `missing` in the row of the timestep, and where it is an observation or an
+  action that is missing on the timestep and isn't imputed.
 
 # Examples
 ```jldoctest
@@ -101,6 +107,7 @@ struct RegressionDownstreamModel{
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
         impute_missing_data::Bool=false,
+        drop_missing_predictor_rows::Bool=false,
     )
         foreach(check_is_regression_of_measurement, keys(regressions), values(regressions))
         kept_regressions = HierarchicalRegressionParameters(
@@ -109,6 +116,7 @@ struct RegressionDownstreamModel{
             default_priors,
             default_settings,
             correlation_priors,
+            drop_missing_predictor_rows,
         )
         return new{typeof(kept_regressions),Nothing}(
             kept_regressions, impute_missing_data, nothing
@@ -300,16 +308,27 @@ function prepare_regressions_of_measurements(
         sessions_info, NAME_OF_REGRESSION_DOWNSTREAM_MODEL; names_of_sessions
     )
 
-    #The measurement of each regression, and the timesteps that it has a row for, which are its units: those that have the measurement, or every one when the missing ones are sampled
+    #The measurement of each regression, and the timesteps that it has a row for, which are its units: those that have the measurement, or every one when the missing ones are sampled, without those that have no value of a predictor when they are left out
     regressions = kept_regressions.parameters
     regression_names = keys(regressions)
-    measurements = map(
-        (name, regression) -> read_measurement(
+    measurements = map(regression_names, values(regressions)) do name, regression
+        measurement = read_measurement(
             every_timestep, regression, name, downstream_model.impute_missing_data
-        ),
-        regression_names,
-        values(regressions),
-    )
+        )
+        units_of_regression = leave_out_units_without_predictors(
+            every_timestep,
+            measurement.units_of_regression,
+            regression,
+            name,
+            kept_regressions.drop_missing_predictor_rows,
+        )
+        return (;
+            units_of_regression,
+            family_with_values=family_with_measurement(
+                every_timestep, regression.transformation, measurement, units_of_regression
+            ),
+        )
+    end
     units = map(
         measurement -> TimestepsAsUnits(
             sessions_info,
@@ -376,18 +395,16 @@ end
     read_measurement(every_timestep, regression, name, impute_missing_data)
 
 Return the measurement of `regression`, the regression of the measurement `name` in a
-[`RegressionDownstreamModel`](@ref), from the table of the sessions, in a `NamedTuple`: the
-units in `every_timestep`, a [`TimestepsAsUnits`](@ref) with every timestep of every
-session, that the regression has a row for, `units_of_regression`, and the family of the
-regression with the values of those units as its data values, `family_with_values`. The
-measurement is the column named `name`, or the column or the vector that the family has as
-its `data`, and a value that is one of the family's `missing_data_values` is no value. The
-regression has a row for the timesteps with a value, and a measurement without a value for
-any timestep is then an error, or, when `impute_missing_data` is `true`, for every
-timestep, with [`ImputedMissingValue`](@ref) in the place of a value that is missing, which
-the family samples. The family names the values that it samples after the session and the
-timestep of each, with a [`SessionAndTimestepNumbers`](@ref). Used by
-[`prepare_regressions_of_measurements`](@ref).
+[`RegressionDownstreamModel`](@ref), from the table of the sessions, in a `NamedTuple`: what
+it is read from, `data`, its value for every unit in `every_timestep`, a
+[`TimestepsAsUnits`](@ref) with every timestep of every session, with
+[`ImputedMissingValue`](@ref) in the place of a value that is missing, `marked_values`, and
+the units that the regression can have a row for, `units_of_regression`. The measurement is
+the column named `name`, or the column or the vector that the family has as its `data`, and
+a value that is one of the family's `missing_data_values` is missing. The regression can
+have a row for the timesteps with a value, and a measurement without a value for any
+timestep is then an error, or, when `impute_missing_data` is `true`, for every timestep.
+Used by [`prepare_regressions_of_measurements`](@ref).
 """
 function read_measurement(
     every_timestep::TimestepsAsUnits,
@@ -400,26 +417,43 @@ function read_measurement(
     values = values_of_measurement(every_timestep, data, name, family.missing_data_values)
 
     #The values that stand for a missing one are marked as those of the actions of a session are
-    marked = mark_missing_values(values, family.missing_data_values, true)
-    units_with_value = findall(value -> !(value isa ImputedMissingValue), marked)
+    marked_values = mark_missing_values(values, family.missing_data_values, true)
 
     #The timesteps without a value have theirs sampled, or have no row in the regression
     if impute_missing_data
-        units_of_regression = collect(eachindex(marked))
-        values_of_units = marked
-    else
-        if isempty(units_with_value)
-            throw(
-                ArgumentError(
-                    "RegressionDownstreamModel reads the measurement $name from $(describe_measurement(data)), which has no value for any timestep. With impute_missing_data = true, the model samples the measurement of every timestep without one, as a prediction of it.",
-                ),
-            )
-        end
-        units_of_regression = units_with_value
-
-        #The values of the timesteps that have one, with the type that they have without the missing ones
-        values_of_units = map(identity, values[units_with_value])
+        return (; data, marked_values, units_of_regression=collect(eachindex(values)))
     end
+    units_with_value = findall(value -> !(value isa ImputedMissingValue), marked_values)
+    if isempty(units_with_value)
+        throw(
+            ArgumentError(
+                "RegressionDownstreamModel reads the measurement $name from $(describe_measurement(data)), which has no value for any timestep. With impute_missing_data = true, the model samples the measurement of every timestep without one, as a prediction of it.",
+            ),
+        )
+    end
+    return (; data, marked_values, units_of_regression=units_with_value)
+end
+
+"""
+    family_with_measurement(every_timestep, family, measurement, units_of_regression)
+
+Return `family`, the [`DistributionFamily`](@ref) of a regression in a
+[`RegressionDownstreamModel`](@ref), with the values of `measurement`, as
+[`read_measurement`](@ref) read it, for the units that the regression has a row for,
+`units_of_regression`, among those in `every_timestep`: its data values, with
+[`ImputedMissingValue`](@ref) for a value that is missing, which the family samples. The
+family names the values that it samples after the session and the timestep of each, with a
+[`SessionAndTimestepNumbers`](@ref). Used by
+[`prepare_regressions_of_measurements`](@ref).
+"""
+function family_with_measurement(
+    every_timestep::TimestepsAsUnits,
+    family::DistributionFamily,
+    measurement::NamedTuple,
+    units_of_regression::Vector{Int},
+)
+    #The values of the units, which the family keeps as a vector of them when none is missing
+    values_of_units = measurement.marked_values[units_of_regression]
 
     #The values that the family samples are named after the session and the timestep of each, with the number that the session has in the model
     sessions_info = every_timestep.sessions_info
@@ -434,16 +468,148 @@ function read_measurement(
         DistributionFamily(
             family.distribution,
             family.distribution_parameters;
-            data,
+            data=measurement.data,
             missing_data_values=family.missing_data_values,
         ),
         numbers,
     )
-    return (;
-        units_of_regression,
-        family_with_values=DistributionFamily(family_with_data, values_of_units),
-    )
+    return DistributionFamily(family_with_data, values_of_units)
 end
+
+#A regression needs a value of every predictor in every row. A row without one is an error, or is left out of the regression when the model says so, with a message that says how many are, as a regression of data leaves out the rows with a missing predictor
+"""
+    leave_out_units_without_predictors(every_timestep, units_of_regression, regression,
+                                       name, drop_missing_predictor_rows)
+
+Return those of `units_of_regression`, the units in `every_timestep` that `regression`, the
+regression of the measurement `name` in a [`RegressionDownstreamModel`](@ref), can have a row
+for, which have a value of everything that the regression reads, as
+[`units_without_predictors`](@ref) finds the others. A unit without one is an error, which
+names what is missing, in how many units, and the first of them, unless
+`drop_missing_predictor_rows` is `true`: the units without one are then left out, with an
+info message, and it is an error when none is left. Used by
+[`prepare_regressions_of_measurements`](@ref).
+"""
+function leave_out_units_without_predictors(
+    every_timestep::TimestepsAsUnits,
+    units_of_regression::Vector{Int},
+    regression::Regression,
+    name::Symbol,
+    drop_missing_predictor_rows::Bool,
+)
+    units_of_predictors = units_without_predictors(
+        every_timestep, units_of_regression, regression
+    )
+    isempty(units_of_predictors) && return units_of_regression
+    n_units_of_regression = length(units_of_regression)
+    if !drop_missing_predictor_rows
+        described, units = first(units_of_predictors)
+        session = every_timestep.session_of_each_unit[first(units)]
+        timestep = every_timestep.timestep_of_each_unit[first(units)]
+        throw(
+            ArgumentError(
+                "RegressionDownstreamModel predicts $name from $described, which is missing in $(length(units)) of the $n_units_of_regression timesteps that the regression has a row for, the first of them timestep $timestep of the session $(repr(every_timestep.sessions_info.session_ids[session])). A regression needs a value of every predictor in every row. With drop_missing_predictor_rows = true, the rows without one are left out of the regression.",
+            ),
+        )
+    end
+
+    #The units that have every predictor are kept, in their order
+    left_out = unique(Iterators.flatten(map(last, units_of_predictors)))
+    kept = setdiff(units_of_regression, left_out)
+    if isempty(kept)
+        throw(
+            ArgumentError(
+                "RegressionDownstreamModel has no row left for the regression of $name: with drop_missing_predictor_rows = true, each of its $n_units_of_regression timesteps is left out, since it has no value of a predictor.",
+            ),
+        )
+    end
+    described_predictors = join(
+        (
+            "$described in $(length(units)) timestep$(length(units) == 1 ? "" : "s")" for
+            (described, units) in units_of_predictors
+        ),
+        "; ",
+    )
+    @info "RegressionDownstreamModel leaves $(length(left_out)) of the $n_units_of_regression timesteps out of the regression of $name, since drop_missing_predictor_rows is true and they have no value of a predictor: $described_predictors."
+    return kept
+end
+
+"""
+    units_without_predictors(every_timestep, units_of_regression, regression)
+
+Return what `regression`, a regression of a [`RegressionDownstreamModel`](@ref), reads that
+has no value for some of `units_of_regression`, the units in `every_timestep` that the
+regression can have a row for, each as a pair of a description of it and the units without
+a value, in the order in which the regression reads them: a column of the table that is
+`missing` in the row of a timestep, as `"the column age"`, and an observation or an action
+of the sessions which is missing on a timestep and isn't imputed, as
+`"the observation reward"`. A parameter and a state always have a value, and a name that is
+neither a column nor given by the sessions is left for the errors of the functions that
+build the design. Used by [`leave_out_units_without_predictors`](@ref).
+"""
+function units_without_predictors(
+    every_timestep::TimestepsAsUnits,
+    units_of_regression::Vector{Int},
+    regression::Regression,
+)
+    sessions_info = every_timestep.sessions_info
+    table = sessions_info.table
+    sessions_of_units = every_timestep.session_of_each_unit[units_of_regression]
+    timesteps_of_units = every_timestep.timestep_of_each_unit[units_of_regression]
+    units_of_predictors = Pair{String,Vector{Int}}[]
+
+    #The names that the regression reads, each once, in the order in which it reads them
+    names_read = Symbol[]
+    for term in values(regression.terms), column in columns_read_by(term)
+        column in names_read || push!(names_read, column)
+    end
+    for column in names_read
+        #What the sessions give is read from them, and anything else from the table
+        kind = kind_of_session_name(every_timestep.names_of_sessions, column)
+        if kind isa Union{ObservationsOfSessions,ActionsOfSessions}
+            described = "$(describe_kind_with_the(kind)) $column"
+            is_missing = map(sessions_of_units, timesteps_of_units) do session, timestep
+                data = data_of_kind(kind, sessions_info.sessions[session])
+                return getproperty(data, column)[timestep] isa UnimputedMissingValue
+            end
+        elseif kind === nothing && table isa NamedTuple && haskey(table, column)
+            described = "the column $column"
+            values_of_sessions = session_column_values(sessions_info, column)
+            is_missing = map(sessions_of_units, timesteps_of_units) do session, timestep
+                return ismissing(values_of_sessions[session][timestep])
+            end
+        else
+            continue
+        end
+        any(is_missing) && push!(
+            units_of_predictors, described => units_of_regression[findall(is_missing)]
+        )
+    end
+    return units_of_predictors
+end
+
+"""
+    describe_kind_with_the(kind)
+
+Return what `kind`, an [`ObservationsOfSessions`](@ref) or an [`ActionsOfSessions`](@ref),
+reads, as text for the errors and the messages about one of them, such as
+`"the observation"`. Used by [`units_without_predictors`](@ref).
+"""
+describe_kind_with_the(::ObservationsOfSessions) = "the observation"
+describe_kind_with_the(::ActionsOfSessions) = "the action"
+
+"""
+    data_of_kind(kind, session_info)
+
+Return the data that `kind` reads of `session_info`, the [`SessionInfo`](@ref) of a
+session: its observations for [`ObservationsOfSessions`](@ref) and its actions for
+[`ActionsOfSessions`](@ref), each a `NamedTuple` with a column for every name. Used by
+[`units_without_predictors`](@ref).
+"""
+function data_of_kind(::ObservationsOfSessions, session_info::SessionInfo)
+    return session_info.observations
+end
+data_of_kind(::ActionsOfSessions, session_info::SessionInfo) = session_info.actions
 
 """
     values_of_measurement(every_timestep, data, name, missing_data_values)
