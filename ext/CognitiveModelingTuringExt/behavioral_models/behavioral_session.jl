@@ -6,7 +6,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
 )
     cognitive_model = session_info.cognitive_model
 
-    #Fill in the default parameters, and initialize the state with them, with the Turing version so that a model can sample its start
+    #Fill in the default parameters
     cognitive_parameters_with_defaults = merge_default_parameters(
         cognitive_model, cognitive_parameters
     )
@@ -16,7 +16,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
         cognitive_model, cognitive_parameters_with_defaults
     )
 
-    #The state the model starts from, with the variables that it samples to start under initial_state
+    #The state the model starts from, with the Turing.jl version so that a model can sample its start, with the variables that it samples to start under initial_state
     initial_cognitive_state ~ to_submodel(
         prefix(
             turing_initial_state(
@@ -63,7 +63,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     cognitive_parameters,
     environment_parameters=(;),
 )
-    #A session with nothing missing runs without its environment, whose scores of the observations wouldn't depend on any variable, so it has the variables of a session without one, and an empty record of the environment. It returns the environment parameters it was given
+    #A session with nothing missing runs without its environment, whose scores of the observations wouldn't depend on any variable, so it has the variables of a session without one, and empty trajectories of the environment. It returns the environment parameters it was given
     if !session_info.includes_environment
         session_without_environment ~ to_submodel(
             turing_behavioral_session(
@@ -83,7 +83,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     cognitive_model = session_info.cognitive_model
     environment = session_info.environment
 
-    #Fill in the default parameters of both models, and initialize both states with them
+    #Fill in the default parameters of both models
     cognitive_parameters_with_defaults = merge_default_parameters(
         cognitive_model, cognitive_parameters
     )

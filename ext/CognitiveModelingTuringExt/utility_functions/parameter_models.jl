@@ -28,8 +28,9 @@ end
 
 Return the value of each session in `values`: a vector with a value for every session as it
 is, and a matrix or an array of three dimensions with the value of each session along its
-last dimension as a vector with the vector or the matrix of each session. Used by
-[`turing_independent_parameter`](@ref) and [`turing_hierarchical_grouped_parameter`](@ref).
+last dimension as a vector with the vector or the matrix of each session. Used by the
+Turing.jl models that sample the value of every session in one variable, such as
+[`turing_independent_parameter`](@ref).
 """
 values_of_sessions(values::AbstractVector) = values
 function values_of_sessions(values::AbstractMatrix)

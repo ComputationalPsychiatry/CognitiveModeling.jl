@@ -49,7 +49,6 @@ using CognitiveModeling:
     prepare_full_model,
     PreparedFullModel,
     with_sessions_info,
-    parameter_names,
     merge_outputs_of_parts,
     check_is_parameters_model_output,
     check_values_for_every_session,
