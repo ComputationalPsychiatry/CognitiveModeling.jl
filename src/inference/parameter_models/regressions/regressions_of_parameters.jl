@@ -218,6 +218,33 @@ function regroup_by_parameter(parameters::NamedTuple, values_of_regressions::Nam
 end
 
 """
+    flatten_by_regression(parameters, values_of_parameters)
+
+Return `values_of_parameters`, a `NamedTuple` with something of the regressions of each
+parameter in `parameters` under the name of the parameter, such as the designs of a prepared
+[`HierarchicalRegressionParameters`](@ref), by regression: that of every regression under
+its name, as [`flatten_regressions`](@ref) names them, which is what
+[`regroup_by_parameter`](@ref) makes it from. Used by [`prepare_parameters_model`](@ref) for
+the sessions of another table.
+"""
+function flatten_by_regression(parameters::NamedTuple, values_of_parameters::NamedTuple)
+    names = Symbol[]
+    values_of_regressions = Any[]
+    for (parameter_name, regression) in pairs(parameters)
+        places = places_of_regressions(Val(parameter_name), regression)
+        value = getproperty(values_of_parameters, parameter_name)
+        if regression isa CombinedRegressions
+            append!(names, map(name_of_place, values(places)))
+            append!(values_of_regressions, values(value))
+        else
+            push!(names, name_of_place(places))
+            push!(values_of_regressions, value)
+        end
+    end
+    return NamedTuple{Tuple(names)}(Tuple(values_of_regressions))
+end
+
+"""
     with_regressions(regression, regressions)
 
 Return `regression`, the [`Regression`](@ref) or the [`CombinedRegressions`](@ref)
@@ -230,31 +257,4 @@ function with_regressions(
     combined_regressions::CombinedRegressions, regressions::Union{Tuple,NamedTuple}
 )
     return CombinedRegressions(combined_regressions, regressions)
-end
-
-"""
-    name_of_columns(columns)
-
-Return the name of a term that reads `columns`, a tuple of names: the name of a single
-column, or the names of several joined by two underscores, as the parts of the symbol name
-of a session are, such as `id__block`. Used by the constructors of
-[`CategoricalPredictor`](@ref) and [`VaryingEffects`](@ref).
-"""
-name_of_columns(columns::Tuple{Symbol}) = only(columns)
-name_of_columns(columns::Tuple{Vararg{Symbol}}) = Symbol(join(columns, "__"))
-
-"""
-    check_has_columns(columns, description)
-
-Throw an informative error if `columns`, the tuple of columns given to a term, is empty.
-`description` names the kind of term, such as `"A CategoricalPredictor"`. Used by the
-constructors of [`CategoricalPredictor`](@ref) and [`VaryingEffects`](@ref).
-"""
-function check_has_columns(columns::Tuple{Vararg{Symbol}}, description::String)
-    isempty(columns) || return nothing
-    return throw(
-        ArgumentError(
-            "$description reads one column or several, such as :diagnosis or (:diagnosis, :site), but it was given none.",
-        ),
-    )
 end

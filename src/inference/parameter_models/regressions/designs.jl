@@ -68,6 +68,18 @@ function build_regression_design(
     )
 end
 
+"""
+    select_terms(predicate, terms)
+
+Return the terms in `terms`, a `NamedTuple` with each term under its name, for which
+`predicate` is `true`, in a `NamedTuple` of the same form. Used by
+[`build_regression_design`](@ref).
+"""
+function select_terms(predicate, terms::NamedTuple)
+    names = Tuple(name for (name, term) in pairs(terms) if predicate(term))
+    return NamedTuple{names}(map(name -> getproperty(terms, name), names))
+end
+
 #A design built for the sessions of another table keeps the levels and the reference levels that the fit found for its categorical predictors, so that the coefficients of the levels are those of the fit, whichever levels that table has and in whichever order
 """
     predictor_levels_from_design(design_of_fit)

@@ -339,33 +339,6 @@ function prepare_parameters_model(
 end
 
 """
-    flatten_by_regression(parameters, values_of_parameters)
-
-Return `values_of_parameters`, a `NamedTuple` with something of the regressions of each
-parameter in `parameters` under the name of the parameter, such as the designs of a prepared
-[`HierarchicalRegressionParameters`](@ref), by regression: that of every regression under
-its name, as [`flatten_regressions`](@ref) names them, which is what
-[`regroup_by_parameter`](@ref) makes it from. Used by [`prepare_parameters_model`](@ref) for
-the sessions of another table.
-"""
-function flatten_by_regression(parameters::NamedTuple, values_of_parameters::NamedTuple)
-    names = Symbol[]
-    values_of_regressions = Any[]
-    for (parameter_name, regression) in pairs(parameters)
-        places = places_of_regressions(Val(parameter_name), regression)
-        value = getproperty(values_of_parameters, parameter_name)
-        if regression isa CombinedRegressions
-            append!(names, map(name_of_place, values(places)))
-            append!(values_of_regressions, values(value))
-        else
-            push!(names, name_of_place(places))
-            push!(values_of_regressions, value)
-        end
-    end
-    return NamedTuple{Tuple(names)}(Tuple(values_of_regressions))
-end
-
-"""
     prepare_regressions(parameters_model, sessions_info, designs_of_fit)
 
 Return `parameters_model`, a [`HierarchicalRegressionParameters`](@ref), prepared for the

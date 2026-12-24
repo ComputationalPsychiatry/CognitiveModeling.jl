@@ -152,3 +152,32 @@ function group_sessions(
         group_symbol_names=symbol_names_of_fit,
     )
 end
+
+## The priors of groups, and columns in messages ##
+
+"""
+    priors_of_groups(prior, groups)
+
+Return the prior of a parameter of a group: `prior` itself without groups, where `groups`
+is `nothing`, and otherwise a `NamedTuple` with `prior` under the symbol name of each group
+in `groups`, as [`group_units`](@ref) and [`find_groups_of_levels`](@ref) give them.
+Used by [`build_varying_effects_design`](@ref), for the standard deviations of varying
+effects, by [`build_correlated_block`](@ref), for the correlation matrices of correlated
+varying effects, and by [`prepare_parameters_model`](@ref) for the group-level parameters of
+a [`HierarchicalGroupedParameters`](@ref).
+"""
+priors_of_groups(prior, ::Nothing) = prior
+function priors_of_groups(prior, groups::NamedTuple)
+    group_names = Tuple(groups.group_symbol_names)
+    return NamedTuple{group_names}(ntuple(_ -> prior, length(group_names)))
+end
+
+"""
+    describe_columns(columns)
+
+Return how `columns`, a tuple of names, is named in an error message: as `the column age`
+for one, and as `the columns (:diagnosis, :site)` for several. Used by the errors and the
+warnings about the columns of a predictor, of varying effects and of groups.
+"""
+describe_columns(columns::Tuple{Symbol}) = "the column $(only(columns))"
+describe_columns(columns::Tuple{Vararg{Symbol}}) = "the columns $columns"

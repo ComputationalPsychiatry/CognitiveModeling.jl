@@ -15,5 +15,6 @@ Public = false
 Pages = [
     "inference/parameter_models/regressions/designs.jl",
     "inference/parameter_models/regressions/varying_effects_designs.jl",
+    "inference/parameter_models/regressions/correlated_varying_effects.jl",
 ]
 ```
