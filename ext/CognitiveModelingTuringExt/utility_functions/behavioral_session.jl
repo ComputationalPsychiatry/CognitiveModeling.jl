@@ -130,7 +130,7 @@ end
 
 """
     initialize_distributions_for_conditioning(session_info, timestep_values)
-    store_distributions_for_conditioning(session_info, distributions_for_conditioning,
+    store_distributions_for_conditioning(session_info, stored_distributions,
                                          timestep_values)
 
 Keep the distributions that the values to condition on of a session are scored against: the
@@ -166,11 +166,11 @@ function initialize_distributions_for_conditioning(
 end
 
 function store_distributions_for_conditioning(
-    session_info::SessionInfo, distributions_for_conditioning, timestep_values
+    session_info::SessionInfo, stored_distributions, timestep_values
 )
     return (;
         actions=store_output_distributions_for_conditioning(
-            distributions_for_conditioning.actions,
+            stored_distributions.actions,
             scorable_distribution_of_each(
                 select_names(
                     timestep_values.action_distribution,
@@ -180,7 +180,7 @@ function store_distributions_for_conditioning(
             timestep_values.actions_to_condition_on_at_timestep,
         ),
         observations=store_output_distributions_for_conditioning(
-            distributions_for_conditioning.observations,
+            stored_distributions.observations,
             scorable_distribution_of_each(
                 select_names(
                     observation_distribution_of(session_info, timestep_values),
@@ -295,7 +295,7 @@ has_value_to_condition_on(::AbstractNoValue) = false
 
 #The vector of each output of a mixture of models with more than one output holds what the mixture gave for it as it is kept for scoring, and an output that no model gives on the first timestep has a vector whose type the first one kept sets, as for any outputs
 function CognitiveModeling.initialize_output_distributions_for_conditioning(
-    distributions_for_conditioning::JointlyMixedOutputs
+    distributions_of_timestep::JointlyMixedOutputs
 )
     return map(
         output -> if output isa AbstractNoValue
@@ -303,24 +303,24 @@ function CognitiveModeling.initialize_output_distributions_for_conditioning(
         else
             Vector{JointlyMixedOutputForConditioning{typeof(output)}}()
         end,
-        distributions_for_conditioning,
+        distributions_of_timestep,
     )
 end
 
 #The outputs of a timestep of a mixture of models with more than one output are kept together: when any of them has a value to condition on, each is kept, with whether it has one, so that entry t of every vector is from the same timestep, and a timestep without a value to condition on is left out. The outputs of another model on a timestep where it gives none have no values to condition on either, so its vectors stay as they are, as with the method for any outputs
 function CognitiveModeling.store_output_distributions_for_conditioning(
-    distributions::NamedTuple{names},
-    distributions_for_conditioning::JointlyMixedOutputs,
+    stored_distributions::NamedTuple{names},
+    distributions_of_timestep::JointlyMixedOutputs,
     outputs_to_condition_on::NamedTuple,
 ) where {names}
     whether_to_condition_on = values(NamedTuple{names}(outputs_to_condition_on))
-    any(whether_to_condition_on) || return distributions
+    any(whether_to_condition_on) || return stored_distributions
     return NamedTuple{names}(
         map(
             (vector, output, to_condition_on) ->
                 push_value!(vector, output_for_conditioning(output, to_condition_on)),
-            values(distributions),
-            values(NamedTuple{names}(distributions_for_conditioning)),
+            values(stored_distributions),
+            values(NamedTuple{names}(distributions_of_timestep)),
             whether_to_condition_on,
         ),
     )

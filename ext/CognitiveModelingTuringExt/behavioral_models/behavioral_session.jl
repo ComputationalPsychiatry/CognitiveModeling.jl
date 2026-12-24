@@ -273,11 +273,11 @@ Turing.@model function turing_run_all_timesteps(
     end
 
     #Initialize the distributions of the actions and observations to condition on
-    distributions_for_conditioning = initialize_distributions_for_conditioning(
+    stored_distributions = initialize_distributions_for_conditioning(
         session_info, timestep_values
     )
-    distributions_for_conditioning = store_distributions_for_conditioning(
-        session_info, distributions_for_conditioning, timestep_values
+    stored_distributions = store_distributions_for_conditioning(
+        session_info, stored_distributions, timestep_values
     )
 
     #Run the remaining timesteps, each starting from the values of the one before, storing timestep t as element t
@@ -347,21 +347,20 @@ Turing.@model function turing_run_all_timesteps(
         storage = store_timestep_values!(
             storage, select_timestep_values_to_save(session_info, timestep_values), t
         )
-        distributions_for_conditioning = store_distributions_for_conditioning(
-            session_info, distributions_for_conditioning, timestep_values
+        stored_distributions = store_distributions_for_conditioning(
+            session_info, stored_distributions, timestep_values
         )
     end
 
     #Score the actions in the data, and the observations in the data with an environment, against the distributions of their timesteps, all at once as observed values, in a product of the outputs, each with the product of distributions that takes its kind of values
     if !isempty(session_info.actions_to_condition_on)
         session_info.actions_to_condition_on ~ product_of_outputs(
-            distributions_for_conditioning.actions, session_info.actions_to_condition_on
+            stored_distributions.actions, session_info.actions_to_condition_on
         )
     end
     if has_environment(session_info) && !isempty(session_info.observations_to_condition_on)
         session_info.observations_to_condition_on ~ product_of_outputs(
-            distributions_for_conditioning.observations,
-            session_info.observations_to_condition_on,
+            stored_distributions.observations, session_info.observations_to_condition_on
         )
     end
 

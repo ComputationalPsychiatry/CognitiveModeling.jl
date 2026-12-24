@@ -73,7 +73,7 @@ using CognitiveModeling:
     build_named_entry,
     build_named_values,
     collect_fitted_timestep_values,
-    has_missing_value
+    has_value_to_sample
 using CognitiveModeling:
     select_timestep_values_to_save,
     select_initial_timestep_values_to_save,

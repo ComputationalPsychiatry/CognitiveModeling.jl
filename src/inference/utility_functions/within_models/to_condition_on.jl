@@ -106,41 +106,42 @@ function find_outputs_to_condition_on(
 end
 
 """
-    initialize_output_distributions_for_conditioning(distributions_for_conditioning)
+    initialize_output_distributions_for_conditioning(distributions_of_timestep)
 
 Return an empty vector for the distributions of each output that has values to condition on
-in a session, typed by the distribution the model gave on the first timestep, so that the
-vectors keep one type through the session when every timestep gives the same type. An output
-the model doesn't give on the first timestep gets a `Vector{Union{}}()`, which the first
-distribution kept sets the type of, as for [`push_value!`](@ref). Used by fitted sessions,
-after their first timestep.
+in a session, typed by its distribution in `distributions_of_timestep`, what the model gave
+on the first timestep, so that the vectors keep one type through the session when every
+timestep gives the same type. An output the model doesn't give on the first timestep gets a
+`Vector{Union{}}()`, which the first distribution kept sets the type of, as for
+[`push_value!`](@ref). Used by fitted sessions, after their first timestep.
 """
 function initialize_output_distributions_for_conditioning(
-    distributions_for_conditioning::NamedTuple
+    distributions_of_timestep::NamedTuple
 )
     return map(
         distribution -> if distribution isa AbstractNoValue
             Vector{Union{}}()
         else
             Vector{typeof(distribution)}()
-        end, distributions_for_conditioning
+        end, distributions_of_timestep
     )
 end
 
 """
-    store_output_distributions_for_conditioning(distributions,
-                                                distributions_for_conditioning,
+    store_output_distributions_for_conditioning(stored_distributions,
+                                                distributions_of_timestep,
                                                 outputs_to_condition_on)
 
-Add the distributions of the outputs to condition on at one timestep, which
-`outputs_to_condition_on` says, to the vectors in `distributions`, one for each output that
-has values to condition on in the session, and return them. A distribution of another type
-than its vector widens the vector, as for [`push_value!`](@ref). Used by fitted sessions, on
+Add `distributions_of_timestep`, what a model gave on one timestep for the outputs that have
+values to condition on in the session, to the vectors in `stored_distributions`, one for
+each of those outputs, for the outputs to condition on at the timestep, which
+`outputs_to_condition_on` says, and return the vectors. A distribution of another type than
+its vector widens the vector, as for [`push_value!`](@ref). Used by fitted sessions, on
 every timestep.
 """
 function store_output_distributions_for_conditioning(
-    distributions::NamedTuple{names},
-    distributions_for_conditioning::NamedTuple,
+    stored_distributions::NamedTuple{names},
+    distributions_of_timestep::NamedTuple,
     outputs_to_condition_on::NamedTuple,
 ) where {names}
 
@@ -149,8 +150,8 @@ function store_output_distributions_for_conditioning(
         map(
             (vector, distribution, to_condition_on) ->
                 to_condition_on ? push_value!(vector, distribution) : vector,
-            values(distributions),
-            values(NamedTuple{names}(distributions_for_conditioning)),
+            values(stored_distributions),
+            values(NamedTuple{names}(distributions_of_timestep)),
             values(NamedTuple{names}(outputs_to_condition_on)),
         ),
     )

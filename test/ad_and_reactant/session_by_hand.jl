@@ -34,7 +34,7 @@ using CognitiveModeling:
     is_value_to_sample,
     build_named_entry,
     collect_fitted_timestep_values,
-    has_missing_value,
+    has_value_to_sample,
     leaves_out,
     leaves_out_every_output,
     flags_of_single_outputs,
@@ -1006,7 +1006,7 @@ end
 ## Imputing the values that are missing in the data ##
 
 function impute_by_hand(statuses, data, distributions, no_output, evaluation)
-    has_missing_value(statuses, data) || return data
+    has_value_to_sample(statuses, data) || return data
     leaves_out_every_output(no_output) && return map(value_left_out, data)
     return impute_each_by_hand(
         statuses, data, distributions, flags_of_single_outputs(no_output), evaluation

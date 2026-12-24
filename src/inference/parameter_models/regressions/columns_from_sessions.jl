@@ -75,18 +75,18 @@ function names_given_by_sessions(sessions_info::MultipleSessionsInfo)
 end
 
 """
-    kind_of_session_name(names_of_sessions, name)
+    kind_of_session_name(names_from_sessions, name)
 
-Return what `name` is among `names_of_sessions`, the names of what the sessions give a
+Return what `name` is among `names_from_sessions`, the names of what the sessions give a
 downstream model, from [`names_given_by_sessions`](@ref): a [`ParameterKind`](@ref), a
 [`StateKind`](@ref), an [`ObservationKind`](@ref) or an [`ActionKind`](@ref), or `nothing`
 when it isn't among them. Used by [`column_from_sessions`](@ref).
 """
-function kind_of_session_name(names_of_sessions::NamedTuple, name::Symbol)
-    name in names_of_sessions.parameters && return ParameterKind()
-    name in names_of_sessions.states && return StateKind()
-    name in names_of_sessions.observations && return ObservationKind()
-    name in names_of_sessions.actions && return ActionKind()
+function kind_of_session_name(names_from_sessions::NamedTuple, name::Symbol)
+    name in names_from_sessions.parameters && return ParameterKind()
+    name in names_from_sessions.states && return StateKind()
+    name in names_from_sessions.observations && return ObservationKind()
+    name in names_from_sessions.actions && return ActionKind()
     return nothing
 end
 
@@ -106,7 +106,7 @@ describe_kind_with_article(::ActionKind) = "an action"
 
 Return a [`ColumnFromSessions`](@ref) when `column`, the name that a predictor of a
 regression reads, is a parameter, a state, an observation or an action of the cognitive
-model of the sessions, among the `names_of_sessions` of `units`, the units of the
+model of the sessions, among the `names_from_sessions` of `units`, the units of the
 regression, and `nothing` when it isn't, or when the units have no such names, as those of
 the regression of a parameter. An observation or an action is read from the sessions also
 when the table has a column of its name, which is where the sessions have theirs from, so
@@ -118,9 +118,9 @@ and so is the state of one model of a selection whose selected model a fit sums 
 [`build_contrast_columns`](@ref) and [`check_is_column_of_table`](@ref).
 """
 function column_from_sessions(units::RegressionUnits, column::Symbol, reader::String)
-    names_of_sessions = units.names_of_sessions
-    names_of_sessions === nothing && return nothing
-    kind = kind_of_session_name(names_of_sessions, column)
+    names_from_sessions = units.names_from_sessions
+    names_from_sessions === nothing && return nothing
+    kind = kind_of_session_name(names_from_sessions, column)
     kind === nothing && return nothing
     if kind isa StateKind
         check_state_is_of_session(

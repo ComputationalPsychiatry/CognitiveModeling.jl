@@ -206,7 +206,7 @@ Turing.@model function turing_run_timestep_one_model(
     end
 
     #Take the outputs from the data where it has them, and impute those that are missing from the distributions the model gave
-    if has_missing_value(statuses, data_output)
+    if has_value_to_sample(statuses, data_output)
         output ~ to_submodel(
             turing_impute_missing_values(
                 statuses,

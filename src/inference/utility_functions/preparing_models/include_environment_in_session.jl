@@ -1,14 +1,14 @@
 ## Including the environment in a session, or leaving it out ##
 
 """
-    has_missing_entries(columns)
+    has_entries_to_sample(columns)
 
 Return whether any entry of `columns`, the observations or the actions in the data of a
 session with one vector for each name, is [`ImputedMissingValue`](@ref) or
 [`SimulatedMissingValue`](@ref). Used by [`SessionInfo`](@ref), to decide whether the
 environment runs, and by [`check_environment_fits`](@ref).
 """
-function has_missing_entries(columns::NamedTuple)
+function has_entries_to_sample(columns::NamedTuple)
     return any(column -> any(value -> value isa LatentValueMarker, column), values(columns))
 end
 
@@ -48,7 +48,7 @@ function decide_whether_environment_is_included(
     include_environment === true && return true
 
     #What can't be done without the environment
-    needs_environment = if has_missing_entries(observations)
+    needs_environment = if has_entries_to_sample(observations)
         "the data has observations that are ImputedMissingValue() or SimulatedMissingValue(), which only the environment can impute or simulate"
     elseif !saves_nothing(save_environment_trajectories)
         "save_environment_trajectories saves its trajectories"
@@ -66,7 +66,7 @@ function decide_whether_environment_is_included(
 
     #By default it is included when it is needed, when an action that it receives is to be imputed, or when it selects one of several models, which the observations it scores inform. The observations say nothing about an action that it doesn't receive
     return needs_environment !== nothing ||
-           has_missing_entries(map_names(actions, action_map)) ||
+           has_entries_to_sample(map_names(actions, action_map)) ||
            environment isa ModelSelection
 end
 

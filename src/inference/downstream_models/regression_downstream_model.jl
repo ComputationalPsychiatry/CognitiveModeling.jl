@@ -123,13 +123,15 @@ julia> keys(downstream_model.regressions.parameters)
 """
 struct RegressionDownstreamModel{
     Tregressions<:HierarchicalRegressionParameters,
-    Tper_session<:Tuple{Vararg{Symbol}},
+    Tnames_per_session<:Tuple{Vararg{Symbol}},
     Tunits<:Union{Nothing,NamedTuple},
 } <: AbstractDownstreamModel
+    #The regressions, kept in a HierarchicalRegressionParameters, whose field parameters has the regression of each measurement under its name
     regressions::Tregressions
     #The names of the regressions with a row for each session, where the others have a row for each timestep
-    per_session::Tper_session
+    names_per_session::Tnames_per_session
     impute_missing_data::Bool
+    #For each regression, the session of each of its rows and its timestep, or nothing for the timesteps of a regression with a row for each session. It is nothing until the model is prepared
     units::Tunits
 
     #Checks that each measurement has one regression which gives its distribution, and keeps the regressions as a HierarchicalRegressionParameters does, which gives their terms their default priors and settings: those with a row for each timestep, and after them those with a row for each session
@@ -142,9 +144,9 @@ struct RegressionDownstreamModel{
         impute_missing_data::Bool=false,
         drop_missing_predictor_rows::Bool=false,
     )
-        regressions_of_sessions = regressions_by_measurement(per_session)
-        check_one_regression_of_each_measurement(regressions, regressions_of_sessions)
-        every_regression = merge(regressions, regressions_of_sessions)
+        regressions_per_session = regressions_by_measurement(per_session)
+        check_one_regression_of_each_measurement(regressions, regressions_per_session)
+        every_regression = merge(regressions, regressions_per_session)
         foreach(
             check_is_regression_of_measurement,
             keys(every_regression),
@@ -158,7 +160,7 @@ struct RegressionDownstreamModel{
             correlation_priors,
             drop_missing_predictor_rows,
         )
-        names_per_session = keys(regressions_of_sessions)
+        names_per_session = keys(regressions_per_session)
         return new{typeof(kept_regressions),typeof(names_per_session),Nothing}(
             kept_regressions, names_per_session, impute_missing_data, nothing
         )
@@ -171,10 +173,12 @@ struct RegressionDownstreamModel{
         units::NamedTuple,
     )
         return new{
-            typeof(prepared_regressions),typeof(downstream_model.per_session),typeof(units)
+            typeof(prepared_regressions),
+            typeof(downstream_model.names_per_session),
+            typeof(units),
         }(
             prepared_regressions,
-            downstream_model.per_session,
+            downstream_model.names_per_session,
             downstream_model.impute_missing_data,
             units,
         )
@@ -268,24 +272,24 @@ function regressions_by_measurement(per_session)
 end
 
 """
-    check_one_regression_of_each_measurement(regressions, regressions_of_sessions)
+    check_one_regression_of_each_measurement(regressions, regressions_per_session)
 
 Throw an `ArgumentError` if a [`RegressionDownstreamModel`](@ref) was given no regression,
 or a measurement has one in `regressions`, those with a row for each timestep, and one in
-`regressions_of_sessions`, those with a row for each session, both `NamedTuple`s under the
+`regressions_per_session`, those with a row for each session, both `NamedTuple`s under the
 names of the measurements. Used by the constructor of `RegressionDownstreamModel`.
 """
 function check_one_regression_of_each_measurement(
-    regressions::NamedTuple, regressions_of_sessions::NamedTuple
+    regressions::NamedTuple, regressions_per_session::NamedTuple
 )
-    if isempty(regressions) && isempty(regressions_of_sessions)
+    if isempty(regressions) && isempty(regressions_per_session)
         throw(
             ArgumentError(
                 "A RegressionDownstreamModel needs a regression: one with a row for each timestep, given first, or one with a row for each session, given as per_session.",
             ),
         )
     end
-    repeated_names = intersect(keys(regressions), keys(regressions_of_sessions))
+    repeated_names = intersect(keys(regressions), keys(regressions_per_session))
     isempty(repeated_names) && return nothing
     return throw(
         ArgumentError(
@@ -343,15 +347,17 @@ end
 function trajectories_to_save(
     downstream_model::RegressionDownstreamModel, sessions_info::MultipleSessionsInfo
 )
-    names_of_sessions = names_given_by_sessions(sessions_info)
+    names_from_sessions = names_given_by_sessions(sessions_info)
     names_read = columns_read_by_regressions(downstream_model.regressions)
     return (;
         save_cognitive_trajectories=SaveTrajectories(;
-            states=Tuple(name for name in names_read if name in names_of_sessions.states),
+            states=Tuple(name for name in names_read if name in names_from_sessions.states),
             inputs=Tuple(
-                name for name in names_read if name in names_of_sessions.observations
+                name for name in names_read if name in names_from_sessions.observations
             ),
-            outputs=Tuple(name for name in names_read if name in names_of_sessions.actions),
+            outputs=Tuple(
+                name for name in names_read if name in names_from_sessions.actions
+            ),
             save_initial_timestep=false,
         ),
         save_environment_trajectories=SaveTrajectories(),
@@ -394,14 +400,14 @@ end
     prepare_regressions_of_measurements(downstream_model, sessions_info, designs_of_fit)
 
 Return `downstream_model`, a [`RegressionDownstreamModel`](@ref), prepared for the sessions
-in `sessions_info`: with the measurement of every regression in its family, from
-[`read_measurement`](@ref), the design of every regression for the units that it has a row
-for, from [`build_regression_design`](@ref), the correlated varying effects, and the session
-and the timestep of each row of each regression, where a regression with a row for each
-session has `nothing` for the timesteps. `designs_of_fit` is `nothing`, or, for the sessions
-of another table than the model was made with, a `NamedTuple` with the design that each
-regression has in the model under its name, whose levels the designs keep. Used by
-[`prepare_downstream_model`](@ref).
+in `sessions_info`: with the measurement of every regression in its family and the units
+that it has a row for, from [`units_and_family_of_regression`](@ref), the design of every
+regression for those units, from [`build_regression_design`](@ref), the correlated varying
+effects, and the session and the timestep of each row of each regression, where a regression
+with a row for each session has `nothing` for the timesteps. `designs_of_fit` is `nothing`,
+or, for the sessions of another table than the model was made with, a `NamedTuple` with the
+design that each regression has in the model under its name, whose levels the designs keep.
+Used by [`prepare_downstream_model`](@ref).
 """
 function prepare_regressions_of_measurements(
     downstream_model::RegressionDownstreamModel,
@@ -409,47 +415,29 @@ function prepare_regressions_of_measurements(
     designs_of_fit::Union{Nothing,NamedTuple},
 )
     kept_regressions = downstream_model.regressions
-    names_of_sessions = names_given_by_sessions(sessions_info)
+    names_from_sessions = names_given_by_sessions(sessions_info)
     regressions = kept_regressions.parameters
     regression_names = keys(regressions)
 
-    #The measurement of each regression, and the units that it has a row for: the timesteps or the sessions that have the measurement, or every one when the missing ones are sampled, without those that have no value of a predictor when they are left out
-    measurements = map(regression_names, values(regressions)) do name, regression
-        every_unit = every_unit_of_regression(
-            sessions_info, name in downstream_model.per_session, names_of_sessions
-        )
-        measurement = read_measurement(
-            every_unit, regression, name, downstream_model.impute_missing_data
-        )
-        units_of_regression = leave_out_units_without_predictors(
-            every_unit,
-            measurement.units_of_regression,
-            regression,
-            name,
-            kept_regressions.drop_missing_predictor_rows,
-        )
-        return (;
-            units=select_units(every_unit, units_of_regression),
-            family_with_values=family_with_measurement(
-                every_unit, regression.transformation, measurement, units_of_regression
-            ),
+    #The units that each regression has a row for, and its family with the values of its measurement
+    units_and_families = map(regression_names, values(regressions)) do name, regression
+        return units_and_family_of_regression(
+            downstream_model, sessions_info, name, regression, names_from_sessions
         )
     end
-    units = map(measurement -> measurement.units, measurements)
+    units_of_regressions = map(of_regression -> of_regression.units, units_and_families)
 
     #The design of each regression for its units, and the varying effects that are correlated between the regressions
     designs = NamedTuple{regression_names}(
         map(
-            units, values(regressions), regression_names
-        ) do units_of_regression, regression, name
+            units_of_regressions, values(regressions), regression_names
+        ) do units, regression, name
             design_of_fit = if designs_of_fit === nothing
                 nothing
             else
                 getproperty(designs_of_fit, name)
             end
-            return build_regression_design(
-                units_of_regression, regression, name, design_of_fit
-            )
+            return build_regression_design(units, regression, name, design_of_fit)
         end,
     )
     designs_of_fit === nothing || inform_of_new_levels(designs)
@@ -461,52 +449,96 @@ function prepare_regressions_of_measurements(
     #Each regression with the values of its measurement in its family
     regressions_with_measurements = NamedTuple{regression_names}(
         map(
-            (regression, measurement) ->
-                Regression(regression, measurement.family_with_values),
+            (regression, of_regression) -> Regression(regression, of_regression.family),
             values(regressions),
-            measurements,
+            units_and_families,
         ),
     )
+
+    #The model with its prepared regressions, and the session and the timestep of each row of each regression
     prepared_regressions = HierarchicalRegressionParameters(
         kept_regressions,
         regressions_with_measurements,
         with_correlated_rows(designs, correlations),
         correlations,
     )
-    return RegressionDownstreamModel(
-        downstream_model,
-        prepared_regressions,
-        NamedTuple{regression_names}(
-            map(
-                units_of_regression -> (;
-                    session_of_each_unit=units_of_regression.session_of_each_unit,
-                    timestep_of_each_unit=timesteps_of_units(units_of_regression),
-                ),
-                units,
+    rows_of_regressions = NamedTuple{regression_names}(
+        map(
+            units -> (;
+                session_of_each_unit=units.session_of_each_unit,
+                timestep_of_each_unit=timesteps_of_units(units),
             ),
+            units_of_regressions,
         ),
+    )
+    return RegressionDownstreamModel(
+        downstream_model, prepared_regressions, rows_of_regressions
     )
 end
 
 """
-    every_unit_of_regression(sessions_info, per_session, names_of_sessions)
+    units_and_family_of_regression(downstream_model, sessions_info, name, regression,
+                                   names_from_sessions)
+
+Return the units that `regression`, the [`Regression`](@ref) of the measurement `name` of
+`downstream_model`, a [`RegressionDownstreamModel`](@ref), has a row for, as `units`, and
+its [`DistributionFamily`](@ref) with the values of the measurement, as `family`. The units
+are the timesteps or the sessions in `sessions_info` that have the measurement, or every
+one when the missing ones are sampled, from [`read_measurement`](@ref), without those that
+have no value of a predictor, from [`leave_out_units_without_predictors`](@ref).
+`names_from_sessions` has the names of what the sessions give the model. Used by
+[`prepare_regressions_of_measurements`](@ref).
+"""
+function units_and_family_of_regression(
+    downstream_model::RegressionDownstreamModel,
+    sessions_info::MultipleSessionsInfo,
+    name::Symbol,
+    regression::Regression,
+    names_from_sessions::NamedTuple,
+)
+    every_unit = every_unit_of_regression(
+        sessions_info, name in downstream_model.names_per_session, names_from_sessions
+    )
+    measurement = read_measurement(
+        every_unit, regression, name, downstream_model.impute_missing_data
+    )
+
+    #The places, among every unit, of the units that the regression has a row for
+    units_of_regression = leave_out_units_without_predictors(
+        every_unit,
+        measurement.units_of_regression,
+        regression,
+        name,
+        downstream_model.regressions.drop_missing_predictor_rows,
+    )
+    units = select_units(every_unit, units_of_regression)
+    family = family_with_measurement(
+        regression.transformation, measurement, units, units_of_regression
+    )
+    return (; units, family)
+end
+
+"""
+    every_unit_of_regression(sessions_info, has_row_per_session, names_from_sessions)
 
 Return the units that a regression of a [`RegressionDownstreamModel`](@ref) can have a row
-for: every session in `sessions_info` when `per_session` is `true`, as
+for: every session in `sessions_info` when `has_row_per_session` is `true`, as
 [`SessionsAsUnits`](@ref), and every timestep of every session otherwise, as
-[`TimestepsAsUnits`](@ref), with `names_of_sessions`, the names of what the sessions give
-the model. Used by [`prepare_regressions_of_measurements`](@ref).
+[`TimestepsAsUnits`](@ref), with `names_from_sessions`, the names of what the sessions give
+the model. Used by [`units_and_family_of_regression`](@ref).
 """
 function every_unit_of_regression(
-    sessions_info::MultipleSessionsInfo, per_session::Bool, names_of_sessions::NamedTuple
+    sessions_info::MultipleSessionsInfo,
+    has_row_per_session::Bool,
+    names_from_sessions::NamedTuple,
 )
-    if per_session
+    if has_row_per_session
         return SessionsAsUnits(
-            sessions_info, NAME_OF_REGRESSION_DOWNSTREAM_MODEL; names_of_sessions
+            sessions_info, NAME_OF_REGRESSION_DOWNSTREAM_MODEL; names_from_sessions
         )
     end
     return TimestepsAsUnits(
-        sessions_info, NAME_OF_REGRESSION_DOWNSTREAM_MODEL; names_of_sessions
+        sessions_info, NAME_OF_REGRESSION_DOWNSTREAM_MODEL; names_from_sessions
     )
 end
 
@@ -526,14 +558,14 @@ timesteps_of_units(units::TimestepsAsUnits) = units.timestep_of_each_unit
 Return the measurement of `regression`, the regression of the measurement `name` in a
 [`RegressionDownstreamModel`](@ref), from the table of the sessions, in a `NamedTuple`: what
 it is read from, `data`, its value for every unit in `every_unit`, every timestep of every
-session or every session, with [`ImputedMissingValue`](@ref) in the place of a value that
-is missing, `marked_values`, and the units that the regression can have a row for,
+session or every session, with [`ImputedMissingValue`](@ref) in the place of a value that is
+missing, `marked_values`, and the units that the regression can have a row for,
 `units_of_regression`. The measurement is the column named `name`, or the column or the
 vector that the family has as its `data`, and a value that is one of the family's
-`missing_data_values` is missing. The regression can have a row for the units with a value,
-and a measurement without a value for any unit is then an error, or, when
-`impute_missing_data` is `true`, for every unit. Used by
-[`prepare_regressions_of_measurements`](@ref).
+`missing_data_values` is missing. When `impute_missing_data` is `true`, the regression can
+have a row for every unit. Otherwise it can have one for the units with a value, and a
+measurement without a value for any unit is an error. Used by
+[`units_and_family_of_regression`](@ref).
 """
 function read_measurement(
     every_unit::RegressionUnits,
@@ -564,35 +596,38 @@ function read_measurement(
 end
 
 """
-    family_with_measurement(every_unit, family, measurement, units_of_regression)
+    family_with_measurement(family, measurement, units, units_of_regression)
 
 Return `family`, the [`DistributionFamily`](@ref) of a regression in a
 [`RegressionDownstreamModel`](@ref), with the values of `measurement`, as
-[`read_measurement`](@ref) read it, for the units that the regression has a row for,
-`units_of_regression`, among those in `every_unit`: its data values, with
+[`read_measurement`](@ref) read it, for `units`, the units that the regression has a row
+for, whose places among every unit are `units_of_regression`: its data values, with
 [`ImputedMissingValue`](@ref) for a value that is missing, which the family samples. The
 family names the values that it samples after the numbers that
 [`numbers_of_units`](@ref) gives the units. Used by
-[`prepare_regressions_of_measurements`](@ref).
+[`units_and_family_of_regression`](@ref).
 """
 function family_with_measurement(
-    every_unit::RegressionUnits,
     family::DistributionFamily,
     measurement::NamedTuple,
+    units::RegressionUnits,
     units_of_regression::Vector{Int},
 )
+
+    #The family is made again with what the measurement is read from as its data, since a family without data takes no values
+    family_with_data = DistributionFamily(
+        family.distribution,
+        family.distribution_parameters;
+        data=measurement.data,
+        missing_data_values=family.missing_data_values,
+    )
+
+    #The values that it samples are named after the session and the timestep of each unit
+    family_with_numbers = DistributionFamily(family_with_data, numbers_of_units(units))
+
     #The values of the units, which the family keeps as a vector of them when none is missing
     values_of_units = measurement.marked_values[units_of_regression]
-    family_with_data = DistributionFamily(
-        DistributionFamily(
-            family.distribution,
-            family.distribution_parameters;
-            data=measurement.data,
-            missing_data_values=family.missing_data_values,
-        ),
-        numbers_of_units(select_units(every_unit, units_of_regression)),
-    )
-    return DistributionFamily(family_with_data, values_of_units)
+    return DistributionFamily(family_with_numbers, values_of_units)
 end
 
 #The values that a family samples are named after the number that the session of each has in the model, which a copy of the model for another table keeps, and after its timestep
@@ -633,7 +668,7 @@ row for, which have a value of everything that the regression reads, as
 names what is missing, in how many units, and the first of them, unless
 `drop_missing_predictor_rows` is `true`: the units without one are then left out, with an
 info message, and it is an error when none is left. Used by
-[`prepare_regressions_of_measurements`](@ref).
+[`units_and_family_of_regression`](@ref).
 """
 function leave_out_units_without_predictors(
     every_unit::RegressionUnits,
@@ -725,7 +760,7 @@ function units_without_value(
     every_unit::RegressionUnits, units_of_regression::Vector{Int}, name::Symbol
 )
     sessions_info = every_unit.sessions_info
-    kind = kind_of_session_name(every_unit.names_of_sessions, name)
+    kind = kind_of_session_name(every_unit.names_from_sessions, name)
     if kind === nothing
         #A name that the table doesn't have either, and sessions without a table, are errors of the functions that build the design
         table = sessions_info.table
@@ -881,9 +916,9 @@ describe_measurement(::AbstractVector) = "a vector of values"
 
 Throw an `ArgumentError` if varying effects that are correlated between regressions, in
 `correlations`, as [`build_correlated_varying_effects`](@ref) gives them, don't have the
-same levels in the designs of those regressions, in `designs`, which can happen when a
-level has rows with one measurement and none with another. Used by
-[`prepare_downstream_model`](@ref).
+same levels in the designs of those regressions, in `designs`, which can happen when a level
+has rows with one measurement and none with another. Used by
+[`prepare_regressions_of_measurements`](@ref).
 """
 function check_same_levels_of_correlated_effects(
     designs::NamedTuple, correlations::NamedTuple

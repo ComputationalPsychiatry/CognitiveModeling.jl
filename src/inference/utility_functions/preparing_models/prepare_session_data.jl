@@ -369,7 +369,7 @@ function check_environment_fits(
             ),
         )
     end
-    if has_missing_entries(observations)
+    if has_entries_to_sample(observations)
         throw(
             ArgumentError(
                 "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedMissingValue(), with impute_missing_observations = false.",

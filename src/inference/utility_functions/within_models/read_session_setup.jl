@@ -7,7 +7,8 @@
 Return whether a [`SessionInfo`](@ref) has an environment model, or every session of a
 [`MultipleSessionsInfo`](@ref) has, which is decided by the type. A session can have an
 environment which doesn't run, see [`SessionInfo`](@ref). Used by
-[`check_environment_parameters`](@ref).
+[`decondition_sessions`](@ref), [`remake_session_including_environment`](@ref) and the
+inference backends' models of a session.
 """
 has_environment(::SessionInfo{<:Any,NoEnvironment}) = false
 has_environment(::SessionInfo{<:Any,<:AbstractTimestepModel}) = true
@@ -59,8 +60,9 @@ Return whether the data of a [`SessionInfo`](@ref), or of every session of a
 [`MultipleSessionsInfo`](@ref), can hold [`SimulatedMissingValue`](@ref), as that of a
 session from [`decondition_sessions`](@ref) does, so that its model simulates the values
 instead of being fitted to them. Used by the inference backends' models of several sessions,
-which name the variables of such sessions apart from those of fitted ones, and by
-[`condition_sessions`](@ref).
+which name the variables of such sessions apart from those of fitted ones, and by the
+inference backends' methods of [`decondition_sessions`](@ref) and
+[`predict_session_trajectories`](@ref).
 """
 function simulates_values(session_info::SessionInfo)
     return can_hold_simulated_value(session_info.observations, session_info.actions)
@@ -99,8 +101,8 @@ end
     sessions_save_anything(sessions_info)
 
 Return whether the `SaveTrajectories` of either model of any session in `sessions_info`
-selects anything. Used by the full models of the inference backends, to warn when the
-sessions save trajectories that nothing in the model uses.
+selects anything. Used by [`warn_if_saving_without_downstream_model`](@ref), which warns
+when the sessions save trajectories that nothing in the model uses.
 """
 function sessions_save_anything(sessions_info::MultipleSessionsInfo)
     for session in sessions_info.sessions

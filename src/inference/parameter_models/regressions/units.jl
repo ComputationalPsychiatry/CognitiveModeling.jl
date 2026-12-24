@@ -2,9 +2,9 @@
 
 #The regression of a parameter has a value of each predictor for every session, and a regression of data, in a downstream model, for every timestep of every session. The functions that build the design of a regression take its units, and read one value of each column for every unit, so that the same functions build the designs of both
 """
-    SessionsAsUnits(sessions_info, model_name; names_of_sessions=nothing)
+    SessionsAsUnits(sessions_info, model_name; names_from_sessions=nothing)
     SessionsAsUnits(sessions_info, model_name, session_of_each_unit;
-                    names_of_sessions=nothing)
+                    names_from_sessions=nothing)
 
 The units of a regression whose design has a row for a session in `sessions_info`, a
 [`MultipleSessionsInfo`](@ref) with the table that the sessions were split from, as the
@@ -15,24 +15,24 @@ the regression reads has one value in each session. `model_name` is the name of 
 that the regression is in, such as `"HierarchicalRegressionParameters"`, which the errors of
 the functions that build the design name.
 
-`names_of_sessions` is `nothing` for a regression that only reads the table, as the
+`names_from_sessions` is `nothing` for a regression that only reads the table, as the
 regression of a parameter does, since the sessions haven't run when the parameters are
 given. For a regression of data in a downstream model, it has the names of what the
 sessions give the model, from [`names_given_by_sessions`](@ref), which a predictor can then
 be, as [`column_from_sessions`](@ref) describes. Used by [`prepare_regressions`](@ref).
 """
-struct SessionsAsUnits{Tsessions_info<:MultipleSessionsInfo,Tnames_of_sessions}
+struct SessionsAsUnits{Tsessions_info<:MultipleSessionsInfo,Tnames_from_sessions}
     sessions_info::Tsessions_info
     model_name::String
     session_of_each_unit::Vector{Int}
-    names_of_sessions::Tnames_of_sessions
+    names_from_sessions::Tnames_from_sessions
 
     #Only takes sessions that there are
     function SessionsAsUnits(
         sessions_info::MultipleSessionsInfo,
         model_name::String,
         session_of_each_unit::AbstractVector{<:Integer};
-        names_of_sessions=nothing,
+        names_from_sessions=nothing,
     )
         for session in session_of_each_unit
             if !(session in eachindex(sessions_info.sessions))
@@ -43,28 +43,31 @@ struct SessionsAsUnits{Tsessions_info<:MultipleSessionsInfo,Tnames_of_sessions}
                 )
             end
         end
-        return new{typeof(sessions_info),typeof(names_of_sessions)}(
-            sessions_info, model_name, Vector{Int}(session_of_each_unit), names_of_sessions
+        return new{typeof(sessions_info),typeof(names_from_sessions)}(
+            sessions_info,
+            model_name,
+            Vector{Int}(session_of_each_unit),
+            names_from_sessions,
         )
     end
 end
 
 #Every session, in their order
 function SessionsAsUnits(
-    sessions_info::MultipleSessionsInfo, model_name::String; names_of_sessions=nothing
+    sessions_info::MultipleSessionsInfo, model_name::String; names_from_sessions=nothing
 )
     return SessionsAsUnits(
         sessions_info,
         model_name,
         collect(eachindex(sessions_info.sessions));
-        names_of_sessions,
+        names_from_sessions,
     )
 end
 
 """
-    TimestepsAsUnits(sessions_info, model_name; names_of_sessions=nothing)
+    TimestepsAsUnits(sessions_info, model_name; names_from_sessions=nothing)
     TimestepsAsUnits(sessions_info, model_name, session_of_each_unit, timestep_of_each_unit;
-                     names_of_sessions=nothing)
+                     names_from_sessions=nothing)
 
 The units of a regression whose design has a row for a timestep of a session in
 `sessions_info`, a [`MultipleSessionsInfo`](@ref) with the table that the sessions were
@@ -74,15 +77,15 @@ in `timestep_of_each_unit` of the sessions in `session_of_each_unit`, two vector
 number of the timestep and of the session of each unit. A column that the regression reads
 has the value of the row of the table that the timestep was read from. `model_name` is the
 name of the model that the regression is in, which the errors of the functions that build
-the design name, and `names_of_sessions` has the names of what the sessions give the
+the design name, and `names_from_sessions` has the names of what the sessions give the
 model, as for [`SessionsAsUnits`](@ref).
 """
-struct TimestepsAsUnits{Tsessions_info<:MultipleSessionsInfo,Tnames_of_sessions}
+struct TimestepsAsUnits{Tsessions_info<:MultipleSessionsInfo,Tnames_from_sessions}
     sessions_info::Tsessions_info
     model_name::String
     session_of_each_unit::Vector{Int}
     timestep_of_each_unit::Vector{Int}
-    names_of_sessions::Tnames_of_sessions
+    names_from_sessions::Tnames_from_sessions
 
     #Only takes timesteps that the sessions have rows of the table for
     function TimestepsAsUnits(
@@ -90,7 +93,7 @@ struct TimestepsAsUnits{Tsessions_info<:MultipleSessionsInfo,Tnames_of_sessions}
         model_name::String,
         session_of_each_unit::AbstractVector{<:Integer},
         timestep_of_each_unit::AbstractVector{<:Integer};
-        names_of_sessions=nothing,
+        names_from_sessions=nothing,
     )
         rows_of_sessions = rows_of_sessions_in_table(sessions_info, model_name)
         if length(session_of_each_unit) != length(timestep_of_each_unit)
@@ -110,19 +113,19 @@ struct TimestepsAsUnits{Tsessions_info<:MultipleSessionsInfo,Tnames_of_sessions}
                 )
             end
         end
-        return new{typeof(sessions_info),typeof(names_of_sessions)}(
+        return new{typeof(sessions_info),typeof(names_from_sessions)}(
             sessions_info,
             model_name,
             Vector{Int}(session_of_each_unit),
             Vector{Int}(timestep_of_each_unit),
-            names_of_sessions,
+            names_from_sessions,
         )
     end
 end
 
 #Every timestep of every session, in the order of the sessions
 function TimestepsAsUnits(
-    sessions_info::MultipleSessionsInfo, model_name::String; names_of_sessions=nothing
+    sessions_info::MultipleSessionsInfo, model_name::String; names_from_sessions=nothing
 )
     rows_of_sessions = rows_of_sessions_in_table(sessions_info, model_name)
     session_of_each_unit = Int[]
@@ -136,7 +139,7 @@ function TimestepsAsUnits(
         model_name,
         session_of_each_unit,
         timestep_of_each_unit;
-        names_of_sessions,
+        names_from_sessions,
     )
 end
 
@@ -200,7 +203,7 @@ function select_units(units::SessionsAsUnits, kept::AbstractVector{<:Integer})
         units.sessions_info,
         units.model_name,
         units.session_of_each_unit[kept];
-        names_of_sessions=units.names_of_sessions,
+        names_from_sessions=units.names_from_sessions,
     )
 end
 function select_units(units::TimestepsAsUnits, kept::AbstractVector{<:Integer})
@@ -209,7 +212,7 @@ function select_units(units::TimestepsAsUnits, kept::AbstractVector{<:Integer})
         units.model_name,
         units.session_of_each_unit[kept],
         units.timestep_of_each_unit[kept];
-        names_of_sessions=units.names_of_sessions,
+        names_from_sessions=units.names_from_sessions,
     )
 end
 
@@ -289,8 +292,8 @@ sessions give, as those of the regression of a parameter, pass. The error starts
 [`read_one_value_of_each_unit`](@ref).
 """
 function check_is_column_of_table(units::RegressionUnits, column::Symbol, reader::String)
-    names_of_sessions = units.names_of_sessions
-    names_of_sessions === nothing && return nothing
+    names_from_sessions = units.names_from_sessions
+    names_from_sessions === nothing && return nothing
     from_sessions = column_from_sessions(units, column, reader)
     if from_sessions !== nothing
         throw(
@@ -303,7 +306,7 @@ function check_is_column_of_table(units::RegressionUnits, column::Symbol, reader
     if table isa NamedTuple && !haskey(table, column)
         throw(
             ArgumentError(
-                "$reader $column, which is neither a column of the table that the sessions were split from nor a parameter, a state, an observation or an action of the cognitive model. The table has the columns $(keys(table)), and the cognitive model has the parameters $(names_of_sessions.parameters), the states $(names_of_sessions.states), the observations $(names_of_sessions.observations) and the actions $(names_of_sessions.actions).",
+                "$reader $column, which is neither a column of the table that the sessions were split from nor a parameter, a state, an observation or an action of the cognitive model. The table has the columns $(keys(table)), and the cognitive model has the parameters $(names_from_sessions.parameters), the states $(names_from_sessions.states), the observations $(names_from_sessions.observations) and the actions $(names_from_sessions.actions).",
             ),
         )
     end

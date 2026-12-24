@@ -235,6 +235,7 @@ its variables into the parameters.
 """
 function turing_multiple_behavioral_sessions end
 
+#The docstring of the method that the Turing.jl extension adds, attached to its signature below, since the method can't be defined here
 """
     full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, parameters_model;
                downstream_model=NoDownstreamModel(), fixed_parameters=(;),
