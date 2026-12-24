@@ -44,7 +44,6 @@ using CognitiveModeling:
     collect_parameters_in_session_order,
     prepare_full_model,
     PreparedFullModel,
-    prepare_full_model_again,
     with_sessions_info,
     parameter_names,
     merge_outputs_of_parts,

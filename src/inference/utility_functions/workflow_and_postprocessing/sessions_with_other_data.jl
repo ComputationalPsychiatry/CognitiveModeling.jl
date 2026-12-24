@@ -128,3 +128,52 @@ function with_common_element_types(
         )
     end
 end
+
+## The sessions of another table ##
+
+"""
+    read_sessions_of_table(sessions_info, table)
+
+Return the sessions in `table` as a [`MultipleSessionsInfo`](@ref), read with the column
+settings that the sessions in `sessions_info` were read from their table with, and with
+their other settings. Sessions that were given already prepared, without column settings,
+are an error. Used by [`condition_sessions`](@ref).
+"""
+function read_sessions_of_table(sessions_info::MultipleSessionsInfo, table)
+    #The settings that read the sessions' table
+    column_settings = sessions_info.column_settings
+    if column_settings === nothing
+        throw(
+            ArgumentError(
+                "The sessions were given already prepared, without the column settings that read them from a table, so another table can't be read in the same way. Make the sessions from a table with MultipleSessionsInfo(cognitive_model, table; observation_columns, action_columns, session_columns), or give MultipleSessionsInfo their column_settings.",
+            ),
+        )
+    end
+
+    #Read the table with them, and with the other settings of the sessions
+    first_session = first(sessions_info.sessions)
+    return MultipleSessionsInfo(
+        first_session.cognitive_model,
+        table;
+        session_settings(first_session)...,
+        column_settings...,
+    )
+end
+
+"""
+    check_same_sessions(conditioned, sessions_info)
+
+Throw an `ArgumentError` if `conditioned`, the sessions read from another table, aren't the
+sessions in `sessions_info`, those of a model, with the same data identifiers in the same
+order. Used by [`condition_sessions`](@ref).
+"""
+function check_same_sessions(
+    conditioned::MultipleSessionsInfo, sessions_info::MultipleSessionsInfo
+)
+    isequal(conditioned.session_ids, sessions_info.session_ids) && return nothing
+    return throw(
+        ArgumentError(
+            "The table has the sessions $(first(conditioned.session_ids, 5)), but the model has $(first(sessions_info.session_ids, 5)), and condition_sessions gives the same sessions other data, in the same order, since what the model was prepared with for each session must still fit. For other sessions, make the model again with them.",
+        ),
+    )
+end

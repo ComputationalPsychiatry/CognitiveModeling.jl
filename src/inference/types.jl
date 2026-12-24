@@ -938,6 +938,28 @@ function with_sessions(
 end
 
 """
+    without_sessions(sessions_info, left_out)
+
+Return a [`MultipleSessionsInfo`](@ref) with the sessions of `sessions_info` but those with
+the numbers in `left_out`: each with its data identifier and, when the sessions have a
+table, its rows in it, and with the table and the column settings as they are. Used by
+[`without_sessions_left_out`](@ref).
+"""
+function without_sessions(
+    sessions_info::MultipleSessionsInfo, left_out::AbstractVector{Int}
+)
+    kept = setdiff(eachindex(sessions_info.sessions), left_out)
+    session_rows = sessions_info.session_rows
+    return MultipleSessionsInfo(
+        sessions_info.sessions[kept],
+        sessions_info.session_ids[kept];
+        table=sessions_info.table,
+        session_rows=session_rows === nothing ? nothing : session_rows[kept],
+        sessions_info.column_settings,
+    )
+end
+
+"""
     without_table(sessions_info)
 
 Return a copy of `sessions_info`, a [`MultipleSessionsInfo`](@ref), without the table that

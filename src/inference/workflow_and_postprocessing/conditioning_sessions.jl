@@ -97,10 +97,13 @@ The second form gives the sessions of `model`, several of them, the data in `tab
 with the column settings that the sessions were made with, from the `column_settings` of
 their [`MultipleSessionsInfo`](@ref), and with their other settings. The table must have the
 same sessions, with the same data identifiers in the same order, and a session can have
-other timesteps. The parameter model of a full model is prepared again for the table, so
-that its predictors and the groups of its sessions are those of the table, which must have
-every column that the parameter model reads. Other levels of its categorical predictors or
-of its varying effects than those of the table that the model was made with are an error,
+other timesteps. The sessions that the parameter model of a full model leaves out, such as
+those without a predictor of a [`HierarchicalRegressionParameters`](@ref) whose
+`drop_missing_predictor_rows` is `true`, are left out of the table as well, before its
+sessions are compared. The parameter model of a full model is prepared again for the table,
+so that its predictors and the groups of its sessions are those of the table, which must
+have every column that the parameter model reads. Other levels of its categorical predictors
+or of its varying effects than those of the table that the model was made with are an error,
 and so are other groups, and the same ones in another order. The third form gives a single
 session `observations` and `actions`, in the forms that [`SessionInfo`](@ref) takes them,
 with the session's sizes of timesteps unless others are given as `timestep_sizes`. In both,
@@ -117,34 +120,19 @@ function condition_sessions end
 
 #Reads the table with the settings that read the sessions' own, and checks that it has the same sessions, since the parameter model of a full model is prepared for them
 function condition_sessions(sessions_info::MultipleSessionsInfo, table)
-    #The settings that read the sessions' table
-    column_settings = sessions_info.column_settings
-    if column_settings === nothing
-        throw(
-            ArgumentError(
-                "The sessions were given already prepared, without the column settings that read them from a table, so another table can't be read in the same way. Make the sessions from a table with MultipleSessionsInfo(cognitive_model, table; observation_columns, action_columns, session_columns), or give MultipleSessionsInfo their column_settings.",
-            ),
-        )
-    end
-
-    #Read the table with them, and with the other settings of the sessions
-    first_session = first(sessions_info.sessions)
-    conditioned = MultipleSessionsInfo(
-        first_session.cognitive_model,
-        table;
-        session_settings(first_session)...,
-        column_settings...,
-    )
-
-    #The table must have the same sessions, in the same order
-    if !isequal(conditioned.session_ids, sessions_info.session_ids)
-        throw(
-            ArgumentError(
-                "The table has the sessions $(first(conditioned.session_ids, 5)), but the model has $(first(sessions_info.session_ids, 5)), and condition_sessions gives the same sessions other data, in the same order, since what the model was prepared with for each session must still fit. For other sessions, make the model again with them.",
-            ),
-        )
-    end
+    conditioned = read_sessions_of_table(sessions_info, table)
+    check_same_sessions(conditioned, sessions_info)
     return conditioned
+end
+
+#The sessions that the parameter model leaves out of a full model are left out of the table too, before its sessions are compared with those of the model, which doesn't have them
+function condition_sessions(prepared_full_model::PreparedFullModel, table)
+    conditioned = without_sessions_left_out(
+        prepared_full_model.unprepared_parameters_model,
+        read_sessions_of_table(prepared_full_model.sessions_info, table),
+    )
+    check_same_sessions(conditioned, prepared_full_model.sessions_info)
+    return prepare_full_model_again(prepared_full_model, conditioned)
 end
 
 #Prepares the session again with the new data, where the values that stand for a missing one are marked as when a session is made
