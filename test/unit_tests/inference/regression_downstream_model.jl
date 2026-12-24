@@ -1,3 +1,20 @@
+#A model that says the values which its state, its choice and its parameter can take
+struct SwitchesStrategy <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(::SwitchesStrategy)
+    return ModelAttributes(;
+        parameters=:mode, states=:strategy, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.state_domains(::SwitchesStrategy)
+    return (; strategy=Domain(; possible_values=(:explore, :exploit, :rest)))
+end
+function CognitiveModeling.output_domains(::SwitchesStrategy)
+    return (; choice=Domain(; possible_values=(true, false)))
+end
+function CognitiveModeling.parameter_domains(::SwitchesStrategy)
+    return (; mode=Domain(; possible_values=1:3))
+end
+
 @testset "RegressionDownstreamModel" begin
     #The counter has the parameter probability, the state n_timesteps, the observation reward and the action choice. The four
     #sessions of GROUPS_TABLE have six timesteps, with a rating on every one but the second, and a confidence on the first three
@@ -644,6 +661,158 @@
         @test_throws "A RegressionDownstreamModel needs a regression: one with a row for each timestep, given first, or one with a row for each session, given as per_session." RegressionDownstreamModel()
         @test_throws "The per_session of a RegressionDownstreamModel has its regressions with a row for each session: a Regression, several in a tuple, or a NamedTuple of them under the names of their measurements, but it was given a Int64." RegressionDownstreamModel(
             rating; per_session=5
+        )
+    end
+
+    @testset "A categorical predictor can be what the sessions give, with the possible values of its domain as its levels" begin
+        sessions_of(given_table) = MultipleSessionsInfo(
+            SwitchesStrategy(),
+            given_table;
+            observation_columns=:outcome,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+        )
+        strategy_sessions = sessions_of(table)
+        on_strategy = RegressionDownstreamModel(
+            Regression(
+                Intercept(1),
+                ContinuousPredictor(:wave, 2),
+                CategoricalPredictor(:strategy, 3),
+                CategoricalPredictor(:choice, 4; reference_level=false),
+                CategoricalPredictor(:mode, 5; coding=:effects),
+                Interaction((:strategy, :wave), 6);
+                name=:rating,
+                transformation=family,
+            ),
+        )
+        prepared = CognitiveModeling.prepare_downstream_model(
+            on_strategy, strategy_sessions
+        )
+        design = prepared.regressions.designs.rating
+
+        #The levels are the possible values in their order, and the first is the reference level unless one is given
+        @test keys(design.design_columns) === (
+            :intercept,
+            :wave,
+            :strategy_exploit,
+            :strategy_rest,
+            :choice_true,
+            :mode_2,
+            :mode_3,
+            :strategy_exploit_by_wave,
+            :strategy_rest_by_wave,
+        )
+        @test design.levels_of_predictors.strategy == [:explore, :exploit, :rest]
+        @test design.reference_levels.strategy === :explore
+        @test design.levels_of_predictors.choice == [true, false]
+        @test design.reference_levels.choice === false
+        @test design.levels_of_predictors.mode == [1, 2, 3]
+        @test design.design_columns.strategy_exploit isa
+            CognitiveModeling.ColumnFromSessions
+
+        #The sessions save the state and the action, and the columns are made of their values when the model runs
+        @test CognitiveModeling.trajectories_to_save(on_strategy, strategy_sessions).save_cognitive_trajectories ===
+            SaveTrajectories(;
+            states=:strategy, outputs=:choice, save_initial_timestep=false
+        )
+        trajectories_of(strategies, choices) = SessionTrajectories(
+            [(; strategy) for strategy in strategies],
+            [(;) for _ in strategies],
+            [(; choice) for choice in choices],
+            (;),
+            NoEnvironment(),
+            fill(1, length(strategies)),
+            NoInitialValue(),
+            true,
+            length(strategies),
+            nothing,
+        )
+        saved = [
+            trajectories_of([:explore, :exploit], [true, false]),
+            trajectories_of([:exploit, :rest], [true, true]),
+            trajectories_of([:rest], [false]),
+            trajectories_of([:explore], [true]),
+        ]
+        output = ParametersModelOutput((; mode=[1, 2, 3, 2]))
+        columns =
+            CognitiveModeling.fill_designs(prepared, output, saved).rating.design_columns
+        #The five timesteps with a rating: the first of S1, both of S2, and those of S3 and S4
+        @test columns.strategy_exploit == [0.0, 1.0, 0.0, 0.0, 0.0]
+        @test columns.strategy_rest == [0.0, 0.0, 1.0, 1.0, 0.0]
+        @test columns.choice_true == [1.0, 1.0, 1.0, 0.0, 1.0]
+        #With effects coding, the rows of the reference level have -1 in every column
+        @test columns.mode_2 == [-1.0, 1.0, 1.0, 0.0, 1.0]
+        @test columns.mode_3 == [-1.0, 0.0, 0.0, 1.0, 0.0]
+        @test columns.strategy_rest_by_wave == [0.0, 0.0, 1.0, 1.0, 0.0]
+        @test (@inferred CognitiveModeling.fill_designs(prepared, output, saved)) isa
+            NamedTuple
+
+        #A value that isn't one of the possible values is an error when the model runs
+        @test_throws "The categorical predictor strategy of a regression got the value :sleep from the sessions, which isn't one of the possible values that the cognitive model gives it, (:explore, :exploit, :rest)." CognitiveModeling.fill_designs(
+            prepared,
+            output,
+            [trajectories_of([:sleep, :exploit], [true, false]), saved[2:4]...],
+        )
+
+        #For another table, the levels and the reference level of the model are kept
+        prepared_again = CognitiveModeling.prepare_downstream_model(
+            on_strategy, sessions_of(map(column -> column[[3, 4]], table)), prepared
+        )
+        @test CognitiveModeling.names_from_table(prepared_again) ==
+            CognitiveModeling.names_from_table(prepared)
+
+        #A reference level that isn't a possible value is a warning, and the first possible value is the reference level
+        with_other_reference = @test_logs (
+            :warn,
+            "The reference level of the categorical predictor strategy of rating is :sleep, which isn't one of the possible values that the cognitive model gives strategy. Its possible values are [:explore, :exploit, :rest]. The first of them, :explore, is the reference level instead, so the coefficients of the other levels are their differences from it.",
+        ) CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                Regression(
+                    CategoricalPredictor(:strategy, 3; reference_level=:sleep);
+                    name=:rating,
+                    transformation=family,
+                ),
+            ),
+            strategy_sessions,
+        )
+        @test with_other_reference.regressions.designs.rating.reference_levels.strategy ===
+            :explore
+
+        #In a regression with a row for each session, a parameter is a categorical predictor, and a state isn't
+        of_sessions(predictor) = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(;
+                per_session=Regression(predictor; name=:rating, transformation=family)
+            ),
+            sessions_of(merge(table, (; rating=[0.9, 0.9, 0.4, 0.4, 0.8, 0.7]))),
+        )
+        per_session = of_sessions(CategoricalPredictor(:mode, 5))
+        @test CognitiveModeling.fill_designs(per_session, output, saved).rating.design_columns ==
+            (; mode_2=[0.0, 1.0, 0.0, 1.0], mode_3=[0.0, 0.0, 1.0, 0.0])
+        @test_throws "RegressionDownstreamModel predicts rating from strategy as a categorical predictor, but strategy is a state of the cognitive model, which has a value on every timestep of a session, where the regression has a row for each session. A categorical predictor that the sessions give is a parameter in such a regression." of_sessions(
+            CategoricalPredictor(:strategy, 3)
+        )
+
+        #Its levels are known before its values, so it has no preprocessing, and the model must give its possible values
+        @test_throws "RegressionDownstreamModel predicts rating from strategy as a categorical predictor with a preprocessing, but strategy is a state of the cognitive model, whose levels are the possible values that the model gives it, which are known before its values are. Leave the preprocessing out." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                Regression(
+                    CategoricalPredictor(:strategy, 3; preprocessing=reverse);
+                    name=:rating,
+                    transformation=family,
+                ),
+            ),
+            strategy_sessions,
+        )
+        @test_throws "RegressionDownstreamModel predicts rating from n_timesteps as a categorical predictor, which is a state of the cognitive model. Its levels are the possible values that the model gives it, since its values are only known when the model runs, but the model gives it no domain. Add a method of CognitiveModeling.state_domains for the model which returns them, as in (; n_timesteps = Domain(; possible_values = (:explore, :exploit)))." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                Regression(
+                    CategoricalPredictor(:n_timesteps, 3);
+                    name=:rating,
+                    transformation=family,
+                ),
+            ),
+            sessions_info,
         )
     end
 

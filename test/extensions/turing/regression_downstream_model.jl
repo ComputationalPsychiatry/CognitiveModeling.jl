@@ -34,6 +34,25 @@ function expected_rewards_by_hand(learning_rates)
     end
 end
 
+#The baseline of the tests, which says the values that its choice can take
+struct WithPossibleChoices{Tdistributions} <: AbstractCognitiveModel
+    distributions::Tdistributions
+end
+function CognitiveModeling.initialize_state(
+    model::WithPossibleChoices, context::InitializationContext
+)
+    return (; expected_reward=0.5)
+end
+function CognitiveModeling.timestep_model(model::WithPossibleChoices, context::ModelContext)
+    return timestep_model(Baseline(model.distributions), context)
+end
+function CognitiveModeling.attribute_names(model::WithPossibleChoices)
+    return CognitiveModeling.attribute_names(Baseline(model.distributions))
+end
+function CognitiveModeling.output_domains(::WithPossibleChoices)
+    return (; choice=Domain(; possible_values=(false, true)))
+end
+
 @testset "RegressionDownstreamModel" begin
     sessions_info = sessions_for_test(
         WithDefaultParameters(DistributionsJl()), RATING_TABLE
@@ -612,6 +631,39 @@ end
         ).downstream_values
         @test returned_by_both.symptoms == [3.0, 5.5, 7.0]
         @test returned_by_both.rating == [0.9, 0.2, 0.35, 0.4, 0.6, 0.8, 0.7, 0.1, 0.5]
+    end
+
+    @testset "A categorical predictor that the sessions give has the possible values of its domain as its levels" begin
+        model = @test_logs (:warn, r"^The downstream model") full_model(
+            TuringBackend(),
+            sessions_for_test(WithPossibleChoices(DistributionsJl()), RATING_TABLE),
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)),
+                    CategoricalPredictor(:choice, Normal(0, 1));
+                    name=:rating,
+                    transformation=normal_family,
+                ),
+            ),
+        )
+        #The choice can be false or true, so its coefficient is that of a choice which is true
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.rating.coef) =>
+                    (; intercept=0.1, choice_true=0.3),
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        means = [0.1 + 0.3 * RATING_TABLE.choice[row] for row in ROWS_WITH_RATING]
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 1), 0.3) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), ratings))
     end
 
     @testset "One that wasn't prepared is an error when its model is made" begin

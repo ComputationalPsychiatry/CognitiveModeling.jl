@@ -293,7 +293,7 @@ function check_is_column_of_table(units::RegressionUnits, column::Symbol, reader
     if from_sessions !== nothing
         throw(
             ArgumentError(
-                "$reader $column, which is $(describe_kind(from_sessions.kind)) of the cognitive model, where a column of the table is needed. What the sessions give when the model runs can be a continuous predictor, and the levels of a categorical predictor, the levels of varying effects and their groups are read from columns of the table.",
+                "$reader $column, which is $(describe_kind(from_sessions.kind)) of the cognitive model, where a column of the table is needed. What the sessions give when the model runs can be a continuous predictor, or a categorical predictor of its own, and the levels of a categorical predictor of several columns, the levels of varying effects and their groups are read from columns of the table.",
             ),
         )
     end

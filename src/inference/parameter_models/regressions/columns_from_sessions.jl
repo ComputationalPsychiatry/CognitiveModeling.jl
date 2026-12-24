@@ -204,6 +204,103 @@ function product_of_columns(columns::Tuple{Vararg{AbstractVector}})
 end
 product_of_columns(columns::Tuple) = ProductOfColumns(columns)
 
+## A categorical predictor that the sessions give ##
+
+#The levels of a categorical predictor are known when its design is built, where the values that the sessions give aren't. So its levels are the possible values that the cognitive model says it can take, and each of its coefficients has a column that is made of its values when the model runs
+"""
+    ContrastOfLevel(name, level, reference_level, value_of_reference_level, levels,
+                    checks_levels)
+
+The function which makes the column of the coefficient of `level`, a level of the
+categorical predictor `name` that the sessions give, of its value for every unit when the
+model runs, as the preprocessing of a [`ColumnFromSessions`](@ref): 1 for a unit with
+`level`, `value_of_reference_level` for one with `reference_level`, which is `nothing` when
+every level has a coefficient, and 0 for any other. `levels` has every level, the possible
+values that the cognitive model gives the predictor, and with `checks_levels`, a value that
+isn't one of them is an error, which the first coefficient of a predictor checks for all of
+them. Made by [`contrast_columns_from_sessions`](@ref).
+"""
+struct ContrastOfLevel{Tlevel,Treference_level,Tlevels<:Tuple}
+    name::Symbol
+    level::Tlevel
+    reference_level::Treference_level
+    value_of_reference_level::Float64
+    levels::Tlevels
+    checks_levels::Bool
+end
+function (contrast::ContrastOfLevel)(values::AbstractVector)
+    return map(values) do value
+        if contrast.checks_levels && !any(isequal(value), contrast.levels)
+            throw(
+                ArgumentError(
+                    "The categorical predictor $(contrast.name) of a regression got the value $(repr(value)) from the sessions, which isn't one of the possible values that the cognitive model gives it, $(contrast.levels). The levels of a categorical predictor that the sessions give are the possible values in its domain, so the domain must have every value that it takes.",
+                ),
+            )
+        end
+        if isequal(value, contrast.level)
+            1.0
+        elseif contrast.reference_level !== nothing &&
+            isequal(value, contrast.reference_level)
+            contrast.value_of_reference_level
+        else
+            0.0
+        end
+    end
+end
+
+"""
+    domains_of_kind(kind, cognitive_model)
+
+Return the [`Domain`](@ref)s that `cognitive_model` gives what `kind` reads, a
+[`StatesOfSessions`](@ref) or one of the others, in a `NamedTuple` under their names: those
+of its states, from [`get_state_domains`](@ref), of its parameters, from
+[`get_parameter_domains`](@ref), of its inputs, from [`input_domains`](@ref), for the
+observations, or of its outputs, from [`output_domains`](@ref), for the actions. Used by
+[`levels_from_domain`](@ref).
+"""
+domains_of_kind(::StatesOfSessions, cognitive_model) = get_state_domains(cognitive_model)
+function domains_of_kind(::ParametersOfSessions, cognitive_model)
+    return get_parameter_domains(cognitive_model)
+end
+domains_of_kind(::ObservationsOfSessions, cognitive_model) = input_domains(cognitive_model)
+domains_of_kind(::ActionsOfSessions, cognitive_model) = output_domains(cognitive_model)
+
+"""
+    domain_function_of_kind(kind)
+
+Return the name of the function that a model gives the domains of what `kind` reads with, a
+[`StatesOfSessions`](@ref) or one of the others, such as `"state_domains"`, for the errors.
+Used by [`levels_from_domain`](@ref).
+"""
+domain_function_of_kind(::StatesOfSessions) = "state_domains"
+domain_function_of_kind(::ParametersOfSessions) = "parameter_domains"
+domain_function_of_kind(::ObservationsOfSessions) = "input_domains"
+domain_function_of_kind(::ActionsOfSessions) = "output_domains"
+
+"""
+    levels_from_domain(units, kind, column, reader)
+
+Return the levels of a categorical predictor that the sessions of `units` give, the state,
+the observation, the action or the parameter `column`, as `kind` says: the possible values
+of the [`Domain`](@ref) that the cognitive model gives it, in a vector, in their order. A
+predictor without a domain, or with one that has no possible values, is an error, which
+starts with `reader`, a description of what reads it, and says which function gives them.
+Used by [`contrast_columns_from_sessions`](@ref).
+"""
+function levels_from_domain(units::RegressionUnits, kind, column::Symbol, reader::String)
+    cognitive_model = first(units.sessions_info.sessions).cognitive_model
+    domain = get(domains_of_kind(kind, cognitive_model), column, nothing)
+    if domain === nothing || domain.possible_values === nothing
+        given = domain === nothing ? "no domain" : "a domain without possible values"
+        throw(
+            ArgumentError(
+                "$reader $column as a categorical predictor, which is $(describe_kind(kind)) of the cognitive model. Its levels are the possible values that the model gives it, since its values are only known when the model runs, but the model gives it $given. Add a method of CognitiveModeling.$(domain_function_of_kind(kind)) for the model which returns them, as in (; $column = Domain(; possible_values = (:explore, :exploit))).",
+            ),
+        )
+    end
+    return collect(domain.possible_values)
+end
+
 ## Reading them when the model runs ##
 
 """

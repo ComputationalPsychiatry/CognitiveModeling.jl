@@ -1354,9 +1354,9 @@ end
         @test_throws "RegressionDownstreamModel predicts rating from n_timesteps, which is both a column of the table and a state of the cognitive model. Rename the column of the table, so that the name says which of the two is meant." CognitiveModeling.build_regression_design(
             with_state_column, Regression(ContinuousPredictor(:n_timesteps, 2)), :rating
         )
-        #The levels of a categorical predictor and of varying effects are read from the table
-        @test_throws "RegressionDownstreamModel predicts rating from choice, which is an action of the cognitive model, where a column of the table is needed. What the sessions give when the model runs can be a continuous predictor, and the levels of a categorical predictor, the levels of varying effects and their groups are read from columns of the table." CognitiveModeling.build_regression_design(
-            timesteps, Regression(CategoricalPredictor(:choice, 2)), :rating
+        #The levels of a categorical predictor of several columns and of varying effects are read from the table
+        @test_throws "RegressionDownstreamModel predicts rating from choice, which is an action of the cognitive model, where a column of the table is needed. What the sessions give when the model runs can be a continuous predictor, or a categorical predictor of its own, and the levels of a categorical predictor of several columns, the levels of varying effects and their groups are read from columns of the table." CognitiveModeling.build_regression_design(
+            timesteps, Regression(CategoricalPredictor((:diagnosis, :choice), 2)), :rating
         )
         @test_throws "RegressionDownstreamModel has varying effects of rating for each value of n_timesteps, which is a state of the cognitive model, where a column of the table is needed." CognitiveModeling.build_regression_design(
             timesteps, Regression(VaryingEffects(:n_timesteps, Intercept(2))), :rating

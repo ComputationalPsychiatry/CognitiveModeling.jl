@@ -37,8 +37,11 @@ the regression, unless `impute_missing_data` is `true`.
 
 A predictor is named as the table names its column, or as the cognitive model names its
 state, observation, action or parameter. A [`ContinuousPredictor`](@ref) can be any of
-them, and the levels of a [`CategoricalPredictor`](@ref), the levels of
-[`VaryingEffects`](@ref) and their groups are read from columns of the table. A regression
+them. A [`CategoricalPredictor`](@ref) of one column can be too, when the cognitive model
+gives the values that it can take, the possible values of its [`Domain`](@ref), as
+`state_domains` gives those of a state: they are its levels, in their order, since its
+values are only known when the model runs. The levels of [`VaryingEffects`](@ref) and their
+groups are read from columns of the table. A regression
 needs a value of every predictor in every row that it has, unless
 `drop_missing_predictor_rows` is `true`. The sessions of the full model save the states, the
 observations and the actions that the regressions read, with a warning when they weren't
