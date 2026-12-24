@@ -98,6 +98,23 @@ function CognitiveModeling.attribute_names(::StateDomainsNotDomains)
     )
 end
 CognitiveModeling.state_domains(::StateDomainsNotDomains) = (; expected_reward=(0, 1))
+#Models with a domain of a parameter and a default value under names that they don't have
+struct DomainForAnotherParameter <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(::DomainForAnotherParameter)
+    return ModelAttributes(;
+        parameters=:learning_rate, states=(), inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.parameter_domains(::DomainForAnotherParameter)
+    return (; learning_rte=Domain(; lower=0, upper=1))
+end
+struct DefaultForAnotherParameter <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(::DefaultForAnotherParameter)
+    return ModelAttributes(;
+        parameters=:learning_rate, states=(), inputs=:reward, outputs=:choice
+    )
+end
+CognitiveModeling.default_parameters(::DefaultForAnotherParameter) = (; learning_rte=0.1)
 struct OutputDomainsNotDomains <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(::OutputDomainsNotDomains)
     return ModelAttributes(; parameters=(), states=(), inputs=:reward, outputs=:choice)
@@ -723,6 +740,36 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
     end
 
+    @testset "The domains of the parameters and the default values are checked against the names of the model when the session is made, with or without the check of the parameters' domains" begin
+        for check_parameter_domains in (true, false)
+            @test_throws ArgumentError(
+                "parameter_domains of a cognitive model of type DomainForAnotherParameter has domains for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).",
+            ) SessionInfo(
+                DomainForAnotherParameter(),
+                [0.5, 1.0],
+                [1, 2];
+                who_starts=EnvironmentStarts(),
+                check_parameter_domains,
+            )
+            @test_throws ArgumentError(
+                "default_parameters of a cognitive model of type DefaultForAnotherParameter has values for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).",
+            ) SessionInfo(
+                DefaultForAnotherParameter(),
+                [0.5, 1.0],
+                [1, 2];
+                who_starts=EnvironmentStarts(),
+                check_parameter_domains,
+            )
+        end
+        #The model is checked before its data is read, so data that doesn't fit it isn't what the error is about
+        @test_throws "parameter_domains of a cognitive model of type DomainForAnotherParameter" SessionInfo(
+            DomainForAnotherParameter(),
+            (; cue=[0.5, 1.0]),
+            [1, 2];
+            who_starts=EnvironmentStarts(),
+        )
+    end
+
     @testset "The data, the names and the environment are checked" begin
         @test_throws "The observations in the data are named (:cue,), but the observations in the attributes of a cognitive model of type SessionCounter, its inputs, are (:reward,). The data must have every observation in the cognitive model's attributes." SessionInfo(
             SessionCounter(),
@@ -841,6 +888,17 @@ const COUNTER_TABLE = (;
             sessions_info.sessions[2].actions == (; choice=[true])
         #A name of the other kind in the model's attributes may mean that the two keyword arguments are swapped
         swapped_table = (; id=["S1", "S1"], reward=[1.0, 0.0], choice=[true, false])
+        #The cognitive model is checked before the table is read, so a table that doesn't fit it isn't what the error is about
+        @test_throws ArgumentError(
+            "default_parameters of a cognitive model of type DefaultForAnotherParameter has values for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).",
+        ) MultipleSessionsInfo(
+            DefaultForAnotherParameter(),
+            COUNTER_TABLE;
+            observation_columns=:no_such_column,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+        )
         @test_throws "observation_columns is :choice, which is among the actions in the attributes of a cognitive model of type SessionCounter, not its observations. Check that observation_columns and action_columns aren't swapped." MultipleSessionsInfo(
             SessionCounter(),
             swapped_table;

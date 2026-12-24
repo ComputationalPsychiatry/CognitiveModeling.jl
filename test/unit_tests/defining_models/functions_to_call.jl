@@ -198,6 +198,74 @@ function CognitiveModeling.state_domains(model::ModelWithDomainForUnknownState)
     return (; value=Domain(; lower=0))
 end
 
+#Models to check: one whose parts fit each other, with a submodel, and models with one part under a name that they don't have
+struct ResponseToCheck <: AbstractSubmodel end
+function CognitiveModeling.attribute_names(::ResponseToCheck)
+    return ModelAttributes(;
+        parameters=:inverse_temperature, states=:n_choices, inputs=(), outputs=()
+    )
+end
+CognitiveModeling.default_parameters(::ResponseToCheck) = (; inverse_temperature=1.0)
+function CognitiveModeling.parameter_domains(::ResponseToCheck)
+    return (; inverse_temperature=Domain(; lower=0))
+end
+function CognitiveModeling.state_domains(::ResponseToCheck)
+    return (; n_choices=Domain(; type=Integer, lower=0))
+end
+struct ModelToCheck <: AbstractCognitiveModel
+    response::ResponseToCheck
+end
+CognitiveModeling.submodel_fields(::ModelToCheck) = (:response,)
+function CognitiveModeling.attribute_names(::ModelToCheck)
+    return ModelAttributes(;
+        parameters=:learning_rate, states=:expected_reward, inputs=:reward, outputs=:choice
+    )
+end
+CognitiveModeling.default_parameters(::ModelToCheck) = (; learning_rate=0.1)
+function CognitiveModeling.parameter_domains(::ModelToCheck)
+    return (; learning_rate=Domain(; lower=0, upper=1))
+end
+function CognitiveModeling.state_domains(::ModelToCheck)
+    return (; expected_reward=Domain(; lower=0, upper=1))
+end
+CognitiveModeling.input_domains(::ModelToCheck) = (; reward=Domain(; lower=0, upper=1))
+function CognitiveModeling.output_domains(::ModelToCheck)
+    return (; choice=Domain(; possible_values=(1, 2)))
+end
+struct ModelWithMisnamedPart{part} <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(::ModelWithMisnamedPart)
+    return ModelAttributes(;
+        parameters=:learning_rate, states=:expected_reward, inputs=:reward, outputs=:choice
+    )
+end
+function CognitiveModeling.default_parameters(::ModelWithMisnamedPart{:default})
+    return (; learning_rte=0.1)
+end
+function CognitiveModeling.parameter_domains(::ModelWithMisnamedPart{:parameter_domain})
+    return (; learning_rte=Domain(; lower=0, upper=1))
+end
+function CognitiveModeling.state_domains(::ModelWithMisnamedPart{:state_domain})
+    return (; value=Domain(; lower=0, upper=1))
+end
+function CognitiveModeling.input_domains(::ModelWithMisnamedPart{:input_domain})
+    return (; rewrd=Domain(; lower=0, upper=1))
+end
+function CognitiveModeling.output_domains(::ModelWithMisnamedPart{:output_domain})
+    return (; choise=Domain(; possible_values=(1, 2)))
+end
+#A default value outside the domain of its parameter, which is checked with the values of the parameters when the model runs
+struct ModelWithDefaultOutsideDomain <: AbstractCognitiveModel end
+function CognitiveModeling.attribute_names(::ModelWithDefaultOutsideDomain)
+    return ModelAttributes(; parameters=:learning_rate, states=(), inputs=(), outputs=())
+end
+function CognitiveModeling.default_parameters(::ModelWithDefaultOutsideDomain)
+    return (; learning_rate=1.5)
+end
+function CognitiveModeling.parameter_domains(::ModelWithDefaultOutsideDomain)
+    return (; learning_rate=Domain(; lower=0, upper=1))
+end
+struct ModelWithoutAttributeNames <: AbstractCognitiveModel end
+
 @testset "Functions that users call to read a model" begin
     @testset "The parameters of a model, and those without a default, which a fit needs priors for" begin
         @test CognitiveModeling.get_parameter_names(ModelWithDefaultParameter()) ===
@@ -295,6 +363,12 @@ end
         @test_throws "has two parameters with the flat name :learning_rate" CognitiveModeling.discrete_parameter_names(
             twice
         )
+    end
+
+    @testset "The default values are read after their names are checked against the parameters of each model" begin
+        @test_throws ArgumentError(
+            "default_parameters of a cognitive model of type ModelWithMisnamedPart{:default} has values for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).",
+        ) CognitiveModeling.get_default_parameters(ModelWithMisnamedPart{:default}())
     end
 
     @testset "The domains of the states of a model are read together with those of its submodels, laid out as its state is" begin
@@ -398,5 +472,53 @@ end
         @test CognitiveModeling.discrete_parameter_names(
             ModelWithDomainForOneParameter()
         ) === (:n_options,)
+    end
+end
+
+@testset "The function that users call to check a model" begin
+    @testset "A model whose parts fit each other passes, with its submodels" begin
+        @test CognitiveModeling.check_model(ModelToCheck(ResponseToCheck())) === nothing
+        @test CognitiveModeling.check_model(ResponseToCheck()) === nothing
+        @test CognitiveModeling.check_model(ModelWithoutDomains()) === nothing
+    end
+
+    @testset "A default value or a domain under a name that the model doesn't have is an error, which names the function that gave it" begin
+        described = "a cognitive model of type ModelWithMisnamedPart"
+        @test_throws ArgumentError(
+            "default_parameters of $described{:default} has values for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).",
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:default}())
+        @test_throws ArgumentError(
+            "parameter_domains of $described{:parameter_domain} has domains for (:learning_rte,), but the parameters in its attributes are (:learning_rate,).",
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:parameter_domain}())
+        @test_throws ArgumentError(
+            "state_domains of $described{:state_domain} has domains for (:value,), but the states in its attributes are (:expected_reward,).",
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:state_domain}())
+        @test_throws ArgumentError(
+            "input_domains of $described{:input_domain} has domains for (:rewrd,), but the inputs in its attributes are (:reward,).",
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:input_domain}())
+        @test_throws ArgumentError(
+            "output_domains of $described{:output_domain} has domains for (:choise,), but the outputs in its attributes are (:choice,).",
+        ) CognitiveModeling.check_model(ModelWithMisnamedPart{:output_domain}())
+    end
+
+    @testset "The attributes and the submodels are checked too" begin
+        @test_throws "There is no attribute_names method for a cognitive model of type ModelWithoutAttributeNames" CognitiveModeling.check_model(
+            ModelWithoutAttributeNames()
+        )
+        twice = ModelWithTwoPerceptions(PerceptionWithDefault(), PerceptionWithDefault())
+        @test_throws "has two parameters with the flat name :learning_rate" CognitiveModeling.check_model(
+            twice
+        )
+    end
+
+    @testset "The values of the default parameters are left to the check of the parameters when the model runs" begin
+        @test CognitiveModeling.check_model(ModelWithDefaultOutsideDomain()) === nothing
+    end
+
+    @testset "The check of a model whose parts fit is decided when the code is compiled" begin
+        model = ModelToCheck(ResponseToCheck())
+        CognitiveModeling.check_model(model)
+        @test (@allocated CognitiveModeling.check_model(model)) == 0
+        @test @inferred(CognitiveModeling.check_model(model)) === nothing
     end
 end

@@ -466,6 +466,34 @@ end
         ),)
     end
 
+    @testset "A ModelSelection $form is checked as any model when it is made and when it is first used, with its models, each against its own names" for (
+            form, select
+        ) in forms
+
+        #A domain of one of its models under a name that the model doesn't have is an error when the selection is made
+        with_misnamed_domain() = select((;
+            first=HasDomainsOfData((; cue=Domain()), (;)),
+            second=HasDomainsOfData((;), (;)),
+        ))
+        @test_throws "input_domains of a cognitive model of type HasDomainsOfData" with_misnamed_domain()
+        @test_throws "has domains for (:cue,), but the inputs in its attributes are (:reward,)." with_misnamed_domain()
+
+        #The domains of the inputs and the outputs of the selection itself are those that it works out from its models when it is made, so the check of a model that is first used leaves them out
+        selected = select((;
+            first=HasDomainsOfData((; reward=Domain(; lower=0, upper=1)), (;)),
+            second=HasDomainsOfData((;), (;)),
+        ))
+        @test CognitiveModeling.check_input_and_output_domain_names(selected) === nothing
+        @test CognitiveModeling.check_model(selected) === nothing
+
+        #The check is decided when the code is compiled, as for any model, and allocates nothing itself: at most the vector of the default probabilities of the selection, when the compiler keeps it, as it does when the tests run with coverage
+        CognitiveModeling.check_model(selected)
+        CognitiveModeling.default_parameters(selected)
+        allocated_by_defaults = @allocated CognitiveModeling.default_parameters(selected)
+        @test (@allocated CognitiveModeling.check_model(selected)) <= allocated_by_defaults
+        @test @inferred(CognitiveModeling.check_model(selected)) === nothing
+    end
+
     @testset "A ModelSelection $form has the selection probabilities as its own parameter, equal by default, and the selected model, the posterior and the invalid models as its own states" for (
             form, select
         ) in forms

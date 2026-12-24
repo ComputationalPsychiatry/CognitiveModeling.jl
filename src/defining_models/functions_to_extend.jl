@@ -197,9 +197,12 @@ end
 
 Return the default parameter values of a cognitive model or of an environment model, such as
 `(; learning_rate = 0.1)`, which [`InstantiatedModel`](@ref) and [`simulate_session`](@ref)
-use for the parameters they aren't given. The display of a model shows each default value
-after the name of its parameter, and [`CognitiveModeling.get_default_parameters`](@ref)
-gives them together with those of the model's submodels.
+use for the parameters they aren't given. A default value under a name that isn't one of
+the model's parameters throws an `ArgumentError` when the model is first used, as
+[`CognitiveModeling.check_model`](@ref) describes. The display of a model shows
+each default value after the name of its parameter, and
+[`CognitiveModeling.get_default_parameters`](@ref) gives them together with those of the
+model's submodels.
 
 # Implementation
 A model can add a method of this function. The default is an empty `NamedTuple`, `(;)`, so
@@ -220,12 +223,14 @@ The parameters of a simulation and of a fitted session are checked against their
 before anything runs, and a value outside its domain throws a
 [`ParameterDomainError`](@ref), unless [`simulate_session`](@ref),
 [`InstantiatedModel`](@ref) or [`SessionInfo`](@ref) is given
-`check_parameter_domains = false`. [`CognitiveModeling.discrete_parameter_names`](@ref)
-gives the discrete parameters, and [`CognitiveModeling.continuous_parameter_names`](@ref)
-the continuous ones, which are sampled in different ways. The display of a model shows each
-domain after the name of its parameter, and
-[`CognitiveModeling.get_parameter_domains`](@ref) gives them together with those of the
-model's submodels.
+`check_parameter_domains = false`. A domain under a name that isn't one of the model's
+parameters throws an `ArgumentError` when the model is first used, with or without that
+check, as [`CognitiveModeling.check_model`](@ref) describes.
+[`CognitiveModeling.discrete_parameter_names`](@ref) gives the discrete parameters, and
+[`CognitiveModeling.continuous_parameter_names`](@ref) the continuous ones, which are
+sampled in different ways. The display of a model shows each domain after the name of its
+parameter, and [`CognitiveModeling.get_parameter_domains`](@ref) gives them together with
+those of the model's submodels.
 
 # Implementation
 A model can add a method of this function. The default is an empty `NamedTuple`, `(;)`, so
@@ -278,8 +283,10 @@ The data of a fitted session is checked against the domains of its cognitive mod
 when it is read: the observations against the input domains, and the actions against the
 output domains. A value outside its domain throws an `ArgumentError` that names its row in
 the table, or its timestep in the session, and markers such as [`ImputedMissingValue`](@ref)
-aren't checked. The display of a model shows each domain after the name of its input or
-output.
+aren't checked. A domain under a name that isn't one of the model's inputs, or one of its
+outputs for `output_domains`, throws an `ArgumentError` when the model is first used, as
+[`CognitiveModeling.check_model`](@ref) describes. The display of a model shows
+each domain after the name of its input or output.
 
 # Implementation
 A model can add a method of this function and of `output_domains`. The defaults are an empty
@@ -338,8 +345,8 @@ has one. A state without a domain can take any value.
 The domains tell which values the states of a model take, such as those of a state with a
 few possible values. The states of a model aren't checked against them while it runs. A
 domain under a name that isn't one of the model's states throws an `ArgumentError` when the
-model is first used: when it is instantiated or simulated, and when a fitted session is
-prepared. The display of a model shows each domain after the name of its state, and
+model is first used, as [`CognitiveModeling.check_model`](@ref) describes. The
+display of a model shows each domain after the name of its state, and
 [`CognitiveModeling.get_state_domains`](@ref) gives the domains of a model together with
 those of its submodels.
 

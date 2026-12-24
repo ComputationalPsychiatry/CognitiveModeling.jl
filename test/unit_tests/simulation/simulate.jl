@@ -862,6 +862,32 @@ function CognitiveModeling.state_domains(::RewardsWithMisnamedStateDomain)
     return (; n_rewards=Domain(; lower=0))
 end
 
+#The baseline with one part under a name that it doesn't have: a default value of a parameter, or a domain of a parameter, an input or an output
+struct BaselineWithMisnamedPart{part} <: AbstractCognitiveModel end
+function CognitiveModeling.initialize_state(
+    ::BaselineWithMisnamedPart, context::InitializationContext
+)
+    return (; expected_reward=0.5)
+end
+function CognitiveModeling.timestep_model(::BaselineWithMisnamedPart, context::ModelContext)
+    return CognitiveModeling.timestep_model(Baseline(ByHand()), context)
+end
+function CognitiveModeling.attribute_names(::BaselineWithMisnamedPart)
+    return CognitiveModeling.attribute_names(Baseline(ByHand()))
+end
+function CognitiveModeling.default_parameters(::BaselineWithMisnamedPart{:default})
+    return (; learning_rte=0.1)
+end
+function CognitiveModeling.parameter_domains(::BaselineWithMisnamedPart{:parameter_domain})
+    return (; learning_rte=Domain(; lower=0, upper=1))
+end
+function CognitiveModeling.input_domains(::BaselineWithMisnamedPart{:input_domain})
+    return (; rewrd=Domain(; lower=0, upper=1))
+end
+function CognitiveModeling.output_domains(::BaselineWithMisnamedPart{:output_domain})
+    return (; choise=Domain(; possible_values=(true, false)))
+end
+
 @testset "A domain under a name that isn't a state of its model is an error before anything is simulated" begin
     misnamed = ArgumentError(
         "state_domains of a cognitive model of type BaselineWithMisnamedStateDomain has domains for (:value,), but the states in its attributes are (:expected_reward,).",
@@ -920,6 +946,56 @@ end
             check_parameter_domains=false,
         )
         @test simulation.states == [(; expected_reward=1.25), (; expected_reward=0.875)]
+    end
+end
+
+@testset "A default value or a domain under a name that the model doesn't have is an error before anything is simulated, also without the check of the parameters' domains" begin
+    described = "a cognitive model of type BaselineWithMisnamedPart"
+    names = "(:learning_rate, :inverse_temperature)"
+    errors = (;
+        default=ArgumentError(
+            "default_parameters of $described{:default} has values for (:learning_rte,), but the parameters in its attributes are $names.",
+        ),
+        parameter_domain=ArgumentError(
+            "parameter_domains of $described{:parameter_domain} has domains for (:learning_rte,), but the parameters in its attributes are $names.",
+        ),
+        input_domain=ArgumentError(
+            "input_domains of $described{:input_domain} has domains for (:rewrd,), but the inputs in its attributes are (:reward,).",
+        ),
+        output_domain=ArgumentError(
+            "output_domains of $described{:output_domain} has domains for (:choise,), but the outputs in its attributes are (:choice,).",
+        ),
+    )
+
+    @testset "The $part of a model" for (part, misnamed) in pairs(errors)
+        model = BaselineWithMisnamedPart{part}()
+        for check_parameter_domains in (true, false)
+            @test_throws misnamed simulate_timestep(
+                model,
+                (; reward=1.0);
+                parameters=BASELINE_PARAMETERS,
+                check_parameter_domains,
+            )
+            @test_throws misnamed simulate_session(
+                model,
+                RewardsWithinDomain();
+                who_starts=EnvironmentStarts(),
+                n_steps=2,
+                cognitive_parameters=BASELINE_PARAMETERS,
+                environment_parameters=(; reward_probability=0.5),
+                check_parameter_domains,
+            )
+            @test_throws misnamed InstantiatedModel(
+                model, BASELINE_PARAMETERS; check_parameter_domains
+            )
+            @test_throws misnamed InstantiatedModel(
+                model,
+                BASELINE_PARAMETERS,
+                (; expected_reward=0.0),
+                (; choice=NoInitialValue());
+                check_parameter_domains,
+            )
+        end
     end
 end
 

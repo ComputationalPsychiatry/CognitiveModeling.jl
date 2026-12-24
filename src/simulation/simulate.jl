@@ -1552,6 +1552,10 @@ function simulate_session(
     previous_observation=output_before_first_timestep(environment),
 )
 
+    #Check what can be checked of each model alone: its attributes, its submodels, and that its domains and its default parameters are under names in its attributes
+    check_model(cognitive_model)
+    check_model(environment)
+
     #Fill in the default parameters
     cognitive_parameters = merge_default_parameters(cognitive_model, cognitive_parameters)
     environment_parameters = merge_default_parameters(environment, environment_parameters)
@@ -1567,10 +1571,6 @@ function simulate_session(
         previous_observation,
     )
     check_names_fit(cognitive_model, environment, observation_map, action_map)
-
-    #Check that the domains of the states are under the names of states of each model
-    check_state_domains_fit_model(cognitive_model)
-    check_state_domains_fit_model(environment)
 
     #Check that each parameter is within its domain, unless the check is left out
     if check_parameter_domains
@@ -2040,12 +2040,14 @@ state
     warn_on_invalid_parameters::Bool=true,
 )
 
+    #Check what can be checked of the model alone: its attributes, its submodels, and that its domains and its default parameters are under names in its attributes
+    check_model(model)
+
     #Fill in the default parameters
     parameters = merge_default_parameters(model, parameters)
 
-    #Check the names of the parameters, the state and the previous output against attribute_names, that the domains of the states are under the names of states, and that each parameter is within its domain, unless that check is left out
+    #Check the names of the parameters, the state and the previous output against attribute_names, and that each parameter is within its domain, unless that check is left out
     check_match_attribute_names(model, parameters, previous_state, previous_output)
-    check_state_domains_fit_model(model)
     check_parameter_domains && check_parameters_in_domains(model, parameters)
 
     #Simulate the timestep, where nothing is selected for saving, since everything is returned, with the parameters of a model with submodels bundled
