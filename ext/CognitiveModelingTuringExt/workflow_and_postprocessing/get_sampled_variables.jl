@@ -17,7 +17,7 @@ function CognitiveModeling.sampled_session_trajectories(
             "sampled_session_trajectories",
         ),
     )
-    returned_values = returned(saving_model, chain)
+    returned_values = returned_for_samples(saving_model, chain)
     numbering = sample_numbering(chain)
     session_info = info_of(saving_model)
     if session_info isa SessionInfo
@@ -43,7 +43,7 @@ function CognitiveModeling.sampled_session_parameters(
             ),
         )
     end
-    returned_values = returned(without_downstream_model(model), chain)
+    returned_values = returned_for_samples(without_downstream_model(model), chain)
     numbering = sample_numbering(chain)
     session_info = info_of(model)
     if session_info isa SessionInfo
@@ -68,7 +68,9 @@ function CognitiveModeling.model_selection_posterior(
     saving_model = without_downstream_model(
         with_session_info(model, with_selection_states_saved, "model_selection_posterior")
     )
-    return model_selection_posterior(returned(saving_model, chain), info_of(saving_model))
+    return model_selection_posterior(
+        returned_for_samples(saving_model, chain), info_of(saving_model)
+    )
 end
 
 #A chain of another kind is an error, which says what the functions take
@@ -219,6 +221,55 @@ function info_of(model::DynamicPPL.Model)
     end
 end
 
+#A chain has what a model sampled under the names that the model gave it: one variable with every session, for a parameter with a value for each session. A copy of the model for another table asks for a part of such a variable, such as the value of its third session. FlexiChains.jl finds a part of a variable by rebuilding the whole sample, which fails for a sample with imputed values at different timesteps of different sessions (DynamicPPL 0.42, fixed on its main branch). So each sample is given to the model as a dictionary from the names of the chain to their values, in which DynamicPPL.jl finds a part of a variable without rebuilding anything
+"""
+    returned_for_samples([rng,] model, chain)
+
+Return a matrix with what `model` returns for every sample of `chain`, iterations down and
+chains across, with the values of the sample for the variables of the model, also for a
+variable that is a part of one of the chain, such as the value of one session in the
+variable with every session. Without `rng`, a variable that the chain has no value for is
+an error. With `rng`, it is drawn from the model, with the values of the sample for the
+others, as Turing.jl's `predict` draws it. Used by the functions that read a fit, such as
+`sampled_session_parameters`, and by those that predict from it, such as
+`predict_session_trajectories`.
+"""
+function returned_for_samples(model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain)
+    return returned_for_samples(default_rng(), model, chain, nothing)
+end
+function returned_for_samples(
+    rng::AbstractRNG, model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+)
+    return returned_for_samples(rng, model, chain, DynamicPPL.InitFromPrior())
+end
+function returned_for_samples(
+    rng::AbstractRNG,
+    model::DynamicPPL.Model,
+    chain::Turing.FlexiChains.FlexiChain,
+    when_chain_has_no_value,
+)
+    #The values of each variable of the chain, for every sample
+    names = collect(Turing.FlexiChains.parameters(chain))
+    values_of_names = map(name -> chain[name], names)
+    n_iterations, n_chains = size(chain)
+    return [
+        begin
+            values_of_sample = Dict{VarName,Any}(
+                name => values[i, j] for (name, values) in zip(names, values_of_names)
+            )
+            first(
+                DynamicPPL.init!!(
+                    rng,
+                    model,
+                    DynamicPPL.OnlyAccsVarInfo(),
+                    DynamicPPL.InitFromParams(values_of_sample, when_chain_has_no_value),
+                    DynamicPPL.UnlinkAll(),
+                ),
+            )
+        end for i in 1:n_iterations, j in 1:n_chains
+    ]
+end
+
 """
     sample_numbering(chain)
 
@@ -274,14 +325,16 @@ function additional_outputs_of_samples(
 
     #Rerun the model on the first sample, which says whether the parameter model computed anything else
     first_sample = chain[iter = 1:1, chain = 1:1]
-    first_returned_value = first(returned(model_without_downstream, first_sample))
+    first_returned_value = first(
+        returned_for_samples(model_without_downstream, first_sample)
+    )
     isempty(first_returned_value.parameters_model_output.additional_output) &&
         return nothing
 
     #Rerun it on every sample, and take what the parameter model computed in each
     return map(
         returned_value -> returned_value.parameters_model_output.additional_output,
-        returned(model_without_downstream, chain),
+        returned_for_samples(model_without_downstream, chain),
     )
 end
 

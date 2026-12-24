@@ -993,6 +993,54 @@ end
             @test trajectories isa Turing.FlexiChains.FlexiChain
         end
 
+        @testset "A fit that imputed choices at different timesteps of different sessions is read with a copy for another table" begin
+            #S2's choice at its second timestep and S3's at its fifth are imputed, so a sample of the chain has values at timesteps of S3 that S2 doesn't have, which FlexiChains.jl can't rebuild a sample from (DynamicPPL 0.42)
+            model = full_model(
+                TuringBackend(),
+                sessions_for_test(
+                    WithDefaultParameters(DistributionsJl()), DIFFERENT_LENGTHS_TABLE
+                ),
+                IndependentParameters(FULL_PRIORS),
+            )
+            chain = sample(Xoshiro(9), model, Prior(), 10; progress=false)
+            own = sampled_session_parameters(model, chain)
+
+            #The third session alone: its parameters are a part of the chain's variables with every session, and its imputed choice is the chain's
+            rows_of_third = 4:8
+            only_third = map(column -> column[rows_of_third], DIFFERENT_LENGTHS_TABLE)
+            copy = condition_sessions(model, only_third)
+            @test sessions_of(copy).session_numbers.numbers == [3]
+            of_copy = sampled_session_parameters(copy, chain)
+            for parameter in (:learning_rate, :inverse_temperature)
+                @test parameter_of(of_copy, :S3, parameter) ==
+                    parameter_of(own, :S3, parameter)
+            end
+            trajectories = sampled_session_trajectories(
+                copy,
+                chain;
+                save_cognitive_trajectories=SaveTrajectories(;
+                    outputs=:choice, save_initial_timestep=false
+                ),
+            )
+            imputed_choices = vec(chain[@varname(sessions[3].timesteps[5].choice.imputed)])
+            @test [choices[5] for choices in vec(trajectories[@varname(S3.choice)])] == imputed_choices
+
+            #With a session that the model doesn't have, whose parameters and whose missing choice are drawn
+            with_new = merge(only_third, (; id=["S3", "S3", "S9", "S9", "S9"]))
+            copy = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
+                condition_sessions(model, with_new)
+            end
+            @test sessions_of(copy).session_numbers.numbers == [3, 4]
+            @test_throws Exception sampled_session_parameters(copy, chain)
+            predicted = predict_session_parameters(Xoshiro(10), copy, chain)
+            @test parameter_of(predicted, :S3, :learning_rate) ==
+                parameter_of(own, :S3, :learning_rate)
+            @test parameter_of(predicted, :S9, :learning_rate) !=
+                parameter_of(own, :S2, :learning_rate)
+            @test predict_session_trajectories(Xoshiro(11), copy, chain) isa
+                Turing.FlexiChains.FlexiChain
+        end
+
         @testset "The variables of a session keep their names in a copy for another table" begin
             #With the choice that wasn't recorded imputed, the third session has a variable for it
             imputing = full_model(
