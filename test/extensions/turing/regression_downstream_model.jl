@@ -268,6 +268,90 @@ end
             (20, 1)
     end
 
+    @testset "A copy for another table keeps the levels of the model, so its rows get what was estimated for their levels" begin
+        model = with_downstream(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:expected_reward, Normal(0, 2)),
+                    CategoricalPredictor(:participant, Normal(0, 1)),
+                    VaryingEffects(:id, Intercept(Exponential(1)));
+                    name=:rating,
+                    transformation=normal_family,
+                ),
+            ),
+        )
+        regression_values = Dict(
+            @varname(downstream_model.rating.coef) =>
+                (; intercept=0.1, expected_reward=1.5, participant_P2=0.4),
+            @varname(downstream_model.rating.id.intercept.sd) => 0.8,
+            @varname(downstream_model.rating.id.intercept.deviation_z) => [0.3, -0.5, 0.2],
+            @varname(downstream_model.rating.family) => (; sd=0.5),
+        )
+        log_density_of_regression =
+            logpdf(Normal(0, 1), 0.1) +
+            logpdf(Normal(0, 2), 1.5) +
+            logpdf(Normal(0, 1), 0.4) +
+            logpdf(Exponential(1), 0.8) +
+            sum(logpdf.(Normal(), [0.3, -0.5, 0.2])) +
+            logpdf(Exponential(1), 0.5)
+
+        #The second session alone, of P2: a table with one participant, who is the second level of the model, and
+        #with one session, which is the second level of the varying effects
+        rows = [4, 5]
+        other_table = map(column -> column[rows], RATING_TABLE)
+        copy = condition_sessions(model, other_table)
+        values = merge(
+            regression_values,
+            Dict(
+                @varname(parameters_model.learning_rate.sessions[2]) => 0.3,
+                @varname(parameters_model.inverse_temperature.sessions[2]) => 2.0,
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), copy))) == Set(keys(values))
+        expected_rewards = session_by_hand(
+            other_table.reward, other_table.choice, 0.3, 1.0, EnvironmentStarts()
+        )[2]
+        means = [0.1 + 1.5 * expected_rewards[t] + 0.4 + 0.8 * -0.5 for t in 1:2]
+        @test logjoint(copy, values) ≈
+            logpdf(Beta(2, 2), 0.3) +
+              logpdf(LogNormal(0, 0.5), 2.0) +
+              sessions_by_hand(other_table, [0.3], [2.0]) +
+              log_density_of_regression +
+              sum(logpdf.(Normal.(means, 0.5), other_table.rating))
+
+        #A session that the model doesn't have is a level of the varying effects that it doesn't have, whose deviation
+        #is a variable of its own
+        with_new_session = merge(other_table, (; id=fill("S9", 2)))
+        copy_with_new = @test_logs (
+            :info,
+            r"^The table has 1 level of the varying effects id that the model doesn't have: S9",
+        ) match_mode = :any condition_sessions(model, with_new_session)
+        values_with_new = merge(
+            regression_values,
+            Dict(
+                @varname(parameters_model.learning_rate.sessions[4]) => 0.3,
+                @varname(parameters_model.inverse_temperature.sessions[4]) => 2.0,
+                @varname(downstream_model.rating.id.intercept.deviation_z_of_new_levels) =>
+                    [1.2],
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), copy_with_new))) == Set(keys(values_with_new))
+        means_with_new = [0.1 + 1.5 * expected_rewards[t] + 0.4 + 0.8 * 1.2 for t in 1:2]
+        @test logjoint(copy_with_new, values_with_new) ≈
+            logpdf(Beta(2, 2), 0.3) +
+              logpdf(LogNormal(0, 0.5), 2.0) +
+              sessions_by_hand(with_new_session, [0.3], [2.0]) +
+              log_density_of_regression +
+              logpdf(Normal(), 1.2) +
+              sum(logpdf.(Normal.(means_with_new, 0.5), other_table.rating))
+
+        #A participant that the model doesn't have is a level of a categorical predictor without a coefficient
+        @test_throws ArgumentError condition_sessions(
+            model, merge(other_table, (; participant=fill("P9", 2)))
+        )
+    end
+
     @testset "One that wasn't prepared is an error when its model is made" begin
         @test_throws "A RegressionDownstreamModel must be prepared for the sessions with CognitiveModeling.prepare_downstream_model(downstream_model, sessions_info) before turing_downstream_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_downstream_model(
             RegressionDownstreamModel(

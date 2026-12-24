@@ -47,6 +47,12 @@ parameter are, and the full model has them under `downstream_model`, as in
 `downstream_model.rating.coef`. The model returns the values of each measurement under its
 name.
 
+For the sessions of another table, from [`condition_sessions`](@ref), the model keeps the
+levels of its categorical predictors and the levels and the groups of its varying effects,
+as a [`HierarchicalRegressionParameters`](@ref) does: the table can have fewer of them, in
+any order, and a level of varying effects that the model doesn't have gets deviations of
+its own.
+
 # Keyword arguments
 - `default_priors=DefaultRegressionPriors()`: the priors of the terms that have none of
   their own, as for [`HierarchicalRegressionParameters`](@ref).
@@ -227,9 +233,52 @@ end
 
 ## Preparing it for the sessions ##
 
+#Its variables are the coefficients of its regressions, which aren't those of a session, so it takes the sessions of another table than it was made with
+takes_other_sessions(::RegressionDownstreamModel) = true
+
 #The design of every regression is built once, when the full model is prepared, for the timesteps that have its measurement, which the family of the regression is given as its data
 function prepare_downstream_model(
     downstream_model::RegressionDownstreamModel, sessions_info::MultipleSessionsInfo
+)
+    return prepare_regressions_of_measurements(downstream_model, sessions_info, nothing)
+end
+
+#For the sessions of another table, the design of every regression keeps the levels that it has in the model, of its categorical predictors and of its varying effects, so that the rows get the coefficients and the deviations that were estimated for their levels
+function prepare_downstream_model(
+    downstream_model::RegressionDownstreamModel,
+    sessions_info::MultipleSessionsInfo,
+    prepared_before::RegressionDownstreamModel,
+)
+    #The levels to keep are in the designs that the model was prepared with
+    designs_before = prepared_before.regressions.designs
+    if designs_before === nothing
+        throw(
+            ArgumentError(
+                "A RegressionDownstreamModel is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs.",
+            ),
+        )
+    end
+    return prepare_regressions_of_measurements(
+        downstream_model, sessions_info, designs_before
+    )
+end
+
+"""
+    prepare_regressions_of_measurements(downstream_model, sessions_info, designs_of_fit)
+
+Return `downstream_model`, a [`RegressionDownstreamModel`](@ref), prepared for the sessions
+in `sessions_info`: with the measurement of every regression in its family, from
+[`read_measurement`](@ref), the design of every regression for the timesteps that have its
+measurement, from [`build_regression_design`](@ref), the correlated varying effects, and the
+session and the timestep of each row of each regression. `designs_of_fit` is `nothing`, or,
+for the sessions of another table than the model was made with, a `NamedTuple` with the
+design that each regression has in the model under its name, whose levels the designs keep.
+Used by [`prepare_downstream_model`](@ref).
+"""
+function prepare_regressions_of_measurements(
+    downstream_model::RegressionDownstreamModel,
+    sessions_info::MultipleSessionsInfo,
+    designs_of_fit::Union{Nothing,NamedTuple},
 )
     kept_regressions = downstream_model.regressions
     names_of_sessions = names_given_by_sessions(sessions_info)
@@ -258,8 +307,20 @@ function prepare_downstream_model(
 
     #The design of each regression for its units, and the varying effects that are correlated between the regressions
     designs = NamedTuple{regression_names}(
-        map(build_regression_design, units, values(regressions), regression_names)
+        map(
+            units, values(regressions), regression_names
+        ) do units_of_regression, regression, name
+            design_of_fit = if designs_of_fit === nothing
+                nothing
+            else
+                getproperty(designs_of_fit, name)
+            end
+            return build_regression_design(
+                units_of_regression, regression, name, design_of_fit
+            )
+        end,
     )
+    designs_of_fit === nothing || inform_of_new_levels(designs)
     correlations = build_correlated_varying_effects(
         kept_regressions, designs, NAME_OF_REGRESSION_DOWNSTREAM_MODEL
     )
@@ -394,11 +455,15 @@ function check_same_levels_of_correlated_effects(
 )
     for (name, correlation) in pairs(correlations)
         regression_names = keys(correlation.coefficients_of_regressions)
-        levels_of_regressions = map(
-            regression_name ->
-                getproperty(getproperty(designs, regression_name).varying_effects, name).levels.level_symbol_names,
-            regression_names,
-        )
+
+        #The levels of the model, and after them those that only another table has
+        levels_of_regressions = map(regression_names) do regression_name
+            levels =
+                getproperty(getproperty(designs, regression_name).varying_effects, name).levels
+            new_levels = levels.new_levels
+            new_levels === nothing && return levels.level_symbol_names
+            return vcat(levels.level_symbol_names, new_levels.level_symbol_names)
+        end
         allequal(levels_of_regressions) && continue
         throw(
             ArgumentError(
