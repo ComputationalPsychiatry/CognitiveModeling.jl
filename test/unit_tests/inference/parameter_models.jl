@@ -1262,17 +1262,16 @@ end
         columns = design.design_columns
         @test columns.intercept == ones(6) && columns.wave == [1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
         @test columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.StatesOfSessions(), :n_timesteps
+            CognitiveModeling.StateKind(), :n_timesteps
         )
         @test columns.probability === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ParametersOfSessions(), :probability, doubled
+            CognitiveModeling.ParameterKind(), :probability, doubled
         )
         #The table has a column choice too, which the sessions have their actions from: the predictor is the action of the sessions
-        @test columns.choice === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ActionsOfSessions(), :choice
-        )
+        @test columns.choice ===
+            CognitiveModeling.ColumnFromSessions(CognitiveModeling.ActionKind(), :choice)
         @test columns.reward === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ObservationsOfSessions(), :reward
+            CognitiveModeling.ObservationKind(), :reward
         )
         #An interaction with such a predictor is a product to fill, and a varying slope of one isn't asked to differ within the levels
         @test columns.n_timesteps_by_wave ===

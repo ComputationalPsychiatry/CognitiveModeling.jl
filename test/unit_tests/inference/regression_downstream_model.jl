@@ -172,7 +172,7 @@ end
         @test design.design_columns.wave == [1.0, 1.0, 1.0, 1.0, 1.0]
         @test design.design_columns.diagnosis_control == [0.0, 1.0, 1.0, 0.0, 1.0]
         @test design.design_columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.StatesOfSessions(), :n_timesteps
+            CognitiveModeling.StateKind(), :n_timesteps
         )
         prepared_family = prepared.regressions.parameters.rating.transformation
         @test prepared_family.data === :rating
@@ -548,7 +548,7 @@ end
         design = prepared.regressions.designs.symptoms
         @test design.design_columns.site == [1.0, 1.0, 2.0]
         @test design.design_columns.probability === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ParametersOfSessions(), :probability
+            CognitiveModeling.ParameterKind(), :probability
         )
         prepared_family = prepared.regressions.parameters.symptoms.transformation
         @test prepared_family.data_values == [3.0, 5.0, 7.0]

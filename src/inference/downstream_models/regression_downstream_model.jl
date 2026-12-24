@@ -741,7 +741,7 @@ function units_without_value(
         )
         return "the column $name" => units_of_regression[is_missing]
     end
-    kind isa Union{ObservationsOfSessions,ActionsOfSessions} || return nothing
+    kind isa Union{ObservationKind,ActionKind} || return nothing
     every_unit isa TimestepsAsUnits || return nothing
     is_missing = map(units_of_regression) do unit
         session = every_unit.session_of_each_unit[unit]
@@ -776,25 +776,24 @@ end
 """
     describe_kind_with_the(kind)
 
-Return what `kind`, an [`ObservationsOfSessions`](@ref) or an [`ActionsOfSessions`](@ref),
-reads, as text for the errors and the messages about one of them, such as
+Return what the attribute of `kind` is, an [`ObservationKind`](@ref) or an
+[`ActionKind`](@ref), as text for the errors and the messages about one of them, such as
 `"the observation"`. Used by [`units_without_value`](@ref).
 """
-describe_kind_with_the(::ObservationsOfSessions) = "the observation"
-describe_kind_with_the(::ActionsOfSessions) = "the action"
+describe_kind_with_the(::ObservationKind) = "the observation"
+describe_kind_with_the(::ActionKind) = "the action"
 
 """
     data_of_kind(kind, session_info)
 
-Return the data that `kind` reads of `session_info`, the [`SessionInfo`](@ref) of a
-session: its observations for [`ObservationsOfSessions`](@ref) and its actions for
-[`ActionsOfSessions`](@ref), each a `NamedTuple` with a column for every name. Used by
-[`units_without_value`](@ref).
+Return the data of `kind` in `session_info`, the [`SessionInfo`](@ref) of a session: its
+observations for an [`ObservationKind`](@ref) and its actions for an [`ActionKind`](@ref),
+each a `NamedTuple` with a column for every name. Used by [`units_without_value`](@ref).
 """
-function data_of_kind(::ObservationsOfSessions, session_info::SessionInfo)
+function data_of_kind(::ObservationKind, session_info::SessionInfo)
     return session_info.observations
 end
-data_of_kind(::ActionsOfSessions, session_info::SessionInfo) = session_info.actions
+data_of_kind(::ActionKind, session_info::SessionInfo) = session_info.actions
 
 """
     values_of_measurement(every_unit, data, name, missing_data_values)

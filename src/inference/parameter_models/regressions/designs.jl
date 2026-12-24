@@ -533,14 +533,14 @@ function contrast_columns_from_sessions(
     if predictor.preprocessing !== identity
         throw(
             ArgumentError(
-                "$reader $column as a categorical predictor with a preprocessing, but $column is $(describe_kind(kind)) of the cognitive model, whose levels are the possible values that the model gives it, which are known before its values are. Leave the preprocessing out.",
+                "$reader $column as a categorical predictor with a preprocessing, but $column is $(describe_kind_with_article(kind)) of the cognitive model, whose levels are the possible values that the model gives it, which are known before its values are. Leave the preprocessing out.",
             ),
         )
     end
-    if units isa SessionsAsUnits && !(kind isa ParametersOfSessions)
+    if units isa SessionsAsUnits && !(kind isa ParameterKind)
         throw(
             ArgumentError(
-                "$reader $column as a categorical predictor, but $column is $(describe_kind(kind)) of the cognitive model, which has a value on every timestep of a session, where the regression has a row for each session. A categorical predictor that the sessions give is a parameter in such a regression.",
+                "$reader $column as a categorical predictor, but $column is $(describe_kind_with_article(kind)) of the cognitive model, which has a value on every timestep of a session, where the regression has a row for each session. A categorical predictor that the sessions give is a parameter in such a regression.",
             ),
         )
     end
