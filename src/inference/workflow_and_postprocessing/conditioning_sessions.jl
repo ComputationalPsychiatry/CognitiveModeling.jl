@@ -96,15 +96,18 @@ place in the data, and with each session ending after its last value.
 The second form gives the sessions of `model`, several of them, the data in `table`, read
 with the column settings that the sessions were made with, from the `column_settings` of
 their [`MultipleSessionsInfo`](@ref), and with their other settings. The table must have the
-same sessions, with the same data identifiers in the same order, so that what the model was
-prepared with for each session still fits, and a session can have other timesteps. The third
-form gives a single session `observations` and `actions`, in the forms that
-[`SessionInfo`](@ref) takes them, with the session's sizes of timesteps unless others are
-given as `timestep_sizes`. In both, the values that stand for a missing one, by default
-`missing`, become [`ImputedMissingValue`](@ref), as when the sessions were made. The same
-forms take a `MultipleSessionsInfo` or a `SessionInfo` in place of `model`, and return the
-sessions with the data. A table which isn't a `NamedTuple` of columns needs Tables.jl to be
-loaded.
+same sessions, with the same data identifiers in the same order, and a session can have
+other timesteps. The parameter model of a full model is prepared again for the table, so
+that its predictors and the groups of its sessions are those of the table, which must have
+every column that the parameter model reads. Other levels of its categorical predictors or
+of its varying effects than those of the table that the model was made with are an error,
+and so are other groups, and the same ones in another order. The third form gives a single
+session `observations` and `actions`, in the forms that [`SessionInfo`](@ref) takes them,
+with the session's sizes of timesteps unless others are given as `timestep_sizes`. In both,
+the values that stand for a missing one, by default `missing`, become
+[`ImputedMissingValue`](@ref), as when the sessions were made. The same forms take a
+`MultipleSessionsInfo` or a `SessionInfo` in place of `model`, and return the sessions with
+the data. A table which isn't a `NamedTuple` of columns needs Tables.jl to be loaded.
 
 Each inference backend has a method for its own models, which needs its package to be
 loaded. Its documentation describes how the variables of the sessions are named, and in

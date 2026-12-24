@@ -344,6 +344,77 @@
         )
     end
 
+    @testset "A table with other predictors or groups gives the parameter model of a full model those of the table" begin
+        #The learning rate of each session by a regression on its age, and the inverse temperature with a mean for each group
+        parameters_model = (
+            HierarchicalRegressionParameters((;
+                learning_rate=ParameterRegression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:age, Normal(0, 0.5));
+                    transformation=to_unit_interval,
+                ),
+            )),
+            HierarchicalGroupedParameters((;
+                inverse_temperature=HierarchicalParameter(
+                    GROUP_PRIORS; transformation=exp, group_by=:group
+                ),
+            )),
+        )
+        function made_with(table)
+            return full_model(
+                TuringBackend(),
+                sessions_for_test(WithDefaultParameters(DistributionsJl()), table),
+                parameters_model,
+            )
+        end
+        regression_of(model) = model.args.prepared_parameters_model.parts[1]
+        groups_of(model) = model.args.prepared_parameters_model.parts[2].groups
+        model = made_with(REGRESSION_FULL_TABLE)
+
+        #Another table of the same sessions, with other ages, with S3 in the other group, and with other choices
+        other_table = merge(
+            REGRESSION_FULL_TABLE,
+            (;
+                age=[25, 25, 25, 50, 50, 35, 35, 35, 35],
+                group=["a", "a", "a", "b", "b", "b", "b", "b", "b"],
+                choice=[false, false, true, true, true, false, true, missing, true],
+            ),
+        )
+        conditioned = condition_sessions(model, other_table)
+        from_other_table = made_with(other_table)
+
+        #The copy has the predictors and the groups of the other table, and is the model that the other table gives
+        @test regression_of(conditioned).designs.learning_rate.design_columns.age ==
+            [25.0, 50.0, 35.0]
+        @test groups_of(conditioned).inverse_temperature.group_of_each_session == [1, 2, 2]
+        draw = rand(Xoshiro(1), from_other_table)
+        @test logjoint(conditioned, draw) ≈ logjoint(from_other_table, draw)
+
+        #The model keeps those it was made with
+        @test regression_of(model).designs.learning_rate.design_columns.age ==
+            [20.0, 30.0, 40.0]
+        @test groups_of(model).inverse_temperature.group_of_each_session == [1, 2, 1]
+
+        #The copy keeps the parameter model as it was before it was prepared, so it takes the first table again
+        @test conditioned.defaults.unprepared_parameters_model ===
+            model.defaults.unprepared_parameters_model
+        back_again = condition_sessions(conditioned, REGRESSION_FULL_TABLE)
+        own_draw = rand(Xoshiro(2), model)
+        @test logjoint(back_again, own_draw) ≈ logjoint(model, own_draw)
+
+        #A table whose groups come in another order would number the variables of the groups differently, which is an error
+        swapped_groups = merge(
+            REGRESSION_FULL_TABLE, (; group=["b", "b", "b", "a", "a", "b", "b", "b", "b"])
+        )
+        @test_throws "The table gives the parameter model other names than the table that the model was made with: 2.inverse_temperature.group_symbol_names is [:a, :b] in the model and [:b, :a] from the table." condition_sessions(
+            model, swapped_groups
+        )
+        #A table must have every column that the parameter model reads
+        @test_throws "The table that the sessions were split from has no column age." condition_sessions(
+            model, GROUPED_FULL_TABLE
+        )
+    end
+
     @testset "A model of one's own is an error, which says what condition_sessions takes" begin
         Turing.@model own_conditioned_model() = (x ~ Normal(); return x)
         @test_throws "condition_sessions(model, values) takes a model made by full_model" condition_sessions(
