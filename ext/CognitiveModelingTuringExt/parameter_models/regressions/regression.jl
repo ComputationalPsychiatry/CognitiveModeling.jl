@@ -1,42 +1,5 @@
 ### THE REGRESSION OF ONE PARAMETER ###
 
-#The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
-"""
-    turing_hierarchical_regression_parameters(parameter_submodels, names)
-
-Turing.jl model which gives one parameter at a time: it runs the first of
-`parameter_submodels`, a tuple with the submodel of each parameter, as
-[`parameter_regression_submodels`](@ref) makes them, or of each measurement of a downstream
-model, as [`measurement_regression_submodels`](@ref) makes them, and calls itself for those
-after it. It returns the parameters in a `NamedTuple`, each as a vector with a value for
-every session, under its name in `names`, a tuple with the name of each parameter as a
-`Val`, as [`names_as_types`](@ref) gives them. Used by
-[`turing_regressions_of_parameters`](@ref) and [`turing_regressions_of_measurements`](@ref).
-"""
-Turing.@model function turing_hierarchical_regression_parameters(
-    parameter_submodels::Tuple, names::Tuple{Val{name},Vararg}
-) where {name}
-
-    #The value of the first parameter for every session, under its name
-    returned_values ~ first(parameter_submodels)
-    first_parameter = NamedTuple{(name,)}((returned_values,))
-
-    #The parameters after the first, from this model again
-    returned_values ~ to_submodel(
-        turing_hierarchical_regression_parameters(
-            Base.tail(parameter_submodels), Base.tail(names)
-        ),
-        false,
-    )
-    return merge(first_parameter, returned_values)
-end
-
-Turing.@model function turing_hierarchical_regression_parameters(
-    parameter_submodels::Tuple{}, names::Tuple{}
-)
-    return (;)
-end
-
 """
     turing_hierarchical_regression_parameter(parameter_regression, design, correlated,
                                              n_units)

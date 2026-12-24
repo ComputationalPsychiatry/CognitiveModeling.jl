@@ -487,6 +487,91 @@ function check_number_of_sessions(
     return nothing
 end
 
+"""
+    check_not_reserved(name, entries_under_environment, what_has_the_name)
+
+Throw an informative error if `name`, the first part of the name of an entry of the
+cognitive model, is `environment`, in a chain that has `entries_under_environment`, those of
+the environment, under that name, where `what_has_the_name` says what of the cognitive model
+has it. Used by [`check_saved_names_not_reserved`](@ref) and
+[`check_parameter_names_not_reserved`](@ref).
+"""
+function check_not_reserved(
+    name::Symbol,
+    entries_under_environment::AbstractString,
+    what_has_the_name::AbstractString,
+)
+    if name === :environment
+        throw(
+            ArgumentError(
+                "The chain has $entries_under_environment under environment, but $what_has_the_name too.",
+            ),
+        )
+    end
+    return nothing
+end
+
+"""
+    check_saved_names_not_reserved(saved_trajectories)
+
+Throw an informative error if a state, an observation or an action that the cognitive model
+saved in `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample, or their
+fields with the initial timestep in front of the vectors, is named `environment`, when the
+environment saved something too, which has its entries under that name. Used by
+[`add_session_entries!`](@ref).
+"""
+function check_saved_names_not_reserved(saved_trajectories)
+    saves_anything(saved_trajectories.environment) || return nothing
+    for (kind, attribute) in
+        ((:observations, "an observation"), (:actions, "an action"), (:states, "a state"))
+        for name in saved_names(getproperty(saved_trajectories, kind))
+            check_not_reserved(
+                name,
+                "the entries of the environment model",
+                "the cognitive model has $attribute named environment",
+            )
+        end
+    end
+    return nothing
+end
+
+"""
+    saves_anything(environment_trajectories)
+
+Return whether `environment_trajectories`, what the environment of a session saved, as the
+[`SessionTrajectories`](@ref) of the session keep it, has a value of any kind, so that the
+chain has an entry for it. `NoEnvironment()`, for a session without its environment, has
+none. Used by [`check_saved_names_not_reserved`](@ref).
+"""
+saves_anything(::NoEnvironment) = false
+function saves_anything(environment_trajectories)
+    return any(
+        kind -> !isempty(saved_names(getproperty(environment_trajectories, kind))),
+        (:states, :observations, :actions, :observation_distributions),
+    )
+end
+
+"""
+    check_parameter_names_not_reserved(returned_value)
+
+Throw an informative error if a parameter of the cognitive model in `returned_value`, what a
+model of the sessions returned for one sample, is named `environment`, when the sessions have
+parameters of the environment model too, which have their entries under that name. Used by
+[`sampled_session_parameters`](@ref).
+"""
+function check_parameter_names_not_reserved(returned_value::NamedTuple)
+    parameters = parameters_in(returned_value)
+    isempty(parameters.environment_parameters) && return nothing
+    for name in keys(parameters.cognitive_parameters)
+        check_not_reserved(
+            name,
+            "the parameters of the environment model",
+            "the cognitive model has a parameter named environment",
+        )
+    end
+    return nothing
+end
+
 ### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, FROM THE CHAIN OF A FULL MODEL ###
 
 #The variables of the parameter model, which a full model has under parameters_model, without that name, and after them what the parameter model computed beside the parameters, when it is given, under additional_output
@@ -610,89 +695,4 @@ function numbering_of(chain::FlexiChain)
         iter_indices=FlexiChains.iter_indices(chain),
         chain_indices=FlexiChains.chain_indices(chain),
     )
-end
-
-"""
-    check_not_reserved(name, entries_under_environment, what_has_the_name)
-
-Throw an informative error if `name`, the first part of the name of an entry of the
-cognitive model, is `environment`, in a chain that has `entries_under_environment`, those of
-the environment, under that name, where `what_has_the_name` says what of the cognitive model
-has it. Used by [`check_saved_names_not_reserved`](@ref) and
-[`check_parameter_names_not_reserved`](@ref).
-"""
-function check_not_reserved(
-    name::Symbol,
-    entries_under_environment::AbstractString,
-    what_has_the_name::AbstractString,
-)
-    if name === :environment
-        throw(
-            ArgumentError(
-                "The chain has $entries_under_environment under environment, but $what_has_the_name too.",
-            ),
-        )
-    end
-    return nothing
-end
-
-"""
-    check_saved_names_not_reserved(saved_trajectories)
-
-Throw an informative error if a state, an observation or an action that the cognitive model
-saved in `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample, or their
-fields with the initial timestep in front of the vectors, is named `environment`, when the
-environment saved something too, which has its entries under that name. Used by
-[`add_session_entries!`](@ref).
-"""
-function check_saved_names_not_reserved(saved_trajectories)
-    saves_anything(saved_trajectories.environment) || return nothing
-    for (kind, attribute) in
-        ((:observations, "an observation"), (:actions, "an action"), (:states, "a state"))
-        for name in saved_names(getproperty(saved_trajectories, kind))
-            check_not_reserved(
-                name,
-                "the entries of the environment model",
-                "the cognitive model has $attribute named environment",
-            )
-        end
-    end
-    return nothing
-end
-
-"""
-    saves_anything(environment_trajectories)
-
-Return whether `environment_trajectories`, what the environment of a session saved, as the
-[`SessionTrajectories`](@ref) of the session keep it, has a value of any kind, so that the
-chain has an entry for it. `NoEnvironment()`, for a session without its environment, has
-none. Used by [`check_saved_names_not_reserved`](@ref).
-"""
-saves_anything(::NoEnvironment) = false
-function saves_anything(environment_trajectories)
-    return any(
-        kind -> !isempty(saved_names(getproperty(environment_trajectories, kind))),
-        (:states, :observations, :actions, :observation_distributions),
-    )
-end
-
-"""
-    check_parameter_names_not_reserved(returned_value)
-
-Throw an informative error if a parameter of the cognitive model in `returned_value`, what a
-model of the sessions returned for one sample, is named `environment`, when the sessions have
-parameters of the environment model too, which have their entries under that name. Used by
-[`sampled_session_parameters`](@ref).
-"""
-function check_parameter_names_not_reserved(returned_value::NamedTuple)
-    parameters = parameters_in(returned_value)
-    isempty(parameters.environment_parameters) && return nothing
-    for name in keys(parameters.cognitive_parameters)
-        check_not_reserved(
-            name,
-            "the parameters of the environment model",
-            "the cognitive model has a parameter named environment",
-        )
-    end
-    return nothing
 end
