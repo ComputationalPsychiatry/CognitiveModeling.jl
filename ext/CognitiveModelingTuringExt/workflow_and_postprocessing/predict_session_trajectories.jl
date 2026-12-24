@@ -78,3 +78,27 @@ end
 function CognitiveModeling.predict_session_parameters(model::DynamicPPL.Model, chain)
     return predict_session_parameters(default_rng(), model, chain)
 end
+
+### WHAT THE DOWNSTREAM MODEL RETURNS, WITH WHAT A CHAIN HAS NO VALUES FOR ###
+
+#Runs a full model for every sample of the chain, with the values of the sample and everything else drawn, as predict draws it, and keeps what its downstream model returned: a matrix with the iterations down and the chains across
+function CognitiveModeling.predict_downstream_values(
+    rng::AbstractRNG, model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+)
+    check_is_full_model(model, "predict_downstream_values")
+    return map(
+        returned_value -> returned_value.downstream_values,
+        returned_for_samples(rng, model, chain),
+    )
+end
+
+#A chain of another kind is an error, which says what the function takes
+function CognitiveModeling.predict_downstream_values(
+    rng::AbstractRNG, model::DynamicPPL.Model, chain
+)
+    return throw_not_flexichain("predict_downstream_values(model, chain)", chain)
+end
+
+function CognitiveModeling.predict_downstream_values(model::DynamicPPL.Model, chain)
+    return predict_downstream_values(default_rng(), model, chain)
+end

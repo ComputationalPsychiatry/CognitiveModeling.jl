@@ -150,7 +150,7 @@ export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
 export sampled_session_trajectories, sampled_session_parameters
 export sampled_parameters_model, sampled_downstream_model, predict_session_trajectories
-export predict_session_parameters
+export predict_session_parameters, predict_downstream_values
 export model_selection_posterior
 
 #What users call with the package's name, as in CognitiveModeling.timestep_model

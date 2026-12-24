@@ -16,6 +16,10 @@ const ROWS_WITH_RATING = [1, 2, 4, 5, 6, 7, 8, 9]
 const SESSION_OF_RATING = [1, 1, 2, 2, 3, 3, 3, 3]
 const TIMESTEP_OF_RATING = [1, 2, 1, 2, 1, 2, 3, 4]
 
+#The session and the timestep of every row
+const SESSION_OF_EVERY_ROW = [1, 1, 1, 2, 2, 3, 3, 3, 3]
+const TIMESTEP_OF_EVERY_ROW = [1, 2, 3, 1, 2, 1, 2, 3, 4]
+
 #The expected reward after each timestep of every session, by hand, for the learning rates of the sessions
 function expected_rewards_by_hand(learning_rates)
     return map(enumerate(unique(RATING_TABLE.id))) do (session, id)
@@ -350,6 +354,131 @@ end
         @test_throws ArgumentError condition_sessions(
             model, merge(other_table, (; participant=fill("P9", 2)))
         )
+    end
+
+    @testset "With impute_missing_data, a timestep without the measurement has it sampled, under the name of its session and its timestep" begin
+        model = with_downstream(
+            RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:expected_reward, Normal(0, 2));
+                    name=:rating,
+                    transformation=normal_family,
+                );
+                impute_missing_data=true,
+            ),
+        )
+        #The third timestep of the first session has no rating
+        imputed_rating = @varname(downstream_model.rating.sessions[1].timesteps[3].imputed)
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.rating.coef) =>
+                    (; intercept=0.1, expected_reward=1.5),
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+                imputed_rating => 0.35,
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+
+        #The mean of the rating of every timestep, by hand
+        expected_rewards = expected_rewards_by_hand(learning_rates)
+        means = [
+            0.1 + 1.5 * expected_rewards[session][timestep] for
+            (session, timestep) in zip(SESSION_OF_EVERY_ROW, TIMESTEP_OF_EVERY_ROW)
+        ]
+        log_density_of_ratings = sum(
+            logpdf.(Normal.(means[ROWS_WITH_RATING], 0.5), ratings)
+        )
+        #The sampled rating is a variable with the distribution of its timestep, and the others are data
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Exponential(1), 0.5) +
+              logpdf(Normal(means[3], 0.5), 0.35) +
+              log_density_of_ratings
+        @test loglikelihood(model, values) ≈
+            sessions_by_hand(RATING_TABLE, learning_rates, inverse_temperatures) +
+              log_density_of_ratings
+        #The model returns the rating of every timestep, with the sampled one in its place
+        @test returned(model, values).downstream_values ==
+            (; rating=[0.9, 0.2, 0.35, 0.4, 0.6, 0.8, 0.7, 0.1, 0.5])
+
+        @testset "The measurements of a table without them are predicted from a fit" begin
+            chain = sample(Xoshiro(5), model, Prior(), 200; progress=false)
+            #A copy for the table without its ratings samples the rating of every timestep
+            without_ratings = merge(RATING_TABLE, (; rating=fill(missing, 9)))
+            copy = condition_sessions(model, without_ratings)
+            names_of_copy = keys(rand(Xoshiro(1), copy))
+            @test all(
+                @varname(
+                    downstream_model.rating.sessions[session].timesteps[timestep].imputed
+                ) in names_of_copy for
+                (session, timestep) in zip(SESSION_OF_EVERY_ROW, TIMESTEP_OF_EVERY_ROW)
+            )
+            predictions = predict_downstream_values(Xoshiro(6), copy, chain)
+            @test size(predictions) == (200, 1)
+            @test all(prediction -> length(prediction.rating) == 9, predictions)
+
+            #The rating that the fit sampled has the value of each sample, and the others are drawn
+            @test [prediction.rating[3] for prediction in vec(predictions)] == vec(chain[imputed_rating])
+
+            #Each drawn rating is from the regression of its sample: with the mean and the standard deviation of its
+            #sample taken out, the drawn ratings are standard normal
+            coefficients = vec(chain[@varname(downstream_model.rating.coef)])
+            sds = vec(chain[@varname(downstream_model.rating.family)])
+            sampled_learning_rates = vec(
+                chain[@varname(parameters_model.learning_rate.sessions)]
+            )
+            standardized = Float64[]
+            for sample in eachindex(coefficients)
+                rewards_of_sample = expected_rewards_by_hand(sampled_learning_rates[sample])
+                for row in ROWS_WITH_RATING
+                    mean_of_row =
+                        coefficients[sample].intercept +
+                        coefficients[sample].expected_reward *
+                        rewards_of_sample[SESSION_OF_EVERY_ROW[row]][TIMESTEP_OF_EVERY_ROW[row]]
+                    push!(
+                        standardized,
+                        (vec(predictions)[sample].rating[row] - mean_of_row) /
+                        sds[sample].sd,
+                    )
+                end
+            end
+            @test abs(mean(standardized)) < 0.1
+            @test 0.9 < std(standardized) < 1.1
+
+            #A session that the model doesn't have gets its ratings predicted too, under its number after the model's
+            of_new_session = merge(
+                map(column -> column[[4, 5]], without_ratings), (; id=fill("S9", 2))
+            )
+            copy_for_new = condition_sessions(model, of_new_session)
+            @test @varname(downstream_model.rating.sessions[4].timesteps[2].imputed) in
+                keys(rand(Xoshiro(1), copy_for_new))
+            predictions_for_new = predict_downstream_values(Xoshiro(7), copy_for_new, chain)
+            @test all(prediction -> length(prediction.rating) == 2, predictions_for_new)
+
+            #Without the flag, a table without the measurement has no row for the regression
+            leaving_out = full_model(
+                TuringBackend(),
+                sessions_info,
+                IndependentParameters(FULL_PRIORS);
+                downstream_model=RegressionDownstreamModel(
+                    Regression(
+                        Intercept(Normal(0, 1)); name=:rating, transformation=normal_family
+                    ),
+                ),
+            )
+            @test_throws "RegressionDownstreamModel reads the measurement rating from the column rating, which has no value for any timestep. With impute_missing_data = true, the model samples the measurement of every timestep without one, as a prediction of it." condition_sessions(
+                leaving_out, without_ratings
+            )
+
+            #It takes a full model and a FlexiChain
+            @test_throws "predict_downstream_values(model, chain) takes a model made by full_model" predict_downstream_values(
+                multiple_sessions_model(TuringBackend(), sessions_info, (;)), chain
+            )
+        end
     end
 
     @testset "One that wasn't prepared is an error when its model is made" begin

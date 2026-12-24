@@ -218,7 +218,7 @@
             ),
             sessions_info,
         )
-        @test_throws "RegressionDownstreamModel reads the measurement symptoms from symptoms, which is neither a column of the table that the sessions were split from nor a parameter, a state, an observation or an action of the cognitive model." CognitiveModeling.prepare_downstream_model(
+        @test_throws "RegressionDownstreamModel reads the measurement symptoms from the column symptoms, which the table that the sessions were split from doesn't have: its columns are (:id, :diagnosis, :site, :wave, :outcome, :choice, :rating, :confidence). A table that the measurement is predicted for has the column with a value that stands for a missing one in every row, one of (missing,), and a model with impute_missing_data = true samples the measurement of every timestep." CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(
                 Regression(Intercept(1); name=:symptoms, transformation=family)
             ),
@@ -229,6 +229,81 @@
             RegressionDownstreamModel(rating),
             grouped_sessions(merge(table, (; wave=[1, 2, missing, 1, 1, 1]))),
         )
+    end
+
+    @testset "With impute_missing_data, every timestep has a row, and a missing measurement is sampled" begin
+        imputing = RegressionDownstreamModel(rating; impute_missing_data=true)
+        @test imputing.impute_missing_data
+        @test !RegressionDownstreamModel(rating).impute_missing_data
+        prepared = CognitiveModeling.prepare_downstream_model(imputing, sessions_info)
+        @test prepared.impute_missing_data
+        @test prepared.units.rating == (;
+            session_of_each_unit=[1, 1, 2, 2, 3, 4],
+            timestep_of_each_unit=[1, 2, 1, 2, 1, 1],
+        )
+        @test prepared.regressions.designs.rating.design_columns.wave ==
+            [1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
+
+        #The family has the value of every timestep, with the marker where it is missing, and those that it is conditioned on
+        prepared_family = prepared.regressions.parameters.rating.transformation
+        @test prepared_family.data_values isa CognitiveModeling.DataColumn
+        @test prepared_family.data_values[2] === ImputedMissingValue()
+        @test prepared_family.values_in_data == [0.9, 0.4, 0.6, 0.8, 0.7]
+        @test prepared_family.sessions_with_data == [1, 3, 4, 5, 6]
+        @test prepared_family.sessions_without_data == [2]
+
+        #The values that it samples are named after the session and the timestep of each
+        numbers = prepared_family.session_numbers
+        @test numbers isa CognitiveModeling.SessionAndTimestepNumbers
+        @test numbers.session_numbers == [1, 1, 2, 2, 3, 4]
+        @test numbers.timesteps == [1, 2, 1, 2, 1, 1]
+        @test_throws "Each value has the number of a session and of a timestep, but 2 sessions and 1 timesteps were given." CognitiveModeling.SessionAndTimestepNumbers(
+            [1, 2], [1]
+        )
+
+        #A measurement without a value for any timestep has every one sampled, and nothing to be conditioned on, whether
+        #its column can hold values or not
+        for ratings in (fill(missing, 6), Union{Missing,Float64}[missing for _ in 1:6])
+            without_values = CognitiveModeling.prepare_downstream_model(
+                imputing, grouped_sessions(merge(table, (; rating=ratings)))
+            )
+            family_without_values =
+                without_values.regressions.parameters.rating.transformation
+            @test family_without_values.values_in_data === nothing
+            @test family_without_values.sessions_with_data == Int[]
+            @test family_without_values.sessions_without_data == 1:6
+            @test without_values.units.rating.timestep_of_each_unit == [1, 2, 1, 2, 1, 1]
+        end
+
+        #When every timestep has the measurement, its values are a vector of them, as without the flag
+        with_every_value = CognitiveModeling.prepare_downstream_model(
+            imputing,
+            grouped_sessions(merge(table, (; rating=[0.9, 0.1, 0.4, 0.6, 0.8, 0.7]))),
+        )
+        @test with_every_value.regressions.parameters.rating.transformation.data_values isa
+            Vector{Float64}
+
+        #The sessions of another table have the numbers that they have in the model
+        other_sessions = grouped_sessions(
+            map(column -> column[[6, 3, 4]], merge(table, (; rating=fill(missing, 6))))
+        )
+        numbered = MultipleSessionsInfo(
+            other_sessions.sessions,
+            other_sessions.session_ids;
+            table=other_sessions.table,
+            session_rows=other_sessions.session_rows,
+            column_settings=other_sessions.column_settings,
+            session_numbers=CognitiveModeling.SessionNumbersOfModel(
+                [4, 2], sessions_info.session_ids
+            ),
+        )
+        of_other_table = CognitiveModeling.prepare_downstream_model(
+            imputing, numbered, prepared
+        )
+        numbers_of_other_table =
+            of_other_table.regressions.parameters.rating.transformation.session_numbers
+        @test numbers_of_other_table.session_numbers == [4, 2, 2]
+        @test numbers_of_other_table.timesteps == [1, 1, 2]
     end
 
     @testset "The columns that the sessions give are read for the rows of each regression" begin

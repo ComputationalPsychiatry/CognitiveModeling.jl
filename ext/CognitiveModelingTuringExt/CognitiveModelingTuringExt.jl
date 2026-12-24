@@ -42,6 +42,7 @@ using CognitiveModeling:
     session_number,
     OwnSessionNumbers,
     SessionNumbersOfModel,
+    SessionAndTimestepNumbers,
     has_environment,
     remake_session_without_environment,
     collect_parameters_in_session_order,
