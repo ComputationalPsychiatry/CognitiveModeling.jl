@@ -18,7 +18,7 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
 end
 
 """
-    independent_parameter_submodels(priors, n_sessions, session_numbers=OwnSessionNumbers())
+    independent_parameter_submodels(priors, n_sessions, session_numbers)
 
 Return a tuple with the submodel of each parameter in `priors`, in their order, with its
 variables under the parameter's name: [`turing_independent_parameter`](@ref) with the prior
@@ -27,11 +27,10 @@ than the model was made with, whose `session_numbers` are a
 [`CognitiveModeling.SessionNumbersOfModel`](@ref),
 [`turing_numbered_session_values`](@ref), which has the value of each session in a variable
 of its own under the number that the session has in the model. Used by
-[`IndependentParameters`](@ref), whose [`turing_independent_parameters`](@ref) runs them.
+`turing_parameters_model` of an `IndependentParameters`, whose
+[`turing_independent_parameters`](@ref) runs them.
 """
-function independent_parameter_submodels(
-    priors::NamedTuple, n_sessions, session_numbers=OwnSessionNumbers()
-)
+function independent_parameter_submodels(priors::NamedTuple, n_sessions, session_numbers)
     return map(
         (prior, name) -> submodel_under_name(
             independent_parameter_model(prior, n_sessions, session_numbers), name
@@ -58,7 +57,7 @@ function independent_parameter_model(
     return turing_numbered_session_values(fill(prior, n_sessions), session_numbers.numbers)
 end
 
-#The compiler follows a Turing.jl model which calls itself for the parameters after the first, so that the model which uses the parameters knows their types, only when two things hold, which every model of this kind in the extension keeps to. The submodels are made before the model runs and come in a tuple, of which the call to itself takes those after the first: a submodel made inside the model from the rest of a NamedTuple has a type that the compiler takes for one that could grow without end. And both statements have the same name on their left: the name is part of the type of the statement, and with two names the compiler stops following the model from the second parameter on
+#The compiler follows a Turing.jl model which calls itself for the parameters after the first, so that the model which uses the parameters knows their types, only when two things hold, which the models of this kind in the extension keep to, apart from those of the correlated varying effects and of a ModelSelection, which have a method written out for each number of what they go through. The submodels are made before the model runs and come in a tuple, of which the call to itself takes those after the first: a submodel made inside the model from the rest of a NamedTuple has a type that the compiler takes for one that could grow without end. And both statements have the same name on their left: the name is part of the type of the statement, and with two names the compiler stops following the model from the second parameter on
 """
     turing_independent_parameters(parameter_submodels, names)
 
@@ -67,7 +66,7 @@ Turing.jl model which samples one parameter at a time: it runs the first of
 [`independent_parameter_submodels`](@ref) makes them, and calls itself for those after it.
 It returns the parameters in a `NamedTuple`, each under its name in `names`, a tuple with
 the name of each parameter as a `Val`, as [`names_as_types`](@ref) gives them. Used by
-[`IndependentParameters`](@ref).
+`turing_parameters_model` of an `IndependentParameters`.
 """
 Turing.@model function turing_independent_parameters(
     parameter_submodels::Tuple, names::Tuple{Val{name},Vararg}
@@ -98,7 +97,7 @@ Turing.jl model which samples the values of one parameter for every session from
 `distribution`, a distribution over an array with the value of each session along its last
 dimension, as the variable `sessions`, so that under the parameter's prefix it is named like
 `learning_rate.sessions`, and returns the value of each session with
-[`values_of_sessions`](@ref). Used by [`independent_parameter_submodels`](@ref).
+[`values_of_sessions`](@ref). Used by [`independent_parameter_model`](@ref).
 """
 Turing.@model function turing_independent_parameter(distribution)
     sessions ~ distribution

@@ -196,11 +196,7 @@ have their designs and their correlated varying effects, and which has the sessi
 timestep of each row of each regression. The functions that run the model take it.
 """
 const PreparedRegressionDownstreamModel = RegressionDownstreamModel{
-    <:HierarchicalRegressionParameters{
-        <:NamedTuple,<:NamedTuple,<:Any,<:Any,<:Any,<:NamedTuple
-    },
-    <:Tuple{Vararg{Symbol}},
-    <:NamedTuple,
+    <:PreparedHierarchicalRegressionParameters,<:Tuple{Vararg{Symbol}},<:NamedTuple
 }
 
 """

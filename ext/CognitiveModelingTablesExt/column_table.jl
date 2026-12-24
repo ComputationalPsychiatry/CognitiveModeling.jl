@@ -1,3 +1,4 @@
+#A function of the extension's own and not a method of CognitiveModeling.column_table: a table that Tables.jl reads has no type to write a method for, so the package's function for any table fetches the extension and calls this
 """
     column_table(table)
 

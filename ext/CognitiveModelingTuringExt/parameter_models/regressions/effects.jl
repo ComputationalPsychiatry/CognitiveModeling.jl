@@ -1,15 +1,15 @@
 ### THE EFFECTS OF THE COEFFICIENTS AND OF THE VARYING EFFECTS ###
 
 """
-    add_up_effects(coefficients, design_columns, n_sessions)
+    add_up_non_varying_effects(coefficients, design_columns, n_units)
 
 Return the sum of the effects of the non-varying coefficients in `coefficients`, a
 `NamedTuple`: each coefficient times the design column of the same name in
-`design_columns`, as a vector with a value for each of `n_sessions` sessions. Used by
-[`turing_hierarchical_regression_parameter`](@ref).
+`design_columns`, as a vector with a value for each of the `n_units` units of the
+regression. Used by [`turing_hierarchical_regression_parameter`](@ref).
 """
-function add_up_effects(
-    coefficients::NamedTuple, design_columns::NamedTuple{names}, n_sessions
+function add_up_non_varying_effects(
+    coefficients::NamedTuple, design_columns::NamedTuple{names}, n_units
 ) where {names}
 
     #The coefficients in the order of the design columns
@@ -19,15 +19,15 @@ function add_up_effects(
         ordered_coefficients,
         values(design_columns),
     )
-    return foldl(.+, effects; init=zeros(n_sessions))
+    return foldl(.+, effects; init=zeros(n_units))
 end
 
 """
     varying_coefficients_submodels(designs, correlated)
 
-Return a tuple with the submodel of the varying effects of each grouping column in
-`designs`, the design of the varying effects of each grouping column under their name, in
-their order: [`turing_regression_varying_coefficients`](@ref) with the submodels that
+Return a tuple with the submodel of the varying effects of each name in `designs`, which
+has the design of the varying effects of each name, in their order:
+[`turing_regression_varying_coefficients`](@ref) with the submodels that
 [`deviations_submodels`](@ref) makes of their coefficients, with its variables under the
 name of the varying effects. Correlated varying effects get their rows of the correlated
 standard normal values in `correlated`. Used by
@@ -54,33 +54,33 @@ end
 
 #The submodels come in a tuple and both statements have the same name on their left, so that the compiler follows the model, as described above turing_independent_parameters
 """
-    turing_regression_varying_effects(coefficient_submodels, designs)
+    turing_regression_varying_effects(varying_effects_submodels, designs)
 
-Turing.jl model which goes through the varying effects of a regression one grouping column
-at a time: it runs the first of `coefficient_submodels`, a tuple with the submodel of the
-varying effects of each grouping column, as [`varying_coefficients_submodels`](@ref) makes
-them, which samples the deviations of their varying coefficients, adds up their effects
-with [`add_up_varying_effects`](@ref) and the first of `designs`, a tuple with the design of
-the varying effects of each grouping column, and calls itself for those after it. It returns
-the sum of the effects of all varying effects on every session, as a vector with a value for
-every session, or zero without varying effects. Used by
+Turing.jl model which goes through the varying effects of a regression one name at a time:
+it runs the first of `varying_effects_submodels`, a tuple with the submodel of the varying
+effects of each name, as [`varying_coefficients_submodels`](@ref) makes them, which samples
+the deviations of their varying coefficients, adds up their effects with
+[`add_up_varying_effects`](@ref) and the first of `designs`, a tuple with the design of the
+varying effects of each name, and calls itself for those after it. It returns the sum of
+the effects of all varying effects on every unit of the regression, as a vector with a
+value for every unit, or zero without varying effects. Used by
 [`turing_hierarchical_regression_parameter`](@ref).
 """
 Turing.@model function turing_regression_varying_effects(
-    coefficient_submodels::Tuple, designs::Tuple
+    varying_effects_submodels::Tuple, designs::Tuple
 )
 
-    #The deviations of the varying coefficients of the first grouping column, and their effects on every session
+    #The deviations of the varying coefficients of the first varying effects, and their effects on every unit
     design = first(designs)
-    returned_values ~ first(coefficient_submodels)
+    returned_values ~ first(varying_effects_submodels)
     effects = add_up_varying_effects(
         returned_values, design.design_columns, design.levels.level_of_each_unit
     )
 
-    #The effects of the grouping columns after the first, from this model again
+    #The effects of the varying effects after the first, from this model again
     returned_values ~ to_submodel(
         turing_regression_varying_effects(
-            Base.tail(coefficient_submodels), Base.tail(designs)
+            Base.tail(varying_effects_submodels), Base.tail(designs)
         ),
         false,
     )
@@ -88,7 +88,7 @@ Turing.@model function turing_regression_varying_effects(
 end
 
 Turing.@model function turing_regression_varying_effects(
-    coefficient_submodels::Tuple{}, designs::Tuple{}
+    varying_effects_submodels::Tuple{}, designs::Tuple{}
 )
     return 0.0
 end
@@ -112,8 +112,9 @@ end
 """
     add_up_varying_effects(deviations, design_columns, level_of_each_unit)
 
-Return the sum of the effects of the varying coefficients of one grouping column: for every
-unit of the regression, a session or a timestep, the deviation of the unit's level, in
+Return the sum of the effects of the varying coefficients of the varying effects of one
+name: for every unit of the regression, a session or a timestep, the deviation of the
+unit's level, in
 `level_of_each_unit`, times the unit's value in the coefficient's design column in
 `design_columns`, added up over the coefficients, as a vector with a value for every unit.
 `deviations` has the deviations of each coefficient, a vector with a value for each level,
@@ -134,9 +135,9 @@ end
 """
     deviations_submodels(coefficient_sd_priors, levels, centered, correlated_values)
 
-Return a tuple with the submodel of each varying coefficient of one grouping column, in the
-order of `coefficient_sd_priors`, the prior of the standard deviation of the deviations of
-each coefficient under its name: [`turing_regression_deviations`](@ref) with that prior,
+Return a tuple with the submodel of each varying coefficient of the varying effects of one
+name, in the order of `coefficient_sd_priors`, the prior of the standard deviation of the
+deviations of each coefficient under its name: [`turing_regression_deviations`](@ref) with that prior,
 with its variables under the name of the coefficient. `levels` has the number of levels and
 their groups, and `centered` says how the deviations are sampled. `correlated_values` has
 the correlated standard normal values of the coefficients, a row for each, in their order,
@@ -164,9 +165,9 @@ end
 """
     turing_regression_varying_coefficients(deviations_submodels)
 
-Turing.jl model which samples the deviations of the varying coefficients of one grouping
-column, one coefficient at a time: it runs the first of `deviations_submodels`, a tuple with
-the submodel of each coefficient, as [`deviations_submodels`](@ref) makes them, and calls
+Turing.jl model which samples the deviations of the varying coefficients of the varying
+effects of one name, one coefficient at a time: it runs the first of
+`deviations_submodels`, a tuple with the submodel of each coefficient, as [`deviations_submodels`](@ref) makes them, and calls
 itself for those after it. It returns the deviations of each coefficient, a vector with a
 value for each level, in a tuple in the order of the coefficients, which is empty without
 coefficients. Used by [`varying_coefficients_submodels`](@ref).
@@ -229,7 +230,7 @@ Turing.@model function turing_regression_deviations(
     #Sample the standard deviation, one value, or one for each group when the levels are grouped
     sd ~ standard_deviation_distribution(sd_prior)
 
-    #Correlated, the deviation of every level is its correlated standard normal value, which the standard deviation of its group scales
+    #Correlated, the deviation of every level is its correlated standard normal value, which the standard deviation of its group scales. The correlated values have the levels that the model doesn't have after its own, so the groups are those of every level
     if correlated_row !== nothing
         return standard_deviation_of_levels(sd, groups_of_every_level(levels)) .*
                correlated_row

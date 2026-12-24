@@ -191,7 +191,7 @@ end
               sum(logpdf.(Exponential(1), [1.0, 2.0, 0.5])) +
               sum(logpdf.(Normal(), [0.1, 0.2, -0.3, 1.0, 0.0, -1.0]))
         #A model that wasn't prepared is an error, which says how to prepare it
-        @test_throws "A HierarchicalGroupedParameters must be prepared for the sessions with prepare_parameters_model(parameters_model, sessions_info) before turing_parameters_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_parameters_model(
+        @test_throws "A HierarchicalGroupedParameters must be prepared for the sessions with CognitiveModeling.prepare_parameters_model(parameters_model, sessions_info) before turing_parameters_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_parameters_model(
             hierarchical, sessions_info
         )
     end
@@ -536,7 +536,7 @@ end
         @test parameters.inverse_temperature ≈ fill(exp(0.7), 3)
         @test logjoint(model, values) ≈ log_prior
         #A model that wasn't prepared is an error, which says how to prepare it
-        @test_throws "A HierarchicalRegressionParameters must be prepared for the sessions with prepare_parameters_model(parameters_model, sessions_info) before turing_parameters_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_parameters_model(
+        @test_throws "A HierarchicalRegressionParameters must be prepared for the sessions with CognitiveModeling.prepare_parameters_model(parameters_model, sessions_info) before turing_parameters_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_parameters_model(
             regression, sessions_info
         )
     end
@@ -1338,13 +1338,8 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
         )
 
         #The model of the correlated values calls nothing whose type the compiler doesn't know, so the regressions, which take the values, are called with their types known. A Turing.jl model which calls itself for what comes after the first doesn't give that
-        blocks = map(
-            extension.turing_correlation_block,
-            keys(prepared.correlations),
-            values(prepared.correlations),
-        )
         correlated_values = extension.turing_correlated_varying_effects(
-            NamedTuple{keys(prepared.correlations)}(blocks)
+            extension.correlation_blocks_with_distributions(prepared.correlations)
         )
         result = JET.report_opt(
             rand,
@@ -2168,7 +2163,7 @@ end
 
     @testset "A family whose values weren't read for the sessions is an error when its model is made" begin
         @test_throws ArgumentError(
-            "A DistributionFamily has the column measured as its data, whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
+            "A DistributionFamily has the column measured as its data, whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with CognitiveModeling.prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
         ) Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt).turing_regression_transformation(
             DistributionFamily(Normal; data=:measured), [0.0]
         )

@@ -22,7 +22,7 @@ end
 function CognitiveModeling.initialize_state(
     environment::CommonRLEnvironment, context::InitializationContext
 )
-    reset!(environment.rl_env)
+    CommonRLInterface.reset!(environment.rl_env)
     return (; rl_env=environment.rl_env)
 end
 
@@ -70,7 +70,15 @@ function CognitiveModeling.stopping_criterion(
     return terminated(state.rl_env)
 end
 
-#The observation when no action is taken, where there is no reward, and whether the episode has ended, as after an action
+"""
+    observation_without_action(rl_env, action)
+
+Return what the environment gives on a timestep without an action, where `action` is the
+marker that the model gave in the place of one: the observation that `rl_env` is at and
+whether the episode has ended, as after an action, and no reward, as
+[`reward_without_action`](@ref) marks it. Used by `timestep_model` of a
+`CommonRLEnvironment`.
+"""
 function observation_without_action(rl_env, action::AbstractNoValue)
     return (;
         observation=Deterministic(copied_observation(rl_env)),
@@ -79,12 +87,25 @@ function observation_without_action(rl_env, action::AbstractNoValue)
     )
 end
 
-#There can't be a reward before the first action, and there is none on a timestep where the model takes no action
+"""
+    reward_without_action(action)
+
+Return the marker of the reward on a timestep without an action, from `action`, the marker
+that the model gave in the place of one: `NoInitialValue()` before the first action, when
+there can't be a reward, and `NoValue()` on a timestep where the model takes no action.
+Used by [`observation_without_action`](@ref).
+"""
 reward_without_action(::NoInitialValue) = NoInitialValue()
 reward_without_action(::AbstractNoValue) = NoValue()
 
-#What observe gives, copied unless it is plain data, such as a number, since an environment can give an object of its
-#own, which it changes in place when it acts again
+#An environment can give an object of its own as its observation, which it changes in place when it acts again
+"""
+    copied_observation(rl_env)
+
+Return what `observe` gives for `rl_env`, copied unless it is plain data, such as a number.
+Used by `timestep_model` of a `CommonRLEnvironment` and
+[`observation_without_action`](@ref).
+"""
 function copied_observation(rl_env)
     observation = observe(rl_env)
     return isbits(observation) ? observation : deepcopy(observation)

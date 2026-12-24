@@ -6,10 +6,10 @@
 Turing.jl model which gives the value of a parameter for every session, in a vector, from
 `outcomes`, the outcome of its regression for each session, as `transformation`, the
 transformation of its [`Regression`](@ref), says. A function is applied to each
-outcome, without sampling anything. For a [`DistributionFamily`](@ref), it is
-[`turing_distribution_family`](@ref), which samples the values of the sessions, or, for a
-family with data, that model conditioned on the values of the sessions that have one, with
-[`conditioned_on_values`](@ref). A [`RegressionSubmodel`](@ref) gives them with the model
+outcome, without sampling anything. For a [`DistributionFamily`](@ref), it is the model
+that [`model_of_distribution_family`](@ref) chooses, which samples the values of the
+sessions, or, for a family with data, that model conditioned on the values of the sessions
+that have one, with [`conditioned_on_values`](@ref). A [`RegressionSubmodel`](@ref) gives them with the model
 that it makes of the outcomes, whose variables are named under `submodel`, like
 `learning_rate.submodel.sd`. The outcomes can be those of several regressions together,
 with the transformation of their [`CombinedRegressions`](@ref). Used by
@@ -29,19 +29,23 @@ function turing_regression_transformation(distribution_family::DistributionFamil
     )
 end
 
-#Which of the two models it is, is read from the type of the values in the data, which the compiler knows. A method of one model for families with such values would be the natural way to choose, but Julia ranks a method for DistributionFamily with some of its type parameters given below the method for every DistributionFamily, when the parameters before them are written as <:Any, and then calls the general one
+#Which of the models it is, is read from the fields of the family, whose types the compiler knows. A method of each model for families with such fields would be the natural way to choose, but Julia ranks a method for DistributionFamily with some of its type parameters given below the method for every DistributionFamily, when the parameters before them are written as <:Any, and then calls the general one
 """
     model_of_distribution_family(distribution_family, outcomes)
 
 Return the Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref), for
 `outcomes`, the outcome of the regression for each session:
+[`turing_distribution_family_without_values_in_data`](@ref) when its data has no value at
+all, as the measurement of a downstream model can,
 [`turing_distribution_family_with_missing_data`](@ref) when its data has no value for some
 sessions, whose values in the data are then a [`CognitiveModeling.DataColumn`](@ref),
-[`turing_distribution_family_without_values_in_data`](@ref) when its data has no value at
-all, as the measurement of a downstream model can, and [`turing_distribution_family`](@ref)
-otherwise. Used by [`turing_regression_transformation`](@ref).
+[`turing_distribution_family_of_other_sessions`](@ref) for a family without data whose
+sessions are those of another table than the model was made with, and
+[`turing_distribution_family`](@ref) otherwise. Used by
+[`turing_regression_transformation`](@ref).
 """
 function model_of_distribution_family(distribution_family::DistributionFamily, outcomes)
+
     #Data without a value at all has the values that were read for the sessions, and none of them to be conditioned on
     if distribution_family.data_values !== nothing &&
         distribution_family.values_in_data === nothing
@@ -49,6 +53,8 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
             distribution_family, outcomes
         )
     end
+
+    #Data without a value for some sessions has its values in a DataColumn
     if distribution_family.data_values isa DataColumn
         return turing_distribution_family_with_missing_data(distribution_family, outcomes)
     end
@@ -145,7 +151,7 @@ Turing.@model function turing_distribution_family_with_missing_data(
         distributions = family_distributions(distribution_family, outcomes, family)
     end
 
-    #The sessions that have a value in the data
+    #The sessions that have a value in the data, which a family with missing data has in a vector
     sessions_with_data = distribution_family.sessions_with_data::Vector{Int}
     sessions ~ arraydist(distributions[sessions_with_data])
     values_with_data = values_of_sessions(sessions)
@@ -294,50 +300,30 @@ end
     conditioned_on_values(model, distribution_family)
 
 Return `model`, the Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref),
-as [`turing_distribution_family`](@ref) makes it, conditioned on the values of the sessions
-that have one in the data, in the family's field `values_in_data`: its variable `sessions`
-has those values, as [`sessions_as_sampled`](@ref) arranges them, and isn't sampled. A
-family without data leaves the model as it is, and so does one whose data has no value at
-all. One with data whose values weren't read for the sessions is an error. Used by
+as [`model_of_distribution_family`](@ref) chooses it, conditioned on the values of the
+sessions that have one in the data, in the family's field `values_in_data`: its variable
+`sessions` has those values, as [`sessions_as_sampled`](@ref) arranges them, and isn't
+sampled. A family without data leaves the model as it is, and so does one whose data has no
+value at all. One with data whose values weren't read for the sessions is an error. Used by
 [`turing_regression_transformation`](@ref).
 """
-function conditioned_on_values(model, ::DistributionFamily{<:Any,<:Any,<:Any,Nothing})
-    return model
-end
-function conditioned_on_values(
-    model,
-    distribution_family::DistributionFamily{
-        <:Any,
-        <:Any,
-        <:Any,
-        <:Union{Symbol,AbstractVector},
-        <:Any,
-        <:AbstractVector,
-        <:AbstractVector,
-    },
-)
+function conditioned_on_values(model, distribution_family::DistributionFamily)
+
+    #A family without data leaves the model as it is
+    distribution_family.data === nothing && return model
+
+    #The values of the data are read for the sessions when the model is prepared
+    if distribution_family.data_values === nothing
+        throw(
+            ArgumentError(
+                "A DistributionFamily has $(describe_data(distribution_family.data)) as its data, whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with CognitiveModeling.prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
+            ),
+        )
+    end
+
+    #Data without a value at all leaves the model as it is too, with every value sampled
+    distribution_family.values_in_data === nothing && return model
     return model | (; sessions=sessions_as_sampled(distribution_family.values_in_data))
-end
-#Data without a value at all leaves the model as it is too, with every value sampled
-function conditioned_on_values(
-    model,
-    ::DistributionFamily{
-        <:Any,<:Any,<:Any,<:Union{Symbol,AbstractVector},<:Any,<:AbstractVector,Nothing
-    },
-)
-    return model
-end
-function conditioned_on_values(
-    model,
-    distribution_family::DistributionFamily{
-        <:Any,<:Any,<:Any,<:Union{Symbol,AbstractVector},<:Any,Nothing
-    },
-)
-    return throw(
-        ArgumentError(
-            "A DistributionFamily has $(describe_data(distribution_family.data)) as its data, whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
-        ),
-    )
 end
 
 """
@@ -376,7 +362,8 @@ Return the distribution of the value of every session, in a vector: what
 [`CognitiveModeling.build_family_distribution`](@ref) makes of `distribution_family`, a
 [`DistributionFamily`](@ref), each of `outcomes`, the outcome of the regression for a
 session, and `other_parameters`, the other parameters of the family's distribution, which is
-empty without any. Used by [`turing_regression_transformation`](@ref).
+empty without any. Used by the models of a family, such as
+[`turing_distribution_family`](@ref).
 """
 function family_distributions(distribution_family, outcomes, other_parameters)
     return map(

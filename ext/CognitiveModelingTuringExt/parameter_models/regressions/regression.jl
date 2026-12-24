@@ -6,10 +6,12 @@
 
 Turing.jl model which gives one parameter at a time: it runs the first of
 `parameter_submodels`, a tuple with the submodel of each parameter, as
-[`parameter_regression_submodels`](@ref) makes them, and calls itself for those after it. It
-returns the parameters in a `NamedTuple`, each as a vector with a value for every session,
-under its name in `names`, a tuple with the name of each parameter as a `Val`, as
-[`names_as_types`](@ref) gives them. Used by [`turing_regression_parameters_model`](@ref).
+[`parameter_regression_submodels`](@ref) makes them, or of each measurement of a downstream
+model, as [`measurement_regression_submodels`](@ref) makes them, and calls itself for those
+after it. It returns the parameters in a `NamedTuple`, each as a vector with a value for
+every session, under its name in `names`, a tuple with the name of each parameter as a
+`Val`, as [`names_as_types`](@ref) gives them. Used by
+[`turing_regressions_of_parameters`](@ref) and [`turing_regressions_of_measurements`](@ref).
 """
 Turing.@model function turing_hierarchical_regression_parameters(
     parameter_submodels::Tuple, names::Tuple{Val{name},Vararg}
@@ -37,35 +39,38 @@ end
 
 """
     turing_hierarchical_regression_parameter(parameter_regression, design, correlated,
-                                             n_sessions)
+                                             n_units)
 
 Turing.jl model which gives one parameter to every session, as `parameter_regression`, a
-[`Regression`](@ref), says. It samples the non-varying coefficients of the
-intercept, the predictors and the interactions as one variable `coef`, a `NamedTuple` with
-each under its name, so that under the parameter's prefix one is named like
-`learning_rate.coef.age`, and adds up their effects with [`add_up_effects`](@ref). It
-samples the deviations of the varying coefficients and adds up their effects with
+[`Regression`](@ref), says, or one measurement of a downstream model to every row of it:
+the units of the regression. It samples the non-varying coefficients of the intercept, the
+predictors and the interactions as one variable `coef`, a `NamedTuple` with each under its
+name, so that under the parameter's prefix one is named like `learning_rate.coef.age`, and
+adds up their effects with [`add_up_non_varying_effects`](@ref). It samples the deviations
+of the varying coefficients and adds up their effects with
 [`turing_regression_varying_effects`](@ref), with the correlated standard normal values in
-`correlated` for the correlated varying effects. The sum of the effects on every session is
+`correlated` for the correlated varying effects. The sum of the effects on every unit is
 the outcome of the regression, which [`turing_regression_transformation`](@ref) gives the
-values of the sessions from, and it returns those. `design` has the design columns and the
-levels of the regression, for each of `n_sessions` sessions. Used by
-[`parameter_regression_submodels`](@ref).
+values of the units from, and it returns those. `design` has the design columns and the
+levels of the regression, for each of `n_units` units. Used by
+[`submodel_of_parameter`](@ref).
 """
 Turing.@model function turing_hierarchical_regression_parameter(
-    parameter_regression, design, correlated, n_sessions
+    parameter_regression, design, correlated, n_units
 )
 
-    #Sample the non-varying coefficients, as one variable named coef, and add up their effects on every session, which are zero without coefficients
+    #Sample the non-varying coefficients, as one variable named coef, and add up their effects on every unit, which are zero without coefficients
     coefficient_priors = design.coefficient_priors
     if isempty(coefficient_priors)
-        non_varying_effects = zeros(n_sessions)
+        non_varying_effects = zeros(n_units)
     else
         coef ~ product_distribution(coefficient_priors)
-        non_varying_effects = add_up_effects(coef, design.design_columns, n_sessions)
+        non_varying_effects = add_up_non_varying_effects(
+            coef, design.design_columns, n_units
+        )
     end
 
-    #Sample the deviations of the varying coefficients of each grouping column, and add up their effects on every session
+    #Sample the deviations of the varying coefficients of the varying effects of each name, and add up their effects on every unit
     designs_of_varying_effects = design.varying_effects
     varying_effects ~ to_submodel(
         turing_regression_varying_effects(
@@ -75,7 +80,7 @@ Turing.@model function turing_hierarchical_regression_parameter(
         false,
     )
 
-    #The sum of the effects on every session is the outcome of the regression, which the transformation gives the values of the sessions from
+    #The sum of the effects on every unit is the outcome of the regression, which the transformation gives the values of the units from
     outcomes = non_varying_effects .+ varying_effects
     parameter_values ~ to_submodel(
         turing_regression_transformation(parameter_regression.transformation, outcomes),

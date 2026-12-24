@@ -263,6 +263,28 @@ function HierarchicalRegressionParameters(
     )
 end
 
+"""
+    PreparedHierarchicalRegressionParameters
+
+A [`HierarchicalRegressionParameters`](@ref) that was prepared for the sessions, which has
+the designs of its regressions and its correlated varying effects. The functions that run
+the model take it.
+"""
+const PreparedHierarchicalRegressionParameters = HierarchicalRegressionParameters{
+    <:NamedTuple,<:NamedTuple,<:Any,<:Any,<:Any,<:NamedTuple
+}
+
+"""
+    UnpreparedHierarchicalRegressionParameters
+
+A [`HierarchicalRegressionParameters`](@ref) as it is made, before it is prepared for the
+sessions, without the designs of its regressions. The functions that run the model refuse
+it.
+"""
+const UnpreparedHierarchicalRegressionParameters = HierarchicalRegressionParameters{
+    <:NamedTuple,Nothing
+}
+
 #It gives the parameters it has regressions for
 function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)

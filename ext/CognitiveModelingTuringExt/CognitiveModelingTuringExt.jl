@@ -63,6 +63,8 @@ using CognitiveModeling:
     store_output_distributions_for_conditioning,
     groups_of_every_level,
     fill_designs,
+    PreparedHierarchicalRegressionParameters,
+    UnpreparedHierarchicalRegressionParameters,
     PreparedRegressionDownstreamModel,
     UnpreparedRegressionDownstreamModel,
     select_row,

@@ -7,15 +7,13 @@ function CognitiveModeling.turing_downstream_model(
     parameters_model_output,
     saved_trajectories,
 )
+
+    #The regressions are kept in a HierarchicalRegressionParameters, which has them under parameters and their correlated varying effects under correlations
     kept_regressions = downstream_model.regressions
-    correlations = kept_regressions.correlations
-    correlation_blocks = NamedTuple{keys(correlations)}(
-        map(turing_correlation_block, keys(correlations), values(correlations))
-    )
     return turing_regressions_of_measurements(
         kept_regressions.parameters,
         fill_designs(downstream_model, parameters_model_output, saved_trajectories),
-        correlation_blocks,
+        correlation_blocks_with_distributions(kept_regressions.correlations),
         downstream_model.units,
     )
 end
@@ -34,21 +32,20 @@ function CognitiveModeling.turing_downstream_model(
     )
 end
 
+#The correlated varying effects are sampled first, since several regressions can share them
 """
     turing_regressions_of_measurements(regressions, designs, correlation_blocks, units)
 
 Turing.jl model of a [`RegressionDownstreamModel`](@ref): it samples the correlated varying
-effects first, with [`turing_correlated_varying_effects`](@ref), since several regressions
-can share them, and then runs one regression at a time from `regressions`, the
-[`Regression`](@ref) of each measurement, with
-[`turing_hierarchical_regression_parameters`](@ref), which the measurements of each
-regression are data of. It returns the values of each measurement under its name. `designs`
-has the design of each regression, with every column as a vector of values,
-`correlation_blocks` the correlated varying effects of each name, as
-[`turing_correlation_block`](@ref) makes them, and `units` the session and the timestep of
-each row of each regression, without the timesteps for a regression with a row for each
-session. Used by `turing_downstream_model` of a
-`RegressionDownstreamModel`.
+effects first, with [`turing_correlated_varying_effects`](@ref), and then runs one
+regression at a time from `regressions`, the [`Regression`](@ref) of each measurement, with
+[`turing_hierarchical_regression_parameters`](@ref). The measurements are the data of the
+distribution families of the regressions. It returns the values of each measurement under
+its name. `designs` has the design of each regression, with every column as a vector of
+values, `correlation_blocks` the correlated varying effects of each name, as
+[`correlation_blocks_with_distributions`](@ref) makes them, and `units` the session and the
+timestep of each row of each regression, without the timesteps for a regression with a row
+for each session. Used by `turing_downstream_model` of a `RegressionDownstreamModel`.
 """
 Turing.@model function turing_regressions_of_measurements(
     regressions::NamedTuple,
