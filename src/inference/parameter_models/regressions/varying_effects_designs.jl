@@ -1,8 +1,7 @@
 ## The design of varying effects: their levels, their groups and their correlations ##
 
 """
-    build_varying_effects_design(units, varying_effects, regression_name,
-                                 design_of_fit=nothing)
+    build_varying_effects_design(units, varying_effects, regression_name, design_of_fit)
 
 Return the design of `varying_effects`, a [`VaryingEffects`](@ref) of the regression named
 `regression_name`, for the units in `units`, as [`HierarchicalRegressionParameters`](@ref)
@@ -15,17 +14,17 @@ whether they are centered, and the levels of the units, from
 must differ between the units of some level, or it is an error.
 
 For the sessions of another table than the model was made with, `design_of_fit` is the
-design that the varying effects have for the sessions of that table, whose levels and
-groups, and the levels of whose predictors, are kept, with the levels that it doesn't have
-after them. The values of a coefficient needn't differ within a level then, since its
-deviations were estimated from the sessions of the fit. Used by
+design that the varying effects have in the model, for the sessions that it was made with,
+whose levels and groups, and the levels of whose predictors, are kept, with the levels that
+it doesn't have after them. The values of a coefficient needn't differ within a level then,
+since its deviations were estimated from the sessions of the fit. Used by
 [`build_regression_design`](@ref).
 """
 function build_varying_effects_design(
     units::RegressionUnits,
     varying_effects::VaryingEffects,
     regression_name::Symbol,
-    design_of_fit=nothing,
+    design_of_fit,
 )
     description = "the varying effects $(varying_effects.name) of $regression_name"
 
@@ -43,22 +42,25 @@ function build_varying_effects_design(
         varying_effects.terms,
         regression_name,
         description,
-        levels_of_fit(design_of_fit),
+        predictor_levels_from_design(design_of_fit),
     )
 
-    #A varying slope needs values that differ between the units of some level, when its deviations are estimated from these units
-    intercept_names = Tuple(
-        term.name for term in values(varying_effects.terms) if term isa Intercept
-    )
-    for (name, column) in pairs(coefficients.columns)
-        design_of_fit === nothing || break
-        name in intercept_names && continue
-
-        #What the sessions give when the model runs differs between the units of a level
-        column isa AbstractVector || continue
-        check_varies_within_levels(
-            units, column, levels.level_of_each_unit, name, description
+    #The deviations are estimated from these units only when the model is made with them, and not for the sessions of another table
+    if design_of_fit === nothing
+        intercept_names = Tuple(
+            term.name for term in values(varying_effects.terms) if term isa Intercept
         )
+
+        #A varying slope needs values that differ between the units of some level
+        for (name, column) in pairs(coefficients.columns)
+            name in intercept_names && continue
+
+            #What the sessions give when the model runs differs between the units of a level
+            column isa AbstractVector || continue
+            check_varies_within_levels(
+                units, column, levels.level_of_each_unit, name, description
+            )
+        end
     end
 
     #With groups, the standard deviation of each coefficient has its prior under the symbol name of each group
@@ -122,10 +124,9 @@ end
 Return the correlated [`VaryingEffects`](@ref) of `parameters_model`, a
 [`HierarchicalRegressionParameters`](@ref), whose regressions have the designs `designs`,
 each under its name, as [`flatten_regressions`](@ref) names them, as a `NamedTuple` with
-those of each name that are correlated under the name, as
-[`build_correlated_block`](@ref) gives them. `model_name` is what the errors call the model
-that has the regressions. Used by [`prepare_parameters_model`](@ref) and
-[`prepare_downstream_model`](@ref).
+those of each name that are correlated under the name, as [`build_correlated_block`](@ref)
+gives them. `model_name` is what the errors call the model that has the regressions. Used by
+[`prepare_regressions`](@ref) and [`prepare_regressions_of_measurements`](@ref).
 """
 function build_correlated_varying_effects(
     parameters_model::HierarchicalRegressionParameters,
@@ -307,7 +308,8 @@ Return `designs`, the designs of the regressions of a
 [`HierarchicalRegressionParameters`](@ref), with the rows of the coefficients of the
 correlated varying effects of each regression among those of their name in `correlations`,
 as [`build_correlated_varying_effects`](@ref) gives them, under `correlated_rows`, which is
-`nothing` for independent varying effects. Used by [`prepare_parameters_model`](@ref).
+`nothing` for independent varying effects. Used by [`prepare_regressions`](@ref) and
+[`prepare_regressions_of_measurements`](@ref).
 """
 function with_correlated_rows(designs::NamedTuple, correlations::NamedTuple)
     regression_names = keys(designs)
@@ -376,8 +378,7 @@ function check_varies_within_levels(
 end
 
 """
-    find_varying_effects_levels(units, varying_effects, regression_name,
-                                levels_of_fit=nothing)
+    find_varying_effects_levels(units, varying_effects, regression_name, levels_of_fit)
 
 Return the levels of `varying_effects`, a [`VaryingEffects`](@ref) of the regression named
 `regression_name`, as a `NamedTuple` with the level of every unit in `units`,
@@ -387,16 +388,16 @@ which is `nothing`. The levels are the values of a single column, or the combina
 the values of several, numbered in the order of their first unit.
 
 For the sessions of another table than the model was made with, `levels_of_fit` has the
-levels that the varying effects have for the sessions of that table, which are kept with
-their groups, and `new_levels` has the levels of the units that aren't among them, as
-[`find_levels_among_those_of_fit`](@ref) returns them. Used by
+levels that the varying effects have in the model, for the sessions that it was made with,
+which are kept with their groups, and `new_levels` has the levels of the units that aren't
+among them, as [`find_levels_among_those_of_fit`](@ref) returns them. Used by
 [`build_varying_effects_design`](@ref).
 """
 function find_varying_effects_levels(
     units::RegressionUnits,
     varying_effects::VaryingEffects,
     regression_name::Symbol,
-    levels_of_fit=nothing,
+    levels_of_fit,
 )
     reader = "$(units.model_name) has varying effects of $regression_name for each value of"
     description = "the varying effects $(varying_effects.name) of $regression_name"
@@ -407,21 +408,18 @@ function find_varying_effects_levels(
             units, varying_effects, levels_of_fit, reader, description
         )
     end
+
+    #The levels are found as groups of units are: by the values of their columns, numbered in the order of their first unit
     levels = group_units(units, varying_effects.columns, reader)
+    level_of_each_unit = levels.group_of_each_unit
+    n_levels = levels.n_groups
+    level_symbol_names = levels.group_symbol_names
+
+    #The group of every level, when the levels are grouped
     groups = find_groups_of_levels(
-        units,
-        varying_effects.group_by,
-        levels.group_of_each_unit,
-        levels.group_symbol_names,
-        description,
+        units, varying_effects.group_by, level_of_each_unit, level_symbol_names, description
     )
-    return (;
-        level_of_each_unit=levels.group_of_each_unit,
-        n_levels=levels.n_groups,
-        level_symbol_names=levels.group_symbol_names,
-        groups,
-        new_levels=nothing,
-    )
+    return (; level_of_each_unit, n_levels, level_symbol_names, groups, new_levels=nothing)
 end
 
 #A level that the model doesn't have, such as a new participant, has no deviations estimated for it. It is numbered after the levels of the model, and an inference backend samples its deviations as variables of their own, which a chain of the model has no values for: they are then drawn from the distribution of the deviations of the levels, with the standard deviation that each sample has, as for a new level
@@ -603,7 +601,7 @@ Give an info message which names the levels that the model doesn't have, for the
 effects with such levels in `designs`, the designs of the regressions of a
 [`HierarchicalRegressionParameters`](@ref) for the sessions of another table than the model
 was made with, once for the same levels of varying effects of one name. Used by
-[`prepare_regressions`](@ref).
+[`prepare_regressions`](@ref) and [`prepare_regressions_of_measurements`](@ref).
 """
 function inform_of_new_levels(designs::NamedTuple)
     named_before = Tuple{Symbol,Vector{Symbol}}[]
@@ -614,13 +612,7 @@ function inform_of_new_levels(designs::NamedTuple)
         push!(named_before, (name, new_levels.level_symbol_names))
 
         #The levels are named, since a misspelled value makes one
-        named = first(new_levels.level_symbol_names, 5)
-        n_others = new_levels.n_levels - length(named)
-        level_names = if n_others > 0
-            "$(join(named, ", ")) and $n_others others"
-        else
-            join(named, ", ", " and ")
-        end
+        level_names = describe_first_few(new_levels.level_symbol_names)
         @info "The table has $(new_levels.n_levels) level$(new_levels.n_levels == 1 ? "" : "s") of the varying effects $name that the model doesn't have: $level_names. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level."
     end
     return nothing

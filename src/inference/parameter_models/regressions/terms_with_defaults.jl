@@ -64,6 +64,8 @@ function merge_default_priors(
     model_default_priors::DefaultRegressionPriors,
     own_default_priors::DefaultRegressionPriors,
 )
+
+    #Some keeps a prior that neither gives as nothing, where something would throw
     own_or_model(field) = something(
         getfield(own_default_priors, field), Some(getfield(model_default_priors, field))
     )
@@ -108,7 +110,6 @@ in `default_priors`, a [`DefaultRegressionPriors`](@ref), when it has no prior, 
 that has none. Terms with a prior are returned as they are. Used by
 [`with_default_priors_and_settings`](@ref).
 """
-with_default_prior(term, ::DefaultRegressionPriors) = term
 function with_default_prior(
     term::Union{Intercept,ContinuousPredictor,CategoricalPredictor,Interaction},
     default_priors::DefaultRegressionPriors,
@@ -267,7 +268,7 @@ end
     with_prior(term, prior)
 
 Return `term` with `prior` as its prior, and its other settings as they are. Used by
-[`with_default_prior`](@ref).
+[`with_default_prior`](@ref) and the StatsModels.jl extension.
 """
 with_prior(term::Intercept, prior) = Intercept(prior; name=term.name)
 function with_prior(term::ContinuousPredictor, prior)
@@ -386,8 +387,8 @@ end
     describe_columns(columns)
 
 Return how `columns`, a tuple of names, is named in an error message: as `the column age`
-for one, and as `the columns (:diagnosis, :site)` for several. Used by the errors of
-[`build_contrast_columns`](@ref).
+for one, and as `the columns (:diagnosis, :site)` for several. Used by the errors and the
+warnings about the columns of a predictor, of varying effects and of groups.
 """
 describe_columns(columns::Tuple{Symbol}) = "the column $(only(columns))"
 describe_columns(columns::Tuple{Vararg{Symbol}}) = "the columns $columns"

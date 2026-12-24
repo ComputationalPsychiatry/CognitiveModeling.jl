@@ -57,6 +57,13 @@ function read_parameter_names(left_hand_side)
         ),
     )
 end
+
+"""
+    describe_left_hand_side(left_hand_side)
+
+Return the left-hand side of a formula as text, with the terms of a tuple joined by `+`,
+for the error of `read_parameter_names`. Used by `read_parameter_names`.
+"""
 describe_left_hand_side(left_hand_side) = string(left_hand_side)
 describe_left_hand_side(terms::Tuple) = join(terms, " + ")
 
@@ -245,6 +252,13 @@ function predictor_in_interaction(
 )
     return throw_not_in_interaction(part, description)
 end
+
+"""
+    throw_not_in_interaction(part, description)
+
+Throw the error for `part` of an interaction in the formula of `description` that is
+neither a column nor a function of a column. Used by `predictor_in_interaction`.
+"""
 function throw_not_in_interaction(part, description::String)
     return throw(
         ArgumentError(
@@ -466,6 +480,14 @@ end
 function read_varying_effects_columns(term, description::String)
     return throw_varying_effects_columns(term, description)
 end
+
+"""
+    throw_varying_effects_columns(term, description)
+
+Throw the error for `term`, what varying effects in the formula of `description` are over,
+when it is neither a column nor columns joined by `&`. Used by
+`read_varying_effects_columns`.
+"""
 function throw_varying_effects_columns(term, description::String)
     return throw(
         ArgumentError(

@@ -263,14 +263,12 @@ function (contrast::ContrastOfLevel)(values::AbstractVector)
                 ),
             )
         end
-        if isequal(value, contrast.level)
-            1.0
-        elseif contrast.reference_level !== nothing &&
-            isequal(value, contrast.reference_level)
-            contrast.value_of_reference_level
-        else
-            0.0
-        end
+        return contrast_value(
+            value,
+            contrast.level,
+            contrast.reference_level,
+            contrast.value_of_reference_level,
+        )
     end
 end
 
@@ -530,12 +528,12 @@ observations for an [`ObservationKind`](@ref) and its actions for an [`ActionKin
 each a vector with a `NamedTuple` for every timestep. Used by
 [`values_from_sessions`](@ref).
 """
-function trajectory_of_kind(::StateKind, trajectories::SessionTrajectories)
-    return trajectories.states
+function trajectory_of_kind(::StateKind, session_trajectories::SessionTrajectories)
+    return session_trajectories.states
 end
-function trajectory_of_kind(::ObservationKind, trajectories::SessionTrajectories)
-    return trajectories.observations
+function trajectory_of_kind(::ObservationKind, session_trajectories::SessionTrajectories)
+    return session_trajectories.observations
 end
-function trajectory_of_kind(::ActionKind, trajectories::SessionTrajectories)
-    return trajectories.actions
+function trajectory_of_kind(::ActionKind, session_trajectories::SessionTrajectories)
+    return session_trajectories.actions
 end

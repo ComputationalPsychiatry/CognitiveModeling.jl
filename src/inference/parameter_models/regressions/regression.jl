@@ -356,11 +356,11 @@ end
 """
     split_by_name(parameter_regression)
 
-Return the regressions that `parameter_regression`, a [`Regression`](@ref) with
-several names, stands for, in a `NamedTuple` with each under its name: the same regression
-with one name, and with its transformation, or the one under its name in a `NamedTuple` of
-transformations. Used by the constructors of [`CombinedRegressions`](@ref) and
-[`HierarchicalRegressionParameters`](@ref).
+Return the regressions that `parameter_regression`, a [`Regression`](@ref) with several
+names, stands for, in a `NamedTuple` with each under its name: the same regression with one
+name, and with its transformation, or the one under its name in a `NamedTuple` of
+transformations. Used by the constructor of [`CombinedRegressions`](@ref) and by
+[`collect_regressions_by_name`](@ref).
 """
 function split_by_name(parameter_regression::Regression)
     (; terms, transformation, default_priors, default_settings) = parameter_regression

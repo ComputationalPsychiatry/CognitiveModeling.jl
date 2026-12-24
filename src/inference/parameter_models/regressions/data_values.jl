@@ -1,14 +1,14 @@
-## The values that a distribution family is conditioned on ##
+## The values that a distribution family is conditioned on, and the numbers that its sampled values are named after ##
 
 """
     with_data_values(sessions_info, regression, parameter_name)
 
-Return `regression`, the [`Regression`](@ref) or the [`CombinedRegressions`](@ref)
-of the parameter `parameter_name`, with the values of the data of its
-[`DistributionFamily`](@ref) for the sessions in `sessions_info` kept in the family, as
+Return `regression`, the [`Regression`](@ref) or the [`CombinedRegressions`](@ref) of the
+parameter `parameter_name`, with the values of the data of its [`DistributionFamily`](@ref)
+for the sessions in `sessions_info` kept in the family, as
 [`transformation_with_data_values`](@ref) gives it, and the regressions of a combination in
-the same way. A regression without a family that has data is returned as it is. Used by
-[`prepare_parameters_model`](@ref).
+the same way. A regression without a `DistributionFamily` is returned as it is. Used by
+[`prepare_regressions`](@ref).
 """
 function with_data_values(
     sessions_info::MultipleSessionsInfo,
@@ -43,9 +43,10 @@ end
     transformation_with_data_values(sessions_info, transformation, parameter_name)
 
 Return `transformation`, the transformation of a regression of the parameter
-`parameter_name`, as it is, unless it is a [`DistributionFamily`](@ref) with data, which is
-returned with the values of the sessions in `sessions_info` in its field `data_values`, as
-[`read_data_values`](@ref) reads them. Used by [`with_data_values`](@ref).
+`parameter_name`, as it is, unless it is a [`DistributionFamily`](@ref): a family gets the
+session numbers of `sessions_info`, from [`with_session_numbers`](@ref), and one with data
+also the values of the sessions in its field `data_values`, as [`read_data_values`](@ref)
+reads them. Used by [`with_data_values`](@ref).
 """
 function transformation_with_data_values(::MultipleSessionsInfo, transformation, ::Symbol)
     return transformation

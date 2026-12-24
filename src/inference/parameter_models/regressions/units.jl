@@ -181,8 +181,9 @@ n_units(units::RegressionUnits) = length(units.session_of_each_unit)
     unit_names(units)
 
 Return what the units in `units`, the units of a regression, are called in the errors and
-the warnings of the functions that build its design, as a `NamedTuple` with the word for
-one of them, `one`, and for several, `several`.
+the warnings of the functions that build its design, as a `NamedTuple` with the word for one
+of them, `one`, and for several, `several`. Used by the functions that build a design and by
+a downstream model with regressions.
 """
 unit_names(::SessionsAsUnits) = (; one="session", several="sessions")
 unit_names(::TimestepsAsUnits) = (; one="timestep", several="timesteps")
@@ -273,17 +274,18 @@ function read_one_value_of_each_unit(
     end
 end
 
-#The levels of a categorical predictor, the levels of varying effects and their groups are known when a design is built, so they are read from the table, where a continuous predictor can be what the sessions give when the model runs
+#The levels of a categorical predictor, the levels of varying effects and their groups are known when a design is built, so they are read from the table, where a continuous predictor, or a categorical predictor of one column, can be what the sessions give when the model runs
 """
     check_is_column_of_table(units, column, reader)
 
 Throw an `ArgumentError` if `column`, a name that is read as a column of the table for the
 units in `units`, is something that the sessions give when the model runs, as
-[`column_from_sessions`](@ref) finds it, which only a continuous predictor can be, or, for
-units with the names of what the sessions give, isn't a column of the table either, or is a
-column that the sessions read an observation or an action from, from
-[`columns_of_session_data`](@ref). The error starts with `reader`, a description of what
-reads the column. Used by
+[`column_from_sessions`](@ref) finds it, which only a continuous predictor or a categorical
+predictor of one column can be, or, for units with the names of what the sessions give,
+isn't a column of the table either, or is a column that the sessions read an observation or
+an action from, from [`columns_of_session_data`](@ref). Units without the names of what the
+sessions give, as those of the regression of a parameter, pass. The error starts with
+`reader`, a description of what reads the column. Used by
 [`read_one_value_of_each_unit`](@ref).
 """
 function check_is_column_of_table(units::RegressionUnits, column::Symbol, reader::String)

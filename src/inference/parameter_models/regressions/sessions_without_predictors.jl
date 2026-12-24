@@ -85,13 +85,7 @@ function describe_sessions_without_predictors(
     sessions_info::MultipleSessionsInfo,
 )
     descriptions = map(sessions_of_columns) do (column, sessions)
-        named = map(repr, sessions_info.session_ids[first(sessions, 5)])
-        n_others = length(sessions) - length(named)
-        identifiers = if n_others > 0
-            "$(join(named, ", ")) and $n_others others"
-        else
-            join(named, ", ", " and ")
-        end
+        identifiers = describe_first_few(map(repr, sessions_info.session_ids[sessions]))
         return "$column in the session$(length(sessions) == 1 ? "" : "s") $identifiers"
     end
     return join(descriptions, "; ")
@@ -116,7 +110,7 @@ Throw an `ArgumentError` if a session of `sessions_info` has no value of a colum
 regressions of `parameters_model`, a [`HierarchicalRegressionParameters`](@ref), read, as
 [`sessions_without_predictors`](@ref) finds them. The error names the first such column, how
 many sessions have no value of it, and the first of them. Used by
-[`prepare_parameters_model`](@ref).
+[`prepare_regressions`](@ref).
 """
 function check_predictors_of_every_session(
     parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo

@@ -265,13 +265,7 @@ function with_numbers_of_model(
 
     #The sessions that the model doesn't have are named, since a misspelled data identifier makes one
     if !isempty(new_sessions)
-        named = map(repr, conditioned.session_ids[first(new_sessions, 5)])
-        n_others = length(new_sessions) - length(named)
-        identifiers = if n_others > 0
-            "$(join(named, ", ")) and $n_others others"
-        else
-            join(named, ", ", " and ")
-        end
+        identifiers = describe_first_few(map(repr, conditioned.session_ids[new_sessions]))
         @info "The table has $(length(new_sessions)) session$(length(new_sessions) == 1 ? "" : "s") that the model doesn't have: $identifiers. Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session."
     end
 

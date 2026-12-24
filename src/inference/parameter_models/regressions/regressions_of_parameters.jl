@@ -92,17 +92,17 @@ end
 """
     places_of_regressions(Val(parameter_name), regression)
 
-Return the place among the parameters of `regression`, the [`Regression`](@ref) of
-the parameter `parameter_name`, a tuple with the name of the parameter,
-`(Val(parameter_name),)`, or those of the regressions of a [`CombinedRegressions`](@ref),
-in a tuple or a `NamedTuple`, as it keeps them: with the name of the regression after that
-of the parameter, as in `(Val(:bias), Val(:mean))`, or with `regressions` and its index in
-an array or a `Tuple`, a tuple of numbers, as in
+Return the place among the parameters of `regression`, the [`Regression`](@ref) of the
+parameter `parameter_name`, a tuple with the name of the parameter,
+`(Val(parameter_name),)`, or those of the regressions of a [`CombinedRegressions`](@ref), in
+a tuple or a `NamedTuple`, as it keeps them: with the name of the regression after that of
+the parameter, as in `(Val(:bias), Val(:mean))`, or with `regressions` and its index in an
+array or a `Tuple`, a tuple of numbers, as in
 `(Val(:expected_rewards), Val(:regressions), (2,))` and
 `(Val(:transition_probabilities), Val(:regressions), (2, 1))`. The variables of a regression
 are named after its place, as [`name_of_place`](@ref) writes it. Used by
-[`flatten_regressions`](@ref), [`regroup_by_parameter`](@ref) and the models of the
-inference backends.
+[`flatten_regressions`](@ref), [`regroup_by_parameter`](@ref),
+[`flatten_by_regression`](@ref) and the models of the inference backends.
 """
 places_of_regressions(parameter_name::Val, ::Regression) = (parameter_name,)
 function places_of_regressions(
@@ -146,7 +146,8 @@ Return the name of the regression at `place`, as [`places_of_regressions`](@ref)
 which is the name that its variables are under, such as `:bias`, `Symbol("bias.mean")`,
 `Symbol("expected_rewards.regressions[2]")` or
 `Symbol("transition_probabilities.regressions[2, 1]")`. Used by
-[`flatten_regressions`](@ref) and [`regroup_by_parameter`](@ref).
+[`flatten_regressions`](@ref), [`regroup_by_parameter`](@ref) and
+[`flatten_by_regression`](@ref).
 """
 name_of_place(::Tuple{Val{name}}) where {name} = name
 function name_of_place(::Tuple{Val{name},Val{part}}) where {name,part}
@@ -168,8 +169,8 @@ its place among the parameters, as [`places_of_regressions`](@ref) gives it, und
 name in `places`. The defaults, the design and the correlations of the varying effects of a
 regression are the same for one that gives a parameter on its own as for one of several, so
 they are worked out in this form. Used by the constructor of
-[`HierarchicalRegressionParameters`](@ref), by [`prepare_parameters_model`](@ref) and by
-[`build_correlated_varying_effects`](@ref).
+[`HierarchicalRegressionParameters`](@ref), by [`prepare_regressions`](@ref), by
+[`columns_read_by_regressions`](@ref) and by [`build_correlated_varying_effects`](@ref).
 """
 function flatten_regressions(parameters::NamedTuple)
     regressions = Regression[]
@@ -199,7 +200,7 @@ Return `values_of_regressions`, a `NamedTuple` with something of every regressio
 design, by parameter again: that of the one regression of a parameter, and those of a
 [`CombinedRegressions`](@ref) in a tuple or a `NamedTuple`, as it keeps its regressions.
 Used by the constructor of [`HierarchicalRegressionParameters`](@ref) and by
-[`prepare_parameters_model`](@ref).
+[`prepare_regressions`](@ref).
 """
 function regroup_by_parameter(parameters::NamedTuple, values_of_regressions::NamedTuple)
     value_at(place) = getproperty(values_of_regressions, name_of_place(place))

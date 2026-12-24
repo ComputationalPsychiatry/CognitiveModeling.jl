@@ -381,12 +381,13 @@ function prepare_regressions(
     sessions_info::MultipleSessionsInfo,
     designs_of_fit::Union{Nothing,NamedTuple},
 )
+
     #A regression needs the value of every column that it reads in every session
     check_predictors_of_every_session(parameters_model, sessions_info)
 
+    #The design of every regression for the sessions, under the name of the regression. A regression of a parameter has a row of its design for each session
     (; regressions) = flatten_regressions(parameters_model.parameters)
     names = keys(regressions)
-    #A regression of a parameter has a row of its design for each session
     units = SessionsAsUnits(sessions_info, "HierarchicalRegressionParameters")
     designs = NamedTuple{names}(
         map(names, values(regressions)) do name, regression
@@ -398,18 +399,24 @@ function prepare_regressions(
             return build_regression_design(units, regression, name, design_of_fit)
         end,
     )
+
+    #For the sessions of another table, the levels that the model doesn't have are named
     designs_of_fit === nothing || inform_of_new_levels(designs)
+
+    #The varying effects that are correlated across the regressions, and the designs by parameter again, each with the rows of its coefficients among the correlated ones
     correlations = build_correlated_varying_effects(
         parameters_model, designs, units.model_name
     )
     designs_of_parameters = regroup_by_parameter(
         parameters_model.parameters, with_correlated_rows(designs, correlations)
     )
-    parameter_names = keys(parameters_model.parameters)
-    parameters = NamedTuple{parameter_names}(
+
+    #Each regression with the values that its distribution family is conditioned on
+    names_of_parameters = keys(parameters_model.parameters)
+    parameters = NamedTuple{names_of_parameters}(
         map(
             (name, regression) -> with_data_values(sessions_info, regression, name),
-            parameter_names,
+            names_of_parameters,
             values(parameters_model.parameters),
         ),
     )

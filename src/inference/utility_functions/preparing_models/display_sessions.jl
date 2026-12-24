@@ -55,3 +55,19 @@ function Base.show(io::IO, ::MIME"text/plain", sessions_info::MultipleSessionsIn
     print_data_names(io, "Actions", keys(first_session.actions))
     return nothing
 end
+
+## Naming sessions and levels in messages ##
+
+"""
+    describe_first_few(names)
+
+Return `names` as text for a message, with the first few of them written out and the number
+of the others, as in `S1, S2 and S3` or `S1, S2, S3, S4, S5 and 12 others`. Used by the
+messages that name the sessions or the levels that something holds for.
+"""
+function describe_first_few(names)
+    named = first(names, 5)
+    n_others = length(names) - length(named)
+    n_others > 0 && return "$(join(named, ", ")) and $n_others others"
+    return join(named, ", ", " and ")
+end

@@ -205,7 +205,7 @@ struct DistributionFamily{
         )
         sessions_with_data = setdiff(eachindex(data_values), sessions_without_data)
 
-        #When every session has a value, the values are a vector of them, and otherwise the values of the sessions that have one are kept beside all of them, or nothing when no session has one
+        #The values come from mark_missing_values, as a DataColumn when a marker can stand among them. When every session has a value, its plain vector of values is kept, and otherwise the values of the sessions that have one are kept beside all of them, or nothing when no session has one
         if isempty(sessions_without_data)
             kept_values = data_values isa DataColumn ? data_values.values : data_values
             values_in_data = kept_values
