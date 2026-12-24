@@ -452,6 +452,72 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test rewards.reward[2] === missing
     end
 
+    @testset "A session that imputes by default warns with how many values it imputes, and the flags leave the warning out" begin
+        make(actions; keywords...) = SessionInfo(
+            SessionCounter(),
+            [1.0, 0.0, 1.0],
+            actions;
+            who_starts=EnvironmentStarts(),
+            keywords...,
+        )
+        #The action that wasn't recorded is imputed, with a warning
+        one_action = (
+            :warn,
+            "1 action is missing in the session and is imputed: it is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute it without this warning, or false to leave it unscored.",
+        )
+        warned = @test_logs one_action make([true, missing, false])
+        @test isequal(warned.actions.choice, [true, ImputedMissingValue(), false])
+        #With true it is imputed without the warning, and with false it isn't imputed
+        silent = @test_logs make([true, missing, false]; impute_missing_actions=true)
+        @test isequal(silent.actions.choice, warned.actions.choice)
+        unimputed = @test_logs make([true, missing, false]; impute_missing_actions=false)
+        @test isequal(unimputed.actions.choice, [true, UnimputedMissingValue(), false])
+        #A value that is given as the marker is imputed like one that was replaced by it, so it is counted, and the flags are for it too
+        @test_logs one_action make([true, ImputedMissingValue(), false])
+        @test_logs make([true, ImputedMissingValue(), false]; impute_missing_actions=true)
+        given_as_marker = @test_logs make(
+            [true, ImputedMissingValue(), false]; impute_missing_actions=false
+        )
+        @test isequal(
+            given_as_marker.actions.choice, [true, UnimputedMissingValue(), false]
+        )
+        #Nothing warns for data without a missing value
+        @test_logs make([true, false, false])
+        #The same session with other SaveTrajectories is prepared again from data that has its markers, without the warning
+        saving = @test_logs SessionInfo(
+            silent; save_cognitive_trajectories=SaveTrajectories(; outputs=:choice)
+        )
+        @test isequal(saving.actions.choice, silent.actions.choice)
+        @test_logs MultipleSessionsInfo(
+            MultipleSessionsInfo([silent], ["S1"]);
+            save_cognitive_trajectories=SaveTrajectories(; outputs=:choice),
+        )
+        three_actions = (
+            :warn,
+            "3 actions are missing in the session and are imputed: each is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute them without this warning, or false to leave them unscored.",
+        )
+        @test_logs three_actions make(
+            [missing, ImputedMissingValue(), -1]; missing_action_values=(missing, -1)
+        )
+
+        #A missing observation is imputed by the environment, with a warning of its own
+        with_environment(; keywords...) = SessionInfo(
+            SessionCounter(),
+            [1.0, missing, 1.0],
+            [true, false, false];
+            who_starts=EnvironmentStarts(),
+            environment=GivesReward(),
+            keywords...,
+        )
+        one_observation = (
+            :warn,
+            "1 observation is missing in the session and is imputed: it is sampled as a latent variable by the environment model. Set impute_missing_observations = true to impute it without this warning, or false to give the models UnimputedMissingValue() in its place.",
+        )
+        @test_logs one_observation with_environment()
+        @test_logs with_environment(; impute_missing_observations=true)
+        @test_logs with_environment(; impute_missing_observations=false)
+    end
+
     @testset "Missing values that aren't imputed are passed on, and need no environment" begin
         session_info = SessionInfo(
             SessionCounter(),
@@ -1016,6 +1082,83 @@ const COUNTER_TABLE = (;
             missing_observation_values=(),
         )
         @test isequal(kept.sessions[1].observations.reward, [1.0, missing])
+    end
+
+    @testset "A table that imputes by default warns once, with how many values of how many sessions it imputes" begin
+        table = (;
+            id=["S1", "S1", "S2", "S2", "S3"],
+            outcome=[1.0, 0.0, 1.0, 1.0, 0.0],
+            choice=[true, missing, missing, missing, true],
+        )
+        make(table; keywords...) = MultipleSessionsInfo(
+            SessionCounter(),
+            table;
+            observation_columns=:outcome,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+            keywords...,
+        )
+        three_actions = (
+            :warn,
+            "3 actions are missing in 2 sessions and are imputed: each is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute them without this warning, or false to leave them unscored.",
+        )
+        warned = @test_logs three_actions make(table)
+        @test isequal(warned.sessions[2].actions.choice, fill(ImputedMissingValue(), 2))
+        #The settings keep what was done, so that another table is read in the same way, without the warning
+        @test warned.column_settings.impute_missing_actions === true
+        @test warned.column_settings.impute_missing_observations === true
+        other = merge(table, (; choice=[missing, missing, true, false, missing]))
+        conditioned = @test_logs condition_sessions(warned, other)
+        @test isequal(
+            conditioned.sessions[1].actions.choice, fill(ImputedMissingValue(), 2)
+        )
+
+        #With true they are imputed without the warning, and with false they aren't imputed
+        silent = @test_logs make(table; impute_missing_actions=true)
+        @test silent.column_settings.impute_missing_actions === true
+        unimputed = @test_logs make(table; impute_missing_actions=false)
+        @test unimputed.column_settings.impute_missing_actions === false
+        @test isequal(
+            unimputed.sessions[2].actions.choice, fill(UnimputedMissingValue(), 2)
+        )
+
+        #A value given as the marker is counted with the missing ones, here one of each in two sessions, and one value alone is said as one
+        two_actions = (
+            :warn,
+            "2 actions are missing in 2 sessions and are imputed: each is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute them without this warning, or false to leave them unscored.",
+        )
+        @test_logs two_actions make(
+            merge(table, (; choice=[true, missing, ImputedMissingValue(), false, true]))
+        )
+        one_action = (
+            :warn,
+            "1 action is missing in 1 session and is imputed: it is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute it without this warning, or false to leave it unscored.",
+        )
+        @test_logs one_action make(
+            merge(table, (; choice=[true, false, ImputedMissingValue(), false, true]))
+        )
+
+        #An action built from two columns is missing when one of them is, and is counted once
+        two_columns = (;
+            id=["S1", "S1", "S2"],
+            outcome=[1.0, 0.0, 1.0],
+            choicecol=[true, missing, missing],
+            rtcol=[0.5, 0.7, missing],
+        )
+        two_actions = (
+            :warn,
+            "2 actions are missing in 2 sessions and are imputed: each is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute them without this warning, or false to leave them unscored.",
+        )
+        @test_logs two_actions MultipleSessionsInfo(
+            SessionCounter(),
+            two_columns;
+            observation_columns=:outcome,
+            action_columns=(:choicecol, :rtcol) =>
+                ((c, rt) -> (c ? 1 : -1) * rt) => :choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+        )
     end
 
     @testset "The settings go to every session, and the sizes of the timesteps can come from a column" begin

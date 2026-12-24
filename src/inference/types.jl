@@ -136,7 +136,7 @@ julia> struct Counter <: AbstractCognitiveModel end
 
 julia> CognitiveModeling.attribute_names(::Counter) = ModelAttributes(; parameters = :probability, states = :n_timesteps, inputs = :reward, outputs = :choice);
 
-julia> session_info = SessionInfo(Counter(), [1.0, 0.0, 1.0], [true, missing, false]; who_starts = EnvironmentStarts());
+julia> session_info = SessionInfo(Counter(), [1.0, 0.0, 1.0], [true, missing, false]; who_starts = EnvironmentStarts(), impute_missing_actions = true);
 
 julia> column = session_info.actions.choice
 3-element CognitiveModeling.DataColumn{Bool, ImputedMissingValue}:
@@ -307,10 +307,12 @@ table.
   also be put in the data directly. The arrays in the values that are kept are narrowed to
   the types they hold, such as a `Vector{Float64}` for a `Vector{Union{Missing,Float64}}`
   without a missing element.
-- `impute_missing_observations::Bool=true` and `impute_missing_actions::Bool=true`: whether
-  the observations and the actions that are `ImputedMissingValue()` are imputed, as latent
-  variables. With `false`, nothing is sampled for them, and they are replaced by
-  [`UnimputedMissingValue`](@ref) here, which the models receive as it is.
+- `impute_missing_observations=nothing` and `impute_missing_actions=nothing`: whether the
+  observations and the actions that are `ImputedMissingValue()` are imputed, as latent
+  variables. By default they are, with a warning that says how many values are imputed,
+  since each is a variable that a fit samples, a discrete one for a choice. With `true` they
+  are imputed without the warning. With `false`, nothing is sampled for them, and they are
+  replaced by [`UnimputedMissingValue`](@ref) here, which the models receive as it is.
 - `previous_observation` and `previous_action`: what the first timestep receives as the
   observation and the action before it, in the cognitive model's names, with
   [`NoInitialValue`](@ref) for each name by default, as in `simulate_session`. The
@@ -357,7 +359,7 @@ julia> struct Counter <: AbstractCognitiveModel end
 
 julia> CognitiveModeling.attribute_names(::Counter) = ModelAttributes(; parameters = :probability, states = :n_timesteps, inputs = :reward, outputs = :choice);
 
-julia> session_info = SessionInfo(Counter(), (; reward = [1.0, 0.0, missing]), (; choice = [true, missing, false]); who_starts = EnvironmentStarts(), impute_missing_observations = false)
+julia> session_info = SessionInfo(Counter(), (; reward = [1.0, 0.0, missing]), (; choice = [true, missing, false]); who_starts = EnvironmentStarts(), impute_missing_observations = false, impute_missing_actions = true)
 SessionInfo
 Cognitive model: Counter
 Environment: none
@@ -452,7 +454,7 @@ function SessionInfo(
     return prepare_session(cognitive_model, observations, actions; keywords...)
 end
 
-#The same session with other SaveTrajectories, prepared again, since whether the environment runs can follow from them. Its data has its markers already, so nothing more is replaced in it
+#The same session with other SaveTrajectories, prepared again, since whether the environment runs can follow from them. Its data has its markers already, so nothing more is replaced in it, and the session said how it treats its missing values when it was made, so it is prepared without the warning for the values that it imputes
 function SessionInfo(
     session_info::SessionInfo;
     save_cognitive_trajectories::SaveTrajectories=session_info.save_cognitive_trajectories,
@@ -464,6 +466,8 @@ function SessionInfo(
         session_info.actions;
         missing_observation_values=(),
         missing_action_values=(),
+        impute_missing_observations=true,
+        impute_missing_actions=true,
         who_starts=session_info.who_starts,
         environment=session_info.environment,
         observation_map=session_info.observation_map,
@@ -501,8 +505,8 @@ function prepare_session(
     check_parameter_domains::Bool=true,
     missing_observation_values=(missing,),
     missing_action_values=(missing,),
-    impute_missing_observations::Bool=true,
-    impute_missing_actions::Bool=true,
+    impute_missing_observations::Union{Nothing,Bool}=nothing,
+    impute_missing_actions::Union{Nothing,Bool}=nothing,
     previous_observation=input_before_first_timestep(cognitive_model),
     previous_action=output_before_first_timestep(cognitive_model),
 )
@@ -515,12 +519,14 @@ function prepare_session(
     observations = named_data(observations, cognitive_model, ObservationKind())
     actions = named_data(actions, cognitive_model, ActionKind())
 
-    #Replace the values in the data which stand for a missing value by the marker for one, which is the marker for a missing value that isn't imputed when imputation isn't asked for
+    #Replace the values in the data which stand for a missing value by the marker for one, which is the marker for a missing value that isn't imputed when the session is told not to impute
     observations = mark_missing_values(
-        observations, as_tuple(missing_observation_values), impute_missing_observations
+        observations,
+        as_tuple(missing_observation_values),
+        impute_missing_observations !== false,
     )
     actions = mark_missing_values(
-        actions, as_tuple(missing_action_values), impute_missing_actions
+        actions, as_tuple(missing_action_values), impute_missing_actions !== false
     )
 
     #Check the data against the names in the cognitive model's attributes, and that the environment fits
@@ -529,6 +535,18 @@ function prepare_session(
     check_environment_fits(
         cognitive_model, environment, observations, observation_map, action_map
     )
+
+    #Imputing is the default, and every imputed value is a variable that a fit samples, so a session that wasn't told whether to impute says how many of its values it imputes
+    if impute_missing_observations === nothing
+        warn_of_imputed_values(
+            [sum(imputed_in_rows(observations); init=0)], ObservationKind(), "the session"
+        )
+    end
+    if impute_missing_actions === nothing
+        warn_of_imputed_values(
+            [sum(imputed_in_rows(actions); init=0)], ActionKind(), "the session"
+        )
+    end
 
     #Check that the SaveTrajectories select names in the models' attributes
     check_savetrajectories_selection_names(save_cognitive_trajectories, cognitive_model)
@@ -696,9 +714,10 @@ The same sessions with other `SaveTrajectories` for every one, see [`SessionInfo
 - `timestep_sizes=1`: how much time each timestep covers, as one size for all, or the name
   of a column with the size of each timestep.
 - `missing_observation_values=(missing,)`, `missing_action_values=(missing,)`,
-  `impute_missing_observations=true` and `impute_missing_actions=true`: the values in the
-  columns which stand for a missing observation or action, and whether those are imputed, as
-  for [`SessionInfo`](@ref). They are marked in the whole table before it is split, so that
+  `impute_missing_observations=nothing` and `impute_missing_actions=nothing`: the values in
+  the columns which stand for a missing observation or action, and whether those are
+  imputed, as for [`SessionInfo`](@ref), with one warning for the whole table when they are
+  imputed by default. They are marked in the whole table before it is split, so that
   the columns of every session have the same element types, and the values are checked
   against the domains of the model's inputs and outputs there, so that a value outside its
   domain is an `ArgumentError` that names its row of the table.
@@ -727,7 +746,7 @@ julia> CognitiveModeling.attribute_names(::Counter) = ModelAttributes(; paramete
 
 julia> table = (; id = ["S1", "S1", "S2", "S2", "S2"], outcome = [1.0, 0.0, 1.0, 1.0, 0.0], choice = [true, false, true, missing, false]);
 
-julia> sessions_info = MultipleSessionsInfo(Counter(), table; observation_columns = :outcome => :reward, action_columns = :choice, session_columns = :id, who_starts = EnvironmentStarts())
+julia> sessions_info = MultipleSessionsInfo(Counter(), table; observation_columns = :outcome => :reward, action_columns = :choice, session_columns = :id, who_starts = EnvironmentStarts(), impute_missing_actions = true)
 MultipleSessionsInfo
 Sessions: 2
 Cognitive model: Counter
@@ -751,7 +770,7 @@ julia> using DataFrames
 
 julia> data = DataFrame(id = ["S1", "S1", "S2", "S2"], reward = [1.0, 0.0, 1.0, 1.0], choice = [true, missing, false, true]);
 
-julia> sessions_info = MultipleSessionsInfo(Counter(), data; observation_columns = :reward, action_columns = :choice, session_columns = :id, who_starts = EnvironmentStarts());
+julia> sessions_info = MultipleSessionsInfo(Counter(), data; observation_columns = :reward, action_columns = :choice, session_columns = :id, who_starts = EnvironmentStarts(), impute_missing_actions = true);
 
 julia> sessions_info.sessions[1].actions
 (choice = Union{ImputedMissingValue, Bool}[true, ImputedMissingValue()],)
@@ -831,8 +850,8 @@ function MultipleSessionsInfo(
     timestep_sizes=1,
     missing_observation_values=(missing,),
     missing_action_values=(missing,),
-    impute_missing_observations::Bool=true,
-    impute_missing_actions::Bool=true,
+    impute_missing_observations::Union{Nothing,Bool}=nothing,
+    impute_missing_actions::Union{Nothing,Bool}=nothing,
     keywords...,
 )
 
@@ -866,10 +885,13 @@ function MultipleSessionsInfo(
         table,
         observation_column_map,
         as_tuple(missing_observation_values),
-        impute_missing_observations,
+        impute_missing_observations !== false,
     )
     action_columns_of_table = build_columns(
-        table, action_column_map, as_tuple(missing_action_values), impute_missing_actions
+        table,
+        action_column_map,
+        as_tuple(missing_action_values),
+        impute_missing_actions !== false,
     )
 
     #The values are checked against the domains of the model's inputs and outputs for the whole table, so that an error names the row of the table
@@ -877,7 +899,7 @@ function MultipleSessionsInfo(
         cognitive_model, observation_columns_of_table, action_columns_of_table, true
     )
 
-    #Each session is prepared from its rows of those columns, in which the missing values are marked already
+    #Each session is prepared from its rows of those columns, in which the missing values are marked already, so it is told what was done with them, and the table warns for all of them at once
     sessions = map(sessions_rows) do (_, rows)
         return prepare_session(
             cognitive_model,
@@ -886,12 +908,28 @@ function MultipleSessionsInfo(
             timestep_sizes=select_timestep_sizes(table, timestep_sizes, rows),
             missing_observation_values=(),
             missing_action_values=(),
+            impute_missing_observations=impute_missing_observations !== false,
+            impute_missing_actions=impute_missing_actions !== false,
             keywords...,
         )
     end
     session_ids = map(first, sessions_rows)
 
-    #The table is kept with the rows of each session, so that a parameter model can read the columns it needs, and the settings which read it, so that another table can be read in the same way
+    #Imputing is the default, and every imputed value is a variable that a fit samples, so a table that wasn't told whether to impute says how many values of how many sessions it imputes, once for the whole table
+    rows_of_sessions = map(last, sessions_rows)
+    if impute_missing_observations === nothing
+        warn_of_imputed_values(
+            imputed_in_sessions(observation_columns_of_table, rows_of_sessions),
+            ObservationKind(),
+        )
+    end
+    if impute_missing_actions === nothing
+        warn_of_imputed_values(
+            imputed_in_sessions(action_columns_of_table, rows_of_sessions), ActionKind()
+        )
+    end
+
+    #The table is kept with the rows of each session, so that a parameter model can read the columns it needs, and the settings which read it, so that another table can be read in the same way. Whether missing values are imputed is kept as what was done, so that another table is read in that way without the warning
     column_settings = (;
         observation_columns,
         action_columns,
@@ -899,11 +937,11 @@ function MultipleSessionsInfo(
         timestep_sizes,
         missing_observation_values,
         missing_action_values,
-        impute_missing_observations,
-        impute_missing_actions,
+        impute_missing_observations=impute_missing_observations !== false,
+        impute_missing_actions=impute_missing_actions !== false,
     )
     return MultipleSessionsInfo(
-        sessions, session_ids; table, session_rows=map(last, sessions_rows), column_settings
+        sessions, session_ids; table, session_rows=rows_of_sessions, column_settings
     )
 end
 

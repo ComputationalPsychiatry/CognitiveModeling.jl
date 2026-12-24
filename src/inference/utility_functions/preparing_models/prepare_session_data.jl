@@ -196,6 +196,106 @@ end
 
 mark_missing_values(x, missing_values::Tuple, impute::Bool) = x
 
+## The warning for values that are imputed by default ##
+
+#Imputing a missing value is the default, and adds a variable that a fit samples, a discrete one for a choice, which a sampler that uses gradients can't sample. So data that wasn't given with a choice of whether to impute says how many values it imputes, and the variables don't come as a surprise
+"""
+    imputed_in_rows(marked)
+
+Return, for each row of `marked`, the columns of the observations or of the actions with
+their missing values marked by [`mark_missing_values`](@ref), how many of its values are
+[`ImputedMissingValue`](@ref): the values that were replaced by the marker of a value to
+impute, and those that were given as the marker. Data that isn't a `NamedTuple` of vectors
+of one length has none, and is left for the checks of the data. Used by
+[`prepare_session`](@ref) and [`imputed_in_sessions`](@ref).
+"""
+function imputed_in_rows(marked::NamedTuple)
+    columns_fit =
+        !isempty(marked) &&
+        all(column -> column isa AbstractVector, values(marked)) &&
+        allequal(map(length, values(marked)))
+    columns_fit || return Int[]
+    n_imputed = zeros(Int, length(first(marked)))
+    for marked_column in values(marked), row in eachindex(n_imputed)
+        n_imputed[row] += marked_column[row] isa ImputedMissingValue
+    end
+    return n_imputed
+end
+imputed_in_rows(marked) = Int[]
+
+"""
+    imputed_in_sessions(marked_columns, rows_of_sessions)
+
+Return how many values of each session of a table are imputed, in a vector:
+`marked_columns` has the columns of the observations or of the actions of the whole table
+with their missing values marked, as [`build_columns`](@ref) builds them, and
+`rows_of_sessions` has the rows of each session. A value that is built from several columns
+of the table is counted once. Used by [`MultipleSessionsInfo`](@ref) when it splits a
+table.
+"""
+function imputed_in_sessions(marked_columns::NamedTuple, rows_of_sessions::AbstractVector)
+    n_in_rows = imputed_in_rows(marked_columns)
+    isempty(n_in_rows) && return zeros(Int, length(rows_of_sessions))
+    return map(rows -> sum(view(n_in_rows, rows); init=0), rows_of_sessions)
+end
+
+"""
+    warn_of_imputed_values(n_in_sessions, kind, place=nothing)
+
+Warn that missing values are imputed, when any is. `n_in_sessions` has the number of values
+of each session that are imputed, from [`imputed_in_sessions`](@ref), and `kind` is
+[`ObservationKind`](@ref) or [`ActionKind`](@ref). The warning says how many values of how
+many sessions are imputed, or of `place` when it is given, as in `"the session"`, that each
+is a latent variable, and the keyword argument that imputes them without the warning, or
+doesn't impute them. Used by [`prepare_session`](@ref) and by
+[`MultipleSessionsInfo`](@ref) when it splits a table, when they weren't told whether to
+impute.
+"""
+function warn_of_imputed_values(
+    n_in_sessions::AbstractVector{Int},
+    kind::Union{ObservationKind,ActionKind},
+    place::Union{Nothing,String}=nothing,
+)
+    n_values = sum(n_in_sessions; init=0)
+    n_values == 0 && return nothing
+    is_one = n_values == 1
+    n_sessions_with_values = count(>(0), n_in_sessions)
+    where_missing = if place === nothing
+        "$n_sessions_with_values session$(n_sessions_with_values == 1 ? "" : "s")"
+    else
+        place
+    end
+    wording = wording_of_imputed_values(kind, is_one)
+    @warn "$n_values $(wording.values) $(is_one ? "is" : "are") missing in $where_missing and $(is_one ? "is" : "are") imputed: $(is_one ? "it" : "each") is sampled as a latent variable$(wording.as_what). Set $(wording.keyword) = true to impute $(is_one ? "it" : "them") without this warning, or false to $(wording.otherwise)."
+    return nothing
+end
+
+"""
+    wording_of_imputed_values(kind, is_one)
+
+Return the words of the warning of [`warn_of_imputed_values`](@ref) that differ between the
+observations and the actions, for [`ObservationKind`](@ref) or [`ActionKind`](@ref) as
+`kind`, and for one value or several: what the values are called, what kind of latent
+variable each is, the keyword argument, and what happens without imputation, in a
+`NamedTuple`.
+"""
+function wording_of_imputed_values(::ActionKind, is_one::Bool)
+    return (;
+        values=is_one ? "action" : "actions",
+        as_what=", a discrete one for a choice",
+        keyword="impute_missing_actions",
+        otherwise="leave $(is_one ? "it" : "them") unscored",
+    )
+end
+function wording_of_imputed_values(::ObservationKind, is_one::Bool)
+    return (;
+        values=is_one ? "observation" : "observations",
+        as_what=" by the environment model",
+        keyword="impute_missing_observations",
+        otherwise="give the models UnimputedMissingValue() in $(is_one ? "its" : "their") place",
+    )
+end
+
 """
     check_data_fits(cognitive_model, observations, actions)
 

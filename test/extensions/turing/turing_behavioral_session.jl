@@ -560,7 +560,16 @@ function session_for_test(
     environment_parameters=nothing,
     keywords...,
 )
-    session_info = SessionInfo(model, observations, actions; who_starts, keywords...)
+    #The values that a test marks as missing are imputed on purpose, unless the test says otherwise
+    session_info = SessionInfo(
+        model,
+        observations,
+        actions;
+        who_starts,
+        impute_missing_observations=true,
+        impute_missing_actions=true,
+        keywords...,
+    )
     if environment_parameters === nothing
         return turing_behavioral_session(session_info, parameters)
     else
