@@ -69,7 +69,7 @@ end
         include("submodels.jl")
         include("model_selection.jl")
         include("parameter_models.jl")
-        include("get_sampled_variables.jl")
+        include("sampled_variables.jl")
         include("predict_session_trajectories.jl")
         include("decondition_sessions.jl")
         include("condition_sessions.jl")

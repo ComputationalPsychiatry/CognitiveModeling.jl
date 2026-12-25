@@ -91,7 +91,7 @@ page describes which models they take.
 Modules = [CognitiveModeling]
 Private = false
 Pages = [
-    "inference/workflow_and_postprocessing/get_sampled_variables.jl",
+    "inference/workflow_and_postprocessing/sampled_variables.jl",
     "inference/workflow_and_postprocessing/predict_session_trajectories.jl",
     "inference/workflow_and_postprocessing/model_selection_posterior.jl",
     "inference/workflow_and_postprocessing/conditioning_sessions.jl",

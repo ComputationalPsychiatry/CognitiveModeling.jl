@@ -12,7 +12,7 @@ Pages = ["workflow_and_postprocessing.md"]
 ```@autodocs
 Modules = [CognitiveModeling]
 Public = false
-Pages = ["inference/utility_functions/workflow_and_postprocessing/sessions_with_other_data.jl"]
+Pages = ["inference/utility_functions/workflow_and_postprocessing/conditioning_sessions.jl"]
 ```
 
 ## Sessions that save other trajectories
@@ -36,5 +36,5 @@ Pages = ["inference/utility_functions/workflow_and_postprocessing/sampled_variab
 ```@autodocs
 Modules = [CognitiveModeling]
 Public = false
-Pages = ["inference/utility_functions/workflow_and_postprocessing/selected_models.jl"]
+Pages = ["inference/utility_functions/workflow_and_postprocessing/model_selection_posterior.jl"]
 ```

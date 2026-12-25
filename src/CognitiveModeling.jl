@@ -95,12 +95,12 @@ include("inference/utility_functions/within_models/mask_fitted_timesteps.jl")
 include("inference/utility_functions/within_models/split_parameters_of_models.jl")
 include("inference/utility_functions/within_models/check_parameters_model_output.jl")
 include("inference/utility_functions/workflow_and_postprocessing/with_save_trajectories.jl")
-include(
-    "inference/utility_functions/workflow_and_postprocessing/sessions_with_other_data.jl"
-)
+include("inference/utility_functions/workflow_and_postprocessing/conditioning_sessions.jl")
 include("inference/utility_functions/workflow_and_postprocessing/sampled_variables.jl")
-include("inference/utility_functions/workflow_and_postprocessing/selected_models.jl")
-include("inference/workflow_and_postprocessing/get_sampled_variables.jl")
+include(
+    "inference/utility_functions/workflow_and_postprocessing/model_selection_posterior.jl"
+)
+include("inference/workflow_and_postprocessing/sampled_variables.jl")
 include("inference/workflow_and_postprocessing/predict_session_trajectories.jl")
 include("inference/workflow_and_postprocessing/model_selection_posterior.jl")
 include("inference/workflow_and_postprocessing/conditioning_sessions.jl")
