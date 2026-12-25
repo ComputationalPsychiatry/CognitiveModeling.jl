@@ -44,7 +44,7 @@ Base.length(product::ProductOfValuesOfAnyType) = length(product.distributions)
 function Distributions.logpdf(product::ProductOfValuesOfAnyType, values::AbstractVector)
     return sum(map(logpdf, product.distributions, values); init=0.0)
 end
-#DynamicPPL.jl scores an observed value with loglikelihood, whose method for a multivariate distribution takes a vector of vectors for several draws, and has none for values of other types, so it is the log density of the whole vector here
+#DynamicPPL.jl scores an observed value with loglikelihood, whose method for a multivariate distribution takes a vector of vectors for several samples, and has none for values of other types, so it is the log density of the whole vector here
 function Distributions.loglikelihood(
     product::ProductOfValuesOfAnyType, values::AbstractVector
 )

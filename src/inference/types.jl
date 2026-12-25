@@ -93,7 +93,7 @@ What a column of the data of a session has for one timestep, in a [`DataColumn`]
     VALUE_NOT_GIVEN
 end
 
-#A model whose statements depend on a status that is only known while it runs has variables that the compiler can't tell beforehand, and an evaluation that collects them, such as a draw from the prior, then looks up what to call. So the status that a session reads has in its type which values its column can hold that are sampled: a column that can hold none samples nothing, and one that can only hold values to impute has no variable for a simulated value, which the compiler then knows
+#A model whose statements depend on a status that is only known while it runs has variables that the compiler can't tell beforehand, and an evaluation that collects them, such as a sample from the prior, then looks up what to call. So the status that a session reads has in its type which values its column can hold that are sampled: a column that can hold none samples nothing, and one that can only hold values to impute has no variable for a simulated value, which the compiler then knows
 """
     RowValueStatus{L}(value_status)
 

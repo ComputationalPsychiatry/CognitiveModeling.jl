@@ -146,19 +146,19 @@
         fitted = session_model(
             TuringBackend(), session_info, (; learning_rate=0.3, inverse_temperature=2.0)
         )
-        fit_draws = sample(Xoshiro(8), fitted, Prior(), 2; progress=false)
+        fit_samples = sample(Xoshiro(8), fitted, Prior(), 2; progress=false)
         @test issetequal(
-            Turing.FlexiChains.parameters(fit_draws),
+            Turing.FlexiChains.parameters(fit_samples),
             [
                 @varname(timesteps[2].environment.payoff.imputed)
                 [@varname(timesteps[t].environment.cue.imputed) for t in 1:3]
             ],
         )
-        simulated_draws = sample(
+        simulated_samples = sample(
             Xoshiro(9), decondition_sessions(fitted), Prior(), 2; progress=false
         )
         @test issetequal(
-            Turing.FlexiChains.parameters(simulated_draws),
+            Turing.FlexiChains.parameters(simulated_samples),
             [
                 [
                     @varname(simulated_session.timesteps[t].environment.payoff.simulated)
@@ -184,7 +184,7 @@
         )
     end
 
-    @testset "Turing.jl's predict draws again what a model samples itself, at its start and within a timestep" begin
+    @testset "Turing.jl's predict samples again what a model samples itself, at its start and within a timestep" begin
         #SampledInitialState samples an offset of its start, and SamplingWithinTimestep a noise on every timestep
         for (model_name, variable_of_fit, variable_of_prediction) in (
             (

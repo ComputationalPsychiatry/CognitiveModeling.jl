@@ -36,8 +36,8 @@ perception_state = initialize_state(
 )
 ```
 Passing on the model's random number generator keeps a simulation reproducible when a
-submodel draws its initial state, which it otherwise draws from the default random number
-generator, and who starts tells the submodel who moves first on each timestep.
+submodel samples its initial state, which it otherwise samples from the default random
+number generator, and who starts tells the submodel who moves first on each timestep.
 """
 abstract type AbstractSubmodel end
 

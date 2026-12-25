@@ -370,7 +370,7 @@ end
         model = turing_session_of_combined_model(mixture, with_weights([0.7, 0.3]))
         @test logjoint(model, (;)) ≈ sum(log.(0.7 .* learner .+ 0.3 .* reactive))
 
-        #It samples nothing of its own, where a simulation draws the model of each timestep
+        #It samples nothing of its own, where a simulation samples the model of each timestep
         @test isempty(keys(rand(Xoshiro(1), model)))
 
         #With all the weight on one model, it is that model's
@@ -431,7 +431,7 @@ end
         @test logjoint(model, (;)) ≈ whole
         @test !(whole ≈ sum(log.(0.3 .* learner .+ 0.7 .* reactive)))
 
-        #It samples nothing of its own, where a simulation draws the model of the session
+        #It samples nothing of its own, where a simulation samples the model of the session
         @test isempty(keys(rand(Xoshiro(1), model)))
 
         #With all the probability on one model, it is that model's, also with probabilities that are integers
@@ -635,7 +635,7 @@ end
         end
         @test sum(log.(learner)) != sum(log.(reactive))
 
-        #A model with a probability of zero is never drawn, and has a log density of -Inf
+        #A model with a probability of zero is never sampled, and has a log density of -Inf
         certain = turing_session_of_combined_model(
             selection, merge((; selection_probabilities=[0, 1]), parameters_of_models)
         )
@@ -1026,7 +1026,7 @@ end
     end
 
     @testset "A selection per timestep that is a model of another selection per timestep is ruled out only when every one of its models is, so that the fit which samples the selected models of both, summed over every sequence of them, gives the log density of the fit which sums them out" begin
-        #The inner selection's second model has valid parameters only on a timestep with a reward, so it is ruled out from the second of the five timesteps on, and the inner selection then draws it on some timesteps where the outer one selects the other model
+        #The inner selection's second model has valid parameters only on a timestep with a reward, so it is ruled out from the second of the five timesteps on, and the inner selection then samples it on some timesteps where the outer one selects the other model
         nested(fitting) = ModelSelection(
             (;
                 inner=ModelSelection(
@@ -1470,7 +1470,7 @@ end
             )
         @test !(together ≈ each_on_its_own)
 
-        #It samples nothing of its own, where a simulation draws the model of each timestep
+        #It samples nothing of its own, where a simulation samples the model of each timestep
         @test isempty(keys(rand(Xoshiro(1), model)))
 
         #With all the weight on one model, it is that model's
@@ -1854,11 +1854,11 @@ end
         pointwise = pointwise_loglikelihoods(model, chain; factorize=true)
         whole = pointwise_loglikelihoods(model, chain)
         recorded(value) = value === missing ? nothing : value
-        for (session, id) in enumerate(unique(table.id)), draw in 1:3
+        for (session, id) in enumerate(unique(table.id)), iteration in 1:3
             name = @varname(sessions[session].session_info.actions_to_condition_on)
-            weights = returned(model, chain)[draw, 1].parameters_model_output.cognitive_parameters.selection_probabilities[session]
+            weights = returned(model, chain)[iteration, 1].parameters_model_output.cognitive_parameters.selection_probabilities[session]
             rows = findall(==(id), table.id)
-            each_value = pointwise[name][draw, 1]
+            each_value = pointwise[name][iteration, 1]
 
             #A value for each recorded choice, under the mixture of the choices, and for each recorded rating, given the choice of its timestep when that is recorded
             @test each_value.choice ≈ [
@@ -1878,7 +1878,8 @@ end
             ]
 
             #Together they are the log-likelihood of the session
-            @test sum(each_value.choice) + sum(each_value.rating) ≈ whole[name][draw, 1]
+            @test sum(each_value.choice) + sum(each_value.rating) ≈
+                whole[name][iteration, 1]
         end
     end
 
@@ -2136,13 +2137,13 @@ end
         @test logpdf(mixture, false) ≈
             log(0.7 * pdf(BernoulliLogit(0.2), false) + 0.3 * 0.1)
 
-        #A sample is from the distribution that a uniform number draws with the weights, as by hand with the same generator
+        #A sample is from the distribution that a uniform number chooses with the weights, as by hand with the same generator
         rng = Xoshiro(7)
         sampled = [rand(rng, mixture) for _ in 1:200]
         by_hand = Xoshiro(7)
         expected = map(1:200) do _
-            drawn = rand(by_hand) < 0.7 ? BernoulliLogit(0.2) : Bernoulli(0.9)
-            return rand(by_hand, drawn)
+            chosen_distribution = rand(by_hand) < 0.7 ? BernoulliLogit(0.2) : Bernoulli(0.9)
+            return rand(by_hand, chosen_distribution)
         end
         @test sampled == expected
 
@@ -2310,7 +2311,7 @@ end
         values = (; choice=true, rating=0.4, time=1.2)
         @test @inferred(logpdf(joint, values)) ≈ log(density(values))
 
-        #A sample has every output from the distributions of the model that a uniform number draws with the weights, as by hand with the same generator
+        #A sample has every output from the distributions of the model that a uniform number chooses with the weights, as by hand with the same generator
         rng = Xoshiro(7)
         sampled = [rand(rng, joint) for _ in 1:200]
         by_hand = Xoshiro(7)
@@ -2442,7 +2443,7 @@ end
             [log(of_timesteps[1]) - log(of_first_choice), log(of_timesteps[2])]
         @test sum(pointwise.choice) + sum(pointwise.rating) ≈ logpdf(product, values)
 
-        #A sample: a model for each timestep that was kept, drawn with the weights, and then the values of each output from the distributions of the models of its timesteps, as by hand with the same generator
+        #A sample: a model for each timestep that was kept, sampled with the weights, and then the values of each output from the distributions of the models of its timesteps, as by hand with the same generator
         by_hand = Xoshiro(7)
         models = [rand(by_hand) < 0.3 ? 1 : 2 for _ in 1:3]
         values_of_models = ((-0.5, 1.0), (-0.4, 0.9), (-0.2, 0.7))
@@ -2559,7 +2560,7 @@ end
         @test sum(pointwise[name][1, 1].choice) ≈ whole[name][1, 1]
     end
 
-    #The likelihood of the choices of each session of FULL_TABLE under each model, with the parameters of the models, and the probability of each model given them, when each session draws one model with the probabilities
+    #The likelihood of the choices of each session of FULL_TABLE under each model, with the parameters of the models, and the probability of each model given them, when each session samples one model with the probabilities
     table = (; FULL_TABLE..., choice=coalesce.(FULL_TABLE.choice, true))
     function log_likelihoods_of_sessions(parameters; table=table)
         return map(unique(table.id)) do id

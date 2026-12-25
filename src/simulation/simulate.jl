@@ -113,7 +113,7 @@ from one number at a time.
 @noinline function throw_samples_of_different_layouts(samples)
     return throw(
         ArgumentError(
-            "The models of a ModelSelection gave samples of the types $(join(map(sample -> string(typeof(sample)), samples), ", ", " and ")) for an output, on a timestep where the number of the selected model is traced by a compiler, as when Reactant.jl compiles a simulation that draws the model with a generator that it traces. The selection then samples the output of every model, and keeps the sample of the selected model one number at a time, so the samples of every model must have one layout: numbers, or NamedTuples, tuples and arrays of numbers of one size, and the same value where a model gives a marker such as NoValue().",
+            "The models of a ModelSelection gave samples of the types $(join(map(sample -> string(typeof(sample)), samples), ", ", " and ")) for an output, on a timestep where the number of the selected model is traced by a compiler, as when Reactant.jl compiles a simulation that samples the model with a generator that it traces. The selection then samples the output of every model, and keeps the sample of the selected model one number at a time, so the samples of every model must have one layout: numbers, or NamedTuples, tuples and arrays of numbers of one size, and the same value where a model gives a marker such as NoValue().",
         ),
     )
 end

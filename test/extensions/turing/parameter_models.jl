@@ -1296,14 +1296,14 @@ end
             @varname(parameters_model.varying_effects.participant.correlation),
             @varname(parameters_model.varying_effects.session.correlation),
         ]
-        draw = rand(Xoshiro(1), independent)
+        one_sample = rand(Xoshiro(1), independent)
         @test Set(keys(rand(Xoshiro(1), correlated))) ==
-            Set([keys(draw)..., correlation_names...])
+            Set([keys(one_sample)..., correlation_names...])
 
         #With both correlation matrices the identity, the log density is the independent model's, with the prior of each matrix
         identity_factor = cholesky_factor([1.0 0.0; 0.0 1.0])
         values = Dict{Turing.DynamicPPL.VarName,Any}(
-            name => draw[name] for name in keys(draw)
+            name => one_sample[name] for name in keys(one_sample)
         )
         with_identities = merge(
             values, Dict(name => identity_factor for name in correlation_names)
@@ -2014,7 +2014,7 @@ end
               sessions_by_hand(FULL_TABLE, fill(0.5, 3), [1.5, 2.0, 2.5])
         chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
         @test Set(Turing.FlexiChains.parameters(chain)) == Set(keys(given))
-        #Every draw gives each session its measured inverse temperature
+        #Every sample gives each session its measured inverse temperature
         parameters = sampled_session_parameters(model, chain)
         @test all(==(1.5), parameters[@varname(S1.inverse_temperature)])
         @test all(==(2.0), parameters[@varname(S2.inverse_temperature)])

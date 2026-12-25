@@ -209,7 +209,7 @@ end
 
 ## The levels for the sessions of another table ##
 
-#A level that the model doesn't have, such as a new participant, has no deviations estimated for it. It is numbered after the levels of the model, and an inference backend samples its deviations as variables of their own, which a chain of the model has no values for: they are then drawn from the distribution of the deviations of the levels, with the standard deviation that each sample has, as for a new level
+#A level that the model doesn't have, such as a new participant, has no deviations estimated for it. It is numbered after the levels of the model, and an inference backend samples its deviations as variables of their own, which a chain of the model has no values for: they are then sampled from the distribution of the deviations of the levels, with the standard deviation that each sample has, as for a new level
 """
     find_levels_among_those_of_previous_model(units, varying_effects,
                                               levels_of_previous_model, reader, description)
@@ -389,14 +389,14 @@ function find_groups_of_new_levels(
             )
         end
 
-        #The group is one of the model's, whose standard deviation the deviations of the level are drawn with
+        #The group is one of the model's, whose standard deviation the deviations of the level are sampled with
         group = findfirst(
             ==(only(groups_of_level)), groups_of_previous_model.group_symbol_names
         )
         if group === nothing
             throw(
                 ArgumentError(
-                    "$(units.model_name) groups $description by $group_by, and the table has $level_symbol_name, which the model doesn't have, in the group $(only(groups_of_level)), which isn't among the groups of the model: $(join(groups_of_previous_model.group_symbol_names, ", ")), those of the table that the model was made with. The deviations of a level that the model doesn't have are drawn with the standard deviation of its group, and the model has none for another group.",
+                    "$(units.model_name) groups $description by $group_by, and the table has $level_symbol_name, which the model doesn't have, in the group $(only(groups_of_level)), which isn't among the groups of the model: $(join(groups_of_previous_model.group_symbol_names, ", ")), those of the table that the model was made with. The deviations of a level that the model doesn't have are sampled with the standard deviation of its group, and the model has none for another group.",
                 ),
             )
         end
@@ -454,7 +454,7 @@ function inform_of_new_levels(designs::NamedTuple)
 
         #The levels are named, since a misspelled value makes one
         level_names = describe_first_few(new_levels.level_symbol_names)
-        @info "The table has $(new_levels.n_levels) level$(new_levels.n_levels == 1 ? "" : "s") of the varying effects $name that the model doesn't have: $level_names. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level."
+        @info "The table has $(new_levels.n_levels) level$(new_levels.n_levels == 1 ? "" : "s") of the varying effects $name that the model doesn't have: $level_names. Nothing was estimated for a level that the model doesn't have, so its deviations are sampled for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level."
     end
     return nothing
 end

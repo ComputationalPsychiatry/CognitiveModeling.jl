@@ -284,7 +284,7 @@ const OPTIONS_VALUES = Dict(
         )
     end
 
-    @testset "A fit with NUTS gives the trajectories of the vector states and actions of each session, which follow from each draw" begin
+    @testset "A fit with NUTS gives the trajectories of the vector states and actions of each session, which follow from each sample" begin
         model = full_model(
             TuringBackend(), options_sessions(), IndependentParameters(OPTIONS_PRIORS)
         )
@@ -311,13 +311,14 @@ const OPTIONS_VALUES = Dict(
             @varname(S3.parameters_valid),
         ]
         session_parameters = sampled_session_parameters(model, chain)
-        for draw in (1, 30)
-            #The expected payoffs of S2 follow from the payoffs of its three rows and the learning rates of the draw, from timestep 0 on
-            learning_rates = chain[@varname(parameters_model.learning_rates.sessions)][draw][
+        for iteration in (1, 30)
+            #The expected payoffs of S2 follow from the payoffs of its three rows and the learning rates of the iteration, from timestep 0 on
+            learning_rates = chain[@varname(parameters_model.learning_rates.sessions)][iteration][
                 :, 2
             ]
-            @test session_parameters[@varname(S2.learning_rates)][draw] == learning_rates
-            expected_payoffs = trajectories[@varname(S2.expected_payoffs)][draw]
+            @test session_parameters[@varname(S2.learning_rates)][iteration] ==
+                learning_rates
+            expected_payoffs = trajectories[@varname(S2.expected_payoffs)][iteration]
             @test expected_payoffs[1] == [0.5, 0.5, 0.5]
             by_hand = [0.5, 0.5, 0.5]
             for (timestep, row) in enumerate(3:5)
@@ -330,7 +331,7 @@ const OPTIONS_VALUES = Dict(
                 @test expected_payoffs[timestep + 1] ≈ by_hand
             end
             #The ratings are those in the data, a vector on each timestep
-            @test trajectories[@varname(S2.ratings)][draw][2:end] ==
+            @test trajectories[@varname(S2.ratings)][iteration][2:end] ==
                 [[0.4, 1.4, 0.3], [0.8, 0.9, 1.9], [0.9, 1.5, 0.9]]
         end
     end

@@ -11,7 +11,7 @@ every observation too when the session has an environment model that it can incl
 an inference backend's model of the copy simulates them instead of fitting to them. Given an
 inference backend's model of fitted sessions, return a copy of the model whose sessions are
 deconditioned, which is otherwise the same. An inference backend names the variables of such
-sessions apart from those of fitted ones, so that everything within them is drawn again.
+sessions apart from those of fitted ones, so that everything within them is sampled again.
 This can be used for predictive checks: evaluating the model of the copy with the samples of
 a fit to the sessions, or sampling it from its prior, simulates each session again, with the
 same number of timesteps at most, the same settings and the same environment, and
@@ -76,7 +76,7 @@ have `values` as data, and which is otherwise the same. Each action or observati
 [`SimulatedMissingValue`](@ref) or [`ImputedMissingValue`](@ref) in the data of the
 sessions, so that the model samples it as a variable, is the value that `values` has for
 that variable, if it has one. A value of any other variable, such as a parameter, is an
-error. This can be used for parameter recovery: a draw from the prior of the model that
+error. This can be used for parameter recovery: a sample from the prior of the model that
 [`decondition_sessions`](@ref) gives has parameters and data simulated with them, and the
 copy is fitted to that data as to data in a table.
 
@@ -105,11 +105,11 @@ that the sessions have there, as a
 them. A session of the table with the data identifier of one of the model's sessions has the
 names of that session's variables, so that what a fit sampled for it, such as its
 parameters, its imputed actions and the measurements that a downstream model sampled for it,
-is read from a chain of the model, and only a variable that the chain doesn't have is drawn.
-A session with a data identifier of its own has everything drawn for it. A session that the
-model doesn't have, such as a new participant, gets a number above those of the model, and
-an info message names it: no chain of the model has values for it, so
-[`predict_session_parameters`](@ref) and [`predict_session_trajectories`](@ref) draw what
+is read from a chain of the model, and only a variable that the chain doesn't have is
+sampled. A session with a data identifier of its own has everything sampled for it. A
+session that the model doesn't have, such as a new participant, gets a number above those of
+the model, and an info message names it: no chain of the model has values for it, so
+[`predict_session_parameters`](@ref) and [`predict_session_trajectories`](@ref) sample what
 was sampled for each session of the model from the model for it, with the values of each
 sample for everything else, which is a prediction for a new session. This needs a parameter
 model that names the variables of its sessions after their numbers, as those of the package
@@ -129,10 +129,10 @@ and its groups, stay those of the table that the model was made with, so that ev
 gets what was estimated for its levels and its group: the table can have fewer of them, also
 one only, in any order. A level of varying effects that the model doesn't have, such as a
 new participant, is a new level, which an info message names: no chain of the model has
-deviations for it, so they are drawn from the distribution of the deviations of the levels,
-with the standard deviations of each sample. A level of a categorical predictor that the
-model doesn't have is an error, since no coefficient was estimated for it, and so is a group
-that the model doesn't have.
+deviations for it, so they are sampled from the distribution of the deviations of the
+levels, with the standard deviations of each sample. A level of a categorical predictor that
+the model doesn't have is an error, since no coefficient was estimated for it, and so is a
+group that the model doesn't have.
 
 A table without a column of the actions is an error too, which says how the actions of such
 a table can be predicted: with the column added, and in every row a value that the sessions

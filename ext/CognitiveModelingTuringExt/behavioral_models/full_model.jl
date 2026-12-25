@@ -36,7 +36,7 @@ Turing.@model function CognitiveModeling.turing_full_model(
     #The sessions return the parameters they were given too, which are those above
     saved_trajectories = sessions_result.saved_trajectories
 
-    #A draw whose parameters turned invalid in a session, or whose stopping criterion ended a session while its data continues, has a log density of -Inf already, so the downstream model doesn't run on the trajectories that ended early. Its variables then don't exist for that draw, and a sampler takes the variables of the model from one draw from the prior, so sampling can fail to start when the downstream model has variables of its own, as the docstring describes
+    #A sample whose parameters turned invalid in a session, or whose stopping criterion ended a session while its data continues, has a log density of -Inf already, so the downstream model doesn't run on the trajectories that ended early. Its variables then don't exist for that sample, and a sampler takes the variables of the model from one sample from the prior, so sampling can fail to start when the downstream model has variables of its own, as the docstring describes
     if !parameters_valid_in_every_session(saved_trajectories)
         return (; parameters_model_output, saved_trajectories, downstream_values=nothing)
     end

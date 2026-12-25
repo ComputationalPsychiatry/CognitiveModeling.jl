@@ -1,7 +1,7 @@
 # # Predictive checks and parameter recovery
 #
 # A model that is fitted to the data of some sessions can also simulate that data. With
-# parameters drawn from their priors, the simulated data shows what the model expects before
+# parameters sampled from their priors, the simulated data shows what the model expects before
 # it is fitted, a prior predictive check, and with the parameters of a fit, how well the
 # fitted model describes the data, a posterior predictive check. Data simulated with known
 # parameters can also be fitted again, to see whether the fit finds the parameters that
@@ -134,7 +134,7 @@ model = full_model(
 decondition_sessions(sessions_info).sessions[1].actions.choice[1:3]
 
 # Given the full model, it returns a copy whose sessions are deconditioned. Turing.jl's
-# `sample` with `Prior()` then simulates a data set for each draw of the parameters from
+# `sample` with `Prior()` then simulates a data set for each sample of the parameters from
 # their priors. The chain has the parameters and the simulated choices, as variables named
 # such as `simulated_sessions[1].timesteps[3].choice.simulated`, since the deconditioned
 # sessions are named apart from the fitted ones, `sessions[1]` and the others:
@@ -214,7 +214,7 @@ posterior_trajectories = predict_session_trajectories(
 
 # ## Parameter recovery
 #
-# A draw from the prior of the deconditioned model has parameters, and choices simulated
+# A sample from the prior of the deconditioned model has parameters, and choices simulated
 # with them. `DynamicPPL.subset` keeps the variables within the sessions, the simulated
 # choices, and leaves out the parameters, which the fit is to find:
 
@@ -329,11 +329,11 @@ comparison = compare((;
 # PosteriorStats.jl no longer computes it. From the same array, by hand:
 
 function waic_estimate(log_likelihood)
-    draws = reshape(log_likelihood, :, size(log_likelihood, 3))
+    samples = reshape(log_likelihood, :, size(log_likelihood, 3))
     log_pointwise_predictive_density = sum(
-        logsumexp(draws[:, i]) - log(size(draws, 1)) for i in axes(draws, 2)
+        logsumexp(samples[:, i]) - log(size(samples, 1)) for i in axes(samples, 2)
     )
-    effective_number_of_parameters = sum(var(draws[:, i]) for i in axes(draws, 2))
+    effective_number_of_parameters = sum(var(samples[:, i]) for i in axes(samples, 2))
     return (;
         elpd=log_pointwise_predictive_density - effective_number_of_parameters,
         effective_number_of_parameters,
@@ -429,7 +429,7 @@ log_bayes_factor = log_evidences.rescorla_wagner - log_evidences.fixed_preferenc
 #   whose observations it conditioned on too, each evaluation took about 10 times as long,
 #   and each gradient about 1.5 to 20 times.
 # - Simulating: `sample` with `Prior()` on the deconditioned model took about 50 times as
-#   long per draw as [`predict_session_trajectories`](@ref), and its chain has a variable
+#   long per sample as [`predict_session_trajectories`](@ref), and its chain has a variable
 #   for every simulated choice. `predict` took about one and a half times as long as
 #   [`predict_session_trajectories`](@ref). [`simulate_session`](@ref) took about a
 #   hundredth of that, with the parameters given for each session instead of read from a

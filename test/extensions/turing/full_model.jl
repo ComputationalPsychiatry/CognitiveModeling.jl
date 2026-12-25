@@ -593,8 +593,8 @@ end
                 sessions_info, IndependentParameters(FULL_PRIORS)
             ),
         )
-        draw = rand(Xoshiro(1), model)
-        @test logjoint(by_hand, draw) == logjoint(model, draw)
+        one_sample = rand(Xoshiro(1), model)
+        @test logjoint(by_hand, one_sample) == logjoint(model, one_sample)
         #A parameter model that reads a column while the full model runs is told where to read it
         reading = full_model(TuringBackend(), sessions_info, ReadsColumnWhileRunning())
         @test_throws "The sessions of a full model come without their table while the model runs, so they have no column reward. A parameter model or a downstream model reads the columns it needs once, when the full model is prepared, in a method of CognitiveModeling.prepare_parameters_model or CognitiveModeling.prepare_downstream_model, and keeps their values." rand(
@@ -1144,7 +1144,7 @@ end
         )
         @test isfinite(logjoint(model, accepted)) &&
             returned(model, accepted).downstream_values == 0.8
-        #A sampler starts when most first draws are rejected
+        #A sampler starts when most first samples are rejected
         without_downstream = saving_full_model(
             sessions_info, IndependentParameters((; learning_rate=Uniform(0, 2)))
         )
@@ -1190,7 +1190,7 @@ end
         )
     end
 
-    @testset "Sampling and finding a mode start when the first draw ends no session early, and can't start when it ends one early and a variable comes after" begin
+    @testset "Sampling and finding a mode start when the first sample ends no session early, and can't start when it ends one early and a variable comes after" begin
         #With a learning rate above about 0.5, S2 turns invalid on its second timestep, so the downstream model doesn't run
         table = (; FULL_TABLE..., choice=[0.2, 0.4, 0.6, 0.8, 1.0, 0.2, 0.4, 0.6, 0.8])
         sessions_info = sessions_for_test(
@@ -1209,7 +1209,7 @@ end
         @test size(sample(Xoshiro(1), never, NUTS(), 10; progress=false), 1) == 10
         @test isfinite(maximum_a_posteriori(never).lp) &&
             isfinite(maximum_likelihood(never).lp)
-        #Priors under which the first draw, which Turing.jl takes the variables from, turns S2 invalid: the downstream
+        #Priors under which the first sample, which Turing.jl takes the variables from, turns S2 invalid: the downstream
         #model's variable doesn't exist for it, so none of them starts, also from parameters that are valid
         concentrated = with_downstream(truncated(Normal(1.5, 0.01), 0, 2))
         start = InitFromParams((;

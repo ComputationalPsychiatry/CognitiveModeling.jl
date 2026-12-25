@@ -107,7 +107,7 @@ struct UncertainStart <: AbstractCognitiveModel end
 
 CognitiveModeling.is_stochastic_at_initialization(model::UncertainStart) = true
 
-#Where the expected reward starts, drawn around the parameter for it in a simulation
+#Where the expected reward starts, sampled around the parameter for it in a simulation
 function CognitiveModeling.initialize_state(
         model::UncertainStart,
         context::InitializationContext,

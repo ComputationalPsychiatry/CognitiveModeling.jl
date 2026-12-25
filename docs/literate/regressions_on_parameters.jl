@@ -131,7 +131,7 @@ sessions_info = MultipleSessionsInfo(
 #
 # The `~` of a formula doesn't mean that the learning rate is sampled around its outcome, as
 # the data are around the predictions of a regression of data. The learning rate of a session
-# is the logistic of its outcome itself, as if drawn from a distribution with all of its mass
+# is the logistic of its outcome itself, as if sampled from a distribution with all of its mass
 # there, a Dirac delta. So the learning rates differ beyond the age and the treatment only by
 # the varying intercepts of the participants, who have one session each here, as the
 # residuals of a regression of data do. A [`DistributionFamily`](@ref), below, is the other

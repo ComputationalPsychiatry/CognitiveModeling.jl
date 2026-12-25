@@ -896,7 +896,7 @@ out, on a timestep: the mixture of `distributions_of_models`, a tuple with the d
 that each of its models gave for the output, with `log_weights`, a tuple with the logarithm
 of the weight of each model. The weights sum to 1. Its log density at a value is the
 logarithm of the weighted sum of the densities of the models' distributions, and a sample is
-drawn from one of them, chosen with the weights. The distributions are kept in a tuple, so
+sampled from one of them, chosen with the weights. The distributions are kept in a tuple, so
 that models which give distributions of different types are mixed without losing their
 types. It is a distribution of the form of the models' distributions, such as one of
 numbers, with their kind of values, as [`variate_form_of`](@ref) and
@@ -1235,7 +1235,7 @@ function Base.rand(rng::AbstractRNG, mixture::MixtureOfOutputs)
     return apply_to_selected(
         distribution -> rand(rng, distribution),
         mixture.distributions_of_models,
-        draw_model_index_from_log_weights(rng, mixture.log_weights),
+        sample_model_index_from_log_weights(rng, mixture.log_weights),
     )
 end
 
@@ -1404,16 +1404,16 @@ function log_weights_given_values(log_weights_before::Tuple, log_weights::Tuple)
 end
 
 """
-    draw_model_index_from_log_weights(rng, log_weights)
+    sample_model_index_from_log_weights(rng, log_weights)
 
-Return the number of a model drawn with `rng`, each with the weight whose logarithm is at
-its place in the tuple `log_weights`, as [`draw_model_index`](@ref) draws it from the
+Return the number of a model sampled with `rng`, each with the weight whose logarithm is at
+its place in the tuple `log_weights`, as [`sample_model_index`](@ref) samples it from the
 weights. Used to sample a [`MixtureOfOutputs`](@ref) and a
 [`ProductOfJointlyMixedOutputs`](@ref).
 """
-function draw_model_index_from_log_weights(rng::AbstractRNG, log_weights::Tuple)
+function sample_model_index_from_log_weights(rng::AbstractRNG, log_weights::Tuple)
     log_total = logsumexp(log_weights)
-    return draw_model_index(
+    return sample_model_index(
         rng, map(log_weight -> exp(log_weight - log_total), log_weights)
     )
 end

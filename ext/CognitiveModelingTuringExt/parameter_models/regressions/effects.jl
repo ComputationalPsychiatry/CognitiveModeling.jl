@@ -245,7 +245,7 @@ Turing.@model function turing_regression_deviations(
             return deviation
         end
 
-        #A chain of the model has no values for the levels that the model doesn't have, so their deviations are variables of their own, which are drawn from this distribution with the standard deviation of each sample
+        #A chain of the model has no values for the levels that the model doesn't have, so their deviations are variables of their own, which are sampled from this distribution with the standard deviation of each sample
         deviation_of_new_levels ~ deviation_distribution(
             standard_deviation_of_levels(sd, new_levels.groups), new_levels.n_levels
         )

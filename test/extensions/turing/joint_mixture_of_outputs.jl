@@ -13,12 +13,12 @@ them: `distributions_of_models` is a `NamedTuple` with, for each of the outputs,
 with the distribution that each model gave for it, and `log_weights` a tuple with the
 logarithm of the weight of each model. Every value is from the same model: the density of
 the values is the sum over the models of the weight of the model times the densities of the
-values under its distributions, and a sample draws one model with the weights, and every
-value from its distributions. [`marginal_distribution`](@ref) gives the distribution of
-some of its outputs, and [`conditional_distribution`](@ref) that of one of them given the
-values of others. A fitted session doesn't make one: it scores the outputs of its timesteps
-together in a [`ProductOfJointlyMixedOutputs`](@ref), and imputes those that are missing in
-[`turing_impute_missing_values`](@ref), with the same sums.
+values under its distributions, and a sample has one model, sampled with the weights, and
+every value from the distributions of that model. [`marginal_distribution`](@ref) gives the
+distribution of some of its outputs, and [`conditional_distribution`](@ref) that of one of
+them given the values of others. A fitted session doesn't make one: it scores the outputs of
+its timesteps together in a [`ProductOfJointlyMixedOutputs`](@ref), and imputes those that
+are missing in [`turing_impute_missing_values`](@ref), with the same sums.
 """
 struct JointMixtureOfOutputs{names,Tlog_weights<:Tuple,Tdistributions<:NamedTuple{names}} <:
        Turing.Distributions.Distribution{
@@ -56,9 +56,9 @@ function Turing.Distributions.logpdf(
     )
 end
 
-#A sample of every output from the distributions of one model, drawn with the weights
+#A sample of every output from the distributions of one model, sampled with the weights
 function Base.rand(rng::Random.AbstractRNG, joint::JointMixtureOfOutputs)
-    index = TURING_EXTENSION.draw_model_index_from_log_weights(rng, joint.log_weights)
+    index = TURING_EXTENSION.sample_model_index_from_log_weights(rng, joint.log_weights)
     return map(
         distributions_of_models -> TURING_EXTENSION.apply_to_selected(
             distribution -> rand(rng, distribution), distributions_of_models, index

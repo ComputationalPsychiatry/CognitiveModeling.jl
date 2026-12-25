@@ -207,7 +207,7 @@ names_of_sampled_ratings = filter(
 # of the model for a table in which the rating is missing on every timestep, so the copy
 # samples every rating. [`predict_downstream_values`](@ref) runs the copy for every sample
 # of the chain, with the values of the sample for everything that the chain has and the
-# rest drawn from the model, and returns what the downstream model returned: the values of
+# rest sampled from the model, and returns what the downstream model returned: the values of
 # each measurement under its name, here a rating for each of the 480 timesteps, in the
 # order of the sessions and of their timesteps.
 
@@ -215,7 +215,7 @@ without_ratings = merge(table, (; rating=fill(missing, length(table.rating))))
 model_without_ratings = condition_sessions(model, without_ratings)
 predictions = predict_downstream_values(Xoshiro(2), model_without_ratings, chain)
 
-# Each sample has a rating of every timestep, drawn around the regression with the
+# Each sample has a rating of every timestep, sampled around the regression with the
 # coefficients and the expected rewards of that sample. Their mean over the samples is
 # what the fit expects of each rating, which follows the ratings in the data:
 
@@ -227,7 +227,7 @@ correlation_with_data = cor(
 
 # The table can be any other table of sessions, as on the page
 # [Predicting for other data](predicting_for_other_data.md): the sessions of the fit under
-# other conditions, or participants that the model doesn't have, whose parameters are drawn
+# other conditions, or participants that the model doesn't have, whose parameters are sampled
 # too.
 
 # ## Other predictors

@@ -40,15 +40,15 @@ function reactant_generator(case)
     return Reactant.ReactantRNG(Reactant.to_rarray(case.traced_generator_seed))
 end
 
-# The uniform number in the middle of the probability of a model of a selection, which draws that model
-function uniform_number_drawing(model, probabilities)
+# The uniform number in the middle of the probability of a model of a selection, which samples that model
+function uniform_number_sampling(model, probabilities)
     probability_before = sum(probabilities[1:(model - 1)]; init=0)
     return Float64(probability_before + probabilities[model] / 2)
 end
 
-# Checks that a case whose selection draws its model, compiled with a generator of Reactant, gives the number that the
-# simulation in Julia gives when it draws the same models, and that its compiled gradient is that of finite differences
-# of the simulation in Julia. The models drawn are read from the selected models in the states that the compiled
+# Checks that a case whose selection samples its model, compiled with a generator of Reactant, gives the number that the
+# simulation in Julia gives when it samples the same models, and that its compiled gradient is that of finite differences
+# of the simulation in Julia. The models sampled are read from the selected models in the states that the compiled
 # simulation saved: a selection per timestep has none before its first timestep, and one per session has the model it
 # drew once in every state
 function test_compiled_with_generator(case)
@@ -59,11 +59,11 @@ function test_compiled_with_generator(case)
     selected_models(x, rng) =
         Tuple(state.selected_model for state in simulate(x, rng).states)
 
-    #The simulation in Julia draws the models that the compiled one drew
+    #The simulation in Julia samples the models that the compiled one drew
     compiled_models = @jit selected_models(x_reactant, reactant_generator(case))
-    drawn = [Int(model) for model in compiled_models if !(model isa NoInitialValue)]
+    sampled = [Int(model) for model in compiled_models if !(model isa NoInitialValue)]
     numbers = [
-        uniform_number_drawing(model, case.selection_probabilities) for model in drawn
+        uniform_number_sampling(model, case.selection_probabilities) for model in sampled
     ]
     in_julia(x) = total(x, GivenUniformNumbers(numbers))
 
@@ -95,8 +95,8 @@ end
         test_compiled(x -> sum_of_reals(run(x)), case.x)
     end
 
-    #The cases whose selections draw their model, with a generator of Reactant, so that the number of the selected model
-    #is traced, and the selection keeps what the drawn model gave without branching
+    #The cases whose selections sample their model, with a generator of Reactant, so that the number of the selected model
+    #is traced, and the selection keeps what the sampled model gave without branching
     @testset "$(case.name), with a generator of Reactant" for case in filter(
         case -> haskey(case, :simulate_with_generator), cases
     )

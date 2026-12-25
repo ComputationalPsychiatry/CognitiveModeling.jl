@@ -12,7 +12,7 @@ end
 @testset "Each sample has the expected values of a participant from before the first trial on" begin
     for participant in participants
         @test all(
-            draw -> length(draw) == 6,
+            one_sample -> length(one_sample) == 6,
             vec(session_trajectories[@varname($participant.expected_value)]),
         )
     end

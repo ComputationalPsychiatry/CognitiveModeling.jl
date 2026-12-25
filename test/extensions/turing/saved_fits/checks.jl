@@ -13,7 +13,7 @@ const RESULTS_OF_A_READ_FIT = (;
     predictions="the predictions with the same seed are the saved ones",
 )
 const CHECK_TURING_TAKES_WHAT_WAS_READ = "Turing.jl's returned and predict take the model and the chain that were read"
-const CHECK_SAMPLING_FROM_LAST_DRAW = "sampling starts again from the last draw of the chain"
+const CHECK_SAMPLING_FROM_LAST_SAMPLE = "sampling starts again from the last sample of the chain"
 const CHECKS_OF_A_READ_FIT = (
     CHECK_EVERYTHING_IS_READ,
     (
@@ -21,7 +21,7 @@ const CHECKS_OF_A_READ_FIT = (
         result in RESULTS_OF_A_READ_FIT
     )...,
     CHECK_TURING_TAKES_WHAT_WAS_READ,
-    CHECK_SAMPLING_FROM_LAST_DRAW,
+    CHECK_SAMPLING_FROM_LAST_SAMPLE,
 )
 
 #From the sampler state that the chain keeps, sampling goes on as it would have in the process that saved it. JLD2.jl

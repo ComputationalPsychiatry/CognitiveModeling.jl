@@ -20,7 +20,7 @@ Base.:|(first::TracedBoolStandIn, second::Bool) = TracedBoolStandIn(first.value 
 Base.:|(first::Bool, second::TracedBoolStandIn) = TracedBoolStandIn(first | second.value)
 
 #A stand-in for the traced number of the model that a ModelSelection selects, as when Reactant.jl compiles a simulation
-#that draws it: a number that isn't a real number, so nothing checks it, and which compared with a number gives a
+#that samples it: a number that isn't a real number, so nothing checks it, and which compared with a number gives a
 #TracedBoolStandIn, so that a selection keeps what the selected model gave with ifelse
 struct TracedIndexStandIn <: Number
     value::Int

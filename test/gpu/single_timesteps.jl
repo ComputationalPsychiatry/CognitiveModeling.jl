@@ -93,7 +93,7 @@ function single_timesteps_in_julia(arguments, n_sessions)
     ]
 end
 
-#A generator that gives one number from 0 to 1, drawn beforehand, for a timestep that draws once
+#A generator that gives one number from 0 to 1, sampled beforehand, for a timestep that samples once
 struct GivenUniformNumber <: AbstractRNG
     number::Float64
 end
@@ -104,7 +104,7 @@ function Random.rand(
 end
 
 #The first timestep of the baseline model on a reward, and a later timestep from what the one before returned, each
-#with the number it draws its choice with. Functions of positional arguments, to broadcast over sessions
+#with the number it samples its choice with. Functions of positional arguments, to broadcast over sessions
 function first_timestep(model, parameters, reward, uniform_number)
     return simulate_timestep(
         model,

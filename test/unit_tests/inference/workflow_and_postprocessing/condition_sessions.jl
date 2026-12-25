@@ -168,7 +168,7 @@ end
         #A session that they don't have gets a number above theirs, with an info message that names it
         info = (
             :info,
-            "The table has 1 session that the model doesn't have: \"S9\". Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session.",
+            "The table has 1 session that the model doesn't have: \"S9\". Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is sampled from the model for it, with the values of each sample for everything else, as for a new session.",
         )
         with_new = @test_logs info condition_sessions(
             sessions_info,

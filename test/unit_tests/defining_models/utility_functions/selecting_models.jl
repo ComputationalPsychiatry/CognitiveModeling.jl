@@ -106,7 +106,7 @@ end
             TracedIndexStandIn(2)
     end
 
-    @testset "A selection has a probability for each model, and draws a model with them" begin
+    @testset "A selection has a probability for each model, and samples a model with them" begin
         @test CognitiveModeling.check_probability_for_each_model([0.5, 0.5], Val(2)) ==
             [0.5, 0.5]
         @test_throws "The parameter selection_probabilities of a ModelSelection has 2 probabilities, but it has a probability for each of its 3 models, in their order." CognitiveModeling.check_probability_for_each_model(
@@ -115,26 +115,28 @@ end
         #The first model whose cumulative probability passes a uniform number, as by hand with the same generator
         probabilities = [0.2, 0.5, 0.3]
         rng = Xoshiro(5)
-        drawn = [CognitiveModeling.draw_model_index(rng, probabilities) for _ in 1:300]
+        sampled = [CognitiveModeling.sample_model_index(rng, probabilities) for _ in 1:300]
         by_hand = Xoshiro(5)
         expected = map(1:300) do _
             threshold = rand(by_hand)
             return threshold < 0.2 ? 1 : (threshold < 0.7 ? 2 : 3)
         end
-        @test drawn == expected
-        @test Set(drawn) == Set(1:3)
-        #A model without probability is never drawn, and the probabilities can be integers or in a tuple
-        @test all(_ -> CognitiveModeling.draw_model_index(rng, [0.0, 1.0]) == 2, 1:50)
-        @test all(_ -> CognitiveModeling.draw_model_index(rng, [0, 1]) == 2, 1:50)
-        @test all(_ -> CognitiveModeling.draw_model_index(rng, (1.0, 0.0)) == 1, 1:50)
-        @test @inferred(CognitiveModeling.draw_model_index(rng, probabilities)) isa Int
-        #A uniform number at a cumulative probability draws the model after it, and rational probabilities are compared
-        #with it exactly, so that the Float64 0.7, just below seven tenths, draws the first of [7 // 10, 3 // 10]
+        @test sampled == expected
+        @test Set(sampled) == Set(1:3)
+        #A model without probability is never sampled, and the probabilities can be integers or in a tuple
+        @test all(_ -> CognitiveModeling.sample_model_index(rng, [0.0, 1.0]) == 2, 1:50)
+        @test all(_ -> CognitiveModeling.sample_model_index(rng, [0, 1]) == 2, 1:50)
+        @test all(_ -> CognitiveModeling.sample_model_index(rng, (1.0, 0.0)) == 1, 1:50)
+        @test @inferred(CognitiveModeling.sample_model_index(rng, probabilities)) isa Int
+        #A uniform number at a cumulative probability samples the model after it, and rational probabilities are compared
+        #with it exactly, so that the Float64 0.7, just below seven tenths, samples the first of [7 // 10, 3 // 10]
         given = GivenUniformNumbers([0.0, 0.19, 0.2, 0.69, 0.7, 0.99])
-        @test [CognitiveModeling.draw_model_index(given, probabilities) for _ in 1:6] == [1, 1, 2, 2, 3, 3]
+        @test [CognitiveModeling.sample_model_index(given, probabilities) for _ in 1:6] == [1, 1, 2, 2, 3, 3]
         given = GivenUniformNumbers([0.74, 0.75])
-        @test [CognitiveModeling.draw_model_index(given, [3 // 4, 1 // 4]) for _ in 1:2] == [1, 2]
-        @test CognitiveModeling.draw_model_index(
+        @test [
+            CognitiveModeling.sample_model_index(given, [3 // 4, 1 // 4]) for _ in 1:2
+        ] == [1, 2]
+        @test CognitiveModeling.sample_model_index(
             GivenUniformNumbers([0.7]), [7 // 10, 3 // 10]
         ) == 1
     end

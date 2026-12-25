@@ -1615,7 +1615,7 @@ function CognitiveModeling.default_parameters(model::EveryFeatureFamily)
 end
 #Stops after a thousand timesteps, as its environment does by default, which no test reaches: a fit checks the criterion
 #on every timestep, and one that the noise could meet while the data continues would end a session before the noise of
-#its later timesteps, whose draws then have fewer variables, which keeps a sampler of Turing.jl from starting
+#its later timesteps, whose samples then have fewer variables, which keeps a sampler of Turing.jl from starting
 function CognitiveModeling.stopping_criterion(model::EveryFeatureFamily, state, parameters)
     return state.n_timesteps >= 1000
 end

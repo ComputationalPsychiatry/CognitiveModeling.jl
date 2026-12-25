@@ -43,7 +43,7 @@ function latents_from_variables(
     return (; drift=[variable("timesteps[$t].environment.drift") for t in 1:n_timesteps])
 end
 
-#A function which gives the value of a variable of a model by the name of the variable, from values drawn from the model,
+#A function which gives the value of a variable of a model by the name of the variable, from values sampled from the model,
 #with a prefix, such as "sessions[2].", for the variables of a session among several
 function variables_of(values; prefix="")
     by_name = Dict(string(name) => values[name] for name in keys(values))

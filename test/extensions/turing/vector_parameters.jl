@@ -226,11 +226,11 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         chain = sample(Xoshiro(1), model, NUTS(), 50; progress=false)
         session_parameters = sampled_session_parameters(model, chain)
         for id in (:S1, :S2, :S3)
-            draws = vec(session_parameters[@varname($id.choice_probabilities)])
-            @test all(draw -> length(draw) == 3 && sum(draw) ≈ 1, draws)
+            samples = vec(session_parameters[@varname($id.choice_probabilities)])
+            @test all(one_sample -> length(one_sample) == 3 && sum(one_sample) ≈ 1, samples)
         end
         effects_of_group = [
-            draw.group_b for draw in
+            one_sample.group_b for one_sample in
             vec(chain[@varname(parameters_model.choice_probabilities.regressions[2].coef)])
         ]
         @test length(unique(effects_of_group)) > 1
@@ -314,9 +314,9 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         chain = sample(Xoshiro(1), model, NUTS(), 50; progress=false)
         session_parameters = sampled_session_parameters(model, chain)
         for id in (:S1, :S2, :S3)
-            draws = vec(session_parameters[@varname($id.choice_probabilities)])
-            @test length(draws) == 50
-            @test all(draw -> length(draw) == 3 && sum(draw) ≈ 1, draws)
+            samples = vec(session_parameters[@varname($id.choice_probabilities)])
+            @test length(samples) == 50
+            @test all(one_sample -> length(one_sample) == 3 && sum(one_sample) ≈ 1, samples)
         end
     end
 end

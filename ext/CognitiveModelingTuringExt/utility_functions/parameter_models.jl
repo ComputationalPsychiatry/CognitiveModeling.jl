@@ -42,7 +42,7 @@ end
 
 ### THE VALUES OF THE SESSIONS OF ANOTHER TABLE ###
 
-#A model has the values that it samples for its sessions in one variable, sessions, with the value of each along its last dimension. In a copy of the model for another table, each session has its value in a variable of its own, at the place that the session has in that variable: sessions[3] for the third session of the model. A chain of the model has the variable sessions, and its values are looked up at that place, so a session keeps what was sampled for it, whichever sessions the table has and in whichever order. A session that the model doesn't have has a number above those of the model, where the chain has nothing, so its value is drawn from its distribution when the chain's values are the rest, as for a new session
+#A model has the values that it samples for its sessions in one variable, sessions, with the value of each along its last dimension. In a copy of the model for another table, each session has its value in a variable of its own, at the place that the session has in that variable: sessions[3] for the third session of the model. A chain of the model has the variable sessions, and its values are looked up at that place, so a session keeps what was sampled for it, whichever sessions the table has and in whichever order. A session that the model doesn't have has a number above those of the model, where the chain has nothing, so its value is sampled from its distribution when the chain's values are the rest, as for a new session
 """
     turing_numbered_session_values(distributions, numbers)
 

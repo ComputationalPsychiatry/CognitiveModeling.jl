@@ -272,7 +272,7 @@ function with_numbers_of_previous_model(
     #The sessions that the model doesn't have are named, since a misspelled data identifier makes one
     if !isempty(new_sessions)
         identifiers = describe_first_few(map(repr, conditioned.session_ids[new_sessions]))
-        @info "The table has $(length(new_sessions)) session$(length(new_sessions) == 1 ? "" : "s") that the model doesn't have: $identifiers. Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session."
+        @info "The table has $(length(new_sessions)) session$(length(new_sessions) == 1 ? "" : "s") that the model doesn't have: $identifiers. Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is sampled from the model for it, with the values of each sample for everything else, as for a new session."
     end
 
     #The sessions of the model in their order are numbered as they come, as in the model

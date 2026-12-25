@@ -12,7 +12,7 @@ end
 @testset "Each sample has the expected rewards of a participant from timestep 0 on" begin
     for participant in Symbol.(sessions_info.session_ids)
         @test all(
-            draw -> length(draw) == 51,
+            one_sample -> length(one_sample) == 51,
             vec(trajectories[@varname($participant.expected_reward)]),
         )
     end

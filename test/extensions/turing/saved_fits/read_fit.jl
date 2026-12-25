@@ -64,15 +64,15 @@ for (format_name, format) in pairs(FORMATS_OF_SAVED_FIT)
         return size(returned_values) == size(chain) && size(predictions) == size(chain)
     end
 
-    #More samples from the last draw, with a sampler that adapts again
-    record_check!(checks, format_name, CHECK_SAMPLING_FROM_LAST_DRAW) do
+    #More samples from the last sample, with a sampler that adapts again
+    record_check!(checks, format_name, CHECK_SAMPLING_FROM_LAST_SAMPLE) do
         again = sample(
             Xoshiro(9),
             model,
             NUTS(),
             20;
             progress=false,
-            initial_params=last_draw_of(chain),
+            initial_params=last_sample_of(chain),
         )
         return size(again, 1) == 20
     end

@@ -12,7 +12,7 @@ abstract type AbstractSelectionTiming end
     SelectedPerSession()
 
 Marker for a [`ModelSelection`](@ref) which selects one of its models for a whole session,
-drawn when the session starts. It is the default.
+sampled when the session starts. It is the default.
 """
 struct SelectedPerSession <: AbstractSelectionTiming end
 
@@ -20,7 +20,7 @@ struct SelectedPerSession <: AbstractSelectionTiming end
     SelectedPerTimestep()
 
 Marker for a [`ModelSelection`](@ref) which selects one of its models on each timestep,
-drawn anew every time, so that its outputs are a mixture of those of its models.
+sampled anew every time, so that its outputs are a mixture of those of its models.
 """
 struct SelectedPerTimestep <: AbstractSelectionTiming end
 
@@ -94,26 +94,26 @@ of each model before the data, in the order of `models`, which sum to 1. By defa
 model has the same probability. A probability can be 0, as in `[1, 0]`, which always selects
 the first model.
 
-In a simulation, a selection per session draws its model when the session starts, with the
+In a simulation, a selection per session samples its model when the session starts, with the
 random number generator of its [`InitializationContext`](@ref), and a selection per timestep
-draws one on each timestep, with that of its [`ModelContext`](@ref). The state
-`selected_model` is the number of the drawn model, in the order of `models`, and every
+samples one on each timestep, with that of its [`ModelContext`](@ref). The state
+`selected_model` is the number of the sampled model, in the order of `models`, and every
 output of a timestep is that model's. Before its first timestep, a selection per timestep
-has drawn no model, so its `selected_model` is [`NoInitialValue`](@ref), not a number,
+has sampled no model, so its `selected_model` is [`NoInitialValue`](@ref), not a number,
 which the initial timestep of its trajectories has when it is saved, apart from the selected
 models of the timesteps. So a selection per session is
 [`CognitiveModeling.is_stochastic_at_initialization`](@ref), and a selection per timestep
 [`CognitiveModeling.is_stochastic`](@ref).
 
-Under a compiler like Reactant.jl, the number that a selection draws its model with is
+Under a compiler like Reactant.jl, the number that a selection samples its model with is
 traced when it comes from a generator that the compiler traces, such as a
 `Reactant.ReactantRNG`, and so is `selected_model`. Nothing can branch on it, so a
-simulation samples the outputs of every model, and keeps those of the drawn model, number by
-number. The samples that the models give for an output must then have one layout: numbers,
-or `NamedTuple`s, tuples and arrays of numbers of one size, and the models must leave an
-output out on the same timesteps. A saved output distribution is then a
-[`CognitiveModeling.SelectedModelOutput`](@ref), which holds what each model gave, with
-the number of the drawn model.
+simulation samples the outputs of every model, and keeps those of the sampled model, number
+by number. The samples that the models give for an output must then have one layout:
+numbers, or `NamedTuple`s, tuples and arrays of numbers of one size, and the models must
+leave an output out on the same timesteps. A saved output distribution is then a
+[`CognitiveModeling.SelectedModelOutput`](@ref), which holds what each model gave, with the
+number of the sampled model.
 
 A fit doesn't know which model was selected. With `MarginalizedFitting()`, an inference
 backend sums the selected model out: the outputs of each timestep are scored under the
@@ -152,7 +152,7 @@ on which it is ruled out, and gives what [`CognitiveModeling.invalid_timestep`](
 from it on every timestep after, which by default runs the model from that state. A
 selection that is a model of another keeps the state it gives when it is ruled out, in which
 it keeps the states of its own models. A selection per timestep that is a model of another
-is ruled out only when every one of its own models is, and a timestep on which it draws a
+is ruled out only when every one of its own models is, and a timestep on which it samples a
 model that is ruled out is one whose outputs it can't give.
 
 In a simulation, and in a fit which samples the selected model, the parameters of the
@@ -348,7 +348,7 @@ end
 check_input_and_output_domain_names(::ModelSelection) = nothing
 
 ## Running the models in a simulation ##
-#A selection per session draws its model before the first timestep, and its state has the state of each model that has one, under the model's name. No model is ruled out yet
+#A selection per session samples its model before the first timestep, and its state has the state of each model that has one, under the model's name. No model is ruled out yet
 function initialize_state(
     model::SelectionWith{SelectedPerSession}, context::InitializationContext
 )
@@ -357,7 +357,7 @@ function initialize_state(
     )
     return merge(
         (;
-            selected_model=draw_model_index(context.rng, probabilities),
+            selected_model=sample_model_index(context.rng, probabilities),
             log_model_selection_posterior=NoValue(),
             invalid_models=no_model_invalid(model),
         ),
@@ -365,7 +365,7 @@ function initialize_state(
     )
 end
 
-#A selection per timestep draws its model on each timestep, so none is selected before the first, which NoInitialValue marks, as it marks the outputs before the first timestep
+#A selection per timestep samples its model on each timestep, so none is selected before the first, which NoInitialValue marks, as it marks the outputs before the first timestep
 function initialize_state(
     model::SelectionWith{SelectedPerTimestep}, context::InitializationContext
 )
@@ -379,13 +379,13 @@ function initialize_state(
     )
 end
 
-#A selection per session draws its model when it initializes, so it samples then. A selection per timestep does when one of its models does
+#A selection per session samples its model when it initializes, so it is stochastic then. A selection per timestep is when one of its models is
 is_stochastic_at_initialization(model::SelectionWith{SelectedPerSession}) = true
 function is_stochastic_at_initialization(model::SelectionWith{SelectedPerTimestep})
     return any(is_stochastic_at_initialization, values(model.models))
 end
 
-#A selection per timestep draws the model of each timestep, so it samples within its timesteps. A selection per session does when one of its models does. An inference backend has its own methods of the timestep of a selection, which sum the selected model out or sample it
+#A selection per timestep samples the model of each timestep, so it is stochastic within its timesteps. A selection per session is when one of its models is. An inference backend has its own methods of the timestep of a selection, which sum the selected model out or sample it
 is_stochastic(model::SelectionWith{SelectedPerTimestep}) = true
 function is_stochastic(model::SelectionWith{SelectedPerSession})
     return any(is_stochastic, values(model.models))
@@ -460,13 +460,13 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
         model, ruled_out, each_model.parameters_valid, each_model.new_state
     )
 
-    #Draw the model of the timestep with the probabilities
+    #Sample the model of the timestep with the probabilities
     probabilities = check_probability_for_each_model(
         context.parameters.selection_probabilities, Val(n_models(model))
     )
-    index = draw_model_index(context.rng, probabilities)
+    index = sample_model_index(context.rng, probabilities)
 
-    #The outputs are those of the model that was drawn, whose parameters must be valid on this timestep and which mustn't be ruled out before it, and the state has the state of every model
+    #The outputs are those of the model that was sampled, whose parameters must be valid on this timestep and which mustn't be ruled out before it, and the state has the state of every model
     return ModelOutput(
         outputs_of_selected_model(each_model.outputs, index),
         merge(

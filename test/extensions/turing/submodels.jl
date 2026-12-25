@@ -224,7 +224,7 @@ function CognitiveModeling.timestep_model(
     )
 end
 
-#A perception whose expected reward starts drawn around 0.5, with a noise that is a parameter, and which a fit samples as V₀
+#A perception whose expected reward starts sampled around 0.5, with a noise that is a parameter, and which a fit samples as V₀
 struct PerceivesFromADrawnStart <: AbstractSubmodel end
 function CognitiveModeling.attribute_names(perception::PerceivesFromADrawnStart)
     return ModelAttributes(;
@@ -456,7 +456,7 @@ end
     )
     @test logjoint(leaving_out, values) ≈ logjoint(giving, values)
 
-    #A perception whose start is drawn has its start as a variable of each session, under the name of the perception
+    #A perception whose start is sampled has its start as a variable of each session, under the name of the perception
     session_info = SessionInfo(
         BaselineLeavingOutPerception(PerceivesFromADrawnStart(), RespondsToRewards()),
         (; reward=[1.0, 0.0, 1.0]),

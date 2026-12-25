@@ -205,7 +205,7 @@ function CognitiveModeling.attribute_names(model::SamplesItsStart)
     )
 end
 
-#Gives its level as the reward on every timestep, a level which starts drawn around 0.5, and which a fit samples as initial_level
+#Gives its level as the reward on every timestep, a level which starts sampled around 0.5, and which a fit samples as initial_level
 struct RewardsFromADrawnLevel <: AbstractEnvironmentModel end
 function CognitiveModeling.is_stochastic_at_initialization(
     environment::RewardsFromADrawnLevel
@@ -1015,7 +1015,7 @@ end
         @test logjoint(other_fillers, given) == logjoint(model, given)
         @test returned(other_fillers, given) === returned(model, given)
 
-        #With the statuses of a column that can only hold values to impute, between two that can hold no value to sample, the model has one variable or none, and a value of one type either way, so the compiler knows what is called in a draw from it
+        #With the statuses of a column that can only hold values to impute, between two that can hold no value to sample, the model has one variable or none, and a value of one type either way, so the compiler knows what is called in a sample from it
         one_imputed = extension.turing_impute_missing_values(
             (
                 never_sampled,
@@ -2435,7 +2435,7 @@ end
             rand(Xoshiro(1), turing_behavioral_session(session_info, (; learning_rate=0.5)))
         ),
     ) == 4
-    #A prior which keeps the learning rate low gives a first draw without the noise, which Turing.jl takes the variables
+    #A prior which keeps the learning rate low gives a first sample without the noise, which Turing.jl takes the variables
     #from, so sampling from a higher learning rate fails
     @model function fit(session_info)
         learning_rate ~ truncated(Normal(0.01, 0.001), 0, 1)
@@ -2476,7 +2476,7 @@ end
     #With low attention the noise is scored, and with high attention it isn't sampled, so nothing holds its values
     @test logjoint(model, with_noise(0.2, 0.0)) != logjoint(model, with_noise(0.2, 3.0))
     @test logjoint(model, with_noise(0.8, 0.0)) == logjoint(model, with_noise(0.8, 3.0))
-    #Sampling starts when the first draw, which Turing.jl takes the variables from, has the noise. The sampler then moves
+    #Sampling starts when the first sample, which Turing.jl takes the variables from, has the noise. The sampler then moves
     #the noise freely in the samples with high attention, after which samples with low attention are unlikely, so it stays
     #among those with high attention: the attention is almost never below 0.5, where about half of the samples belong
     chain = nothing

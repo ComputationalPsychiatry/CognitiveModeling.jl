@@ -13,7 +13,7 @@ function CognitiveModeling.decondition_sessions(model::DynamicPPL.Model)
     return with_sessions_simulated(model, decondition_sessions, "decondition_sessions")
 end
 
-#Several sessions are named after whether their data is simulated, with name_of_session, while a single session has no name of its own in the model. It is given one with DynamicPPL.jl's prefix, so that Turing.jl's predict draws every variable within it again, whatever a chain of a fit to it holds
+#Several sessions are named after whether their data is simulated, with name_of_session, while a single session has no name of its own in the model. It is given one with DynamicPPL.jl's prefix, so that Turing.jl's predict samples every variable within it again, whatever a chain of a fit to it holds
 """
     with_sessions_simulated(model, change, function_name)
 

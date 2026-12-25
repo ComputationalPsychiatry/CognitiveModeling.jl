@@ -95,7 +95,7 @@ and the data aren't variables. [`decondition_sessions`](@ref) turns the data int
 it puts [`SimulatedMissingValue`](@ref) in place of every action, and of every observation
 when the sessions have an environment, so that the model samples each of them. Turing.jl's
 `sample` with `Prior()` and its `predict` then simulate the data, as for any model. The
-deconditioned sessions are named apart from the fitted ones, so that `predict` draws every
+deconditioned sessions are named apart from the fitted ones, so that `predict` samples every
 variable within them again.
 
 [`condition_sessions`](@ref) goes the other way: it puts values of those variables back in
@@ -138,7 +138,7 @@ sample of a chain. They return the simulated actions and observations as variabl
 [`predict_session_trajectories`](@ref) returns the trajectories that the sessions save. The
 deconditioned sessions are named `simulated_sessions[i]`, apart from the fitted sessions,
 `sessions[i]`, and a single session has the prefix `simulated_session`, so that `predict`
-draws every variable within them again: every action and observation, also those that the
+samples every variable within them again: every action and observation, also those that the
 fit imputed, and what a model samples of its own, at its start or within a timestep.
 Turing.jl's `condition` and `decondition` work on these models as on any other, also for a
 variable within the sessions, such as a simulated action.
@@ -156,19 +156,19 @@ or the `VarNamedTuple` that `rand(model)` gives. It returns a copy whose session
 values of their actions and observations as data, such as that of
 `simulated_sessions[1].timesteps[3].choice.simulated`, and a value of any other variable is
 an error. `DynamicPPL.subset` with `@varname(simulated_sessions)`, or with
-`@varname(simulated_session)` for a single session, leaves out the parameters of a draw from
-the prior of the deconditioned model, so that the copy is fitted to the simulated data, as
-in a parameter recovery. The sessions of the copy are named `sessions[i]` again once no
+`@varname(simulated_session)` for a single session, leaves out the parameters of a sample
+from the prior of the deconditioned model, so that the copy is fitted to the simulated data,
+as in a parameter recovery. The sessions of the copy are named `sessions[i]` again once no
 value of theirs is simulated, and a single session keeps its prefix. Each session of the
 copy ends after its last timestep with a value, so a simulation that a
 [`CognitiveModeling.stopping_criterion`](@ref) ended is fitted with the timesteps it had.
 Turing.jl's `condition` on the same values gives the same posterior for models without a
-stopping criterion of their own, as the tutorial
-[Predictive checks and parameter recovery](../generated/predictive_checks_and_parameter_recovery.md)
-shows, which also compares the two ways. With one, it keeps the timesteps after the last
-value, and the session ends where the criterion is met at the parameters of each evaluation:
-before its last value, which leaves out the values after it with no error, or after it, with
-a variable for every action and observation that follows.
+stopping criterion of their own, as the tutorial [Predictive checks and parameter
+recovery](../generated/predictive_checks_and_parameter_recovery.md) shows, which also
+compares the two ways. With one, it keeps the timesteps after the last value, and the
+session ends where the criterion is met at the parameters of each evaluation: before its
+last value, which leaves out the values after it with no error, or after it, with a variable
+for every action and observation that follows.
 
 ```julia
 deconditioned_model = decondition_sessions(model)
@@ -200,7 +200,7 @@ table can have some of them, in any order. With other values of the predictors,
 the fit says for them. A chain has no values for a session that the model doesn't have, for
 a level of varying effects that it doesn't have, such as a new participant, or for the
 actions that are missing in the table. [`predict_session_parameters`](@ref) and
-[`predict_session_trajectories`](@ref) draw those from the model, with the values of each
+[`predict_session_trajectories`](@ref) sample those from the model, with the values of each
 sample for everything else. The tutorial
 [Predicting for other data](../generated/predicting_for_other_data.md) does each.
 
@@ -251,7 +251,7 @@ session reads them, and the analysis goes on as if the fit had just been made.
 fit, with the model that was read or with a model made again from the same code and data,
 and Turing.jl's `returned` and `predict` take the model and the chain. A chain sampled with
 `save_state = true` also keeps the state of the sampler, which Turing.jl's `loadstate`
-reads, and `sample` draws more samples from there.
+reads, and `sample` continues from there.
 
 ```julia
 using Serialization
@@ -278,7 +278,7 @@ the analysis belongs with them.
 [JLD2.jl](https://github.com/JuliaIO/JLD2.jl) reads the chain, the model and the results in
 the same way, and the analysis continues from them. With JLD2.jl 0.6, the state of the
 sampler isn't read as it was saved, so sampling can't go on from it: more samples then
-start from the last draw of the chain, with a sampler that adapts again.
+start from the last sample of the chain, with a sampler that adapts again.
 
 The tests of the Turing.jl extension save a fit in one Julia process and read it in another,
 in both formats.
@@ -298,31 +298,31 @@ CognitiveModeling.turing_initialize_state
 ## Variables that only some samples have
 
 Turing.jl's samplers, and its `maximum_a_posteriori` and `maximum_likelihood`, take the
-variables of a model from one draw from the prior. They make it with Julia's default random
-number generator, whatever `initial_params` they are given. A sample of a model of the
-package can have fewer variables than another in two ways.
+variables of a model from one sample from the prior. They make it with Julia's default
+random number generator, whatever `initial_params` they are given. A sample of a model of
+the package can have fewer variables than another in two ways.
 
 A session can end early, when its parameters turn invalid, or when a stopping criterion is
 met while its data continues. The sample then has a log density of `-Inf`, and it doesn't
 have what would have been sampled after the timestep where the session ended: the actions
 and observations that later timesteps impute, what a model samples within a later timestep,
 and the variables of the downstream model, which doesn't run. A sampler rejects such
-samples, so every sample in the chain has every variable. But when the first draw ends
-early, the fit throws a `KeyError` that names a variable the draw doesn't have, such as
+samples, so every sample in the chain has every variable. But when the first sample ends
+early, the fit throws a `KeyError` that names a variable the sample doesn't have, such as
 `KeyError: key downstream_model.slope not found`, even when `initial_params` are valid. When
-the first draw doesn't end early but the parameters that the fit starts from do, a sampler
+the first sample doesn't end early but the parameters that the fit starts from do, a sampler
 throws an `ArgumentError` which says that some indices in the output vector were not set,
 and `maximum_a_posteriori` and `maximum_likelihood` throw an error which says that some
 values are missing. Valid `initial_params` prevent those. These errors happen less often the
 more seldom the priors give parameters that end a session early, and `Random.seed!` sets the
-generator that makes the first draw. A model in which nothing is sampled after a session
+generator that makes the first sample. A model in which nothing is sampled after a session
 ends has none of them.
 
 A stopping criterion that is met already before the first timestep of a session, with its
-initial states and the parameters of a draw, is an error instead, which stops the fit: when
-the first draw gives such parameters, whatever `initial_params` are given, and when a sampler
-proposes them later. Priors under which the criterion isn't met before the first timestep
-prevent it.
+initial states and the parameters of a sample, is an error instead, which stops the fit:
+when the first sample gives such parameters, whatever `initial_params` are given, and when a
+sampler proposes them later. Priors under which the criterion isn't met before the first
+timestep prevent it.
 
 `maximum_a_posteriori` and `maximum_likelihood` don't look for parameters to start from
 whose log density is finite, as the samplers do. Without valid `initial_params`, they can

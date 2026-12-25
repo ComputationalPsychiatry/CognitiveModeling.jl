@@ -1,8 +1,8 @@
 ## A random number generator for one work item of a kernel ##
 #A kernel can't hold Julia's own generators, and the generator that a backend gives each work item can't be seeded so
-#that it draws what a generator in Julia draws. This one keeps its state in one element of an array on the device, so
-#that a kernel and the same loop in Julia draw the same numbers from the same seeds. It is xorshift64*, and Julia's
-#normal numbers are drawn from its bits
+#that it samples what a generator in Julia samples. This one keeps its state in one element of an array on the device, so
+#that a kernel and the same loop in Julia sample the same numbers from the same seeds. It is xorshift64*, and Julia's
+#normal numbers are sampled from its bits
 struct WorkItemGenerator{Tstates} <: AbstractRNG
     states::Tstates
     index::Int
@@ -18,7 +18,7 @@ end
     return state * 0x2545F4914F6CDD1D
 end
 
-#A number from 0 to 1, whole numbers, and the bits that Julia draws normal numbers from
+#A number from 0 to 1, whole numbers, and the bits that Julia samples normal numbers from
 function Random.rand(
     rng::WorkItemGenerator, ::Random.SamplerTrivial{Random.CloseOpen01{Float64}}
 )

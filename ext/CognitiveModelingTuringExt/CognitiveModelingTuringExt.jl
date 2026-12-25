@@ -98,7 +98,7 @@ using CognitiveModeling:
     select_by_index,
     model_index,
     check_probability_for_each_model,
-    draw_model_index,
+    sample_model_index,
     map_of_model,
     map_names_back,
     no_model_invalid,

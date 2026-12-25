@@ -411,7 +411,7 @@ pair_named(name) = only(filter(pair -> pair.name == name, MODEL_PAIRS))
 
 #Selections of the baseline and the model without states, each with the baseline's environment, in every form, and
 #selections of two models with more than one output each. They are beside the pairs above, which every suite goes
-#through, since a simulated selection draws its model, so that its log likelihood isn't that of the distributions it
+#through, since a simulated selection samples its model, so that its log likelihood isn't that of the distributions it
 #gave. The inference cases of full models use them
 function selection_of_two_models(distributions, markers...)
     return ModelSelection(

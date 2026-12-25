@@ -10,7 +10,7 @@ function CognitiveModeling.predict_session_trajectories(
     save_cognitive_trajectories::SaveTrajectories=SaveTrajectories(),
     save_environment_trajectories::SaveTrajectories=SaveTrajectories(),
 )
-    #The sessions are simulated under names apart from the fit's, so that everything within them is drawn again, with the parameters of each sample
+    #The sessions are simulated under names apart from the fit's, so that everything within them is sampled again, with the parameters of each sample
     predictive_model = without_downstream_model(
         with_sessions_simulated(
             model,
@@ -47,7 +47,7 @@ end
 
 ### THE PARAMETERS OF SESSIONS THAT A CHAIN HAS NO VALUES FOR ###
 
-#Runs a full model without its downstream model, several sessions or a single session for every sample of the chain, with the values of the sample and everything else drawn, as predict draws it, and makes a chain of the parameters each session was given
+#Runs a full model without its downstream model, several sessions or a single session for every sample of the chain, with the values of the sample and everything else sampled, as predict samples it, and makes a chain of the parameters each session was given
 function CognitiveModeling.predict_session_parameters(
     rng::AbstractRNG, model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
 )
@@ -81,7 +81,7 @@ end
 
 ### WHAT THE DOWNSTREAM MODEL RETURNS, WITH WHAT A CHAIN HAS NO VALUES FOR ###
 
-#Runs a full model for every sample of the chain, with the values of the sample and everything else drawn, as predict draws it, and keeps what its downstream model returned: a matrix with the iterations down and the chains across
+#Runs a full model for every sample of the chain, with the values of the sample and everything else sampled, as predict samples it, and keeps what its downstream model returned: a matrix with the iterations down and the chains across
 function CognitiveModeling.predict_downstream_values(
     rng::AbstractRNG, model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
 )

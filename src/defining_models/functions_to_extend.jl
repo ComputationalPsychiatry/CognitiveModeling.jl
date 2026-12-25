@@ -507,7 +507,7 @@ end
 
 Return whether `model`, a cognitive model, an environment model or a submodel, samples
 randomly when it creates the state it starts from, from the random number generator in the
-context that [`initialize_state`](@ref) receives, such as a starting value drawn around a
+context that [`initialize_state`](@ref) receives, such as a starting value sampled around a
 parameter. A model says so for what its own `initialize_state` samples, and a submodel whose
 state the model leaves out says so for its own.
 

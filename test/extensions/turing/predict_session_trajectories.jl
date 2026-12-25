@@ -85,7 +85,7 @@
         )
     end
 
-    @testset "A start that a model samples is drawn again too, as the sessions are named apart from the fit's" begin
+    @testset "A start that a model samples is sampled again too, as the sessions are named apart from the fit's" begin
         #SampledInitialState samples an offset of the expected reward it starts from, which the chain of a fit holds
         pair = pair_named("SampledInitialState")
         sampling = full_model(

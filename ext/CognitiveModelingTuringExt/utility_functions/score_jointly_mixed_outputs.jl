@@ -90,8 +90,8 @@ that entry `t` of every vector is from the same timestep. The vectors of values 
 the values that are there, each in the order of its timesteps. The outputs of a timestep are
 from the same model: the log density of the values is the sum over the timesteps of the
 logarithm of the sum over the models of the weight of the model times the densities under it
-of the values that the timestep has. A sample draws a model for each timestep with the
-weights, and the values of the timestep from its distributions. Split with
+of the values that the timestep has. A sample has a model for each timestep, sampled with
+the weights, and the values of the timestep from the distributions of that model. Split with
 PartitionedDistributions.jl's `pointwise_conditional_logpdfs`, as DynamicPPL.jl's
 `pointwise_loglikelihoods` with `factorize = true` splits it, it gives a `NamedTuple` with a
 vector for each output, with the log density of each of its values given the values of the
@@ -219,7 +219,7 @@ function Distributions.loglikelihood(
     return logpdf(product, values)
 end
 
-#A sample of the values of a session: a model for each timestep that was kept, drawn with the weights, and the values that the timestep has from its distributions
+#A sample of the values of a session: a model for each timestep that was kept, sampled with the weights, and the values that the timestep has from its distributions
 function Base.rand(
     rng::AbstractRNG, product::ProductOfJointlyMixedOutputs{names}
 ) where {names}
@@ -227,7 +227,7 @@ function Base.rand(
 
     #The number of the model of each timestep
     models_of_timesteps = map(1:n_timesteps_kept(outputs)) do t
-        return draw_model_index_from_log_weights(
+        return sample_model_index_from_log_weights(
             rng, log_weights_of_timestep(map(vector -> vector[t], outputs))
         )
     end
@@ -247,8 +247,8 @@ end
 Return a sample of the values to condition on of one output of a [`ModelSelection`](@ref)
 whose models give more than one output, in a vector: for each timestep where the output has
 a value to condition on, in `kept_outputs`, the vector of the output as a session keeps it,
-a value drawn with `rng` from the distribution of the model of the timestep, whose number is
-in `models_of_timesteps`. Used by `rand` of a [`ProductOfJointlyMixedOutputs`](@ref).
+a value sampled with `rng` from the distribution of the model of the timestep, whose number
+is in `models_of_timesteps`. Used by `rand` of a [`ProductOfJointlyMixedOutputs`](@ref).
 """
 function sample_values_of_output(
     rng::AbstractRNG,

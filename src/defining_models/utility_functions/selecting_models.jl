@@ -418,20 +418,20 @@ number of one of the `n_models` models of a [`ModelSelection`](@ref).
 @noinline function throw_not_a_model_index(selected_model, n_models)
     return throw(
         ArgumentError(
-            lazy"The state selected_model of a ModelSelection is $(lazily(repr, selected_model)), but it must be the number of one of its $n_models models, in their order, from 1 to $n_models. A simulation draws it when the session starts, and the state of a fit which sums the selected model out has none.",
+            lazy"The state selected_model of a ModelSelection is $(lazily(repr, selected_model)), but it must be the number of one of its $n_models models, in their order, from 1 to $n_models. A simulation samples it when the session starts, and the state of a fit which sums the selected model out has none.",
         ),
     )
 end
 
 """
-    draw_model_index(rng, probabilities)
+    sample_model_index(rng, probabilities)
 
-Return the number of a model of a [`ModelSelection`](@ref), drawn with `rng`: each number
-with the probability at its place in `probabilities`. It is counted without branching on
-the number drawn, so a number that a compiler like Reactant.jl traces gives a traced number.
-Used when a simulated selection draws its model, for a session or for a timestep.
+Return the number of a model of a [`ModelSelection`](@ref), sampled with `rng`: each number
+with the probability at its place in `probabilities`. It is counted without branching on the
+number sampled, so a number that a compiler like Reactant.jl traces gives a traced number.
+Used when a simulated selection samples its model, for a session or for a timestep.
 """
-function draw_model_index(rng::AbstractRNG, probabilities)
+function sample_model_index(rng::AbstractRNG, probabilities)
 
     #The first model whose cumulative probability passes a uniform number, which is one more than the number of the models before the last whose cumulative probability the number reaches
     threshold = rand(rng)
@@ -941,10 +941,10 @@ end
 Return whether what `model`, a model of a [`ModelSelection`](@ref), gave on a timestep rules
 it out for the rest of the session: whether its parameters are invalid on the timestep, as
 `parameters_valid`, what it gave for it, says when [`parameters_are_valid`](@ref) reads it.
-For a selection per timestep, which draws its model on every timestep, it is whether every
+For a selection per timestep, which samples its model on every timestep, it is whether every
 one of its own models is ruled out, as the state `invalid_models` in its `new_state` says,
 combined with `&`, so that flags that a compiler traces are combined too, while a timestep
-on which it draws a model that is ruled out is one whose outputs it can't give, as its
+on which it samples a model that is ruled out is one whose outputs it can't give, as its
 `parameters_valid` says. Used by [`models_ruled_out_by_timestep`](@ref).
 """
 function model_ruled_out_by_timestep(model, parameters_valid, new_state)

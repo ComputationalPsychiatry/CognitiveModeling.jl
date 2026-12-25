@@ -76,7 +76,7 @@ function CognitiveModeling.timestep_model(model::Guesser, context::ModelContext)
     return ModelOutput((; choice=BernoulliLogit(context.parameters.bias)), (;))
 end
 
-# ## The selection, and what it draws
+# ## The selection, and what it samples
 #
 # A [`ModelSelection`](@ref) takes the models under names:
 
@@ -93,7 +93,7 @@ parameter_names = CognitiveModeling.get_parameter_names(selection)
 
 default_parameters = CognitiveModeling.get_default_parameters(selection)
 
-# A simulation draws a model when the session starts, and every choice of the session is
+# A simulation samples a model when the session starts, and every choice of the session is
 # that model's. Its number, in the order of the models, is in the state `selected_model`.
 # Every model runs on every timestep, so the learner learns from the rewards also when the
 # guesser chooses. Four participants see 100 rewards each, which come with a probability of
@@ -128,7 +128,7 @@ function simulate_participants(model, parameters_of_participant)
 end
 
 # The first two participants are learners and the other two guessers: a selection
-# probability of 1 for a model always draws it.
+# probability of 1 for a model always samples it.
 
 parameters_of_models = (;
     learner__learning_rate=0.3, learner__inverse_temperature=6.0, guesser__bias=-1.5
@@ -141,7 +141,7 @@ per_session = simulate_participants(
         parameters_of_models,
     ),
 )
-drawn_models = [first(s.states).selected_model for s in per_session.simulations]
+sampled_models = [first(s.states).selected_model for s in per_session.simulations]
 
 # The same model throughout each session:
 
@@ -150,7 +150,7 @@ same_model_throughout = all(
     per_session.simulations,
 )
 
-# A [`SelectedPerTimestep`](@ref) marker makes a selection that draws a model on every
+# A [`SelectedPerTimestep`](@ref) marker makes a selection that samples a model on every
 # timestep instead, as for a participant who switches between the strategies from trial to
 # trial. With selection probabilities of 0.7 and 0.3, the models of the first ten trials of
 # a simulation are:
@@ -327,7 +327,7 @@ share_of_learners = mean(first, session_parameters[@varname(P1.selection_probabi
 
 # ## Does the strategy change from trial to trial?
 #
-# A selection per timestep draws a model for each trial, so its selection probabilities are
+# A selection per timestep samples a model for each trial, so its selection probabilities are
 # how often each strategy is used. The four participants learn on a smaller and smaller
 # share of their trials:
 
@@ -549,7 +549,7 @@ rating_noise = mean(rating_chain[@varname(downstream_model.noise)])
 #   such as with bridge sampling or with the stepping stone estimate of parallel tempering.
 #   The posterior probability of each model is then the softmax of those logarithms, with
 #   the prior probabilities of the models.
-# - **One fit with parallel tempering.** One model is drawn for all the sessions, whose
+# - **One fit with parallel tempering.** One model is sampled for all the sessions, whose
 #   selection probabilities then have all their probability on that one model. A sampler
 #   can only move from one model to the other when the other model's parameters already fit
 #   every session, so this needs a sampler that can move between such distant states, as
