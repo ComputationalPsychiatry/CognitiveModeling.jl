@@ -436,12 +436,25 @@ end
                 ) in names_of_copy for
                 (session, timestep) in zip(SESSION_OF_EVERY_ROW, TIMESTEP_OF_EVERY_ROW)
             )
-            predictions = predict_downstream_values(Xoshiro(6), copy, chain)
+            predictions = sampled_downstream_values(
+                copy, chain; sample_new_variables=true, rng=Xoshiro(6)
+            )
             @test size(predictions) == (200, 1)
-            @test all(prediction -> length(prediction.rating) == 9, predictions)
+            #An entry for the ratings of each session, with the value of each of its timesteps
+            ratings_of_sessions = (
+                vec(predictions[@varname(S1.rating)]),
+                vec(predictions[@varname(S2.rating)]),
+                vec(predictions[@varname(S3.rating)]),
+            )
+            @test map(ratings -> unique(length.(ratings)), ratings_of_sessions) ==
+                ([3], [2], [4])
+            function rating_of_row(sample, row)
+                ratings_of_session = ratings_of_sessions[SESSION_OF_EVERY_ROW[row]]
+                return ratings_of_session[sample][TIMESTEP_OF_EVERY_ROW[row]]
+            end
 
             #The rating that the fit sampled has the value of each sample, and the others are sampled
-            @test [prediction.rating[3] for prediction in vec(predictions)] == vec(chain[imputed_rating])
+            @test [rating_of_row(sample, 3) for sample in 1:200] == vec(chain[imputed_rating])
 
             #Each sampled rating is from the regression of its sample: with the mean and the standard deviation of its
             #sample taken out, the sampled ratings are standard normal
@@ -460,8 +473,7 @@ end
                         rewards_of_sample[SESSION_OF_EVERY_ROW[row]][TIMESTEP_OF_EVERY_ROW[row]]
                     push!(
                         standardized,
-                        (vec(predictions)[sample].rating[row] - mean_of_row) /
-                        sds[sample].sd,
+                        (rating_of_row(sample, row) - mean_of_row) / sds[sample].sd,
                     )
                 end
             end
@@ -475,8 +487,13 @@ end
             copy_for_new = condition_sessions(model, of_new_session)
             @test @varname(downstream_model.rating.sessions[4].timesteps[2].imputed) in
                 keys(rand(Xoshiro(1), copy_for_new))
-            predictions_for_new = predict_downstream_values(Xoshiro(7), copy_for_new, chain)
-            @test all(prediction -> length(prediction.rating) == 2, predictions_for_new)
+            predictions_for_new = sampled_downstream_values(
+                copy_for_new, chain; sample_new_variables=true, rng=Xoshiro(7)
+            )
+            @test all(
+                ratings -> length(ratings) == 2,
+                vec(predictions_for_new[@varname(S9.rating)]),
+            )
 
             #Without the flag, a table without the measurement has no row for the regression
             leaving_out = full_model(
@@ -494,8 +511,10 @@ end
             )
 
             #It takes a full model and a FlexiChain
-            @test_throws "predict_downstream_values(model, chain) takes a model made by full_model" predict_downstream_values(
-                multiple_sessions_model(TuringBackend(), sessions_info, (;)), chain
+            @test_throws "sampled_downstream_values(model, chain) takes a model made by full_model" sampled_downstream_values(
+                multiple_sessions_model(TuringBackend(), sessions_info, (;)),
+                chain;
+                sample_new_variables=true,
             )
         end
     end

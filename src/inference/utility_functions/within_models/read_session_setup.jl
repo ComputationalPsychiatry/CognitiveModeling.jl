@@ -56,8 +56,7 @@ Return whether the data of a [`SessionInfo`](@ref), or of every session of a
 session from [`decondition_sessions`](@ref) does, so that its model simulates the values
 instead of being fitted to them. Used by the inference backends' models of several sessions,
 which name the variables of such sessions apart from those of fitted ones, and by the
-inference backends' methods of [`decondition_sessions`](@ref) and
-[`predict_session_trajectories`](@ref).
+inference backends' methods of [`decondition_sessions`](@ref).
 """
 function simulates_values(session_info::SessionInfo)
     return can_hold_simulated_value(session_info.observations, session_info.actions)

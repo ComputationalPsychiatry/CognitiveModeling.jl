@@ -114,16 +114,17 @@ simulated data to a table first.
 
 ### Predictive checks
 
-With Turing.jl loaded, [`predict_session_trajectories`](@ref) takes a model made by
+With Turing.jl loaded, [`sampled_session_trajectories`](@ref) with
+`sample_new_variables = true` simulates again the sessions of a model made by
 [`full_model`](@ref), [`multiple_sessions_model`](@ref) or [`session_model`](@ref) with
-`TuringBackend()`, and a chain sampled from it.
-It returns the simulated trajectories as a `FlexiChain`, as
-[`sampled_session_trajectories`](@ref) makes it. For a prior predictive check, give a chain
-sampled from the prior, such as `sample(model, Prior(), 1000)`.
+`TuringBackend()` and given to [`decondition_sessions`](@ref), with the parameters of each
+sample of a chain sampled from the model, and returns the trajectories that they save as a
+`FlexiChain`. For a prior predictive check, give a chain sampled from the prior, such as
+`sample(model, Prior(), 1000)`.
 
 ```julia
 chain = sample(model, NUTS(), 1000)
-simulated = predict_session_trajectories(model, chain; save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
+simulated = sampled_session_trajectories(decondition_sessions(model), chain; sample_new_variables=true, save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
 
 #The simulated choices of participant P1, for every sample
 simulated[@varname(P1.choice)]
@@ -135,7 +136,7 @@ Turing.jl's `decondition` leaves as they are. Turing.jl's own functions then sim
 data: `sample` with `Prior()` from the prior, and `predict` with the parameters of each
 sample of a chain. They return the simulated actions and observations as variables, such as
 `simulated_sessions[1].timesteps[3].choice.simulated`, where
-[`predict_session_trajectories`](@ref) returns the trajectories that the sessions save. The
+[`sampled_session_trajectories`](@ref) returns the trajectories that the sessions save. The
 deconditioned sessions are named `simulated_sessions[i]`, apart from the fitted sessions,
 `sessions[i]`, and a single session has the prefix `simulated_session`, so that `predict`
 samples every variable within them again: every action and observation, also those that the
@@ -199,16 +200,15 @@ table can have some of them, in any order. With other values of the predictors,
 [`sampled_session_parameters`](@ref) and [`sampled_session_trajectories`](@ref) give what
 the fit says for them. A chain has no values for a session that the model doesn't have, for
 a level of varying effects that it doesn't have, such as a new participant, or for the
-actions that are missing in the table. [`predict_session_parameters`](@ref) and
-[`predict_session_trajectories`](@ref) sample those from the model, with the values of each
-sample for everything else. The tutorial
-[Predicting for other data](../generated/predicting_for_other_data.md) does each.
+actions that are missing in the table. With `sample_new_variables = true`, these functions
+sample those from the model, with the values of each sample for everything else. The
+tutorial [Predicting for other data](../generated/predicting_for_other_data.md) does each.
 
 ```julia
 chain = sample(model, NUTS(), 1000)
 model_of_other_table = condition_sessions(model, other_table)
-parameters = predict_session_parameters(model_of_other_table, chain)
-simulated = predict_session_trajectories(model_of_other_table, chain; save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
+parameters = sampled_session_parameters(model_of_other_table, chain; sample_new_variables=true)
+simulated = sampled_session_trajectories(decondition_sessions(model_of_other_table), chain; sample_new_variables=true, save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
 ```
 
 The variables of a session of the copy are named after the number that the session has in
@@ -228,17 +228,16 @@ sessions with [`CognitiveModeling.turing_session_values`](@ref) and has a method
 
 The measurements of a [`RegressionDownstreamModel`](@ref) with `impute_missing_data = true`
 are predicted in the same way. Given a table in which a measurement is missing, the copy
-samples it for every timestep, in a variable of its own which is named after the session
-and the timestep, such as `downstream_model.rating.sessions[3].timesteps[2].imputed`, and
-[`predict_downstream_values`](@ref) returns what the downstream model returns for every
-sample, in a matrix with the iterations down and the chains across: the values of each
-measurement under its name, for every timestep, in the order of the sessions and of their
-timesteps.
+samples it for every timestep, in a variable of its own which is named after the session and
+the timestep, such as `downstream_model.rating.sessions[3].timesteps[2].imputed`, and
+[`sampled_downstream_values`](@ref) with `sample_new_variables = true` returns what the
+downstream model returns for every sample, as a chain with an entry for each measurement of
+each session, such as `P1.rating`, which holds the value of each of its timesteps.
 
 ```julia
 without_ratings = merge(table, (; rating = fill(missing, length(table.rating))))
-predicted = predict_downstream_values(condition_sessions(model, without_ratings), chain)
-ratings_of_first_sample = predicted[1, 1].rating
+predicted = sampled_downstream_values(condition_sessions(model, without_ratings), chain; sample_new_variables=true)
+ratings_of_P1 = predicted[@varname(P1.rating)]
 ```
 
 ## Saving a fit and reading it again
@@ -246,12 +245,12 @@ ratings_of_first_sample = predicted[1, 1].rating
 A fit is saved with Julia's `Serialization` standard library: the chain that `sample` gives,
 and, when wanted, the model and the results of the functions on this page. A later Julia
 session reads them, and the analysis goes on as if the fit had just been made.
-[`sampled_session_trajectories`](@ref), [`sampled_session_parameters`](@ref) and
-[`predict_session_trajectories`](@ref) give what they gave in the session that saved the
-fit, with the model that was read or with a model made again from the same code and data,
-and Turing.jl's `returned` and `predict` take the model and the chain. A chain sampled with
-`save_state = true` also keeps the state of the sampler, which Turing.jl's `loadstate`
-reads, and `sample` continues from there.
+[`sampled_session_trajectories`](@ref) and [`sampled_session_parameters`](@ref) give what
+they gave in the session that saved the fit, also with `sample_new_variables = true` and a
+random number generator with the same seed, with the model that was read or with a model
+made again from the same code and data, and Turing.jl's `returned` and `predict` take the
+model and the chain. A chain sampled with `save_state = true` also keeps the state of the
+sampler, which Turing.jl's `loadstate` reads, and `sample` continues from there.
 
 ```julia
 using Serialization

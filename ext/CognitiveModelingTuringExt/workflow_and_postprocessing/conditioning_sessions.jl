@@ -23,7 +23,7 @@ what `change` makes of its own, with [`with_session_info`](@ref), when `change` 
 sessions simulate their data. A single session whose data wasn't simulated before has its
 variables under the prefix `simulated_session` in the copy, as several sessions have under
 `simulated_sessions[i]`. Any other model is an error, which names `function_name`, the
-function that was called. Used by `decondition_sessions` and `predict_session_trajectories`.
+function that was called. Used by `decondition_sessions`.
 """
 function with_sessions_simulated(model::DynamicPPL.Model, change, function_name)
     deconditioned = with_session_info(model, change, function_name)

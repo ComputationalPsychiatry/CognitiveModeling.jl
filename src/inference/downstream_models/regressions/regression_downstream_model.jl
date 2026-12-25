@@ -88,10 +88,10 @@ its own.
 - `impute_missing_data=false`: whether a timestep without a measurement has a row in the
   regression, with its measurement sampled from the regression, in a variable of its own
   which is named after its session and its timestep, as in
-  `downstream_model.rating.sessions[3].timesteps[2].imputed`. Every timestep then has a
-  row, and every session in a regression with a row for each session. With it, the
-  measurements of another table are predicted by giving the table with the measurement
-  missing, as [`predict_downstream_values`](@ref) describes.
+  `downstream_model.rating.sessions[3].timesteps[2].imputed`. Every timestep then has a row,
+  and every session in a regression with a row for each session. With it, the measurements
+  of another table are predicted by giving the table with the measurement missing, as
+  [`sampled_downstream_values`](@ref) describes.
 - `drop_missing_predictor_rows=false`: whether a timestep without a value of a predictor
   is left out of the regression that reads it, with an info message that says how many
   are, where it is an error by default. A predictor has no value where its column of the

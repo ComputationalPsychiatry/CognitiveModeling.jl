@@ -234,7 +234,11 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
             vec(chain[@varname(parameters_model.choice_probabilities.regressions[2].coef)])
         ]
         @test length(unique(effects_of_group)) > 1
-        @test size(predict_session_trajectories(model, chain)) == (50, 1)
+        @test size(
+            sampled_session_trajectories(
+                decondition_sessions(model), chain; sample_new_variables=true
+            ),
+        ) == (50, 1)
     end
 
     @testset "A vector parameter beside a number, each with its own parameter model: CompositeParameters" begin

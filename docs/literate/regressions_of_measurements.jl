@@ -205,21 +205,29 @@ names_of_sampled_ratings = filter(
 #
 # The same flag is what predicts a measurement. [`condition_sessions`](@ref) gives a copy
 # of the model for a table in which the rating is missing on every timestep, so the copy
-# samples every rating. [`predict_downstream_values`](@ref) runs the copy for every sample
-# of the chain, with the values of the sample for everything that the chain has and the
-# rest sampled from the model, and returns what the downstream model returned: the values of
-# each measurement under its name, here a rating for each of the 480 timesteps, in the
-# order of the sessions and of their timesteps.
+# samples every rating. [`sampled_downstream_values`](@ref) with
+# `sample_new_variables = true` runs the copy for every sample of the chain, with the values
+# of the sample for everything that the chain has and the rest sampled from the model, and
+# returns what the downstream model returned as a chain: an entry for each measurement of
+# each session, such as `P1.rating`, with a rating for each of the 40 timesteps of the
+# session, and `P1.symptoms`, with the score of the participant.
 
 without_ratings = merge(table, (; rating=fill(missing, length(table.rating))))
 model_without_ratings = condition_sessions(model, without_ratings)
-predictions = predict_downstream_values(Xoshiro(2), model_without_ratings, chain)
+predictions = sampled_downstream_values(
+    model_without_ratings, chain; sample_new_variables=true, rng=Xoshiro(2)
+)
+rating_entries = filter(
+    name -> endswith(string(name), ".rating"),
+    collect(Turing.FlexiChains.parameters(predictions)),
+)
 
 # Each sample has a rating of every timestep, sampled around the regression with the
 # coefficients and the expected rewards of that sample. Their mean over the samples is
-# what the fit expects of each rating, which follows the ratings in the data:
+# what the fit expects of each rating, which follows the ratings in the data, here in the
+# order of the sessions and their timesteps, as in the table:
 
-expected_ratings = mean(prediction -> prediction.rating, vec(predictions))
+expected_ratings = reduce(vcat, [mean(vec(predictions[name])) for name in rating_entries])
 has_rating = .!ismissing.(table.rating)
 correlation_with_data = cor(
     expected_ratings[has_rating], Float64.(table.rating[has_rating])

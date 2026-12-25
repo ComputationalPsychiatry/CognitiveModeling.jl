@@ -3,7 +3,7 @@
 """
     model_selection_posterior(returned_values, sessions_info::MultipleSessionsInfo)
     model_selection_posterior(returned_values, session_info::SessionInfo)
-    model_selection_posterior(model, chain)
+    model_selection_posterior(model, chain; sample_new_variables=false, rng=default_rng())
 
 Return the posterior probability of each model of a [`ModelSelection`](@ref) for fitted
 sessions whose cognitive model or environment is the selection. When both are
@@ -26,7 +26,8 @@ backend's model of the fitted sessions returned for that sample, as for
 with their `MultipleSessionsInfo`, or the model of a single session, given with its
 `SessionInfo`. The third form takes one of those models and a chain sampled from it, with a
 method of each inference backend for its own models, which saves the state itself and runs
-the model without the downstream model of a full model.
+the model without the downstream model of a full model, and `sample_new_variables` and `rng`
+are as for [`sampled_session_trajectories`](@ref).
 
 With several sessions, the probabilities are a table, a `NamedTuple` with a vector for each
 column: `session_id` has the data identifier of each session, and the column under the name

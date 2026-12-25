@@ -852,7 +852,9 @@ end
 
             #The chain has no deviation for the new participant, so reading what was sampled is an error, and predicting samples it
             @test_throws Exception sampled_session_parameters(copy, chain)
-            predicted = predict_session_parameters(Xoshiro(7), copy, chain)
+            predicted = sampled_session_parameters(
+                copy, chain; sample_new_variables=true, rng=Xoshiro(7)
+            )
             #The sessions of P1 have what was sampled for them
             for session in
                 (@varname(S1.inverse_temperature), @varname(S3.inverse_temperature))
@@ -880,7 +882,9 @@ end
                 vec(own[@varname(S2.inverse_temperature)])
 
             #Its trajectories are predicted with those parameters
-            trajectories = predict_session_trajectories(Xoshiro(8), copy, chain)
+            trajectories = sampled_session_trajectories(
+                decondition_sessions(copy), chain; sample_new_variables=true, rng=Xoshiro(8)
+            )
             @test trajectories isa Turing.FlexiChains.FlexiChain
         end
     end
@@ -973,7 +977,9 @@ end
 
             #The chain has no values for the new session, so reading what was sampled is an error, and predicting samples them
             @test_throws Exception sampled_session_parameters(copy, chain)
-            predicted = predict_session_parameters(Xoshiro(7), copy, chain)
+            predicted = sampled_session_parameters(
+                copy, chain; sample_new_variables=true, rng=Xoshiro(7)
+            )
             @test parameter_of(predicted, :S1, :learning_rate) ==
                 parameter_of(own, :S1, :learning_rate)
             @test parameter_of(predicted, :S1, :inverse_temperature) ==
@@ -994,7 +1000,9 @@ end
                 parameter_of(own, :S2, :inverse_temperature)
 
             #Its trajectories are predicted with those parameters
-            trajectories = predict_session_trajectories(Xoshiro(8), copy, chain)
+            trajectories = sampled_session_trajectories(
+                decondition_sessions(copy), chain; sample_new_variables=true, rng=Xoshiro(8)
+            )
             @test trajectories isa Turing.FlexiChains.FlexiChain
         end
 
@@ -1037,13 +1045,19 @@ end
             end
             @test sessions_of(copy).session_numbers.numbers == [3, 4]
             @test_throws Exception sampled_session_parameters(copy, chain)
-            predicted = predict_session_parameters(Xoshiro(10), copy, chain)
+            predicted = sampled_session_parameters(
+                copy, chain; sample_new_variables=true, rng=Xoshiro(10)
+            )
             @test parameter_of(predicted, :S3, :learning_rate) ==
                 parameter_of(own, :S3, :learning_rate)
             @test parameter_of(predicted, :S9, :learning_rate) !=
                 parameter_of(own, :S2, :learning_rate)
-            @test predict_session_trajectories(Xoshiro(11), copy, chain) isa
-                Turing.FlexiChains.FlexiChain
+            @test sampled_session_trajectories(
+                decondition_sessions(copy),
+                chain;
+                sample_new_variables=true,
+                rng=Xoshiro(11),
+            ) isa Turing.FlexiChains.FlexiChain
         end
 
         @testset "The variables of a session keep their names in a copy for another table" begin

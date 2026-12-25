@@ -806,4 +806,26 @@ end
             mean_reward=0.6
         ))
     end
+
+    @testset "What a downstream model returned is one entry, apart from the measurements of a RegressionDownstreamModel, which have an entry for each session" begin
+        #What a downstream model of one's own returned, in three iterations of two chains
+        returned = [(; slope=iteration + 10 * chain) for iteration in 1:3, chain in 1:2]
+        chain = sampled_downstream_values(
+            returned,
+            NoDownstreamModel(),
+            chain_sessions();
+            iter_indices=11:13,
+            chain_indices=[4, 7],
+        )
+        @test entry_names(chain) == ["downstream_values"]
+        @test entry(chain, "downstream_values") == returned
+        @test FlexiChains.iter_indices(chain) == 11:13
+        @test FlexiChains.chain_indices(chain) == [4, 7]
+        #A session of a regression of measurements has the values of its rows: a vector over its timesteps, the value of the session for a regression with a row for each session, and nothing in a sample whose downstream model didn't run
+        values_of_rows = extension.values_of_rows
+        @test values_of_rows((; rating=[0.1, 0.2, 0.3]), :rating, [2, 3], [1, 1, 2]) ==
+            [0.2, 0.3]
+        @test values_of_rows((; symptoms=[5.0, 6.0]), :symptoms, [2], nothing) == 6.0
+        @test values_of_rows(nothing, :rating, [2, 3], [1, 1, 2]) === nothing
+    end
 end

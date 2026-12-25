@@ -14,6 +14,9 @@
         @test_throws "There is no sampled_downstream_model method for arguments of the types (Float64, Symbol)." sampled_downstream_model(
             1.0, :chain
         )
+        @test_throws "There is no sampled_downstream_values method for arguments of the types (Float64, Symbol)." sampled_downstream_values(
+            1.0, :chain
+        )
         #The keywords of a call don't change the error
         @test_throws "There is no sampled_session_trajectories method" sampled_session_trajectories(
             1.0; save_cognitive_trajectories=SaveTrajectories()

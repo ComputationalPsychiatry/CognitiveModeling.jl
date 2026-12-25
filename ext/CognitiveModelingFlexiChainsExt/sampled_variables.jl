@@ -696,3 +696,78 @@ function numbering_of(chain::FlexiChain)
         chain_indices=FlexiChains.chain_indices(chain),
     )
 end
+
+### WHAT THE DOWNSTREAM MODEL RETURNED, AS A CHAIN ###
+
+#The measurements of a RegressionDownstreamModel, an entry for each measurement of each session, with the values of the rows of that session: a vector over its timesteps, or its value for a regression with a row for each session
+function CognitiveModeling.sampled_downstream_values(
+    downstream_values::AbstractMatrix,
+    downstream_model::PreparedRegressionDownstreamModel,
+    sessions_info::MultipleSessionsInfo;
+    iter_indices::AbstractVector{<:Integer}=1:size(downstream_values, 1),
+    chain_indices::AbstractVector{<:Integer}=1:size(downstream_values, 2),
+)
+    entries = empty_entries()
+    rows_of_regressions = downstream_model.units
+    for (session, session_id) in enumerate(sessions_info.session_ids)
+        symbol_name_of_session = session_id_to_symbol(session_id)
+        for name in keys(rows_of_regressions)
+            rows = getproperty(rows_of_regressions, name)
+            rows_of_session = findall(==(session), rows.session_of_each_unit)
+            add_entry!(
+                entries,
+                entry_name(symbol_name_of_session, name),
+                map(
+                    values_of_sample -> values_of_rows(
+                        values_of_sample,
+                        name,
+                        rows_of_session,
+                        rows.timestep_of_each_unit,
+                    ),
+                    downstream_values,
+                ),
+            )
+        end
+    end
+    return chain_of_entries(
+        entries, size(downstream_values)...; iter_indices, chain_indices
+    )
+end
+
+#What another downstream model returned, as one entry
+function CognitiveModeling.sampled_downstream_values(
+    downstream_values::AbstractMatrix,
+    downstream_model,
+    sessions_info::MultipleSessionsInfo;
+    iter_indices::AbstractVector{<:Integer}=1:size(downstream_values, 1),
+    chain_indices::AbstractVector{<:Integer}=1:size(downstream_values, 2),
+)
+    entries = empty_entries()
+    add_entry!(entries, entry_name(:downstream_values), downstream_values)
+    return chain_of_entries(
+        entries, size(downstream_values)...; iter_indices, chain_indices
+    )
+end
+
+"""
+    values_of_rows(values_of_sample, name, rows_of_session, timestep_of_each_unit)
+
+Return the values of the measurement `name` in `values_of_sample`, what a
+`RegressionDownstreamModel` returned for one sample, at `rows_of_session`, the rows of one
+session in the regression of the measurement: a vector over the timesteps of the session, or
+the value of the session when `timestep_of_each_unit` is `nothing`, for a regression with a
+row for each session. A sample whose parameters turned invalid in a session has `nothing`,
+since the downstream model doesn't run for it. Used by
+[`CognitiveModeling.sampled_downstream_values`](@ref).
+"""
+values_of_rows(::Nothing, name::Symbol, rows_of_session, timestep_of_each_unit) = nothing
+function values_of_rows(
+    values_of_sample::NamedTuple, name::Symbol, rows_of_session, ::Nothing
+)
+    return only(getproperty(values_of_sample, name)[rows_of_session])
+end
+function values_of_rows(
+    values_of_sample::NamedTuple, name::Symbol, rows_of_session, ::AbstractVector
+)
+    return getproperty(values_of_sample, name)[rows_of_session]
+end

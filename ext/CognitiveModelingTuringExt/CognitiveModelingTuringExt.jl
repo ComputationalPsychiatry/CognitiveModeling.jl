@@ -185,7 +185,6 @@ include("downstream_models/regression_downstream_model.jl")
 
 #Reading the trajectories and the parameters of fitted sessions from a chain, simulating the sessions again, and taking their data out of them and putting it back
 include("workflow_and_postprocessing/sampled_variables.jl")
-include("workflow_and_postprocessing/predict_session_trajectories.jl")
 include("workflow_and_postprocessing/conditioning_sessions.jl")
 
 end

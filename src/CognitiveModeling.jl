@@ -120,7 +120,6 @@ include(
     "inference/utility_functions/workflow_and_postprocessing/model_selection_posterior.jl"
 )
 include("inference/workflow_and_postprocessing/sampled_variables.jl")
-include("inference/workflow_and_postprocessing/predict_session_trajectories.jl")
 include("inference/workflow_and_postprocessing/model_selection_posterior.jl")
 include("inference/workflow_and_postprocessing/conditioning_sessions.jl")
 
@@ -176,8 +175,7 @@ export SerialSessions, ParallelSessions
 export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
 export sampled_session_trajectories, sampled_session_parameters
-export sampled_parameters_model, sampled_downstream_model, predict_session_trajectories
-export predict_session_parameters, predict_downstream_values
+export sampled_parameters_model, sampled_downstream_model, sampled_downstream_values
 export model_selection_posterior
 
 #What users call with the package's name, as in CognitiveModeling.timestep_model
