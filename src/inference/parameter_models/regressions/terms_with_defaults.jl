@@ -1,10 +1,10 @@
 ## The terms of a regression with their default priors and settings ##
 
 """
-    with_default_priors_and_settings(parameter_regression, model_default_priors,
+    with_default_priors_and_settings(regression, model_default_priors,
                                      model_default_settings, parameter_name, model_name)
 
-Return `parameter_regression`, the [`Regression`](@ref) of the parameter
+Return `regression`, the [`Regression`](@ref) of the parameter
 `parameter_name`, with the terms without a prior given the default prior of their kind, and
 those without a coding or a choice of centering the default settings: those of the
 regression where it gives them, and otherwise those of the
@@ -16,14 +16,14 @@ regression where it gives them, and otherwise those of the
 `HierarchicalRegressionParameters`.
 """
 function with_default_priors_and_settings(
-    parameter_regression::Regression,
+    regression::Regression,
     model_default_priors::DefaultRegressionPriors,
     model_default_settings::DefaultRegressionSettings,
     parameter_name::Symbol,
     model_name::String,
 )
     #Correlations span the regressions, so only the model gives their default prior
-    own_correlation = parameter_regression.default_priors.correlation
+    own_correlation = regression.default_priors.correlation
     if !(own_correlation isa CorrelationPriorNotGiven)
         throw(
             ArgumentError(
@@ -31,25 +31,21 @@ function with_default_priors_and_settings(
             ),
         )
     end
-    default_priors = merge_default_priors(
-        model_default_priors, parameter_regression.default_priors
-    )
+    default_priors = merge_default_priors(model_default_priors, regression.default_priors)
     default_settings = merge_default_settings(
-        model_default_settings, parameter_regression.default_settings
+        model_default_settings, regression.default_settings
     )
     description = "the regression of $parameter_name"
 
     #The terms without a prior take the default prior of their kind, and those without a coding or a choice of centering the default ones
-    terms = map(values(parameter_regression.terms)) do term
+    terms = map(values(regression.terms)) do term
         with_prior = with_default_prior(term, default_priors)
         return with_default_settings(with_prior, default_settings, description)
     end
 
     #Every coefficient needs a prior
     foreach(term -> check_has_prior(term, description, model_name), terms)
-    return Regression(
-        parameter_regression, NamedTuple{keys(parameter_regression.terms)}(terms)
-    )
+    return Regression(regression, NamedTuple{keys(regression.terms)}(terms))
 end
 
 """

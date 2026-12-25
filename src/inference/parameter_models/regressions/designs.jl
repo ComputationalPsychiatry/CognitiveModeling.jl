@@ -1,7 +1,7 @@
 ## The design of a regression: its coefficients and their values for every unit ##
 
 """
-    build_regression_design(units, parameter_regression, regression_name,
+    build_regression_design(units, regression, regression_name,
                             design_of_fit=nothing)
 
 Return the design of the regression named `regression_name` for the units in `units`, which

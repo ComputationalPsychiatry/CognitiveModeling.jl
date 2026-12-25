@@ -890,10 +890,10 @@ end
             input_maps=(; other=NameMap(:reward => :outcome)),
             output_maps=(; other=NameMap(:response => :choice)),
         )
-        @test CognitiveModeling.outputs_in_combined_names(
+        @test CognitiveModeling.outputs_in_names_of_selection(
             selection, Val(:other), (; response=Deterministic(5))
         ) === (; choice=Deterministic(5))
-        @test_throws "The model same of a ModelSelection of the models same and other gave the outputs (:choice, :extra) on a timestep, which aren't the outputs in its attributes." CognitiveModeling.outputs_in_combined_names(
+        @test_throws "The model same of a ModelSelection of the models same and other gave the outputs (:choice, :extra) on a timestep, which aren't the outputs in its attributes." CognitiveModeling.outputs_in_names_of_selection(
             selection, Val(:same), (; choice=Deterministic(7), extra=Deterministic(1))
         )
     end

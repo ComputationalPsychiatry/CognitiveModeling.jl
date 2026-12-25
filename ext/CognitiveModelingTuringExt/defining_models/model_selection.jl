@@ -196,11 +196,11 @@ Turing.@model function turing_timestep_of_each_model(
     )
     return (;
         outputs=(
-            outputs_in_combined_names(model, Val(name), output.output_distribution),
+            outputs_in_names_of_selection(model, Val(name), output.output_distribution),
             others.outputs...,
         ),
         no_outputs=(
-            no_output_in_combined_names(
+            no_output_in_names_of_selection(
                 model, Val(name), output.no_output, output.output_distribution
             ),
             others.no_outputs...,
@@ -321,12 +321,12 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
             ]...
         )
 
-        #What each model gave for the outputs, under the names of the combined model, which of them it leaves out, the state of each under its name, and whether the parameters of each are valid
+        #What each model gave for the outputs, under the names of the selection, which of them it leaves out, the state of each under its name, and whether the parameters of each are valid
         return (;
             outputs=(
                 $(
                     [
-                        :(outputs_in_combined_names(
+                        :(outputs_in_names_of_selection(
                             model,
                             Val(names[$index]),
                             $(checked_outputs[index]).output_distribution,
@@ -337,7 +337,7 @@ for n_models_written_out in 2:MOST_MODELS_WRITTEN_OUT
             no_outputs=(
                 $(
                     [
-                        :(no_output_in_combined_names(
+                        :(no_output_in_names_of_selection(
                             model,
                             Val(names[$index]),
                             $(checked_outputs[index]).no_output,
@@ -1332,7 +1332,7 @@ function Distributions.insupport(selected::SelectedOutput{Univariate}, value::Re
     )
 end
 
-## The outputs of a timestep of a mixture together ##
+## The outputs of a timestep that are mixed together ##
 
 #An output of a mixture with more than one output is neither scored nor sampled on its own, where it could be from another model than the other outputs of its timestep
 function Distributions.logpdf(output::JointlyMixedOutput, value)

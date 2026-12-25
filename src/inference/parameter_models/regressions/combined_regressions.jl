@@ -186,15 +186,15 @@ struct CombinedRegressions{
 end
 
 #A regression with several names stands for a NamedTuple of regressions
-function CombinedRegressions(parameter_regression::Regression; keyword_arguments...)
-    if !(parameter_regression.name isa Tuple)
+function CombinedRegressions(regression::Regression; keyword_arguments...)
+    if !(regression.name isa Tuple)
         throw(
             ArgumentError(
                 "CombinedRegressions was given one Regression, which it only takes with several names, as in name = (:left, :right) or @formula(left + right ~ 1 + age). A single regression gives its parameter itself.",
             ),
         )
     end
-    return CombinedRegressions(split_by_name(parameter_regression); keyword_arguments...)
+    return CombinedRegressions(split_by_name(regression); keyword_arguments...)
 end
 
 """

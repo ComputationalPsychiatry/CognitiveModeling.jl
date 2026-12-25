@@ -1,25 +1,26 @@
 ## Checking the models of a selection ##
 
 """
-    check_models_to_combine(models, input_maps, output_maps, type_name)
+    check_models_of_selection(models, input_maps, output_maps)
 
-Throw an informative error if `models` can't be the models of a [`ModelSelection`](@ref),
-which `type_name` names, with the maps `input_maps` and `output_maps`, and otherwise return
-the names of the inputs that the selection receives and of the outputs that it gives, each
-as a tuple. There must be at least two models, each a timestep model. Each map must be a
-[`NameMap`](@ref) under the name of a model. After mapping, every model must receive the
-same inputs and give the same outputs, as [`names_received_by_model`](@ref) and
+Throw an informative error if `models` can't be the models of a [`ModelSelection`](@ref)
+with the maps `input_maps` and `output_maps`, and otherwise return the names of the inputs
+that the selection receives and of the outputs that it gives, each as a tuple. There must be
+at least two models, each a timestep model. Each map must be a [`NameMap`](@ref) under the
+name of a model. The selection receives every input that one of its models receives, and a
+model without a map of its inputs must receive them all. After mapping, every model must
+give the same outputs, as [`names_received_by_model`](@ref) and
 [`names_given_by_model`](@ref) read them. Used by the constructor of `ModelSelection`.
 """
-function check_models_to_combine(
-    models::NamedTuple, input_maps::NamedTuple, output_maps::NamedTuple, type_name::String
+function check_models_of_selection(
+    models::NamedTuple, input_maps::NamedTuple, output_maps::NamedTuple
 )
 
     #At least two models, each a cognitive model or an environment model
     if length(models) < 2
         throw(
             ArgumentError(
-                "A $type_name takes at least two models, each under a name, as in $type_name((; learner = Learner(), guesser = Guesser())), but it was given $(length(models)).",
+                "A ModelSelection takes at least two models, each under a name, as in ModelSelection((; learner = Learner(), guesser = Guesser())), but it was given $(length(models)).",
             ),
         )
     end
@@ -27,15 +28,15 @@ function check_models_to_combine(
         if !(model isa AbstractTimestepModel)
             throw(
                 ArgumentError(
-                    "The model $name of a $type_name is a $(typeof(model)), but each of its models must be a cognitive model or an environment model.",
+                    "The model $name of a ModelSelection is a $(typeof(model)), but each of its models must be a cognitive model or an environment model.",
                 ),
             )
         end
     end
 
     #Each map is a NameMap under the name of a model
-    check_maps_of_models(input_maps, keys(models), "input_maps", type_name)
-    check_maps_of_models(output_maps, keys(models), "output_maps", type_name)
+    check_maps_of_models(input_maps, keys(models), "input_maps")
+    check_maps_of_models(output_maps, keys(models), "output_maps")
 
     #The inputs that each model receives and the outputs that it gives, under the names of the selection
     names_of_models = map(keys(models), values(models)) do name, model
@@ -43,10 +44,10 @@ function check_models_to_combine(
         return (;
             name,
             inputs=names_received_by_model(
-                name, attributes.inputs, get(input_maps, name, nothing), type_name
+                name, attributes.inputs, get(input_maps, name, nothing)
             ),
             outputs=names_given_by_model(
-                name, attributes.outputs, get(output_maps, name, nothing), type_name
+                name, attributes.outputs, get(output_maps, name, nothing)
             ),
             has_input_map=haskey(input_maps, name),
         )
@@ -58,7 +59,7 @@ function check_models_to_combine(
         if !names.has_input_map && !same_names(names.inputs, inputs)
             throw(
                 ArgumentError(
-                    "The models of a $type_name receive the same inputs, which are $inputs here, but the attributes of the model $(names.name) have $(names.inputs) as inputs. Give it a map of the inputs it receives, as in input_maps = (; $(names.name) = NameMap(...)), which selects them and gives them the model's names.",
+                    "The models of a ModelSelection receive the same inputs, which are $inputs here, but the attributes of the model $(names.name) have $(names.inputs) as inputs. Give it a map of the inputs it receives, as in input_maps = (; $(names.name) = NameMap(...)), which selects them and gives them the model's names.",
                 ),
             )
         end
@@ -70,7 +71,7 @@ function check_models_to_combine(
         if !same_names(names.outputs, outputs)
             throw(
                 ArgumentError(
-                    "The models of a $type_name give the same outputs, but the model $(first(names_of_models).name) gives $outputs and the model $(names.name) gives $(names.outputs). Give one of them a map of its outputs, as in output_maps = (; $(names.name) = NameMap(...)), which gives them the names of the other's.",
+                    "The models of a ModelSelection give the same outputs, but the model $(first(names_of_models).name) gives $outputs and the model $(names.name) gives $(names.outputs). Give one of them a map of its outputs, as in output_maps = (; $(names.name) = NameMap(...)), which gives them the names of the other's.",
                 ),
             )
         end
@@ -79,28 +80,26 @@ function check_models_to_combine(
 end
 
 """
-    check_maps_of_models(maps, model_names, keyword, type_name)
+    check_maps_of_models(maps, model_names, keyword)
 
 Throw an informative error if `maps`, the `input_maps` or the `output_maps` of a
-[`ModelSelection`](@ref), as `keyword` and `type_name` name them, has an entry that isn't a
+[`ModelSelection`](@ref), as `keyword` names them, has an entry that isn't a
 [`NameMap`](@ref), or one under a name that isn't in `model_names`, the names of the models.
-Used by [`check_models_to_combine`](@ref).
+Used by [`check_models_of_selection`](@ref).
 """
-function check_maps_of_models(
-    maps::NamedTuple, model_names::Tuple, keyword::String, type_name::String
-)
+function check_maps_of_models(maps::NamedTuple, model_names::Tuple, keyword::String)
     for (name, name_map) in pairs(maps)
         if !(name in model_names)
             throw(
                 ArgumentError(
-                    "The $keyword of a $type_name have a map under $name, but its models are named $model_names. A map is given under the name of the model whose names it maps.",
+                    "The $keyword of a ModelSelection have a map under $name, but its models are named $model_names. A map is given under the name of the model whose names it maps.",
                 ),
             )
         end
         if !(name_map isa NameMap)
             throw(
                 ArgumentError(
-                    "The $keyword of a $type_name have $(repr(name_map)), of type $(typeof(name_map)), under $name, but each of them must be a NameMap.",
+                    "The $keyword of a ModelSelection have $(repr(name_map)), of type $(typeof(name_map)), under $name, but each of them must be a NameMap.",
                 ),
             )
         end
@@ -109,21 +108,21 @@ function check_maps_of_models(
 end
 
 """
-    names_received_by_model(model_name, input_names, input_map, type_name)
+    names_received_by_model(model_name, input_names, input_map)
 
 Return the names of the inputs that the model `model_name` of a [`ModelSelection`](@ref)
 receives, as the selection names them: `input_names`, those in the model's attributes,
 without a map, and the names that `input_map` takes with one, which must give exactly
-`input_names`, or an informative error is thrown. Used by [`check_models_to_combine`](@ref).
+`input_names`, or an informative error is thrown. Used by [`check_models_of_selection`](@ref).
 """
-names_received_by_model(model_name, input_names::Tuple, ::Nothing, type_name) = input_names
+names_received_by_model(model_name, input_names::Tuple, ::Nothing) = input_names
 function names_received_by_model(
-    model_name, input_names::Tuple, ::NameMap{Tgiven,Treceived}, type_name
+    model_name, input_names::Tuple, ::NameMap{Tgiven,Treceived}
 ) where {Tgiven,Treceived}
     if !same_names(Treceived, input_names)
         throw(
             ArgumentError(
-                "The map of the inputs of the model $model_name of a $type_name gives the inputs $Treceived, but the attributes of the model have $input_names as inputs. A map must give exactly the inputs in the model's attributes.",
+                "The map of the inputs of the model $model_name of a ModelSelection gives the inputs $Treceived, but the attributes of the model have $input_names as inputs. A map must give exactly the inputs in the model's attributes.",
             ),
         )
     end
@@ -131,22 +130,22 @@ function names_received_by_model(
 end
 
 """
-    names_given_by_model(model_name, output_names, output_map, type_name)
+    names_given_by_model(model_name, output_names, output_map)
 
 Return the names of the outputs that the model `model_name` of a [`ModelSelection`](@ref)
 gives, as the selection names them: `output_names`, those in the model's attributes, without
 a map, and the names that `output_map` gives with one, which must take exactly
 `output_names`, or an informative error is thrown. Used by
-[`check_models_to_combine`](@ref).
+[`check_models_of_selection`](@ref).
 """
-names_given_by_model(model_name, output_names::Tuple, ::Nothing, type_name) = output_names
+names_given_by_model(model_name, output_names::Tuple, ::Nothing) = output_names
 function names_given_by_model(
-    model_name, output_names::Tuple, ::NameMap{Tgiven,Treceived}, type_name
+    model_name, output_names::Tuple, ::NameMap{Tgiven,Treceived}
 ) where {Tgiven,Treceived}
     if !same_names(Tgiven, output_names)
         throw(
             ArgumentError(
-                "The map of the outputs of the model $model_name of a $type_name takes the outputs $Tgiven, but the model gives $output_names. A map must take every output of its model, since each is an output of the $type_name.",
+                "The map of the outputs of the model $model_name of a ModelSelection takes the outputs $Tgiven, but the model gives $output_names. A map must take every output of its model, since each is an output of the ModelSelection.",
             ),
         )
     end
@@ -180,23 +179,23 @@ end
 ## The domains of the inputs and the outputs of the models ##
 
 """
-    combined_input_name(name, input_map)
-    combined_output_name(name, output_map)
+    input_name_in_selection(name, input_map)
+    output_name_in_selection(name, output_map)
 
 Return the name that a [`ModelSelection`](@ref) has for the input or the output `name` of
 one of its models: `name` without a map, the name that `input_map` takes for the input it
 gives as `name`, and the name that `output_map` gives the output it takes as `name`, or
-`nothing` when the map doesn't have it. Used by [`domains_of_combined_model`](@ref).
+`nothing` when the map doesn't have it. Used by [`domains_of_selection`](@ref).
 """
-combined_input_name(name::Symbol, ::Nothing) = name
-function combined_input_name(
+input_name_in_selection(name::Symbol, ::Nothing) = name
+function input_name_in_selection(
     name::Symbol, ::NameMap{Tgiven,Treceived}
 ) where {Tgiven,Treceived}
     index = findfirst(==(name), Treceived)
     return index === nothing ? nothing : Tgiven[index]
 end
-combined_output_name(name::Symbol, ::Nothing) = name
-function combined_output_name(
+output_name_in_selection(name::Symbol, ::Nothing) = name
+function output_name_in_selection(
     name::Symbol, ::NameMap{Tgiven,Treceived}
 ) where {Tgiven,Treceived}
     index = findfirst(==(name), Tgiven)
@@ -204,7 +203,7 @@ function combined_output_name(
 end
 
 """
-    domains_of_combined_model(model, read_domains, maps, combined_name, kind)
+    domains_of_selection(model, read_domains, maps, combined_name, kind)
 
 Return the [`Domain`](@ref)s of the inputs or of the outputs of `model`, a
 [`ModelSelection`](@ref), in a `NamedTuple` under its names: those that `read_domains`,
@@ -214,7 +213,7 @@ as `kind` names it, that two models give different domains is an informative err
 is a domain under a name that the map of its model doesn't have. Used by the methods of
 `input_domains` and `output_domains` of `ModelSelection`.
 """
-function domains_of_combined_model(
+function domains_of_selection(
     model, read_domains::F, maps::NamedTuple, combined_name::G, kind::String
 ) where {F,G}
     names = Symbol[]
@@ -292,7 +291,7 @@ end
     check_domains_of_models_agree(model)
 
 Throw an informative error if two of the models of `model`, a [`ModelSelection`](@ref),
-give an input or an output different domains, as [`domains_of_combined_model`](@ref) finds.
+give an input or an output different domains, as [`domains_of_selection`](@ref) finds.
 Used by the constructor of `ModelSelection`.
 """
 function check_domains_of_models_agree(model)
@@ -454,7 +453,7 @@ end
 
 Return the [`NameMap`](@ref) that `maps`, the `input_maps` or the `output_maps` of a
 [`ModelSelection`](@ref), has for the model `name`, or `nothing` when it has none. Used by
-[`context_of_model`](@ref) and [`outputs_in_combined_names`](@ref), and by an inference
+[`context_of_model`](@ref) and [`outputs_in_names_of_selection`](@ref), and by an inference
 backend.
 """
 function map_of_model(maps::NamedTuple, ::Val{name}) where {name}
@@ -528,16 +527,16 @@ function context_of_model(model, ::Val{name}, context::ModelContext) where {name
 end
 
 """
-    outputs_in_combined_names(model, ::Val{name}, output_distribution)
+    outputs_in_names_of_selection(model, ::Val{name}, output_distribution)
 
 Return `output_distribution`, what the model `name` of `model`, a [`ModelSelection`](@ref),
 gave for its outputs on a timestep, under the names and in the order of the outputs of the
 selection, as the model's map of its outputs gives them. Outputs with other names than the
 attributes of the model say are an informative error. Used by
-[`timestep_of_each_model`](@ref) and [`no_output_in_combined_names`](@ref), and by the
+[`timestep_of_each_model`](@ref) and [`no_output_in_names_of_selection`](@ref), and by the
 models of an inference backend which run the models of a selection.
 """
-function outputs_in_combined_names(
+function outputs_in_names_of_selection(
     model, ::Val{name}, output_distribution::NamedTuple
 ) where {name}
     output_names = attribute_names(model).outputs
@@ -553,7 +552,7 @@ function outputs_in_combined_names(
 end
 
 """
-    no_output_in_combined_names(model, ::Val{name}, no_output, output_distribution)
+    no_output_in_names_of_selection(model, ::Val{name}, no_output, output_distribution)
 
 Return `no_output`, what the model `name` of `model`, a [`ModelSelection`](@ref), gave in
 its [`ModelOutput`](@ref) to say which outputs it leaves out on a timestep, under the names
@@ -564,16 +563,16 @@ selection, which is `EveryOutputGiven()` for an output without a flag.
 [`timestep_of_each_model`](@ref), and by the models of an inference backend which run the
 models of a selection.
 """
-function no_output_in_combined_names(
+function no_output_in_names_of_selection(
     model, ::Val, no_output::Union{EveryOutputGiven,Bool}, output_distribution::NamedTuple
 )
     return no_output
 end
-function no_output_in_combined_names(
+function no_output_in_names_of_selection(
     model, name::Val, no_output::NamedTuple, output_distribution::NamedTuple
 )
     no_flags = map(_ -> EveryOutputGiven(), output_distribution)
-    return outputs_in_combined_names(model, name, merge(no_flags, no_output))
+    return outputs_in_names_of_selection(model, name, merge(no_flags, no_output))
 end
 
 """
@@ -632,7 +631,7 @@ with whether the selection has ruled out each model before the timestep, says is
 from the second timestep on, as [`runs_invalid_timestep`](@ref) says, and with
 [`timestep_model`](@ref) otherwise. Return a `NamedTuple` with `outputs`, a tuple with what
 each model gave for the outputs, under the names of the selection, `no_outputs`, a tuple
-with which of them each leaves out, as [`no_output_in_combined_names`](@ref) gives it,
+with which of them each leaves out, as [`no_output_in_names_of_selection`](@ref) gives it,
 `new_state`, the state of each model under its name, as [`named_state`](@ref) keeps it, and
 `parameters_valid`, a tuple with whether the parameters of each model are valid, as the
 model gave it. The models are taken one at a time off the front of the tuple. Used by the
@@ -664,11 +663,11 @@ function timestep_of_each_model(
     )
     return (;
         outputs=(
-            outputs_in_combined_names(model, Val(name), output.output_distribution),
+            outputs_in_names_of_selection(model, Val(name), output.output_distribution),
             others.outputs...,
         ),
         no_outputs=(
-            no_output_in_combined_names(
+            no_output_in_names_of_selection(
                 model, Val(name), output.no_output, output.output_distribution
             ),
             others.no_outputs...,
@@ -729,7 +728,7 @@ end
 
 Return what a [`ModelSelection`](@ref) gives for `no_output` in its [`ModelOutput`](@ref) on
 a timestep, from `no_outputs`, a tuple with what each of its models gave for it, as
-[`no_output_in_combined_names`](@ref) gives it, `index`, the number of the selected model,
+[`no_output_in_names_of_selection`](@ref) gives it, `index`, the number of the selected model,
 and `names`, the names of the outputs of the selection in a `Val`: that of the selected
 model, in the form that [`combine_no_output`](@ref) gives, so that its type is the same
 whichever model is selected. Used by the methods of [`timestep_model`](@ref) of a selection,
@@ -774,7 +773,7 @@ end
 
 Return what a [`ModelSelection`](@ref) gives for `no_output` in its [`ModelOutput`](@ref) on
 a timestep, from `no_outputs`, a tuple with what each of its models gave for it, as
-[`no_output_in_combined_names`](@ref) gives it, and `names`, the names of the outputs of the
+[`no_output_in_names_of_selection`](@ref) gives it, and `names`, the names of the outputs of the
 selection in a `Val`. `combine` takes a tuple with whether each model leaves an output out,
 and returns whether the selection does. The result is [`EveryOutputGiven`](@ref) when no
 model gave a flag, one `Bool` for every output when none gave a flag for single outputs, and

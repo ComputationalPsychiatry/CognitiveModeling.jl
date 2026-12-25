@@ -1,10 +1,10 @@
 ### THE REGRESSION OF ONE PARAMETER ###
 
 """
-    turing_hierarchical_regression_parameter(parameter_regression, design, correlated,
+    turing_hierarchical_regression_parameter(regression, design, correlated,
                                              n_units)
 
-Turing.jl model which gives one parameter to every session, as `parameter_regression`, a
+Turing.jl model which gives one parameter to every session, as `regression`, a
 [`Regression`](@ref), says, or one measurement of a downstream model to every row of it:
 the units of the regression. It samples the non-varying coefficients of the intercept, the
 predictors and the interactions as one variable `coef`, a `NamedTuple` with each under its
@@ -19,7 +19,7 @@ levels of the regression, for each of `n_units` units. Used by
 [`submodel_of_parameter`](@ref).
 """
 Turing.@model function turing_hierarchical_regression_parameter(
-    parameter_regression, design, correlated, n_units
+    regression, design, correlated, n_units
 )
 
     #Sample the non-varying coefficients, as one variable named coef, and add up their effects on every unit, which are zero without coefficients
@@ -46,8 +46,7 @@ Turing.@model function turing_hierarchical_regression_parameter(
     #The sum of the effects on every unit is the outcome of the regression, which the transformation gives the values of the units from
     outcomes = non_varying_effects .+ varying_effects
     parameter_values ~ to_submodel(
-        turing_regression_transformation(parameter_regression.transformation, outcomes),
-        false,
+        turing_regression_transformation(regression.transformation, outcomes), false
     )
     return parameter_values
 end

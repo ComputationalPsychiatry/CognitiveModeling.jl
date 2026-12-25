@@ -129,12 +129,10 @@ each name. Used by [`parameter_regression_submodels`](@ref) and
 [`measurement_regression_submodels`](@ref).
 """
 function submodel_of_parameter(
-    parameter_regression::Regression, design, correlated, n_units, name::Val
+    regression::Regression, design, correlated, n_units, name::Val
 )
     return submodel_under_place(
-        turing_hierarchical_regression_parameter(
-            parameter_regression, design, correlated, n_units
-        ),
+        turing_hierarchical_regression_parameter(regression, design, correlated, n_units),
         (name,),
     )
 end
@@ -142,9 +140,9 @@ function submodel_of_parameter(
     combined_regressions::CombinedRegressions, designs, correlated, n_units, name::Val
 )
     regression_submodels = map(
-        (parameter_regression, design, place) -> submodel_under_place(
+        (regression, design, place) -> submodel_under_place(
             turing_hierarchical_regression_parameter(
-                parameter_regression, design, correlated, n_units
+                regression, design, correlated, n_units
             ),
             place,
         ),

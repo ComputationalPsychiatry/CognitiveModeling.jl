@@ -230,9 +230,7 @@ struct ModelSelection{
         output_maps::NamedTuple=(;),
     )
         timing, fitting = selection_markers(markers)
-        inputs, outputs = check_models_to_combine(
-            models, input_maps, output_maps, "ModelSelection"
-        )
+        inputs, outputs = check_models_of_selection(models, input_maps, output_maps)
         selection = new{
             typeof(models),
             typeof(input_maps),
@@ -336,13 +334,13 @@ end
 
 #The domains of the inputs and of the outputs are those that the models give, under the names of the selection
 function input_domains(model::ModelSelection)
-    return domains_of_combined_model(
-        model, input_domains, model.input_maps, combined_input_name, "input"
+    return domains_of_selection(
+        model, input_domains, model.input_maps, input_name_in_selection, "input"
     )
 end
 function output_domains(model::ModelSelection)
-    return domains_of_combined_model(
-        model, output_domains, model.output_maps, combined_output_name, "output"
+    return domains_of_selection(
+        model, output_domains, model.output_maps, output_name_in_selection, "output"
     )
 end
 

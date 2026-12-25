@@ -11,15 +11,13 @@ the same way. A regression without a `DistributionFamily` is returned as it is. 
 [`prepare_regressions`](@ref).
 """
 function with_data_values(
-    sessions_info::MultipleSessionsInfo,
-    parameter_regression::Regression,
-    parameter_name::Symbol,
+    sessions_info::MultipleSessionsInfo, regression::Regression, parameter_name::Symbol
 )
     transformation = transformation_with_data_values(
-        sessions_info, parameter_regression.transformation, parameter_name
+        sessions_info, regression.transformation, parameter_name
     )
-    transformation === parameter_regression.transformation && return parameter_regression
-    return Regression(parameter_regression, transformation)
+    transformation === regression.transformation && return regression
+    return Regression(regression, transformation)
 end
 function with_data_values(
     sessions_info::MultipleSessionsInfo,

@@ -20,44 +20,38 @@ end
 @testset "Selecting between models" begin
     @testset "The names that a model receives and gives are its own, or those of its map" begin
         @test CognitiveModeling.names_received_by_model(
-            :learner, (:reward, :cue), nothing, "ModelSelection"
+            :learner, (:reward, :cue), nothing
         ) === (:reward, :cue)
         @test CognitiveModeling.names_received_by_model(
-            :learner, (:outcome,), NameMap(:reward => :outcome), "ModelSelection"
+            :learner, (:outcome,), NameMap(:reward => :outcome)
         ) === (:reward,)
-        @test CognitiveModeling.names_received_by_model(
-            :learner, (), NameMap(), "ModelSelection"
-        ) === ()
+        @test CognitiveModeling.names_received_by_model(:learner, (), NameMap()) === ()
+        @test CognitiveModeling.names_given_by_model(:learner, (:choice,), nothing) ===
+            (:choice,)
         @test CognitiveModeling.names_given_by_model(
-            :learner, (:choice,), nothing, "ModelSelection"
-        ) === (:choice,)
-        @test CognitiveModeling.names_given_by_model(
-            :learner,
-            (:response, :time),
-            NameMap(:time, :response => :choice),
-            "ModelSelection",
+            :learner, (:response, :time), NameMap(:time, :response => :choice)
         ) === (:time, :choice)
         @test CognitiveModeling.check_maps_of_models(
-            (; learner=NameMap()), (:learner, :guesser), "input_maps", "ModelSelection"
+            (; learner=NameMap()), (:learner, :guesser), "input_maps"
         ) === nothing
     end
 
     @testset "The name of the selection for an input or an output of one of its models" begin
-        @test CognitiveModeling.combined_input_name(:reward, nothing) === :reward
-        @test CognitiveModeling.combined_input_name(
+        @test CognitiveModeling.input_name_in_selection(:reward, nothing) === :reward
+        @test CognitiveModeling.input_name_in_selection(
             :outcome, NameMap(:reward => :outcome, :cue)
         ) === :reward
-        @test CognitiveModeling.combined_input_name(
+        @test CognitiveModeling.input_name_in_selection(
             :cue, NameMap(:reward => :outcome, :cue)
         ) === :cue
-        @test CognitiveModeling.combined_input_name(
+        @test CognitiveModeling.input_name_in_selection(
             :reward, NameMap(:reward => :outcome)
         ) === nothing
-        @test CognitiveModeling.combined_output_name(:choice, nothing) === :choice
-        @test CognitiveModeling.combined_output_name(
+        @test CognitiveModeling.output_name_in_selection(:choice, nothing) === :choice
+        @test CognitiveModeling.output_name_in_selection(
             :response, NameMap(:response => :choice)
         ) === :choice
-        @test CognitiveModeling.combined_output_name(
+        @test CognitiveModeling.output_name_in_selection(
             :choice, NameMap(:response => :choice)
         ) === nothing
     end
@@ -192,7 +186,7 @@ end
 
     @testset "What the models of a selection leave out is read under the names of the selection, and is that of its selected model" begin
         no_output_of(model, name, no_output, outputs) =
-            CognitiveModeling.no_output_in_combined_names(
+            CognitiveModeling.no_output_in_names_of_selection(
                 model, Val(name), no_output, outputs
             )
         selected(no_outputs, index) = CognitiveModeling.no_output_of_selected_model(
