@@ -281,8 +281,8 @@ as a vector of `Float64`, for the regression named `regression_name`: the values
 column, or what its function makes of the values of its columns, after they went through
 the predictor's preprocessing, with [`preprocess_column`](@ref). A value that isn't a number
 is an error. A predictor with a column that the sessions give has its values when the model
-runs: it is returned as a [`ColumnFromSessions`](@ref) with its preprocessing, or, for
-several columns, as a [`FunctionOfColumns`](@ref). Used by [`build_term_columns`](@ref).
+runs: it is returned as a [`FunctionOfColumns`](@ref) of its columns with its
+preprocessing. Used by [`build_term_columns`](@ref).
 """
 function read_predictor_values(
     units::RegressionUnits, predictor::ContinuousPredictor, regression_name::Symbol
@@ -297,11 +297,8 @@ function read_predictor_values(
         return read_one_value_of_each_unit(units, column, reader)
     end
 
-    #A predictor that the sessions give has its values when the model runs, where its preprocessing is applied to them
+    #A predictor that the sessions give has its values when the model runs, which its preprocessing makes its column of, with the values of its columns as they are
     if any(column -> column isa ColumnFromSessions, read_columns)
-        if length(read_columns) == 1
-            return with_preprocessing(only(read_columns), predictor.preprocessing)
-        end
         return FunctionOfColumns(read_columns, predictor.preprocessing, predictor.name)
     end
     values = preprocess_column(units, predictor, read_columns, regression_name)
@@ -692,12 +689,11 @@ one. A predictor with a preprocessing, or of several columns, needs its levels, 
 values are only known when the model runs, and the levels given to a predictor of a column
 whose possible values the cognitive model gives must be those, as
 [`check_given_levels_are_possible_values`](@ref) checks. Each coefficient has a column that
-a [`CodingOfLevel`](@ref) makes of the values when the model runs: a `ColumnFromSessions`
-with it as its preprocessing for one column, and a [`CodingOfColumns`](@ref) for several. A
-state, an observation or an action in a regression with a row for each session, where it is
-a vector over the timesteps, is an error. For the sessions of a new table,
-`predictor_in_fit` has the `levels` and the `reference_level` of the model. Used by
-[`build_coding_columns`](@ref).
+a [`CodingOfLevel`](@ref) makes of the values of the predictor's columns when the model
+runs, as the function of a [`FunctionOfColumns`](@ref). A state, an observation or an action
+in a regression with a row for each session, where it is a vector over the timesteps, is an
+error. For the sessions of a new table, `predictor_in_fit` has the `levels` and the
+`reference_level` of the model. Used by [`build_coding_columns`](@ref).
 """
 function coding_columns_from_sessions(
     units::RegressionUnits,
@@ -787,6 +783,7 @@ function coding_columns_from_sessions(
 
         #The column of the first coefficient checks the values of the sessions for all of them
         coding = CodingOfLevel(
+            length(columns) == 1 ? nothing : columns,
             predictor.name,
             level,
             reference_level,
@@ -796,8 +793,7 @@ function coding_columns_from_sessions(
             levels_are_given,
             predictor.preprocessing,
         )
-        length(columns) == 1 && return with_preprocessing(only(parts), coding)
-        return CodingOfColumns(columns, parts, coding)
+        return FunctionOfColumns(parts, coding, coefficient_name_of_level(predictor, level))
     end
     names = map(
         level -> coefficient_name_of_level(predictor, level), levels_with_coefficients
@@ -907,6 +903,7 @@ function build_interaction_columns(
                 coefficients_of_each_predictor,
                 indices,
             ),
+            name,
         )
 
         #A coefficient whose column is zero for every unit can't be estimated, which a column that the sessions give only shows when the model runs

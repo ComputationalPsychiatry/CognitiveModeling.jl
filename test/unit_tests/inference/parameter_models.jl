@@ -1275,24 +1275,33 @@ end
             ),
             :rating,
         )
-        #A column of the table is a vector of values, and what the sessions give is a column to fill, with its kind, its name and the preprocessing of its predictor
+        #A column of the table is a vector of values, and what the sessions give is a column to fill: the preprocessing of its predictor, or identity, of the column to read, with its kind and its name
         columns = design.design_columns
         @test columns.intercept == ones(6) && columns.wave == [1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
-        @test columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.StateKind(), :n_timesteps
+        read_column(kind, name) = CognitiveModeling.ColumnFromSessions(kind, name)
+        @test columns.n_timesteps === CognitiveModeling.FunctionOfColumns(
+            (read_column(CognitiveModeling.StateKind(), :n_timesteps),),
+            identity,
+            :n_timesteps,
         )
-        @test columns.probability === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ParameterKind(), :probability, doubled
+        @test columns.probability === CognitiveModeling.FunctionOfColumns(
+            (read_column(CognitiveModeling.ParameterKind(), :probability),),
+            doubled,
+            :probability,
         )
         #The table has a column choice too, which the sessions have their actions from: the predictor is the action of the sessions
-        @test columns.choice ===
-            CognitiveModeling.ColumnFromSessions(CognitiveModeling.ActionKind(), :choice)
-        @test columns.reward === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ObservationKind(), :reward
+        @test columns.choice === CognitiveModeling.FunctionOfColumns(
+            (read_column(CognitiveModeling.ActionKind(), :choice),), identity, :choice
         )
-        #An interaction with such a predictor is a product to fill, and a varying slope of one isn't asked to differ within the levels
-        @test columns.n_timesteps_by_wave ===
-            CognitiveModeling.ProductOfColumns((columns.n_timesteps, columns.wave))
+        @test columns.reward === CognitiveModeling.FunctionOfColumns(
+            (read_column(CognitiveModeling.ObservationKind(), :reward),), identity, :reward
+        )
+        #An interaction with such a predictor is the product of the columns to fill, and a varying slope of one isn't asked to differ within the levels
+        @test columns.n_timesteps_by_wave === CognitiveModeling.FunctionOfColumns(
+            (columns.n_timesteps, columns.wave),
+            CognitiveModeling.product_of_values,
+            :n_timesteps_by_wave,
+        )
         @test design.varying_effects.id.design_columns.n_timesteps === columns.n_timesteps
         @test design.coefficient_priors.n_timesteps_by_wave === 7
 
@@ -1380,6 +1389,22 @@ end
         @test filled.probability == [0.1, 0.2, 0.3, 0.4]
         @test filled.n_timesteps == [2.0, 2.5, 3.0, 4.0]
         @test filled.site == [1.0, 1.0, 2.0, 2.0]
+        #A predictor of several columns gets the values of each as they are, so its function can make a number of the vector of a state too
+        of_count_and_site = CognitiveModeling.build_regression_design(
+            sessions,
+            Regression(
+                ContinuousPredictor(
+                    (:n_timesteps, :site),
+                    1;
+                    name=:last_count_per_site,
+                    preprocessing=(counts, sites) -> last_of_each(counts) ./ sites,
+                ),
+            ),
+            :symptoms,
+        ).design_columns
+        @test CognitiveModeling.fill_design_columns(
+            of_count_and_site, output, saved, 1:4, nothing
+        ).last_count_per_site == [2.0, 2.5, 1.5, 2.0]
         #Without a preprocessing, the state of a session is a vector, which isn't a number
         without_preprocessing = CognitiveModeling.build_regression_design(
             sessions, Regression(ContinuousPredictor(:n_timesteps, 2)), :symptoms
