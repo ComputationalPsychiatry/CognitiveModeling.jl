@@ -445,10 +445,13 @@ function build_contrast_columns(
     #Every level has a coefficient with the coding full_dummy, and otherwise every level but the reference level, which is the one that is given or the level of the first unit
     reference_level = reference_level_of(predictor, levels)
 
-    #A reference level that no unit has can't be what the other levels are compared with, as when a model is fitted to a part of the data without it. The level of the first unit is the reference level then, with a warning, since a misspelled level comes here too
+    #A reference level that no unit has can't be what the other levels are compared with. Another level as the reference would change what the coefficients mean, so it is an error, which lists the levels to choose from, as for a misspelled level
     if reference_level !== nothing && !any(isequal(reference_level), levels)
-        @warn "The reference level of the categorical predictor $(predictor.name) of $regression_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns))$(describe_preprocessed(predictor)). Its values are $levels. The level of the first $(unit_names(units).one), $(repr(first(levels))), is the reference level instead, so the coefficients of the other levels are their differences from it."
-        reference_level = first(levels)
+        throw(
+            ArgumentError(
+                "The reference level of the categorical predictor $(predictor.name) of $regression_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns))$(describe_preprocessed(predictor)). Its values are $levels: give one of them as reference_level.",
+            ),
+        )
     end
     return contrast_columns_of_levels(
         predictor, level_of_each_unit, levels, reference_level
@@ -634,8 +637,11 @@ function contrast_columns_from_sessions(
         end
         reference_level = reference_level_of(predictor, levels)
         if reference_level !== nothing && !any(isequal(reference_level), levels)
-            @warn "The reference level of the categorical predictor $(predictor.name) of $regression_name is $(repr(reference_level)), which isn't one of the possible values that the cognitive model gives $column. Its possible values are $levels. The first of them, $(repr(first(levels))), is the reference level instead, so the coefficients of the other levels are their differences from it."
-            reference_level = first(levels)
+            throw(
+                ArgumentError(
+                    "The reference level of the categorical predictor $(predictor.name) of $regression_name is $(repr(reference_level)), which isn't one of the possible values that the cognitive model gives $column. Its possible values are $levels: give one of them as reference_level.",
+                ),
+            )
         end
     else
         levels = predictor_in_fit.levels

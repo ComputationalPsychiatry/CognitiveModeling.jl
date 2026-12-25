@@ -156,8 +156,8 @@ effects, and `prior` is the prior of the standard deviation of the deviations.
 # Keyword arguments
 - `reference_level=nothing`: the reference level, such as `"control"`, or a `NamedTuple` of
   values for several columns, such as `(; diagnosis = "control", site = 1)`. With `nothing`,
-  it is the level of the first session, as it is, with a warning, when no session has the
-  level that is given. The coding `:full_dummy` has no reference level.
+  it is the level of the first session. A reference level that isn't among the levels is an
+  error, which lists them. The coding `:full_dummy` has no reference level.
 - `coding=nothing`: how the coefficients are coded, `:dummy`, `:effects` or `:full_dummy`,
   or with `nothing` the regression's default coding, from its
   [`DefaultRegressionSettings`](@ref), which is `:dummy` unless another is given. With
