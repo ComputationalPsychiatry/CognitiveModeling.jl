@@ -1,22 +1,3 @@
-#Gives the reward of NoisyRewards under another name, with a cue which is random and which the map doesn't pass on,
-#so that the cue is a latent variable on every timestep
-struct NoisyPayoffsAndCues <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(
-    environment::NoisyPayoffsAndCues, context::InitializationContext
-)
-    return (;)
-end
-function CognitiveModeling.timestep_model(
-    environment::NoisyPayoffsAndCues, context::ModelContext
-)
-    return ModelOutput((; payoff=Normal(0.5, 1.0), cue=Normal(0.0, 1.0)))
-end
-function CognitiveModeling.attribute_names(environment::NoisyPayoffsAndCues)
-    return ModelAttributes(;
-        parameters=(), states=(), inputs=:pull, outputs=(:payoff, :cue)
-    )
-end
-
 @testset "decondition_sessions on a Turing.jl model" begin
     #A full model of sessions of one, two and five timesteps, whose fit imputes a choice at timestep 2 of S2 and at timestep 5 of S3
     sessions_info = sessions_for_test(

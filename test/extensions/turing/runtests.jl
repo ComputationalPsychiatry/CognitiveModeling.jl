@@ -63,6 +63,9 @@ end
         #The models of the tests with the distributions of Distributions.jl
         include("common_test_functionality.jl")
 
+        #The models, tables and functions that several of the files below use
+        include("shared_definitions.jl")
+
         include("extension_defaults.jl")
         include("turing_behavioral_session.jl")
         include("full_model.jl")

@@ -111,30 +111,6 @@ function CognitiveModeling.attribute_names(model::RecordsWhoStarts)
     )
 end
 
-#Sets parameters_valid to false once its expected reward is above 0.99, which a high learning rate gives after rewards
-struct RejectsHighExpectedReward <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(
-    model::RejectsHighExpectedReward, context::InitializationContext
-)
-    return (; expected_reward=0.5)
-end
-function CognitiveModeling.timestep_model(
-    model::RejectsHighExpectedReward, context::ModelContext
-)
-    Vₜ =
-        context.previous_state.expected_reward +
-        context.parameters.learning_rate *
-        (context.input.reward - context.previous_state.expected_reward)
-    return ModelOutput(
-        (; choice=Normal(Vₜ, 1.0)), (; expected_reward=Vₜ); parameters_valid=Vₜ <= 0.99
-    )
-end
-function CognitiveModeling.attribute_names(model::RejectsHighExpectedReward)
-    return ModelAttributes(;
-        parameters=:learning_rate, states=:expected_reward, inputs=:reward, outputs=:choice
-    )
-end
-
 #Adds noise to its expected reward on the timesteps where the expected reward is above 0.6, so that whether it samples
 #the noise, and on which timesteps, depends on its learning rate
 struct NoisyWhenExpectingHighReward <: AbstractCognitiveModel end
@@ -200,35 +176,6 @@ function CognitiveModeling.attribute_names(model::NoisyWhenInattentive)
     )
 end
 
-#Starts its expected reward from a parameter, so that the start is fitted with the rest
-struct StartsFromParameter <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(
-    model::StartsFromParameter, context::InitializationContext
-)
-    return (; expected_reward=context.parameters.initial_value)
-end
-function CognitiveModeling.timestep_model(model::StartsFromParameter, context::ModelContext)
-    Vₜ =
-        context.previous_state.expected_reward +
-        context.parameters.learning_rate *
-        (context.input.reward - context.previous_state.expected_reward)
-    return ModelOutput(
-        (; choice=BernoulliLogit(context.parameters.inverse_temperature * (Vₜ - 0.5))),
-        (; expected_reward=Vₜ),
-    )
-end
-function CognitiveModeling.attribute_names(model::StartsFromParameter)
-    return ModelAttributes(;
-        parameters=(:learning_rate, :inverse_temperature, :initial_value),
-        states=:expected_reward,
-        inputs=:reward,
-        outputs=:choice,
-    )
-end
-function CognitiveModeling.default_parameters(model::StartsFromParameter)
-    return (; inverse_temperature=2.0, initial_value=0.5)
-end
-
 #Samples where its expected reward starts in Turing, around a parameter
 struct SamplesItsStart <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(
@@ -257,29 +204,6 @@ function CognitiveModeling.attribute_names(model::SamplesItsStart)
         outputs=:choice,
     )
 end
-
-#Gives the previous choice as the reward, scaled, so that filled in observations can be checked
-struct RewardsPreviousChoice <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(
-    environment::RewardsPreviousChoice, context::InitializationContext
-)
-    return (; n_timesteps=0)
-end
-function CognitiveModeling.timestep_model(
-    environment::RewardsPreviousChoice, context::ModelContext
-)
-    reward = context.input.choice isa AbstractNoValue ? 0.5 : float(context.input.choice)
-    return ModelOutput(
-        (; reward=Deterministic(reward * context.parameters.scale)),
-        (; n_timesteps=context.previous_state.n_timesteps + 1),
-    )
-end
-function CognitiveModeling.attribute_names(environment::RewardsPreviousChoice)
-    return ModelAttributes(;
-        parameters=:scale, states=:n_timesteps, inputs=:choice, outputs=:reward
-    )
-end
-CognitiveModeling.default_parameters(environment::RewardsPreviousChoice) = (; scale=1.0)
 
 #Gives its level as the reward on every timestep, a level which starts drawn around 0.5, and which a fit samples as initial_level
 struct RewardsFromADrawnLevel <: AbstractEnvironmentModel end
@@ -430,20 +354,6 @@ function CognitiveModeling.attribute_names(environment::PaysForChoice)
     return ModelAttributes(; parameters=(), states=(), inputs=:choice, outputs=:reward)
 end
 
-#Gives a distribution to sample its reward from
-struct NoisyRewards <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(
-    environment::NoisyRewards, context::InitializationContext
-)
-    return (;)
-end
-function CognitiveModeling.timestep_model(environment::NoisyRewards, context::ModelContext)
-    return ModelOutput((; reward=Normal(0.5, 1.0)))
-end
-function CognitiveModeling.attribute_names(environment::NoisyRewards)
-    return ModelAttributes(; parameters=(), states=(), inputs=:choice, outputs=:reward)
-end
-
 #Gives the reward of NoisyRewards under another name, with a cue which isn't random, and takes the choice under another name, for maps of names
 struct NoisyPayoffs <: AbstractEnvironmentModel end
 function CognitiveModeling.initialize_state(
@@ -458,24 +368,6 @@ function CognitiveModeling.attribute_names(environment::NoisyPayoffs)
     return ModelAttributes(;
         parameters=(), states=(), inputs=:pull, outputs=(:payoff, :cue)
     )
-end
-
-#Samples a drift of its state within each timestep in Turing, and gives the state as a reward which isn't random
-struct DriftingRewards <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(
-    environment::DriftingRewards, context::InitializationContext
-)
-    return (; level=0.5)
-end
-Turing.@model function CognitiveModeling.turing_timestep_model(
-    environment::DriftingRewards, context::ModelContext
-)
-    drift ~ Normal(0, 1)
-    level = context.previous_state.level + drift
-    return ModelOutput((; reward=Deterministic(level)), (; level))
-end
-function CognitiveModeling.attribute_names(environment::DriftingRewards)
-    return ModelAttributes(; parameters=(), states=:level, inputs=:choice, outputs=:reward)
 end
 
 #Gives no reward before the first choice, and the previous choice afterwards
@@ -522,59 +414,6 @@ function CognitiveModeling.attribute_names(model::ManyRatings)
     return ModelAttributes(;
         parameters=:mean_rating, states=:n_timesteps, inputs=(), outputs=rating_names(model)
     )
-end
-
-#The log density of the choices in the data of a Rescorla-Wagner session, and the saved states, by hand
-function session_by_hand(rewards, choices, learning_rate, inverse_temperature, who_starts)
-    V = 0.5
-    log_density = 0.0
-    states = Float64[]
-    for t in eachindex(rewards)
-        #When the agent starts, it acts on the observation of the timestep before, and on nothing on the first timestep
-        if who_starts isa AgentStarts && t > 1
-            V = V + learning_rate * (rewards[t - 1] - V)
-        elseif who_starts isa EnvironmentStarts
-            V = V + learning_rate * (rewards[t] - V)
-        end
-        choices[t] isa ImputedMissingValue || (
-            log_density += logpdf(
-                BernoulliLogit(inverse_temperature * (V - 0.5)), choices[t]
-            )
-        )
-        push!(states, V)
-    end
-    return log_density, states
-end
-
-const SESSION_REWARDS = (; reward=[1.0, 0.0, 1.0, 1.0, 0.0])
-const SESSION_CHOICES = (; choice=[true, false, true, true, false])
-const SESSION_PARAMETERS = (; learning_rate=0.3, inverse_temperature=2.0)
-
-#Shortens the calls below: prepares the session and makes the Turing model of it, with the environment parameters when there are any
-function session_for_test(
-    model=WithDefaultParameters(DistributionsJl()),
-    parameters=SESSION_PARAMETERS,
-    observations=SESSION_REWARDS,
-    actions=SESSION_CHOICES;
-    who_starts=EnvironmentStarts(),
-    environment_parameters=nothing,
-    keywords...,
-)
-    #The values that a test marks as missing are imputed on purpose, unless the test says otherwise
-    session_info = SessionInfo(
-        model,
-        observations,
-        actions;
-        who_starts,
-        impute_missing_observations=true,
-        impute_missing_actions=true,
-        keywords...,
-    )
-    if environment_parameters === nothing
-        return turing_behavioral_session(session_info, parameters)
-    else
-        return turing_behavioral_session(session_info, parameters, environment_parameters)
-    end
 end
 
 @testset "turing_behavioral_session" begin
