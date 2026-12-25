@@ -52,7 +52,7 @@ Turing.@model function turing_run_timestep_both_models(
                 previous.state,
                 previous.action,
                 cognitive_parameters,
-                get_timestep_size(session_info.timestep_sizes, t),
+                size_of_timestep(session_info.timestep_sizes, t),
                 default_rng(),
                 session_info.who_starts,
             ),
@@ -85,7 +85,7 @@ Turing.@model function turing_run_timestep_both_models(
     environment_parameters,
     previous,
 )
-    timestep_size = get_timestep_size(session_info.timestep_sizes, t)
+    timestep_size = size_of_timestep(session_info.timestep_sizes, t)
     who_starts = session_info.who_starts
 
     #When the environment starts, it gives this timestep's observation, in its own names, in response to the previous action as the action map passes it on

@@ -22,7 +22,7 @@ using CognitiveModeling:
     flag_must_be_masked,
     must_be_masked,
     map_names,
-    get_timestep_size
+    size_of_timestep
 using CognitiveModeling:
     has_environment,
     check_environment_parameters,
@@ -856,7 +856,7 @@ function run_timestep_both_models_by_hand(
             previous.state,
             previous.action,
             cognitive_parameters,
-            get_timestep_size(session_info.timestep_sizes, t),
+            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),
@@ -938,7 +938,7 @@ function cognitive_timestep_by_hand(
             previous.state,
             previous.action,
             cognitive_parameters,
-            get_timestep_size(session_info.timestep_sizes, t),
+            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),
@@ -958,7 +958,7 @@ function environment_timestep_by_hand(
             previous.environment.state,
             previous.environment.observation,
             environment_parameters,
-            get_timestep_size(session_info.timestep_sizes, t),
+            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),

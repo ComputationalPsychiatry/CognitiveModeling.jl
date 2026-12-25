@@ -1124,7 +1124,7 @@ end
 
     @testset "The state that a ModelSelection keeps for a model that is ruled out has the types of the state the model gave, through NamedTuples, tuples and arrays" begin
         keep(invalid, previous, new) =
-            CognitiveModeling.state_kept_for_model(invalid, previous, new)
+            CognitiveModeling.state_value_kept(invalid, previous, new)
         previous = (; count=1, values=[0.5, 0.25], pair=(1.0, :a), marker=nothing)
         new = (; count=2, values=[0.75, 0.5], pair=(2.0, :b), marker=7)
         @test keep(false, previous, new) === new

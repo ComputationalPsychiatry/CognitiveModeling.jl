@@ -265,17 +265,17 @@ end
 
 ## The values of a timestep ##
 """
-    get_timestep_size(timestep_sizes, t)
+    size_of_timestep(timestep_sizes, t)
 
 Return the size of timestep `t`. A vector has one size for each timestep, and anything else
 is the size of all of them. Used on each timestep, by the simulation loop and by fitted
 sessions.
 """
-function get_timestep_size(timestep_sizes::AbstractVector, t)
+function size_of_timestep(timestep_sizes::AbstractVector, t)
     return timestep_sizes[t]
 end
 
-function get_timestep_size(timestep_size, t)
+function size_of_timestep(timestep_size, t)
     return timestep_size
 end
 
@@ -848,7 +848,7 @@ end
     shorten_saved_vectors!(storage, n_timesteps)
 
 Shorten each vector in `storage`, the vectors with what a simulation saved, to its first
-`n_timesteps` elements. Used by [`end_before_timestep`](@ref).
+`n_timesteps` elements. Used by [`simulation_if_stopped_before_timestep`](@ref).
 """
 @noinline function shorten_saved_vectors!(storage, n_timesteps)
     map_saved(vector -> resize!(vector, n_timesteps), storage)
@@ -857,21 +857,22 @@ end
 
 #Ends the simulation when a stopping criterion is met after a timestep, and is inlined, since a call on every timestep makes the loop slower
 """
-    end_before_timestep(timestep_values, t, storage, keeps_last_values, who_starts,
-                        cognitive_model, environment, cognitive_parameters,
-                        environment_parameters, save_cognitive_trajectories,
-                        save_environment_trajectories, observation_map, action_map, rng,
-                        timestep_sizes, n_steps)
+    simulation_if_stopped_before_timestep(timestep_values, t, storage, keeps_last_values,
+                                          who_starts, cognitive_model, environment,
+                                          cognitive_parameters, environment_parameters,
+                                          save_cognitive_trajectories,
+                                          save_environment_trajectories, observation_map,
+                                          action_map, rng, timestep_sizes, n_steps)
 
 Return what [`simulate_remaining_timesteps`](@ref) returns when the
 [`stopping_criterion`](@ref) of either model is met after timestep `t - 1`, whose values are
 `timestep_values`, so that the simulation ends before timestep `t`, and `nothing` when it
 goes on. The simulation keeps the timesteps before `t`, and its last record is that of
-timestep `t - 1`. A criterion that must be masked, as [`must_be_masked`](@ref) says, continues
-the simulation with [`simulate_remaining_timesteps_masked`](@ref) from timestep `t` instead.
-Used by `simulate_remaining_timesteps`.
+timestep `t - 1`. A criterion that must be masked, as [`must_be_masked`](@ref) says,
+continues the simulation with [`simulate_remaining_timesteps_masked`](@ref) from timestep
+`t` instead. Used by `simulate_remaining_timesteps`.
 """
-@inline function end_before_timestep(
+@inline function simulation_if_stopped_before_timestep(
     timestep_values,
     t,
     storage,
@@ -949,12 +950,12 @@ end
 Simulate the timesteps after the first, whose values are `timestep_values`, and return what
 [`simulate_all_timesteps`](@ref) returns. The simulation stops before `n_steps` timesteps if
 [`stopping_criterion`](@ref) of either model is met after a timestep, as
-[`end_before_timestep`](@ref) checks. It also stops when the parameters of either model turn
-invalid on a timestep, which is left out. From the first timestep whose stopping criterion
-or `parameters_valid` must be masked, as [`flag_must_be_masked`](@ref) says, the simulation continues
-with [`simulate_remaining_timesteps_masked`](@ref) instead. The record of the last timestep
-that was simulated comes from [`record_of_timestep`](@ref) when the simulation ends. Used
-by [`simulate_all_timesteps`](@ref).
+[`simulation_if_stopped_before_timestep`](@ref) checks. It also stops when the parameters of
+either model turn invalid on a timestep, which is left out. From the first timestep whose
+stopping criterion or `parameters_valid` must be masked, as [`flag_must_be_masked`](@ref)
+says, the simulation continues with [`simulate_remaining_timesteps_masked`](@ref) instead.
+The record of the last timestep that was simulated comes from [`record_of_timestep`](@ref)
+when the simulation ends. Used by [`simulate_all_timesteps`](@ref).
 """
 function simulate_remaining_timesteps(
     storage,
@@ -989,7 +990,7 @@ function simulate_remaining_timesteps(
     end
 
     #Stop before the second timestep if the stopping criterion of either model is met after the first
-    ended = end_before_timestep(
+    stopped_simulation = simulation_if_stopped_before_timestep(
         timestep_values,
         2,
         storage,
@@ -1007,7 +1008,7 @@ function simulate_remaining_timesteps(
         timestep_sizes,
         n_steps,
     )
-    ended === nothing || return ended
+    stopped_simulation === nothing || return stopped_simulation
 
     #Loop through timesteps
     for t in 2:n_steps
@@ -1028,7 +1029,7 @@ function simulate_remaining_timesteps(
             observation_map,
             action_map,
             rng,
-            get_timestep_size(timestep_sizes, t),
+            size_of_timestep(timestep_sizes, t),
             previous_timestep_values,
         )
 
@@ -1036,7 +1037,7 @@ function simulate_remaining_timesteps(
         if flag_must_be_masked(timestep_values.parameters_valid)
             return simulate_remaining_timesteps_masked(
                 store_timestep_values!(storage, timestep_values.saved, t),
-                masking_from_timestep(
+                masking_after_timestep(
                     previous_timestep_values,
                     timestep_values,
                     t,
@@ -1092,7 +1093,7 @@ function simulate_remaining_timesteps(
 
         #Stop before the next timestep if the stopping criterion of either model is met after this one
         if t < n_steps
-            ended = end_before_timestep(
+            stopped_simulation = simulation_if_stopped_before_timestep(
                 timestep_values,
                 t + 1,
                 storage,
@@ -1110,7 +1111,7 @@ function simulate_remaining_timesteps(
                 timestep_sizes,
                 n_steps,
             )
-            ended === nothing || return ended
+            stopped_simulation === nothing || return stopped_simulation
         end
     end
 
@@ -1151,8 +1152,8 @@ vectors start with the first timestep: what is saved from before it, the initial
 is collected by the caller, with [`collect_initial_timestep_values`](@ref), before the first
 timestep is simulated, since a timestep can change a state in place.
 
-A flag that must be masked, as [`flag_must_be_masked`](@ref) says, such as a traced Bool of a
-compiler like Reactant.jl, can't be branched on. From the first timestep with such a
+A flag that must be masked, as [`flag_must_be_masked`](@ref) says, such as a traced Bool of
+a compiler like Reactant.jl, can't be branched on. From the first timestep with such a
 `parameters_valid` or stopping criterion, the simulation is masked instead of stopped, with
 [`simulate_remaining_timesteps_masked`](@ref): every timestep is simulated and stored, and
 `n_timesteps`, `parameters_valid` and `last_record` say where the simulation ended, while
@@ -1220,7 +1221,7 @@ function simulate_all_timesteps(
         observation_map,
         action_map,
         rng,
-        get_timestep_size(timestep_sizes, 1),
+        size_of_timestep(timestep_sizes, 1),
         previous_timestep_values,
     )
 
@@ -1631,12 +1632,12 @@ function simulate_session(
 
     #The sizes of the timesteps that were simulated, since a model can stop the simulation early, or of every timestep, which a masked simulation keeps
     n_timesteps_stored = simulation.masked === Val(true) ? n_steps : simulation.n_timesteps
-    timestep_sizes_simulated = returned_timestep_sizes(timestep_sizes, n_timesteps_stored)
+    timestep_sizes_stored = returned_timestep_sizes(timestep_sizes, n_timesteps_stored)
 
     #Return the trajectories that were saved, with what was saved from before the first timestep, how the simulation ended and which states hold those of submodels
     return saved_trajectories(
         simulation.storage,
-        timestep_sizes_simulated,
+        timestep_sizes_stored,
         initial_timestep,
         simulation.parameters_valid,
         simulation.n_timesteps,
@@ -1800,18 +1801,14 @@ function simulate_session!(
         environment.previous_output = last_kept_values.environment.observation
     end
 
-    #The sizes of the timesteps that were simulated, since a model can stop the simulation early
-    n_timesteps_simulated = simulation.n_timesteps
-    timestep_sizes_simulated = returned_timestep_sizes(
-        timestep_sizes, n_timesteps_simulated
-    )
-    sizes_for_trajectories = each_timestep_size(
-        timestep_sizes_simulated, n_timesteps_simulated
-    )
+    #The sizes of the timesteps that were kept, since a model can stop the simulation early
+    n_timesteps_kept = simulation.n_timesteps
+    timestep_sizes_kept = returned_timestep_sizes(timestep_sizes, n_timesteps_kept)
+    sizes_for_trajectories = each_timestep_size(timestep_sizes_kept, n_timesteps_kept)
 
-    #Count the timesteps that were simulated in both
-    agent.n_timesteps += n_timesteps_simulated
-    environment.n_timesteps += n_timesteps_simulated
+    #Count the timesteps that were kept in both
+    agent.n_timesteps += n_timesteps_kept
+    environment.n_timesteps += n_timesteps_kept
 
     #Add to the agent's trajectories, in its own names
     if !saves_nothing(agent.save_trajectories)
@@ -1837,7 +1834,7 @@ function simulate_session!(
     #Return the trajectories that were saved, with how the simulation ended and which states hold those of submodels
     return saved_trajectories(
         storage,
-        timestep_sizes_simulated,
+        timestep_sizes_kept,
         nothing,
         simulation.parameters_valid,
         simulation.n_timesteps,

@@ -20,7 +20,7 @@ using CognitiveModeling:
     simulate_timestep_both_models,
     output_before_first_timestep,
     input_before_first_timestep,
-    get_timestep_size,
+    size_of_timestep,
     timestep_model
 
 #The backend that the kernels run on: the CPU backend of KernelAbstractions.jl, which compiles a kernel the way the

@@ -56,7 +56,7 @@ function simulate_without_saving(
         observation_map,
         action_map,
         rng,
-        get_timestep_size(timestep_sizes, 1),
+        size_of_timestep(timestep_sizes, 1),
         before_first_timestep,
     )
     total =
@@ -76,7 +76,7 @@ function simulate_without_saving(
             observation_map,
             action_map,
             rng,
-            get_timestep_size(timestep_sizes, t),
+            size_of_timestep(timestep_sizes, t),
             timestep_values,
         )
         total +=

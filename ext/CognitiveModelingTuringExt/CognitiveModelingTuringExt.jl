@@ -111,7 +111,7 @@ using CognitiveModeling:
     combine_no_output,
     valid_unless_ruled_out,
     states_kept_for_models,
-    state_kept_for_model,
+    state_value_kept,
     runs_invalid_timestep
 using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling: complete_initial_state, submodels, submodel_state_names
@@ -124,11 +124,7 @@ using CognitiveModeling:
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
 using CognitiveModeling:
-    select_names,
-    saves_initial_timestep,
-    get_timestep_size,
-    initialize_storage,
-    store_value!
+    select_names, saves_initial_timestep, size_of_timestep, initialize_storage, store_value!
 using Random: AbstractRNG, default_rng
 using Turing
 using Turing: DynamicPPL
