@@ -180,17 +180,17 @@ function without_downstream_model(prepared_full_model::PreparedFullModel)
     )
 end
 
-### PREPARING A FULL MODEL AGAIN FOR THE SESSIONS OF ANOTHER TABLE ###
+### PREPARING A FULL MODEL AGAIN FOR THE SESSIONS OF A NEW TABLE ###
 
 """
-    check_models_take_other_sessions(prepared_full_model, sessions_info)
+    check_models_support_new_tables(prepared_full_model, sessions_info)
 
 Throw an `ArgumentError` if the sessions in `sessions_info`, which were read from a new
 table, aren't the sessions of the model in their order, and its parameter model or its
 downstream model can only be given those, as [`supports_new_tables`](@ref) says. Used by
 [`condition_sessions`](@ref).
 """
-function check_models_take_other_sessions(
+function check_models_support_new_tables(
     prepared_full_model::PreparedFullModel, sessions_info::MultipleSessionsInfo
 )
     sessions_info.session_numbers isa OwnSessionNumbers && return nothing

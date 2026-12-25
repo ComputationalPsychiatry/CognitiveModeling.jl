@@ -206,7 +206,7 @@ function find_groups_of_levels(
     )
 end
 
-### THE LEVELS FOR THE SESSIONS OF ANOTHER TABLE ###
+### THE LEVELS FOR THE SESSIONS OF A NEW TABLE ###
 
 #A level that the model doesn't have, such as a new participant, has no deviations estimated for it. It is numbered after the levels of the model, and an inference backend samples its deviations as variables of their own, which a chain of the model has no values for: they are then sampled from the distribution of the deviations of the levels, with the standard deviation that each sample has, as for a new level
 """

@@ -134,7 +134,7 @@ function with_common_element_types(
     end
 end
 
-### THE SESSIONS OF ANOTHER TABLE ###
+### THE SESSIONS OF A NEW TABLE ###
 
 """
     read_sessions_of_table(sessions_info, table)

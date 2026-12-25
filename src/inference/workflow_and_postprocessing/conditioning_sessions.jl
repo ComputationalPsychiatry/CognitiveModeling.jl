@@ -170,7 +170,7 @@ function condition_sessions(prepared_full_model::PreparedFullModel, table)
         ),
         prepared_full_model.sessions_info,
     )
-    check_models_take_other_sessions(prepared_full_model, conditioned)
+    check_models_support_new_tables(prepared_full_model, conditioned)
     return prepare_full_model_again(prepared_full_model, conditioned)
 end
 

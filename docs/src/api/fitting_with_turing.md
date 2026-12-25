@@ -207,9 +207,9 @@ those from the model, with the values of each sample for everything else. The tu
 
 ```julia
 chain = sample(model, NUTS(), 1000)
-model_of_other_table = condition_sessions(model, other_table)
-parameters = sampled_session_parameters(model_of_other_table, chain; sample_new_variables=true)
-simulated = sampled_session_trajectories(decondition_sessions(model_of_other_table), chain; sample_new_variables=true, save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
+model_of_new_table = condition_sessions(model, new_table)
+parameters = sampled_session_parameters(model_of_new_table, chain; sample_new_variables=true)
+simulated = sampled_session_trajectories(decondition_sessions(model_of_new_table), chain; sample_new_variables=true, save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
 ```
 
 The variables of a session of the copy are named after the number that the session has in
