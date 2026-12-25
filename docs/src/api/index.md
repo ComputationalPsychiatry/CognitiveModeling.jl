@@ -9,6 +9,8 @@ What users work with, by topic:
   of each model.
 - [Fitting](fitting.md): the sessions to fit, and what runs after them.
 - [Parameter models](parameter_models.md): how the parameters of several sessions are given.
+- [Regression parameter models](regressions.md): the parameter model that gives each
+  parameter from a regression, and what a regression is written with.
 - [Fitting with Turing.jl](fitting_with_turing.md): the Turing.jl models of the sessions,
   and reading the trajectories they saved from a chain.
 
@@ -25,6 +27,7 @@ Pages = [
     "saving_trajectories.md",
     "fitting.md",
     "parameter_models.md",
+    "regressions.md",
     "fitting_with_turing.md",
 ]
 ```

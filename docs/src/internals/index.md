@@ -8,8 +8,9 @@ is under [API](@ref).
 - [Simulation](simulation.md)
 - [Saving trajectories](saving_trajectories.md)
 - [Fitting](fitting.md), with the internals of
-  [parameter models](parameter_models.md) and their [regressions](regressions.md), and the
-  utility functions for [preparing models](preparing_models.md) and
+  [parameter models](parameter_models.md), of [regressions](regressions.md), their
+  [parameter model](regression_parameters.md) and their [designs](regression_designs.md),
+  and the utility functions for [preparing models](preparing_models.md) and
   [full models](preparing_full_models.md), [within models](within_models.md) and
   [workflow and postprocessing](workflow_and_postprocessing.md)
 
@@ -23,6 +24,8 @@ Pages = [
     "fitting.md",
     "parameter_models.md",
     "regressions.md",
+    "regression_parameters.md",
+    "regression_designs.md",
     "preparing_models.md",
     "preparing_full_models.md",
     "within_models.md",
