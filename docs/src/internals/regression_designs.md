@@ -13,8 +13,8 @@ Pages = ["regression_designs.md"]
 Modules = [CognitiveModeling]
 Public = false
 Pages = [
-    "inference/parameter_models/regressions/designs.jl",
-    "inference/parameter_models/regressions/varying_effects_designs.jl",
-    "inference/parameter_models/regressions/correlated_varying_effects.jl",
+    "inference/parameter_models/regressions/utility_functions/designs.jl",
+    "inference/parameter_models/regressions/utility_functions/varying_effects_designs.jl",
+    "inference/parameter_models/regressions/utility_functions/correlated_varying_effects.jl",
 ]
 ```

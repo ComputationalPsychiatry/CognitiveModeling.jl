@@ -16,6 +16,6 @@ Pages = [
     "inference/parameter_models/regressions/transformations.jl",
     "inference/parameter_models/regressions/regression.jl",
     "inference/parameter_models/regressions/combined_regressions.jl",
-    "inference/parameter_models/regressions/terms_with_defaults.jl",
+    "inference/parameter_models/regressions/utility_functions/terms_with_defaults.jl",
 ]
 ```

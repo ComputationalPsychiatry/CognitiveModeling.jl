@@ -13,8 +13,8 @@ Modules = [CognitiveModeling]
 Public = false
 Pages = [
     "inference/parameter_models/regressions/hierarchical_regression_parameters.jl",
-    "inference/parameter_models/regressions/sessions_without_predictors.jl",
-    "inference/parameter_models/regressions/data_values.jl",
-    "inference/parameter_models/regressions/regressions_of_parameters.jl",
+    "inference/parameter_models/regressions/utility_functions/sessions_without_predictors.jl",
+    "inference/parameter_models/regressions/utility_functions/data_values.jl",
+    "inference/parameter_models/regressions/utility_functions/regressions_of_parameters.jl",
 ]
 ```

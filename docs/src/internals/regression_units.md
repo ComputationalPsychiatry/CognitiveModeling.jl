@@ -12,7 +12,7 @@ Pages = ["regression_units.md"]
 Modules = [CognitiveModeling]
 Public = false
 Pages = [
-    "inference/parameter_models/regressions/units.jl",
-    "inference/parameter_models/regressions/columns_from_sessions.jl",
+    "inference/parameter_models/regressions/utility_functions/units.jl",
+    "inference/parameter_models/regressions/utility_functions/columns_from_sessions.jl",
 ]
 ```

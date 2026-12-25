@@ -78,25 +78,36 @@ include("inference/parameter_models/regressions/transformations.jl")
 include("inference/parameter_models/regressions/regression.jl")
 include("inference/parameter_models/regressions/combined_regressions.jl")
 include("inference/parameter_models/regressions/hierarchical_regression_parameters.jl")
-include("inference/parameter_models/regressions/regressions_of_parameters.jl")
-include("inference/parameter_models/regressions/terms_with_defaults.jl")
-include("inference/parameter_models/regressions/sessions_without_predictors.jl")
-include("inference/parameter_models/regressions/units.jl")
-include("inference/parameter_models/regressions/columns_from_sessions.jl")
-include("inference/parameter_models/regressions/designs.jl")
-include("inference/parameter_models/regressions/varying_effects_designs.jl")
-include("inference/parameter_models/regressions/correlated_varying_effects.jl")
-include("inference/parameter_models/regressions/data_values.jl")
+include(
+    "inference/parameter_models/regressions/utility_functions/regressions_of_parameters.jl"
+)
+include("inference/parameter_models/regressions/utility_functions/terms_with_defaults.jl")
+include(
+    "inference/parameter_models/regressions/utility_functions/sessions_without_predictors.jl",
+)
+include("inference/parameter_models/regressions/utility_functions/units.jl")
+include("inference/parameter_models/regressions/utility_functions/columns_from_sessions.jl")
+include("inference/parameter_models/regressions/utility_functions/designs.jl")
+include(
+    "inference/parameter_models/regressions/utility_functions/varying_effects_designs.jl"
+)
+include(
+    "inference/parameter_models/regressions/utility_functions/correlated_varying_effects.jl"
+)
+include("inference/parameter_models/regressions/utility_functions/data_values.jl")
 include("inference/parameter_models/composite_parameters.jl")
 include("inference/parameter_models/functions_to_extend.jl")
 include("inference/downstream_models/functions_to_extend.jl")
 include("inference/downstream_models/regressions/regression_downstream_model.jl")
 include("inference/downstream_models/regressions/prepare_for_sessions.jl")
-include("inference/downstream_models/regressions/measurements.jl")
-include("inference/downstream_models/regressions/units_without_predictors.jl")
-include("inference/downstream_models/regressions/fill_designs.jl")
+include("inference/downstream_models/regressions/utility_functions/measurements.jl")
+include(
+    "inference/downstream_models/regressions/utility_functions/units_without_predictors.jl"
+)
+include("inference/downstream_models/regressions/utility_functions/fill_designs.jl")
 include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
+include("inference/preparing_models/prepare_full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_session_data.jl")
 include("inference/utility_functions/preparing_models/data_columns.jl")
