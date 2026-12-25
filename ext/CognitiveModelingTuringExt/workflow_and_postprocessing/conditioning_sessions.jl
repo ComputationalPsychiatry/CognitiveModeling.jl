@@ -82,7 +82,7 @@ function CognitiveModeling.condition_sessions(model::DynamicPPL.Model, table)
     conditioned = with_session_info(
         model, info -> condition_sessions(info, table), "condition_sessions"
     )
-    if info_of(conditioned).session_numbers isa SessionNumbersOfModel
+    if info_of(conditioned).session_numbers isa PreviousModelSessionNumbers
         throw(
             ArgumentError(
                 "The table doesn't have the sessions of the model in their order, and a model of several sessions without a parameter model, made by multiple_sessions_model, is given the parameters of each session by its place, so it only takes the data of its own sessions, in their order. For other sessions, make the model again with their parameters.",

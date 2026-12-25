@@ -69,13 +69,13 @@ end
 Return `family`, a [`DistributionFamily`](@ref), with `session_numbers` as the numbers that
 the values which it samples for the sessions are named after: the family itself for sessions
 numbered as they come, with [`OwnSessionNumbers`](@ref), which is what a family has until
-then, and a copy with the numbers of a [`SessionNumbersOfModel`](@ref) for sessions that
-were read from another table than their model was made with. Used by
+then, and a copy with the numbers of a [`PreviousModelSessionNumbers`](@ref) for sessions
+that were read from another table than their model was made with. Used by
 [`transformation_with_data_values`](@ref).
 """
 with_session_numbers(family::DistributionFamily, ::OwnSessionNumbers) = family
 function with_session_numbers(
-    family::DistributionFamily, session_numbers::SessionNumbersOfModel
+    family::DistributionFamily, session_numbers::PreviousModelSessionNumbers
 )
     return DistributionFamily(family, session_numbers)
 end

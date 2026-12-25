@@ -223,7 +223,7 @@ doesn't have are variables of their own, after those of the model's levels, such
 `parameters_model.learning_rate.participant.intercept.deviation_z_of_new_levels`. A
 parameter model of one's own takes other sessions when it samples the values of its
 sessions with [`CognitiveModeling.turing_session_values`](@ref) and has a method of
-[`CognitiveModeling.takes_other_sessions`](@ref) which returns `true`. A model made by
+[`CognitiveModeling.supports_other_tables`](@ref) which returns `true`. A model made by
 [`multiple_sessions_model`](@ref) takes the sessions that it was made with, in their order.
 
 The measurements of a [`RegressionDownstreamModel`](@ref) with `impute_missing_data = true`

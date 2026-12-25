@@ -2,7 +2,7 @@
 
 """
     build_regression_design(units, regression, regression_name,
-                            design_of_fit=nothing)
+                            design_of_previous_model=nothing)
 
 Return the design of the regression named `regression_name` for the units in `units`, which
 each have a row of the design: the sessions, for the regression of a parameter, as
@@ -13,21 +13,21 @@ values of each coefficient of the intercept, the predictors and the interactions
 [`build_coefficients`](@ref), and the design of the varying effects of each column, from
 [`build_varying_effects_design`](@ref).
 
-For the sessions of another table than the model was made with, `design_of_fit` is the
-design that the regression has in the model, for the sessions that it was made with. The
-design then keeps the levels of its categorical predictors, with their reference levels, and
-the levels and the groups of its varying effects, so that it has the same coefficients and
-deviations: the units can have fewer of them, in any order. A level of a categorical
-predictor or a group that `design_of_fit` doesn't have is an error, and a level of varying
-effects that it doesn't have comes after its levels, as
-[`find_levels_among_those_of_fit`](@ref) describes. Used by [`prepare_regressions`](@ref)
-and [`prepare_regressions_of_measurements`](@ref).
+For the sessions of another table than the model was made with, `design_of_previous_model`
+is the design that the regression has in the model, for the sessions that it was made with.
+The design then keeps the levels of its categorical predictors, with their reference levels,
+and the levels and the groups of its varying effects, so that it has the same coefficients
+and deviations: the units can have fewer of them, in any order. A level of a categorical
+predictor or a group that `design_of_previous_model` doesn't have is an error, and a level
+of varying effects that it doesn't have comes after its levels, as
+[`find_levels_among_those_of_previous_model`](@ref) describes. Used by
+[`prepare_regressions`](@ref) and [`prepare_regressions_of_measurements`](@ref).
 """
 function build_regression_design(
     units::RegressionUnits,
     regression::Regression,
     regression_name::Symbol,
-    design_of_fit=nothing,
+    design_of_previous_model=nothing,
 )
 
     #The coefficients of the intercept, the predictors and the interactions, with the values that each is multiplied by
@@ -37,7 +37,7 @@ function build_regression_design(
         non_varying_terms,
         regression_name,
         "the regression of $regression_name",
-        predictor_levels_from_design(design_of_fit),
+        predictor_levels_from_design(design_of_previous_model),
     )
 
     #The level of every unit for the varying effects of each column, and the values that their deviations are multiplied by
@@ -45,16 +45,16 @@ function build_regression_design(
     names_of_varying_effects = keys(varying_effects)
     varying_effects_designs = NamedTuple{names_of_varying_effects}(
         map(names_of_varying_effects) do name
-            design_of_fit_of_column = if design_of_fit === nothing
+            design_of_previous_model_of_column = if design_of_previous_model === nothing
                 nothing
             else
-                getproperty(design_of_fit.varying_effects, name)
+                getproperty(design_of_previous_model.varying_effects, name)
             end
             return build_varying_effects_design(
                 units,
                 getproperty(varying_effects, name),
                 regression_name,
-                design_of_fit_of_column,
+                design_of_previous_model_of_column,
             )
         end,
     )
@@ -82,55 +82,66 @@ end
 
 #A design built for the sessions of another table keeps the levels and the reference levels that the fit found for its categorical predictors, so that the coefficients of the levels are those of the fit, whichever levels that table has and in whichever order
 """
-    predictor_levels_from_design(design_of_fit)
+    predictor_levels_from_design(design_of_previous_model)
 
-Return what a design keeps of `design_of_fit`, the design of a regression or of its varying
-effects for the sessions that the model was made with, for its categorical predictors: their
-levels, `levels_of_predictors`, and their `reference_levels`, in a `NamedTuple`, or
-`nothing` when `design_of_fit` is `nothing`, for the design of those sessions themselves.
-Used by [`build_regression_design`](@ref) and [`build_varying_effects_design`](@ref).
+Return what a design keeps of `design_of_previous_model`, the design of a regression or of
+its varying effects for the sessions that the model was made with, for its categorical
+predictors: their levels, `levels_of_predictors`, and their `reference_levels`, in a
+`NamedTuple`, or `nothing` when `design_of_previous_model` is `nothing`, for the design of
+those sessions themselves. Used by [`build_regression_design`](@ref) and
+[`build_varying_effects_design`](@ref).
 """
 predictor_levels_from_design(::Nothing) = nothing
-function predictor_levels_from_design(design_of_fit::NamedTuple)
+function predictor_levels_from_design(design_of_previous_model::NamedTuple)
     return (;
-        levels_of_predictors=design_of_fit.levels_of_predictors,
-        reference_levels=design_of_fit.reference_levels,
+        levels_of_predictors=design_of_previous_model.levels_of_predictors,
+        reference_levels=design_of_previous_model.reference_levels,
     )
 end
 
 """
-    predictor_levels_of_term(predictor_levels_of_fit, name, term)
+    predictor_levels_of_term(predictor_levels_of_previous_model, name, term)
 
-Return what `term`, a term named `name`, keeps of `predictor_levels_of_fit`, the levels and
-the reference levels of the fit from [`predictor_levels_from_design`](@ref): for a
-[`CategoricalPredictor`](@ref) its `levels` and its `reference_level`, for an
+Return what `term`, a term named `name`, keeps of `predictor_levels_of_previous_model`, the
+levels and the reference levels of the fit from [`predictor_levels_from_design`](@ref): for
+a [`CategoricalPredictor`](@ref) its `levels` and its `reference_level`, for an
 [`Interaction`](@ref) those of the categorical predictors that it was given themselves,
-under their names, and `nothing` for any other term, and when `predictor_levels_of_fit` is
-`nothing`. Used by [`build_coefficients`](@ref) and
+under their names, and `nothing` for any other term, and when
+`predictor_levels_of_previous_model` is `nothing`. Used by [`build_coefficients`](@ref) and
 [`columns_of_interaction_predictor`](@ref).
 """
 predictor_levels_of_term(::Nothing, ::Symbol, term) = nothing
-predictor_levels_of_term(predictor_levels_of_fit::NamedTuple, ::Symbol, term) = nothing
 function predictor_levels_of_term(
-    predictor_levels_of_fit::NamedTuple, name::Symbol, ::CategoricalPredictor
+    predictor_levels_of_previous_model::NamedTuple, ::Symbol, term
+)
+    return nothing
+end
+function predictor_levels_of_term(
+    predictor_levels_of_previous_model::NamedTuple, name::Symbol, ::CategoricalPredictor
 )
     return (;
-        levels=getproperty(predictor_levels_of_fit.levels_of_predictors, name),
-        reference_level=getproperty(predictor_levels_of_fit.reference_levels, name),
+        levels=getproperty(predictor_levels_of_previous_model.levels_of_predictors, name),
+        reference_level=getproperty(
+            predictor_levels_of_previous_model.reference_levels, name
+        ),
     )
 end
 function predictor_levels_of_term(
-    predictor_levels_of_fit::NamedTuple, name::Symbol, ::Interaction
+    predictor_levels_of_previous_model::NamedTuple, name::Symbol, ::Interaction
 )
     return (;
-        levels_of_predictors=get(predictor_levels_of_fit.levels_of_predictors, name, (;)),
-        reference_levels=get(predictor_levels_of_fit.reference_levels, name, (;)),
+        levels_of_predictors=get(
+            predictor_levels_of_previous_model.levels_of_predictors, name, (;)
+        ),
+        reference_levels=get(
+            predictor_levels_of_previous_model.reference_levels, name, (;)
+        ),
     )
 end
 
 """
     build_coefficients(units, terms, regression_name, description,
-                       predictor_levels_of_fit)
+                       predictor_levels_of_previous_model)
 
 Return the coefficients of `terms`, a `NamedTuple` with an intercept, predictors and
 interactions of `description`, such as `"the regression of learning_rate"`, for the units in
@@ -142,16 +153,16 @@ of the predictors, and those of the categorical predictors that an interaction w
 themselves in a `NamedTuple` under the name of the interaction. The coefficients of each
 term come from [`build_term_columns`](@ref) and [`build_interaction_columns`](@ref), and
 must have names of their own. For the sessions of another table than the model was made
-with, `predictor_levels_of_fit` has the levels and the reference levels of the fit, from
-[`predictor_levels_from_design`](@ref), which the categorical predictors keep. Used by
-[`build_regression_design`](@ref) and [`build_varying_effects_design`](@ref).
+with, `predictor_levels_of_previous_model` has the levels and the reference levels of the
+fit, from [`predictor_levels_from_design`](@ref), which the categorical predictors keep.
+Used by [`build_regression_design`](@ref) and [`build_varying_effects_design`](@ref).
 """
 function build_coefficients(
     units::RegressionUnits,
     terms::NamedTuple,
     regression_name::Symbol,
     description::String,
-    predictor_levels_of_fit,
+    predictor_levels_of_previous_model,
 )
 
     #The intercept and the predictors first, since an interaction multiplies the columns of predictors
@@ -162,7 +173,7 @@ function build_coefficients(
             units,
             term,
             regression_name,
-            predictor_levels_of_term(predictor_levels_of_fit, name, term),
+            predictor_levels_of_term(predictor_levels_of_previous_model, name, term),
         )
     end
 
@@ -180,7 +191,7 @@ function build_coefficients(
                 coefficients_of_predictors,
                 regression_name,
                 description,
-                predictor_levels_of_term(predictor_levels_of_fit, name, term),
+                predictor_levels_of_term(predictor_levels_of_previous_model, name, term),
             )
         else
             coefficients_of_predictors[name]
@@ -412,7 +423,7 @@ function build_contrast_columns(
 
     #The levels and the reference level of the fit are kept for the sessions of another table, which must have no level beside them
     if predictor_in_fit !== nothing
-        check_levels_are_of_fit(
+        check_levels_are_of_previous_model(
             units, level_of_each_unit, predictor_in_fit.levels, predictor, regression_name
         )
         return contrast_columns_of_levels(
@@ -445,7 +456,7 @@ function build_contrast_columns(
 end
 
 """
-    check_levels_are_of_fit(units, level_of_each_unit, levels_in_fit, predictor,
+    check_levels_are_of_previous_model(units, level_of_each_unit, levels_in_fit, predictor,
                             regression_name)
 
 Throw an `ArgumentError` if a level in `level_of_each_unit`, the level of every unit in
@@ -454,7 +465,7 @@ Throw an `ArgumentError` if a level in `level_of_each_unit`, the level of every 
 `levels_in_fit`, the levels that the predictor has in the model. Used by
 [`build_contrast_columns`](@ref).
 """
-function check_levels_are_of_fit(
+function check_levels_are_of_previous_model(
     units::RegressionUnits,
     level_of_each_unit::AbstractVector,
     levels_in_fit::AbstractVector,
@@ -661,7 +672,8 @@ end
 
 """
     build_interaction_columns(units, interaction, coefficients_of_predictors,
-                              regression_name, description, predictor_levels_of_fit)
+                              regression_name, description,
+                              predictor_levels_of_previous_model)
 
 Return the coefficients of `interaction`, an [`Interaction`](@ref) of `description`, such as
 `"the regression of learning_rate"`, as [`build_term_columns`](@ref) returns those of a
@@ -673,10 +685,10 @@ second, and so on. The reference levels of the categorical predictors that the i
 was given themselves are returned as `reference_levels`, and their levels as
 `levels_of_predictors`, under their names. A column that is zero for every unit is an error,
 since no unit informs its coefficient. For the sessions of another table than the model was
-made with, `predictor_levels_of_fit` has the levels and the reference levels that those
-predictors keep, from [`predictor_levels_of_term`](@ref), and a column that is zero for
-every unit is fine, since its coefficient was estimated from the sessions of the fit. Used
-by [`build_coefficients`](@ref).
+made with, `predictor_levels_of_previous_model` has the levels and the reference levels that
+those predictors keep, from [`predictor_levels_of_term`](@ref), and a column that is zero
+for every unit is fine, since its coefficient was estimated from the sessions of the fit.
+Used by [`build_coefficients`](@ref).
 """
 function build_interaction_columns(
     units::RegressionUnits,
@@ -684,7 +696,7 @@ function build_interaction_columns(
     coefficients_of_predictors::AbstractDict,
     regression_name::Symbol,
     description::String,
-    predictor_levels_of_fit,
+    predictor_levels_of_previous_model,
 )
     coefficients_of_each_predictor = map(
         predictor -> columns_of_interaction_predictor(
@@ -692,7 +704,7 @@ function build_interaction_columns(
             predictor,
             coefficients_of_predictors,
             regression_name,
-            predictor_levels_of_fit,
+            predictor_levels_of_previous_model,
         ),
         interaction.predictors,
     )
@@ -724,7 +736,7 @@ function build_interaction_columns(
         )
 
         #A coefficient whose column is zero for every unit can't be estimated, which a column that the sessions give only shows when the model runs
-        if predictor_levels_of_fit === nothing &&
+        if predictor_levels_of_previous_model === nothing &&
             column isa AbstractVector &&
             all(iszero, column)
             throw(
@@ -756,22 +768,22 @@ end
 
 """
     columns_of_interaction_predictor(units, predictor, coefficients_of_predictors,
-                                     regression_name, predictor_levels_of_fit)
+                                     regression_name, predictor_levels_of_previous_model)
 
 Return the coefficients of `predictor`, a predictor of an [`Interaction`](@ref), as
 [`build_term_columns`](@ref) returns them: those in `coefficients_of_predictors` under its
 name for a predictor given by its name, which is a term of its own, and those that
 `build_term_columns` builds for a predictor that the interaction was given itself, which
-keeps its levels and its reference level in `predictor_levels_of_fit`, those of the
-interaction's own predictors from [`predictor_levels_of_term`](@ref), for the sessions of
-another table than the model was made with. Used by [`build_interaction_columns`](@ref).
+keeps its levels and its reference level in `predictor_levels_of_previous_model`, those of
+the interaction's own predictors from [`predictor_levels_of_term`](@ref), for the sessions
+of another table than the model was made with. Used by [`build_interaction_columns`](@ref).
 """
 function columns_of_interaction_predictor(
     units::RegressionUnits,
     name::Symbol,
     coefficients_of_predictors::AbstractDict,
     regression_name::Symbol,
-    predictor_levels_of_fit,
+    predictor_levels_of_previous_model,
 )
     return coefficients_of_predictors[name]
 end
@@ -780,12 +792,14 @@ function columns_of_interaction_predictor(
     predictor::Union{ContinuousPredictor,CategoricalPredictor},
     coefficients_of_predictors::AbstractDict,
     regression_name::Symbol,
-    predictor_levels_of_fit,
+    predictor_levels_of_previous_model,
 )
     return build_term_columns(
         units,
         predictor,
         regression_name,
-        predictor_levels_of_term(predictor_levels_of_fit, predictor.name, predictor),
+        predictor_levels_of_term(
+            predictor_levels_of_previous_model, predictor.name, predictor
+        ),
     )
 end

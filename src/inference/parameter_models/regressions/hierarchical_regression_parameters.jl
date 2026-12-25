@@ -290,7 +290,7 @@ function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)
 end
 #A transformation that is a model of the inference backend samples the values of the sessions in its own way, by their place, so such a model only takes its own sessions in their order
-function takes_other_sessions(parameters_model::HierarchicalRegressionParameters)
+function supports_other_tables(parameters_model::HierarchicalRegressionParameters)
     return !any(has_regression_submodel, values(parameters_model.parameters))
 end
 
@@ -299,7 +299,7 @@ end
 
 Return whether `regression`, the [`Regression`](@ref) or the [`CombinedRegressions`](@ref)
 of a parameter, has a [`RegressionSubmodel`](@ref) as a transformation, its own or that of
-one of the regressions of a combination. Used by [`takes_other_sessions`](@ref).
+one of the regressions of a combination. Used by [`supports_other_tables`](@ref).
 """
 function has_regression_submodel(regression::Regression)
     return regression.transformation isa RegressionSubmodel
@@ -320,11 +320,11 @@ end
 function prepare_parameters_model(
     parameters_model::HierarchicalRegressionParameters,
     sessions_info::MultipleSessionsInfo,
-    prepared_before::HierarchicalRegressionParameters,
+    previous_model::HierarchicalRegressionParameters,
 )
     #The levels to keep are in the designs that the model was prepared with
-    designs_before = prepared_before.designs
-    if designs_before === nothing
+    designs_of_previous_model = previous_model.designs
+    if designs_of_previous_model === nothing
         throw(
             ArgumentError(
                 "A HierarchicalRegressionParameters is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs.",
@@ -334,25 +334,25 @@ function prepare_parameters_model(
     return prepare_regressions(
         parameters_model,
         sessions_info,
-        flatten_by_regression(parameters_model.parameters, designs_before),
+        flatten_by_regression(parameters_model.parameters, designs_of_previous_model),
     )
 end
 
 """
-    prepare_regressions(parameters_model, sessions_info, designs_of_fit)
+    prepare_regressions(parameters_model, sessions_info, designs_of_previous_model)
 
 Return `parameters_model`, a [`HierarchicalRegressionParameters`](@ref), prepared for the
 sessions in `sessions_info`: with the design of every regression, from
 [`build_regression_design`](@ref), the correlated varying effects, and the values of the
-data of its distribution families. `designs_of_fit` is `nothing`, or, for the sessions of
-another table than the model was made with, a `NamedTuple` with the design that each
-regression has in the model under its name, whose levels the designs keep. Used by
+data of its distribution families. `designs_of_previous_model` is `nothing`, or, for the
+sessions of another table than the model was made with, a `NamedTuple` with the design that
+each regression has in the model under its name, whose levels the designs keep. Used by
 [`prepare_parameters_model`](@ref).
 """
 function prepare_regressions(
     parameters_model::HierarchicalRegressionParameters,
     sessions_info::MultipleSessionsInfo,
-    designs_of_fit::Union{Nothing,NamedTuple},
+    designs_of_previous_model::Union{Nothing,NamedTuple},
 )
 
     #A regression needs the value of every column that it reads in every session
@@ -364,17 +364,19 @@ function prepare_regressions(
     units = SessionsAsUnits(sessions_info, "HierarchicalRegressionParameters")
     designs = NamedTuple{names}(
         map(names, values(regressions)) do name, regression
-            design_of_fit = if designs_of_fit === nothing
+            design_of_previous_model = if designs_of_previous_model === nothing
                 nothing
             else
-                getproperty(designs_of_fit, name)
+                getproperty(designs_of_previous_model, name)
             end
-            return build_regression_design(units, regression, name, design_of_fit)
+            return build_regression_design(
+                units, regression, name, design_of_previous_model
+            )
         end,
     )
 
     #For the sessions of another table, the levels that the model doesn't have are named
-    designs_of_fit === nothing || inform_of_new_levels(designs)
+    designs_of_previous_model === nothing || inform_of_new_levels(designs)
 
     #The varying effects that are correlated across the regressions, and the designs by parameter again, each with the rows of its coefficients among the correlated ones
     correlations = build_correlated_varying_effects(

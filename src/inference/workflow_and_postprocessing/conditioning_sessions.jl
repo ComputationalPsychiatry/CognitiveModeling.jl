@@ -101,21 +101,21 @@ The sessions of the table are those of the model with the same data identifiers,
 session can have other timesteps: the table can have fewer of the model's sessions, in any
 order, and each has, in the copy, the variables that it has in the model, under the numbers
 that the sessions have there, as a
-[`SessionNumbersOfModel`](@ref CognitiveModeling.SessionNumbersOfModel) keeps them. A
-session of the table with the data identifier of one of the model's sessions has the names
-of that session's variables, so that what a fit sampled for it, such as its parameters, its
-imputed actions and the measurements that a downstream model sampled for it, is read from a
-chain of the model, and only a variable that the chain doesn't have is drawn. A session with
-a data identifier of its own has everything drawn for it. A session that the model doesn't
-have, such as a new participant, gets a number above those of the model, and an info message
-names it: no chain of the model has values for it, so [`predict_session_parameters`](@ref)
-and [`predict_session_trajectories`](@ref) draw what was sampled for each session of the
-model from the model for it, with the values of each sample for everything else, which is a
-prediction for a new session. This needs a parameter model that names the variables of its
-sessions after their numbers, as those of the package do and as
-[`CognitiveModeling.takes_other_sessions`](@ref) says. A parameter model of one's own which
-doesn't, and a model of several sessions without a parameter model, take the sessions they
-were made with, in their order.
+[`PreviousModelSessionNumbers`](@ref CognitiveModeling.PreviousModelSessionNumbers) keeps
+them. A session of the table with the data identifier of one of the model's sessions has the
+names of that session's variables, so that what a fit sampled for it, such as its
+parameters, its imputed actions and the measurements that a downstream model sampled for it,
+is read from a chain of the model, and only a variable that the chain doesn't have is drawn.
+A session with a data identifier of its own has everything drawn for it. A session that the
+model doesn't have, such as a new participant, gets a number above those of the model, and
+an info message names it: no chain of the model has values for it, so
+[`predict_session_parameters`](@ref) and [`predict_session_trajectories`](@ref) draw what
+was sampled for each session of the model from the model for it, with the values of each
+sample for everything else, which is a prediction for a new session. This needs a parameter
+model that names the variables of its sessions after their numbers, as those of the package
+do and as [`CognitiveModeling.supports_other_tables`](@ref) says. A parameter model of one's
+own which doesn't, and a model of several sessions without a parameter model, take the
+sessions they were made with, in their order.
 
 The sessions that the parameter model of a full model leaves out, such as those without a
 predictor of a [`HierarchicalRegressionParameters`](@ref) whose
@@ -155,14 +155,14 @@ function condition_sessions end
 
 #Reads the table with the settings that read the sessions' own, and gives its sessions the numbers that they have among those sessions, by their data identifiers
 function condition_sessions(sessions_info::MultipleSessionsInfo, table)
-    return with_numbers_of_model(
+    return with_numbers_of_previous_model(
         read_sessions_of_table(sessions_info, table), sessions_info
     )
 end
 
 #The sessions that the parameter model leaves out of a full model are left out of the table too, before its sessions get their numbers in the model, which doesn't have them. The two models are then prepared again for the sessions of the table
 function condition_sessions(prepared_full_model::PreparedFullModel, table)
-    conditioned = with_numbers_of_model(
+    conditioned = with_numbers_of_previous_model(
         without_sessions_left_out(
             prepared_full_model.unprepared_parameters_model,
             read_sessions_of_table(prepared_full_model.sessions_info, table),

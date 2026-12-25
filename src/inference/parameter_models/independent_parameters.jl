@@ -17,4 +17,4 @@ end
 function parameter_names(parameters_model::IndependentParameters)
     return keys(parameters_model.priors)
 end
-takes_other_sessions(::IndependentParameters) = true
+supports_other_tables(::IndependentParameters) = true

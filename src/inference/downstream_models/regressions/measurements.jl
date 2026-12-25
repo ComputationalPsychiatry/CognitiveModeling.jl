@@ -168,16 +168,16 @@ end
 
 Return the numbers that the values which a [`DistributionFamily`](@ref) samples for `units`,
 the units of a regression in a [`RegressionDownstreamModel`](@ref), are named after: for
-sessions, a [`SessionNumbersOfModel`](@ref) with the number that each has in the model, from
-[`CognitiveModeling.session_number`](@ref), and for timesteps, a
+sessions, a [`PreviousModelSessionNumbers`](@ref) with the number that each has in the
+model, from [`CognitiveModeling.session_number`](@ref), and for timesteps, a
 [`SessionAndTimestepNumbers`](@ref) with the number of the session and of the timestep of
 each. Used by [`family_with_measurement`](@ref).
 """
 function numbers_of_units(units::SessionsAsUnits)
     sessions_info = units.sessions_info
-    return SessionNumbersOfModel(
+    return PreviousModelSessionNumbers(
         map(session -> session_number(sessions_info, session), units.session_of_each_unit),
-        session_ids_of_model(sessions_info),
+        session_ids_of_previous_model(sessions_info),
     )
 end
 function numbers_of_units(units::TimestepsAsUnits)

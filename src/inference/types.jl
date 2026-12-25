@@ -651,31 +651,31 @@ struct LeftOutTable end
 
 The numbers of the sessions of a [`MultipleSessionsInfo`](@ref) that are numbered as they
 come, the first as 1, which they are unless they were read from another table than their
-model was made with. See [`SessionNumbersOfModel`](@ref).
+model was made with. See [`PreviousModelSessionNumbers`](@ref).
 """
 struct OwnSessionNumbers end
 
 """
-    SessionNumbersOfModel(numbers, session_ids_of_model)
+    PreviousModelSessionNumbers(numbers, session_ids_of_previous_model)
 
 The numbers that the sessions of a [`MultipleSessionsInfo`](@ref) have in a model, when
 they were read from another table than the model was made with, by
 [`condition_sessions`](@ref). `numbers` has the number of each session: that of the session
 of the model with its data identifier, or a number above those of the model for a session
-that the model doesn't have. `session_ids_of_model` has the data identifiers of the
+that the model doesn't have. `session_ids_of_previous_model` has the data identifiers of the
 sessions of the model, in their order, which a session of yet another table is found among.
 
 The variables of a session are named after its number, so a session keeps, in a copy of
 the model for another table, the names that a chain of the model has its values under, and
 a session that the model doesn't have has names that no chain of the model has.
 """
-struct SessionNumbersOfModel{Tsession_ids<:AbstractVector}
+struct PreviousModelSessionNumbers{Tsession_ids<:AbstractVector}
     numbers::Vector{Int}
-    session_ids_of_model::Tsession_ids
+    session_ids_of_previous_model::Tsession_ids
 
     #Only takes numbers that differ, since two sessions with one number would share their variables
-    function SessionNumbersOfModel(
-        numbers::AbstractVector{Int}, session_ids_of_model::AbstractVector
+    function PreviousModelSessionNumbers(
+        numbers::AbstractVector{Int}, session_ids_of_previous_model::AbstractVector
     )
         if !allunique(numbers) || any(<(1), numbers)
             throw(
@@ -684,7 +684,9 @@ struct SessionNumbersOfModel{Tsession_ids<:AbstractVector}
                 ),
             )
         end
-        return new{typeof(session_ids_of_model)}(Vector{Int}(numbers), session_ids_of_model)
+        return new{typeof(session_ids_of_previous_model)}(
+            Vector{Int}(numbers), session_ids_of_previous_model
+        )
     end
 end
 
@@ -749,7 +751,7 @@ sessions without it: the sessions of its [`PreparedFullModel`](@ref) have
 [`LeftOutTable`](@ref) in the field `table`, no `session_rows`, and the column settings.
 The field `session_numbers` has the numbers that the variables of the sessions are named
 after: [`OwnSessionNumbers`](@ref) for sessions numbered as they come, and a
-[`SessionNumbersOfModel`](@ref) for the sessions that `condition_sessions` read from
+[`PreviousModelSessionNumbers`](@ref) for the sessions that `condition_sessions` read from
 another table than their model was made with, which keep their numbers of the model.
 
     MultipleSessionsInfo(sessions_info; save_cognitive_trajectories,
@@ -857,7 +859,7 @@ struct MultipleSessionsInfo{
     Tsession_ids<:AbstractVector,
     Ttable<:Union{Nothing,NamedTuple,LeftOutTable},
     Tcolumn_settings<:Union{Nothing,NamedTuple},
-    Tsession_numbers<:Union{OwnSessionNumbers,SessionNumbersOfModel},
+    Tsession_numbers<:Union{OwnSessionNumbers,PreviousModelSessionNumbers},
 }
     sessions::Tsessions
     session_ids::Tsession_ids
@@ -876,10 +878,10 @@ struct MultipleSessionsInfo{
         table::Union{Nothing,NamedTuple,LeftOutTable}=nothing,
         session_rows::Union{Nothing,AbstractVector{<:AbstractVector{Int}}}=nothing,
         column_settings::Union{Nothing,NamedTuple}=nothing,
-        session_numbers::Union{OwnSessionNumbers,SessionNumbersOfModel}=OwnSessionNumbers(),
+        session_numbers::Union{OwnSessionNumbers,PreviousModelSessionNumbers}=OwnSessionNumbers(),
     )
         isempty(sessions) && throw(ArgumentError("There must be at least one session."))
-        if session_numbers isa SessionNumbersOfModel &&
+        if session_numbers isa PreviousModelSessionNumbers &&
             length(session_numbers.numbers) != length(sessions)
             throw(
                 DimensionMismatch(
@@ -1102,9 +1104,9 @@ come again, and sessions with the numbers of a model keep theirs. Used by
 [`without_sessions`](@ref).
 """
 numbers_of_kept(session_numbers::OwnSessionNumbers, kept) = session_numbers
-function numbers_of_kept(session_numbers::SessionNumbersOfModel, kept)
-    return SessionNumbersOfModel(
-        session_numbers.numbers[kept], session_numbers.session_ids_of_model
+function numbers_of_kept(session_numbers::PreviousModelSessionNumbers, kept)
+    return PreviousModelSessionNumbers(
+        session_numbers.numbers[kept], session_numbers.session_ids_of_previous_model
     )
 end
 

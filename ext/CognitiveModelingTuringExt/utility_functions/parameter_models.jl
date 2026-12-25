@@ -54,7 +54,7 @@ for a matrix, which is where the variable `sessions` of the model has the value 
 session. It returns the value of each session in a vector. Used by the models of
 [`IndependentParameters`](@ref), [`HierarchicalGroupedParameters`](@ref) and
 [`DistributionFamily`](@ref) for sessions with a
-[`CognitiveModeling.SessionNumbersOfModel`](@ref), and by
+[`CognitiveModeling.PreviousModelSessionNumbers`](@ref), and by
 [`turing_session_values_by_numbering`](@ref).
 """
 function turing_numbered_session_values(distributions::AbstractVector, numbers::Vector{Int})
@@ -105,12 +105,12 @@ end
     turing_session_values_by_numbering(distributions, session_numbers)
 
 Return the Turing.jl model which samples the value of each session from its distribution in
-`distributions`, a vector with the distribution of each session, and returns the values in
-a vector: one variable `sessions` for sessions numbered as they come, with
+`distributions`, a vector with the distribution of each session, and returns the values in a
+vector: one variable `sessions` for sessions numbered as they come, with
 [`CognitiveModeling.OwnSessionNumbers`](@ref), and for the sessions of another table than
 the model was made with, whose `session_numbers` are a
-[`CognitiveModeling.SessionNumbersOfModel`](@ref), a variable of its own for each session,
-under the number that the session has in the model, from
+[`CognitiveModeling.PreviousModelSessionNumbers`](@ref), a variable of its own for each
+session, under the number that the session has in the model, from
 [`turing_numbered_session_values`](@ref). Used by
 [`CognitiveModeling.turing_session_values`](@ref).
 """
@@ -121,7 +121,7 @@ Turing.@model function turing_session_values_by_numbering(
     return values_of_sessions(sessions)
 end
 function turing_session_values_by_numbering(
-    distributions::AbstractVector, session_numbers::SessionNumbersOfModel
+    distributions::AbstractVector, session_numbers::PreviousModelSessionNumbers
 )
     return turing_numbered_session_values(distributions, session_numbers.numbers)
 end

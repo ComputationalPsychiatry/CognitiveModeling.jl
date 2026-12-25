@@ -413,6 +413,6 @@ when the chain's values are used for the rest. This needs Turing.jl to be loaded
 Useful for the Turing.jl model of a parameter model of one's own, which samples the values
 of its sessions with it as a submodel, `values ~ to_submodel(
 CognitiveModeling.turing_session_values(distributions, sessions_info), false)`, and then
-has [`CognitiveModeling.takes_other_sessions`](@ref) return `true`.
+has [`CognitiveModeling.supports_other_tables`](@ref) return `true`.
 """
 function turing_session_values end

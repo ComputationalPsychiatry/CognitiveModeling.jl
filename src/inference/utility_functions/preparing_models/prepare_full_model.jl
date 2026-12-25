@@ -188,7 +188,7 @@ end
 Throw an `ArgumentError` if the sessions in `sessions_info`, which were read from another
 table than `prepared_full_model` was made with, aren't the sessions of the model in their
 order, and its parameter model or its downstream model can only be given those, as
-[`takes_other_sessions`](@ref) says. Used by [`condition_sessions`](@ref).
+[`supports_other_tables`](@ref) says. Used by [`condition_sessions`](@ref).
 """
 function check_models_take_other_sessions(
     prepared_full_model::PreparedFullModel, sessions_info::MultipleSessionsInfo
@@ -199,10 +199,10 @@ function check_models_take_other_sessions(
         "downstream model" => prepared_full_model.unprepared_downstream_model,
     )
     for (kind, model) in models
-        takes_other_sessions(model) && continue
+        supports_other_tables(model) && continue
         throw(
             ArgumentError(
-                "The table doesn't have the sessions of the model in their order, but the $kind, a $(nameof(typeof(model))), takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order. A model of one's own takes other sessions when the model that the inference backend makes of it names the variables of its sessions after their numbers, as CognitiveModeling.takes_other_sessions describes.",
+                "The table doesn't have the sessions of the model in their order, but the $kind, a $(nameof(typeof(model))), takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order. A model of one's own takes other sessions when the model that the inference backend makes of it names the variables of its sessions after their numbers, as CognitiveModeling.supports_other_tables describes.",
             ),
         )
     end
@@ -422,11 +422,11 @@ end
 
 #The variables of a parameter model are named and numbered after the levels and the groups that it finds in the table, so a copy of a model for a table with others would have other variables than the model, and than a chain of it. The parameter models of the package keep those of the model, so this holds for them, and it is checked for every model
 """
-    check_same_names_from_table(prepared_before, prepared_again, kind)
+    check_same_names_from_table(previous_model, prepared_again, kind)
 
 Throw an `ArgumentError` if `prepared_again`, a parameter model or a downstream model
 prepared for the sessions of another table, took other names from that table than
-`prepared_before`, the same model prepared for the sessions of the first table, as
+`previous_model`, the same model prepared for the sessions of the first table, as
 [`names_from_table`](@ref) gives those of each: other coefficients, reference levels, levels
 of predictors or of varying effects, or groups, or the same in another order. The parameter
 models of the package keep theirs for another table, so they pass, and a model of one's own
@@ -434,27 +434,27 @@ which takes them from the table again has to find the same. The error names the 
 differs, and `kind`, which the model is, as in `"parameter model"`. Used by
 [`prepare_parameters_model_again`](@ref) and [`prepare_downstream_model_again`](@ref).
 """
-function check_same_names_from_table(prepared_before, prepared_again, kind::String)
-    names_before = names_from_table(prepared_before)
+function check_same_names_from_table(previous_model, prepared_again, kind::String)
+    names_of_previous_model = names_from_table(previous_model)
     names_again = names_from_table(prepared_again)
-    isequal(names_before, names_again) && return nothing
+    isequal(names_of_previous_model, names_again) && return nothing
     return throw(
         ArgumentError(
-            "The table gives the $kind other names than the table that the model was made with: $(describe_first_difference(names_before, names_again)). The variables of the model are named and numbered after the levels and the groups that it took from that table, so a copy of the model for another table has to have the same ones in the same order. The models of the package keep them for another table, and a model of one's own that takes them from the table again has to find the same.",
+            "The table gives the $kind other names than the table that the model was made with: $(describe_first_difference(names_of_previous_model, names_again)). The variables of the model are named and numbered after the levels and the groups that it took from that table, so a copy of the model for another table has to have the same ones in the same order. The models of the package keep them for another table, and a model of one's own that takes them from the table again has to find the same.",
         ),
     )
 end
 
 """
-    describe_first_difference(names_before, names_again)
+    describe_first_difference(names_of_previous_model, names_again)
 
-Return a description of the first place where `names_again` differs from `names_before`,
-both from [`names_from_table`](@ref): the place, such as
+Return a description of the first place where `names_again` differs from
+`names_of_previous_model`, both from [`names_from_table`](@ref): the place, such as
 `learning_rate.varying_effects.participant.levels.level_symbol_names`, what the model has
 there, and what the table gives. Used by [`check_same_names_from_table`](@ref).
 """
-function describe_first_difference(names_before::Vector, names_again::Vector)
-    for (before, again) in zip(names_before, names_again)
+function describe_first_difference(names_of_previous_model::Vector, names_again::Vector)
+    for (before, again) in zip(names_of_previous_model, names_again)
         isequal(before, again) && continue
         place = join(first(before), ".")
         if !isequal(first(before), first(again))
@@ -462,7 +462,7 @@ function describe_first_difference(names_before::Vector, names_again::Vector)
         end
         return "$place is $(last(before)) in the model and $(last(again)) from the table"
     end
-    return "the model has $(length(names_before)) of them and the table gives $(length(names_again))"
+    return "the model has $(length(names_of_previous_model)) of them and the table gives $(length(names_again))"
 end
 
 """

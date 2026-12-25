@@ -268,4 +268,4 @@ intervals_of_learning_rates = (;
 # in their order, with other values of their predictors. A parameter model of one's own
 # does the same, unless it samples the values of its sessions with
 # [`CognitiveModeling.turing_session_values`](@ref) and says that it takes other sessions,
-# with a method of [`CognitiveModeling.takes_other_sessions`](@ref).
+# with a method of [`CognitiveModeling.supports_other_tables`](@ref).

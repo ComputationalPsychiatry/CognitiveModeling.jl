@@ -24,7 +24,7 @@ Return a tuple with the submodel of each parameter in `priors`, in their order, 
 variables under the parameter's name: [`turing_independent_parameter`](@ref) with the prior
 of the parameter for each of `n_sessions` sessions, or, for the sessions of another table
 than the model was made with, whose `session_numbers` are a
-[`CognitiveModeling.SessionNumbersOfModel`](@ref),
+[`CognitiveModeling.PreviousModelSessionNumbers`](@ref),
 [`turing_numbered_session_values`](@ref), which has the value of each session in a variable
 of its own under the number that the session has in the model. Used by
 `turing_parameters_model` of an `IndependentParameters`, whose
@@ -52,7 +52,7 @@ function independent_parameter_model(prior, n_sessions, ::OwnSessionNumbers)
     return turing_independent_parameter(filldist(prior, n_sessions))
 end
 function independent_parameter_model(
-    prior, n_sessions, session_numbers::SessionNumbersOfModel
+    prior, n_sessions, session_numbers::PreviousModelSessionNumbers
 )
     return turing_numbered_session_values(fill(prior, n_sessions), session_numbers.numbers)
 end

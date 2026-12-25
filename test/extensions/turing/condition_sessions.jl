@@ -1065,7 +1065,7 @@ end
         @testset "A model which takes its sessions by their place only takes its own sessions, in their order" begin
             #A parameter model of one's own which samples a vector with the value of every session
             own_model = full_model(TuringBackend(), sessions_info, SharedLearningRate())
-            @test !CognitiveModeling.takes_other_sessions(SharedLearningRate())
+            @test !CognitiveModeling.supports_other_tables(SharedLearningRate())
             @test_throws "The table doesn't have the sessions of the model in their order, but the parameter model, a SharedLearningRate, takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order." condition_sessions(
                 own_model, table_of_two
             )
@@ -1078,16 +1078,16 @@ end
                 ["S1", "S2", "S3"]
 
             #The parameter models of the package take other sessions, a composite when its parts do, and a regression unless it has a model of the inference backend as a transformation
-            @test all(CognitiveModeling.takes_other_sessions, values(parameter_models))
-            @test CognitiveModeling.takes_other_sessions(
+            @test all(CognitiveModeling.supports_other_tables, values(parameter_models))
+            @test CognitiveModeling.supports_other_tables(
                 CompositeParameters(
                     parameter_models.independent, FixedParameters((; bias=0.0))
                 ),
             )
-            @test !CognitiveModeling.takes_other_sessions(
+            @test !CognitiveModeling.supports_other_tables(
                 CompositeParameters(SharedLearningRate(), FixedParameters((; bias=0.0)))
             )
-            @test !CognitiveModeling.takes_other_sessions(
+            @test !CognitiveModeling.supports_other_tables(
                 HierarchicalRegressionParameters((;
                     learning_rate=Regression(
                         Intercept(Normal(0, 1)); transformation=RegressionSubmodel(identity)

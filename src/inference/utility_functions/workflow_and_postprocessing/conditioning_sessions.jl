@@ -219,50 +219,54 @@ function describe_missing_action_value(missing_action_values)
 end
 
 """
-    session_ids_of_model(sessions_info)
+    session_ids_of_previous_model(sessions_info)
 
 Return the data identifiers of the sessions of the model that the sessions in
 `sessions_info`, a [`MultipleSessionsInfo`](@ref), have their numbers of, in the order of
 the model: their own data identifiers for sessions numbered as they come, and those that a
-[`SessionNumbersOfModel`](@ref) keeps otherwise. Used by [`with_numbers_of_model`](@ref).
+[`PreviousModelSessionNumbers`](@ref) keeps otherwise. Used by
+[`with_numbers_of_previous_model`](@ref).
 """
-function session_ids_of_model(sessions_info::MultipleSessionsInfo)
-    return session_ids_of_model(sessions_info.session_numbers, sessions_info)
+function session_ids_of_previous_model(sessions_info::MultipleSessionsInfo)
+    return session_ids_of_previous_model(sessions_info.session_numbers, sessions_info)
 end
-function session_ids_of_model(::OwnSessionNumbers, sessions_info::MultipleSessionsInfo)
+function session_ids_of_previous_model(
+    ::OwnSessionNumbers, sessions_info::MultipleSessionsInfo
+)
     return sessions_info.session_ids
 end
-function session_ids_of_model(
-    session_numbers::SessionNumbersOfModel, ::MultipleSessionsInfo
+function session_ids_of_previous_model(
+    session_numbers::PreviousModelSessionNumbers, ::MultipleSessionsInfo
 )
-    return session_numbers.session_ids_of_model
+    return session_numbers.session_ids_of_previous_model
 end
 
 #The sessions of another table are the sessions of the model with the same data identifiers, whichever of them the table has and in whichever order, so each keeps the number that its variables are named after in the model. A session that the model doesn't have gets a number of its own, which no chain of the model has variables under
 """
-    with_numbers_of_model(conditioned, sessions_info)
+    with_numbers_of_previous_model(conditioned, sessions_info)
 
 Return `conditioned`, the sessions read from another table, with the numbers that they have
-in the model whose sessions are in `sessions_info`, as a [`SessionNumbersOfModel`](@ref):
-each has the number of the session of the model with its data identifier, and a session
-that the model doesn't have a number above those of the model, in the order of the table.
-The sessions of the model, all of them in their order, are numbered as they come, with
-[`OwnSessionNumbers`](@ref), as the model's own are. An info message names the sessions
-that the model doesn't have. Used by [`condition_sessions`](@ref).
+in the model whose sessions are in `sessions_info`, as a
+[`PreviousModelSessionNumbers`](@ref): each has the number of the session of the model with
+its data identifier, and a session that the model doesn't have a number above those of the
+model, in the order of the table. The sessions of the model, all of them in their order, are
+numbered as they come, with [`OwnSessionNumbers`](@ref), as the model's own are. An info
+message names the sessions that the model doesn't have. Used by
+[`condition_sessions`](@ref).
 """
-function with_numbers_of_model(
+function with_numbers_of_previous_model(
     conditioned::MultipleSessionsInfo, sessions_info::MultipleSessionsInfo
 )
-    ids_of_model = session_ids_of_model(sessions_info)
-    n_sessions_of_model = length(ids_of_model)
+    ids_of_previous_model = session_ids_of_previous_model(sessions_info)
+    n_sessions_of_previous_model = length(ids_of_previous_model)
 
     #The number of each session of the table: that of the session of the model with its data identifier, or the next number above those of the model
     new_sessions = Int[]
     numbers = map(eachindex(conditioned.session_ids)) do i
-        number = findfirst(isequal(conditioned.session_ids[i]), ids_of_model)
+        number = findfirst(isequal(conditioned.session_ids[i]), ids_of_previous_model)
         number === nothing || return number
         push!(new_sessions, i)
-        return n_sessions_of_model + length(new_sessions)
+        return n_sessions_of_previous_model + length(new_sessions)
     end
 
     #The sessions that the model doesn't have are named, since a misspelled data identifier makes one
@@ -272,10 +276,10 @@ function with_numbers_of_model(
     end
 
     #The sessions of the model in their order are numbered as they come, as in the model
-    session_numbers = if numbers == 1:n_sessions_of_model
+    session_numbers = if numbers == 1:n_sessions_of_previous_model
         OwnSessionNumbers()
     else
-        SessionNumbersOfModel(numbers, ids_of_model)
+        PreviousModelSessionNumbers(numbers, ids_of_previous_model)
     end
     return MultipleSessionsInfo(
         conditioned.sessions,

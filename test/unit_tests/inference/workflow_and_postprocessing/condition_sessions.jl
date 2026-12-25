@@ -153,12 +153,12 @@ end
         )
         reordered = condition_sessions(sessions_info, other_order)
         @test reordered.session_ids == ["S2", "S1"]
-        @test reordered.session_numbers isa CognitiveModeling.SessionNumbersOfModel
+        @test reordered.session_numbers isa CognitiveModeling.PreviousModelSessionNumbers
         @test reordered.session_numbers.numbers == [2, 1]
-        @test reordered.session_numbers.session_ids_of_model == ["S1", "S2"]
+        @test reordered.session_numbers.session_ids_of_previous_model == ["S1", "S2"]
         @test CognitiveModeling.session_number(reordered, 1) == 2
-        @test CognitiveModeling.session_ids_of_model(reordered) == ["S1", "S2"]
-        @test CognitiveModeling.session_ids_of_model(sessions_info) == ["S1", "S2"]
+        @test CognitiveModeling.session_ids_of_previous_model(reordered) == ["S1", "S2"]
+        @test CognitiveModeling.session_ids_of_previous_model(sessions_info) == ["S1", "S2"]
         #One of the sessions only
         only_second = condition_sessions(
             sessions_info, (; id=["S2"], outcome=[1.0], choice=[true], dt=[1.0])
@@ -192,7 +192,7 @@ end
             reordered, (; id=["S1"], outcome=[1.0], choice=[true], dt=[1.0])
         )
         @test once_more.session_numbers.numbers == [1]
-        @test once_more.session_numbers.session_ids_of_model == ["S1", "S2"]
+        @test once_more.session_numbers.session_ids_of_previous_model == ["S1", "S2"]
         #With all of them in their order again, they are numbered as they come
         @test condition_sessions(reordered, COUNTER_TABLE).session_numbers ===
             CognitiveModeling.OwnSessionNumbers()
@@ -209,13 +209,15 @@ end
         @test CognitiveModeling.without_sessions(sessions_info, [1]).session_numbers ===
             CognitiveModeling.OwnSessionNumbers()
         #Numbers must differ, and there is one for each session
-        @test_throws "The numbers of the sessions must be positive and differ, but they are [1, 1]." CognitiveModeling.SessionNumbersOfModel(
+        @test_throws "The numbers of the sessions must be positive and differ, but they are [1, 1]." CognitiveModeling.PreviousModelSessionNumbers(
             [1, 1], ["S1", "S2"]
         )
         @test_throws "There are 2 sessions and numbers for 1, but there must be a number for each session." MultipleSessionsInfo(
             sessions_info.sessions,
             sessions_info.session_ids;
-            session_numbers=CognitiveModeling.SessionNumbersOfModel([1], ["S1", "S2"]),
+            session_numbers=CognitiveModeling.PreviousModelSessionNumbers(
+                [1], ["S1", "S2"]
+            ),
         )
     end
 

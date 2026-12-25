@@ -1,7 +1,8 @@
 ## The design of varying effects: their levels and their groups ##
 
 """
-    build_varying_effects_design(units, varying_effects, regression_name, design_of_fit)
+    build_varying_effects_design(units, varying_effects, regression_name,
+                                 design_of_previous_model)
 
 Return the design of `varying_effects`, a [`VaryingEffects`](@ref) of the regression named
 `regression_name`, for the units in `units`, as [`HierarchicalRegressionParameters`](@ref)
@@ -13,18 +14,18 @@ whether they are centered, and the levels of the units, from
 [`find_varying_effects_levels`](@ref). The values of a coefficient other than the intercept
 must differ between the units of some level, or it is an error.
 
-For the sessions of another table than the model was made with, `design_of_fit` is the
-design that the varying effects have in the model, for the sessions that it was made with,
-whose levels and groups, and the levels of whose predictors, are kept, with the levels that
-it doesn't have after them. The values of a coefficient needn't differ within a level then,
-since its deviations were estimated from the sessions of the fit. Used by
+For the sessions of another table than the model was made with, `design_of_previous_model`
+is the design that the varying effects have in the model, for the sessions that it was made
+with, whose levels and groups, and the levels of whose predictors, are kept, with the levels
+that it doesn't have after them. The values of a coefficient needn't differ within a level
+then, since its deviations were estimated from the sessions of the fit. Used by
 [`build_regression_design`](@ref).
 """
 function build_varying_effects_design(
     units::RegressionUnits,
     varying_effects::VaryingEffects,
     regression_name::Symbol,
-    design_of_fit,
+    design_of_previous_model,
 )
     description = "the varying effects $(varying_effects.name) of $regression_name"
 
@@ -33,7 +34,7 @@ function build_varying_effects_design(
         units,
         varying_effects,
         regression_name,
-        design_of_fit === nothing ? nothing : design_of_fit.levels,
+        design_of_previous_model === nothing ? nothing : design_of_previous_model.levels,
     )
 
     #The coefficients of the terms, whose deviations are multiplied by their values for each unit
@@ -42,11 +43,11 @@ function build_varying_effects_design(
         varying_effects.terms,
         regression_name,
         description,
-        predictor_levels_from_design(design_of_fit),
+        predictor_levels_from_design(design_of_previous_model),
     )
 
     #The deviations are estimated from these units only when the model is made with them, and not for the sessions of another table
-    if design_of_fit === nothing
+    if design_of_previous_model === nothing
         intercept_names = Tuple(
             term.name for term in values(varying_effects.terms) if term isa Intercept
         )
@@ -109,7 +110,8 @@ function check_varies_within_levels(
 end
 
 """
-    find_varying_effects_levels(units, varying_effects, regression_name, levels_of_fit)
+    find_varying_effects_levels(units, varying_effects, regression_name,
+                                levels_of_previous_model)
 
 Return the levels of `varying_effects`, a [`VaryingEffects`](@ref) of the regression named
 `regression_name`, as a `NamedTuple` with the level of every unit in `units`,
@@ -118,25 +120,25 @@ Return the levels of `varying_effects`, a [`VaryingEffects`](@ref) of the regres
 which is `nothing`. The levels are the values of a single column, or the combinations of
 the values of several, numbered in the order of their first unit.
 
-For the sessions of another table than the model was made with, `levels_of_fit` has the
-levels that the varying effects have in the model, for the sessions that it was made with,
-which are kept with their groups, and `new_levels` has the levels of the units that aren't
-among them, as [`find_levels_among_those_of_fit`](@ref) returns them. Used by
-[`build_varying_effects_design`](@ref).
+For the sessions of another table than the model was made with, `levels_of_previous_model`
+has the levels that the varying effects have in the model, for the sessions that it was made
+with, which are kept with their groups, and `new_levels` has the levels of the units that
+aren't among them, as [`find_levels_among_those_of_previous_model`](@ref) returns them. Used
+by [`build_varying_effects_design`](@ref).
 """
 function find_varying_effects_levels(
     units::RegressionUnits,
     varying_effects::VaryingEffects,
     regression_name::Symbol,
-    levels_of_fit,
+    levels_of_previous_model,
 )
     reader = "$(units.model_name) has varying effects of $regression_name for each value of"
     description = "the varying effects $(varying_effects.name) of $regression_name"
 
     #The levels of the fit are kept for the sessions of another table, with the group of each, and the levels that the model doesn't have come after them
-    if levels_of_fit !== nothing
-        return find_levels_among_those_of_fit(
-            units, varying_effects, levels_of_fit, reader, description
+    if levels_of_previous_model !== nothing
+        return find_levels_among_those_of_previous_model(
+            units, varying_effects, levels_of_previous_model, reader, description
         )
     end
 
@@ -209,27 +211,27 @@ end
 
 #A level that the model doesn't have, such as a new participant, has no deviations estimated for it. It is numbered after the levels of the model, and an inference backend samples its deviations as variables of their own, which a chain of the model has no values for: they are then drawn from the distribution of the deviations of the levels, with the standard deviation that each sample has, as for a new level
 """
-    find_levels_among_those_of_fit(units, varying_effects, levels_of_fit, reader,
-                                   description)
+    find_levels_among_those_of_previous_model(units, varying_effects,
+                                              levels_of_previous_model, reader, description)
 
-Return the levels of `varying_effects` for the units in `units`, those of another table
-than the model was made with, as [`find_varying_effects_levels`](@ref) returns them, with
-the levels that the varying effects have in the model, in `levels_of_fit`, kept with their
-groups: a unit of one of them has its number, by the symbol name of its level. A level that
-the model doesn't have gets a number after those of the model, in the order of its first
-unit, and `new_levels` has those levels: how many they are, `n_levels`, their symbol names,
-`level_symbol_names`, and their `groups`, from [`find_groups_of_new_levels`](@ref). Without
-such levels `new_levels` is `nothing`. A level of the model whose units are in another
-group than in the model is an error, from
-[`check_groups_of_levels_are_of_fit`](@ref). `reader` starts the errors of reading the
-columns, and `description` says what is grouped, such as
+Return the levels of `varying_effects` for the units in `units`, those of another table than
+the model was made with, as [`find_varying_effects_levels`](@ref) returns them, with the
+levels that the varying effects have in the model, in `levels_of_previous_model`, kept with
+their groups: a unit of one of them has its number, by the symbol name of its level. A level
+that the model doesn't have gets a number after those of the model, in the order of its
+first unit, and `new_levels` has those levels: how many they are, `n_levels`, their symbol
+names, `level_symbol_names`, and their `groups`, from [`find_groups_of_new_levels`](@ref).
+Without such levels `new_levels` is `nothing`. A level of the model whose units are in
+another group than in the model is an error, from
+[`check_groups_of_levels_are_of_previous_model`](@ref). `reader` starts the errors of
+reading the columns, and `description` says what is grouped, such as
 `"the varying effects participant of learning_rate"`. Used by
 [`find_varying_effects_levels`](@ref).
 """
-function find_levels_among_those_of_fit(
+function find_levels_among_those_of_previous_model(
     units::RegressionUnits,
     varying_effects::VaryingEffects,
-    levels_of_fit::NamedTuple,
+    levels_of_previous_model::NamedTuple,
     reader::String,
     description::String,
 )
@@ -240,19 +242,23 @@ function find_levels_among_those_of_fit(
     )
 
     #A level of the model keeps its number, and the others are numbered after those, in the order of their first unit
-    symbol_names_of_fit = levels_of_fit.level_symbol_names
+    symbol_names_of_previous_model = levels_of_previous_model.level_symbol_names
     new_level_symbol_names = unique(
-        filter(!in(symbol_names_of_fit), symbol_name_of_each_unit)
+        filter(!in(symbol_names_of_previous_model), symbol_name_of_each_unit)
     )
-    symbol_names = vcat(symbol_names_of_fit, new_level_symbol_names)
+    symbol_names = vcat(symbol_names_of_previous_model, new_level_symbol_names)
     level_of_each_unit = map(
         symbol_name -> something(findfirst(==(symbol_name), symbol_names)),
         symbol_name_of_each_unit,
     )
 
     #A level of the model keeps its group, and a level that the model doesn't have is in one of the model's groups
-    check_groups_of_levels_are_of_fit(
-        units, varying_effects.group_by, level_of_each_unit, levels_of_fit, description
+    check_groups_of_levels_are_of_previous_model(
+        units,
+        varying_effects.group_by,
+        level_of_each_unit,
+        levels_of_previous_model,
+        description,
     )
     new_levels = if isempty(new_level_symbol_names)
         nothing
@@ -264,7 +270,7 @@ function find_levels_among_those_of_fit(
                 units,
                 varying_effects.group_by,
                 level_of_each_unit,
-                levels_of_fit,
+                levels_of_previous_model,
                 new_level_symbol_names,
                 description,
             ),
@@ -272,54 +278,55 @@ function find_levels_among_those_of_fit(
     end
     return (;
         level_of_each_unit,
-        n_levels=levels_of_fit.n_levels,
-        level_symbol_names=symbol_names_of_fit,
-        groups=levels_of_fit.groups,
+        n_levels=levels_of_previous_model.n_levels,
+        level_symbol_names=symbol_names_of_previous_model,
+        groups=levels_of_previous_model.groups,
         new_levels,
     )
 end
 
 """
-    check_groups_of_levels_are_of_fit(units, group_by, level_of_each_unit,
-                                      levels_of_fit, description)
+    check_groups_of_levels_are_of_previous_model(units, group_by, level_of_each_unit,
+                                      levels_of_previous_model, description)
 
-Throw an `ArgumentError` if a unit in `units`, the units of another table than the model
-was made with, is in another group than its level of varying effects has in the model: its
-group by the columns in `group_by` against the group of its level in `levels_of_fit`, the
-levels that the varying effects have in the model, by their symbol names.
+Throw an `ArgumentError` if a unit in `units`, the units of another table than the model was
+made with, is in another group than its level of varying effects has in the model: its group
+by the columns in `group_by` against the group of its level in `levels_of_previous_model`,
+the levels that the varying effects have in the model, by their symbol names.
 `level_of_each_unit` has the level of every unit, and a unit of a level that the model
-doesn't have, whose number is after those of the model's levels, isn't checked. `description` says what is grouped, such as
+doesn't have, whose number is after those of the model's levels, isn't checked.
+`description` says what is grouped, such as
 `"the varying effects participant of learning_rate"`. Without columns to group by there is
-nothing to check. Used by [`find_levels_among_those_of_fit`](@ref).
+nothing to check. Used by [`find_levels_among_those_of_previous_model`](@ref).
 """
-function check_groups_of_levels_are_of_fit(
+function check_groups_of_levels_are_of_previous_model(
     units::RegressionUnits,
     ::Tuple{},
     level_of_each_unit,
-    levels_of_fit::NamedTuple,
+    levels_of_previous_model::NamedTuple,
     description::String,
 )
     return nothing
 end
-function check_groups_of_levels_are_of_fit(
+function check_groups_of_levels_are_of_previous_model(
     units::RegressionUnits,
     group_by::Tuple{Vararg{Symbol}},
     level_of_each_unit,
-    levels_of_fit::NamedTuple,
+    levels_of_previous_model::NamedTuple,
     description::String,
 )
-    groups_of_fit = levels_of_fit.groups
+    groups_of_previous_model = levels_of_previous_model.groups
     group_of_units = read_level_of_each_unit(
         units, group_by, "$(units.model_name) groups $description by"
     )
     for (group, level) in zip(group_of_units, level_of_each_unit)
         #A level that the model doesn't have has no group in the model
-        level > levels_of_fit.n_levels && continue
-        group_of_fit = groups_of_fit.group_symbol_names[groups_of_fit.group_of_each_level[level]]
-        session_id_to_symbol(group) === group_of_fit && continue
+        level > levels_of_previous_model.n_levels && continue
+        group_of_previous_model = groups_of_previous_model.group_symbol_names[groups_of_previous_model.group_of_each_level[level]]
+        session_id_to_symbol(group) === group_of_previous_model && continue
         throw(
             ArgumentError(
-                "$(units.model_name) groups $description by $group_by, and the table has a $(unit_names(units).one) of $(levels_of_fit.level_symbol_names[level]) in the group $(session_id_to_symbol(group)), but in the model $(levels_of_fit.level_symbol_names[level]) is in the group $group_of_fit, as in the table that the model was made with. The standard deviation of the deviations of a level is that of its group, so a level keeps its group.",
+                "$(units.model_name) groups $description by $group_by, and the table has a $(unit_names(units).one) of $(levels_of_previous_model.level_symbol_names[level]) in the group $(session_id_to_symbol(group)), but in the model $(levels_of_previous_model.level_symbol_names[level]) is in the group $group_of_previous_model, as in the table that the model was made with. The standard deviation of the deviations of a level is that of its group, so a level keeps its group.",
             ),
         )
     end
@@ -327,26 +334,26 @@ function check_groups_of_levels_are_of_fit(
 end
 
 """
-    find_groups_of_new_levels(units, group_by, level_of_each_unit, levels_of_fit,
+    find_groups_of_new_levels(units, group_by, level_of_each_unit, levels_of_previous_model,
                               new_level_symbol_names, description)
 
 Return the groups of the levels of varying effects that the model doesn't have, whose symbol
 names are in `new_level_symbol_names`, by the values of the columns in `group_by`, among the
-groups that the levels have in the model, in `levels_of_fit`: a `NamedTuple` with the group
-of each of those levels, `group_of_each_level`, and the number of groups and their symbol
-names as the model has them, `n_groups` and `group_symbol_names`. Without columns it returns
-`nothing`. `level_of_each_unit` has the level of every unit in `units`, where those levels
-are numbered after the levels of the model. A level whose units are in more than one group
-is an error, and so is a level in a group that the model doesn't have. `description` says
-what is grouped, for the errors, such as
+groups that the levels have in the model, in `levels_of_previous_model`: a `NamedTuple` with
+the group of each of those levels, `group_of_each_level`, and the number of groups and their
+symbol names as the model has them, `n_groups` and `group_symbol_names`. Without columns it
+returns `nothing`. `level_of_each_unit` has the level of every unit in `units`, where those
+levels are numbered after the levels of the model. A level whose units are in more than one
+group is an error, and so is a level in a group that the model doesn't have. `description`
+says what is grouped, for the errors, such as
 `"the varying effects participant of learning_rate"`. Used by
-[`find_levels_among_those_of_fit`](@ref).
+[`find_levels_among_those_of_previous_model`](@ref).
 """
 function find_groups_of_new_levels(
     units::RegressionUnits,
     ::Tuple{},
     level_of_each_unit,
-    levels_of_fit::NamedTuple,
+    levels_of_previous_model::NamedTuple,
     new_level_symbol_names,
     description::String,
 )
@@ -356,11 +363,11 @@ function find_groups_of_new_levels(
     units::RegressionUnits,
     group_by::Tuple{Vararg{Symbol}},
     level_of_each_unit,
-    levels_of_fit::NamedTuple,
+    levels_of_previous_model::NamedTuple,
     new_level_symbol_names,
     description::String,
 )
-    groups_of_fit = levels_of_fit.groups
+    groups_of_previous_model = levels_of_previous_model.groups
     group_of_units = map(
         session_id_to_symbol,
         read_level_of_each_unit(
@@ -372,7 +379,7 @@ function find_groups_of_new_levels(
 
         #The units of one level are all in one group
         groups_of_level = unique(
-            group_of_units[level_of_each_unit .== levels_of_fit.n_levels + index]
+            group_of_units[level_of_each_unit .== levels_of_previous_model.n_levels + index]
         )
         if length(groups_of_level) != 1
             throw(
@@ -383,11 +390,13 @@ function find_groups_of_new_levels(
         end
 
         #The group is one of the model's, whose standard deviation the deviations of the level are drawn with
-        group = findfirst(==(only(groups_of_level)), groups_of_fit.group_symbol_names)
+        group = findfirst(
+            ==(only(groups_of_level)), groups_of_previous_model.group_symbol_names
+        )
         if group === nothing
             throw(
                 ArgumentError(
-                    "$(units.model_name) groups $description by $group_by, and the table has $level_symbol_name, which the model doesn't have, in the group $(only(groups_of_level)), which isn't among the groups of the model: $(join(groups_of_fit.group_symbol_names, ", ")), those of the table that the model was made with. The deviations of a level that the model doesn't have are drawn with the standard deviation of its group, and the model has none for another group.",
+                    "$(units.model_name) groups $description by $group_by, and the table has $level_symbol_name, which the model doesn't have, in the group $(only(groups_of_level)), which isn't among the groups of the model: $(join(groups_of_previous_model.group_symbol_names, ", ")), those of the table that the model was made with. The deviations of a level that the model doesn't have are drawn with the standard deviation of its group, and the model has none for another group.",
                 ),
             )
         end
@@ -395,8 +404,8 @@ function find_groups_of_new_levels(
     end
     return (;
         group_of_each_level,
-        n_groups=groups_of_fit.n_groups,
-        group_symbol_names=groups_of_fit.group_symbol_names,
+        n_groups=groups_of_previous_model.n_groups,
+        group_symbol_names=groups_of_previous_model.group_symbol_names,
     )
 end
 

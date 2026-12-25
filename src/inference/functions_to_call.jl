@@ -15,17 +15,17 @@ n_sessions(sessions_info::MultipleSessionsInfo) = length(sessions_info.sessions)
 
 Return the number that the variables of session `i` of `sessions_info`, a
 [`MultipleSessionsInfo`](@ref), are named after, from its `session_numbers`: `i` itself for
-sessions numbered as they come, with [`OwnSessionNumbers`](@ref), and for sessions that
-were read from another table than their model was made with, with a
-[`SessionNumbersOfModel`](@ref), the number that the session has in the model, or a number
-above those of the model for a session that the model doesn't have. Used by the inference
-backends, which name the variables of a session after its number.
+sessions numbered as they come, with [`OwnSessionNumbers`](@ref), and for sessions that were
+read from another table than their model was made with, with a
+[`PreviousModelSessionNumbers`](@ref), the number that the session has in the model, or a
+number above those of the model for a session that the model doesn't have. Used by the
+inference backends, which name the variables of a session after its number.
 """
 function session_number(sessions_info::MultipleSessionsInfo, i::Integer)
     return session_number(sessions_info.session_numbers, i)
 end
 session_number(::OwnSessionNumbers, i::Integer) = i
-function session_number(session_numbers::SessionNumbersOfModel, i::Integer)
+function session_number(session_numbers::PreviousModelSessionNumbers, i::Integer)
     return session_numbers.numbers[i]
 end
 
