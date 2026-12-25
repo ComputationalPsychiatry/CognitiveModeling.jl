@@ -16,7 +16,13 @@ Pages = ["fitting.md"]
 ```@autodocs
 Modules = [CognitiveModeling]
 Public = false
-Pages = ["inference/types.jl"]
+Pages = [
+    "inference/types/missing_value_markers.jl",
+    "inference/types/columns_with_markers.jl",
+    "inference/types/session_info.jl",
+    "inference/types/multiple_sessions_info.jl",
+    "inference/types/full_model_parts.jl",
+]
 ```
 
 ## Reading tables with Tables.jl
