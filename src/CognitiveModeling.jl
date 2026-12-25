@@ -61,11 +61,14 @@ include("inference/parameter_models/regressions/sessions_without_predictors.jl")
 include("inference/parameter_models/regressions/data_values.jl")
 include("inference/parameter_models/regressions/regressions_of_parameters.jl")
 include("inference/parameter_models/regressions/terms_with_defaults.jl")
+include("inference/parameter_models/regressions/units.jl")
+include("inference/parameter_models/regressions/columns_from_sessions.jl")
 include("inference/parameter_models/regressions/designs.jl")
 include("inference/parameter_models/regressions/varying_effects_designs.jl")
 include("inference/parameter_models/composite_parameters.jl")
 include("inference/parameter_models/functions_to_extend.jl")
 include("inference/downstream_models/functions_to_extend.jl")
+include("inference/downstream_models/regression_downstream_model.jl")
 include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
 include("inference/utility_functions/preparing_models/prepare_full_model.jl")
@@ -141,13 +144,13 @@ export AbstractParametersModel,
     DefaultRegressionSettings,
     LKJCholeskyPrior,
     CompositeParameters
-export AbstractDownstreamModel, NoDownstreamModel
+export AbstractDownstreamModel, NoDownstreamModel, RegressionDownstreamModel
 export SerialSessions, ParallelSessions
 export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
 export sampled_session_trajectories, sampled_session_parameters
 export sampled_parameters_model, sampled_downstream_model, predict_session_trajectories
-export predict_session_parameters
+export predict_session_parameters, predict_downstream_values
 export model_selection_posterior
 
 #What users call with the package's name, as in CognitiveModeling.timestep_model

@@ -49,3 +49,26 @@ Each inference backend has methods for its own models and chains, which need its
 be loaded.
 """
 function predict_session_parameters end
+
+## What a downstream model returns, with what a chain has no values for ##
+
+"""
+    predict_downstream_values([rng,] model, chain)
+
+Return what the downstream model of `model`, an inference backend's full model, returns for
+every sample of `chain`, where every variable that the chain has no value for is drawn from
+the model, with the values of the sample for the others. Useful for predicting the
+measurements of a [`RegressionDownstreamModel`](@ref) with `impute_missing_data = true`,
+which returns the values of each measurement under its name, for every timestep. Given a
+copy of the model for a table in which the measurement is missing, from
+[`condition_sessions`](@ref), each sample has the measurement of every timestep drawn from
+its regression, with the coefficients of the sample: for the sessions of the fit, as in a
+posterior predictive check, and for sessions that the model doesn't have, whose parameters
+are drawn too, as [`predict_session_parameters`](@ref) draws them. A sample whose
+parameters are invalid in a session has `nothing`, since the downstream model doesn't run
+for it.
+
+Each inference backend has methods for its own models and chains, which need its package to
+be loaded, and its documentation describes the form of what they return.
+"""
+function predict_downstream_values end

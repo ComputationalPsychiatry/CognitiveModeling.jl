@@ -689,6 +689,35 @@ struct SessionNumbersOfModel{Tsession_ids<:AbstractVector}
 end
 
 """
+    SessionAndTimestepNumbers(session_numbers, timesteps)
+
+The numbers that values which are of a timestep of a session each are named after, such as
+the measurements that a [`RegressionDownstreamModel`](@ref) samples: the number of the
+session of each value, `session_numbers`, as [`CognitiveModeling.session_number`](@ref)
+gives it, and the number of its timestep, `timesteps`, both in the order of the values. A
+value is then named like `sessions[3].timesteps[2]`, as what a session samples on a
+timestep is.
+"""
+struct SessionAndTimestepNumbers
+    session_numbers::Vector{Int}
+    timesteps::Vector{Int}
+
+    #Only takes a session and a timestep for each value
+    function SessionAndTimestepNumbers(
+        session_numbers::AbstractVector{<:Integer}, timesteps::AbstractVector{<:Integer}
+    )
+        if length(session_numbers) != length(timesteps)
+            throw(
+                ArgumentError(
+                    "Each value has the number of a session and of a timestep, but $(length(session_numbers)) sessions and $(length(timesteps)) timesteps were given.",
+                ),
+            )
+        end
+        return new(Vector{Int}(session_numbers), Vector{Int}(timesteps))
+    end
+end
+
+"""
     MultipleSessionsInfo(cognitive_model, table; observation_columns, action_columns,
                          session_columns, <keyword arguments>)
     MultipleSessionsInfo(sessions, session_ids; table=nothing, session_rows=nothing,

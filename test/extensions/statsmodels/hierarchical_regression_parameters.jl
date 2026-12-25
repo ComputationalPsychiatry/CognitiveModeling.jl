@@ -254,7 +254,8 @@ end
             regression_terms_of(@formula(learning_rate ~ 0 + -age + sqrt(age * 2)))
         ) === (:minus_age, :sqrt_age_times_2)
         @test all(
-            term -> term isa ContinuousPredictor && term.column === :age && term.prior == 2,
+            term ->
+                term isa ContinuousPredictor && term.columns === (:age,) && term.prior == 2,
             Base.tail(values(terms)),
         )
         #The preprocessing takes the column and gives the value of the function for each session
@@ -333,10 +334,12 @@ end
         @test keys(varying.terms) === (:intercept, :log_age)
         @test varying.terms.log_age.preprocessing(ages) == log.(ages)
 
-        #A function of several columns, of none, or of a categorical predictor is an error
-        @test_throws "The term :(log(age * block)) of the formula of learning_rate is a function of the columns age and block, but a function in a formula is a function of one column, such as log(age), which is applied to the value of each session. A predictor made from several columns is given as a column of the table with its values." regression_terms_of(
-            @formula(learning_rate ~ log(age * block))
-        )
+        #A function of several columns is a predictor of those columns, whose preprocessing takes the values of each
+        of_two =
+            regression_terms_of(@formula(learning_rate ~ log(age * block))).log_age_times_block
+        @test of_two isa ContinuousPredictor && of_two.columns === (:age, :block)
+        @test of_two.preprocessing(ages, [1, 2]) == log.(ages .* [1, 2])
+        #A function of no column, or of a categorical predictor, is an error
         @test_throws "The term :(log(2)) of the formula of learning_rate is a function of no column, but a function in a formula is a function of one column" regression_terms_of(
             @formula(learning_rate ~ log(2))
         )

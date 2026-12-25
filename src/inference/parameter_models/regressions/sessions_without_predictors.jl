@@ -5,8 +5,8 @@
     columns_read_by(term)
 
 Return the names of the columns of the table that `term`, a term of a
-[`Regression`](@ref), reads, in a tuple: the column of a
-[`ContinuousPredictor`](@ref), the columns of a [`CategoricalPredictor`](@ref), those of the
+[`Regression`](@ref), reads, in a tuple: the columns of a
+[`ContinuousPredictor`](@ref) and of a [`CategoricalPredictor`](@ref), those of the
 predictors that an [`Interaction`](@ref) was given themselves, and for
 [`VaryingEffects`](@ref) the columns of their levels, those that they are grouped by and
 those of their terms. A predictor given by its name is a term of its own, and an
@@ -14,7 +14,7 @@ those of their terms. A predictor given by its name is a term of its own, and an
 """
 columns_read_by(::Intercept) = ()
 columns_read_by(::Symbol) = ()
-columns_read_by(term::ContinuousPredictor) = (term.column,)
+columns_read_by(term::ContinuousPredictor) = term.columns
 columns_read_by(term::CategoricalPredictor) = term.columns
 function columns_read_by(term::Interaction)
     return Tuple(Iterators.flatten(map(columns_read_by, term.predictors)))

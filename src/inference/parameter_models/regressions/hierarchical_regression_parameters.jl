@@ -91,7 +91,7 @@ for each parameter, the design of its regression, or those of the regressions of
   grouped, the values that the deviations are multiplied by, `design_columns`, the
   `reference_levels` and the `levels_of_predictors` of their predictors, whether they are
   `centered`, and `levels`. These
-  have the level of every session, `level_of_each_session`, the number of levels,
+  have the level of every session, `level_of_each_unit`, the number of levels,
   `n_levels`, the symbol name of each level, `level_symbol_names`, and `groups`, which is
   `nothing` without groups and otherwise has the group of every level,
   `group_of_each_level`, the number of groups, `n_groups`, and the symbol name of each
@@ -171,9 +171,10 @@ struct HierarchicalRegressionParameters{
     correlations::Tcorrelations
     drop_missing_predictor_rows::Bool
 
-    #Takes a regression for each parameter, or several which are combined, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet
+    #Takes a regression for each parameter, or several which are combined, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet. model_name is what the errors call the model that has the regressions, which another model that keeps its regressions in this one gives as its own name
     function HierarchicalRegressionParameters(
-        parameters::NamedTuple;
+        parameters::NamedTuple,
+        model_name::String="HierarchicalRegressionParameters";
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
@@ -191,7 +192,7 @@ struct HierarchicalRegressionParameters{
         regressions_with_defaults = NamedTuple{regression_names}(
             map(
                 (name, regression) -> with_default_priors_and_settings(
-                    regression, default_priors, default_settings, name
+                    regression, default_priors, default_settings, name, model_name
                 ),
                 regression_names,
                 values(regressions),
@@ -363,6 +364,8 @@ function prepare_regressions(
 
     (; regressions) = flatten_regressions(parameters_model.parameters)
     names = keys(regressions)
+    #A regression of a parameter has a row of its design for each session
+    units = SessionsAsUnits(sessions_info, "HierarchicalRegressionParameters")
     designs = NamedTuple{names}(
         map(names, values(regressions)) do name, regression
             design_of_fit = if designs_of_fit === nothing
@@ -370,11 +373,13 @@ function prepare_regressions(
             else
                 getproperty(designs_of_fit, name)
             end
-            return build_regression_design(sessions_info, regression, name, design_of_fit)
+            return build_regression_design(units, regression, name, design_of_fit)
         end,
     )
     designs_of_fit === nothing || inform_of_new_levels(designs)
-    correlations = build_correlated_varying_effects(parameters_model, designs)
+    correlations = build_correlated_varying_effects(
+        parameters_model, designs, units.model_name
+    )
     designs_of_parameters = regroup_by_parameter(
         parameters_model.parameters, with_correlated_rows(designs, correlations)
     )

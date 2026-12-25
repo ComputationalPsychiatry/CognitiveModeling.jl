@@ -221,6 +221,13 @@ Turing.@model function multivariate_normal_around_outcomes(outcomes)
         eachindex(outcomes),
     )
 end
+#The parameter model and the distribution of the measurements of the cases with a downstream regression
+const PARAMETERS_MODEL_OF_DOWNSTREAM_CASES = IndependentParameters((;
+    learning_rate=Beta(2, 2), inverse_temperature=LogNormal(0, 0.5)
+))
+const FAMILY_OF_DOWNSTREAM_CASES = DistributionFamily(
+    Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+)
 const TURING_FULL_MODEL_CASES = [
     full_model_case(
         "Regressions with submodels, without missing values",
@@ -270,6 +277,64 @@ const TURING_FULL_MODEL_CASES = [
             );
             #The varying intercepts of the participants are correlated across the three regressions
             default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
+        ),
+    ),
+    #Full models with a downstream model that regresses data on what the sessions did, whose Turing.jl model reads the states that the sessions saved and the parameters that the parameter model gave on every evaluation, so that the gradient of its log density goes back through the sessions. The measurement is the measured inverse temperature of the shared sessions, which every timestep of a session has the same value of
+    full_model_case(
+        "Downstream regression on a state for each timestep, without missing values",
+        DistributionsJl();
+        pair=pair_named("Baseline"),
+        missing_values=false,
+        parameters_model=PARAMETERS_MODEL_OF_DOWNSTREAM_CASES,
+        downstream_model=RegressionDownstreamModel((;
+            measured_inverse_temperature=Regression(
+                Intercept(Normal(0, 1)),
+                ContinuousPredictor(:expected_reward, Normal(0, 1));
+                transformation=FAMILY_OF_DOWNSTREAM_CASES,
+            ),
+        )),
+    ),
+    #A regression with a row for each session, on a parameter of the session, whose measurement is missing in one session and sampled there, as a continuous latent variable
+    full_model_case(
+        "Downstream regression on a parameter for each session, with a sampled measurement, without missing values",
+        DistributionsJl();
+        pair=pair_named("Baseline"),
+        missing_values=false,
+        parameters_model=PARAMETERS_MODEL_OF_DOWNSTREAM_CASES,
+        downstream_model=RegressionDownstreamModel(;
+            per_session=(;
+                inverse_temperature_measured_in_two=Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:inverse_temperature, Normal(0, 1));
+                    transformation=FAMILY_OF_DOWNSTREAM_CASES,
+                ),
+            ),
+            impute_missing_data=true,
+        ),
+    ),
+    #Both kinds of regression together, with varying intercepts of the participants in the one with a row for each timestep
+    full_model_case(
+        "Downstream regressions for each timestep and for each session, with varying effects, without missing values",
+        DistributionsJl();
+        pair=pair_named("Baseline"),
+        missing_values=false,
+        parameters_model=PARAMETERS_MODEL_OF_DOWNSTREAM_CASES,
+        downstream_model=RegressionDownstreamModel(
+            (;
+                measured_inverse_temperature=Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:expected_reward, Normal(0, 1)),
+                    VaryingEffects(:participant, Intercept(Exponential(1)));
+                    transformation=FAMILY_OF_DOWNSTREAM_CASES,
+                ),
+            );
+            per_session=(;
+                age=Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:learning_rate, Normal(0, 1));
+                    transformation=FAMILY_OF_DOWNSTREAM_CASES,
+                ),
+            ),
         ),
     ),
 ]

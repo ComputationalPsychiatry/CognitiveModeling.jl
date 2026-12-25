@@ -398,16 +398,21 @@ end
 Return `unprepared_downstream_model`, the downstream model of a full model as
 [`prepare_full_model`](@ref) keeps it, prepared with [`prepare_downstream_model`](@ref) for
 the sessions in `sessions_info`, which were read from another table than those that
-`prepared_downstream_model` was prepared for. The names that it takes from the table must be
-those it took before, as [`check_same_names_from_table`](@ref) checks. Used by
-[`prepare_full_model_again`](@ref).
+`prepared_downstream_model` was prepared for. A [`RegressionDownstreamModel`](@ref) keeps
+the levels and the groups that it took from the first table, so that the other table can
+have fewer of them, in any order. The names that the downstream model then has from the
+table must be those it had before, as [`check_same_names_from_table`](@ref) checks, which
+they are for a model that keeps them, and which a downstream model of one's own must take
+from the other table again. Used by [`prepare_full_model_again`](@ref).
 """
 function prepare_downstream_model_again(
     unprepared_downstream_model,
     prepared_downstream_model,
     sessions_info::MultipleSessionsInfo,
 )
-    prepared_again = prepare_downstream_model(unprepared_downstream_model, sessions_info)
+    prepared_again = prepare_downstream_model(
+        unprepared_downstream_model, sessions_info, prepared_downstream_model
+    )
     check_same_names_from_table(
         prepared_downstream_model, prepared_again, "downstream model"
     )
@@ -469,8 +474,9 @@ vector with the place of each in the prepared model and what is there: the names
 coefficients of each regression of a [`HierarchicalRegressionParameters`](@ref), which
 include the levels of its categorical predictors, its reference levels, the levels and the
 groups of its varying effects, the groups of each parameter of a
-[`HierarchicalGroupedParameters`](@ref), and those of every part of a
-[`CompositeParameters`](@ref). Every other model takes none. Used by
+[`HierarchicalGroupedParameters`](@ref), those of every part of a
+[`CompositeParameters`](@ref), and those of the regressions of a
+[`RegressionDownstreamModel`](@ref). Every other model takes none. Used by
 [`check_same_names_from_table`](@ref).
 """
 function names_from_table(prepared_parameters_model)
@@ -507,6 +513,12 @@ function collect_names_from_table!(
     names::Vector, place::Tuple, parameters_model::CompositeParameters
 )
     collect_names_from_table!(names, place, parameters_model.parts)
+    return names
+end
+function collect_names_from_table!(
+    names::Vector, place::Tuple, downstream_model::RegressionDownstreamModel
+)
+    collect_names_from_table!(names, place, downstream_model.regressions)
     return names
 end
 function collect_names_from_table!(names::Vector, place::Tuple, prepared::NamedTuple)

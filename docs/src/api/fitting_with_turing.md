@@ -226,6 +226,21 @@ sessions with [`CognitiveModeling.turing_session_values`](@ref) and has a method
 [`CognitiveModeling.takes_other_sessions`](@ref) which returns `true`. A model made by
 [`multiple_sessions_model`](@ref) takes the sessions that it was made with, in their order.
 
+The measurements of a [`RegressionDownstreamModel`](@ref) with `impute_missing_data = true`
+are predicted in the same way. Given a table in which a measurement is missing, the copy
+samples it for every timestep, in a variable of its own which is named after the session
+and the timestep, such as `downstream_model.rating.sessions[3].timesteps[2].imputed`, and
+[`predict_downstream_values`](@ref) returns what the downstream model returns for every
+sample, in a matrix with the iterations down and the chains across: the values of each
+measurement under its name, for every timestep, in the order of the sessions and of their
+timesteps.
+
+```julia
+without_ratings = merge(table, (; rating = fill(missing, length(table.rating))))
+predicted = predict_downstream_values(condition_sessions(model, without_ratings), chain)
+ratings_of_first_sample = predicted[1, 1].rating
+```
+
 ## Saving a fit and reading it again
 
 A fit is saved with Julia's `Serialization` standard library: the chain that `sample` gives,

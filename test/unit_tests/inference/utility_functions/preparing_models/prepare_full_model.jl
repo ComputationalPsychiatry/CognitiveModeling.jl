@@ -438,7 +438,7 @@ end
         )
         levels = again.designs.probability.varying_effects.participant.levels
         @test levels.level_symbol_names == [:P1, :P2] && levels.n_levels == 2
-        @test levels.level_of_each_session == [2, 1, 2, 2]
+        @test levels.level_of_each_unit == [2, 1, 2, 2]
         @test levels.new_levels === nothing
 
         #The levels of a categorical predictor in another order keep their coefficients and their reference level
@@ -546,7 +546,7 @@ end
         levels = again.designs.probability.varying_effects.participant.levels
         #The model's levels stay as they are, and the session of the new one has the number after them
         @test levels.level_symbol_names == [:P1, :P2] && levels.n_levels == 2
-        @test levels.level_of_each_session == [1, 1, 3, 2]
+        @test levels.level_of_each_unit == [1, 1, 3, 2]
         @test levels.new_levels == (; n_levels=1, level_symbol_names=[:P3], groups=nothing)
         @test CognitiveModeling.groups_of_every_level(levels) === nothing
         #The names that the model took from its table are compared without the new levels
@@ -563,7 +563,7 @@ end
         levels = @test_logs (:info, r"2 levels .* doesn't have: P9 and P3\.") prepare_again(
             regression, prepared_regression, grouped_sessions(only_new)
         ).designs.probability.varying_effects.participant.levels
-        @test levels.level_of_each_session == [3, 4, 3, 1]
+        @test levels.level_of_each_unit == [3, 4, 3, 1]
         @test levels.new_levels.level_symbol_names == [:P9, :P3]
 
         #With groups, a new level is in the group of its sessions, among the groups of the model: P1 is clinical and P2 a control
@@ -591,7 +591,7 @@ end
         levels = @test_logs (:info,) prepare_again(
             grouped_effects, prepared, grouped_sessions(new_control)
         ).designs.probability.varying_effects.participant.levels
-        @test levels.level_of_each_session == [1, 1, 2, 3]
+        @test levels.level_of_each_unit == [1, 1, 2, 3]
         @test levels.groups ==
             prepared.designs.probability.varying_effects.participant.levels.groups
         @test levels.new_levels == (;

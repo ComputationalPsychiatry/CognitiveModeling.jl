@@ -1,0 +1,16 @@
+# Internals of downstream models
+
+How a [`RegressionDownstreamModel`](@ref) keeps its regressions, reads the measurement of
+each from the table of the sessions, and gives its designs the columns that the sessions
+give when the model runs. The designs themselves are built as those of the regressions of
+parameters, on the page [Designs](regression_designs.md).
+
+```@index
+Pages = ["downstream_models.md"]
+```
+
+```@autodocs
+Modules = [CognitiveModeling]
+Public = false
+Pages = ["inference/downstream_models/regression_downstream_model.jl"]
+```

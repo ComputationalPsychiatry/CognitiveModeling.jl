@@ -61,6 +61,11 @@ the values of the sessions that have one in `values_in_data`, and the numbers of
 sessions with a value and of those without one in `sessions_with_data` and
 `sessions_without_data`, which are `nothing` before it is prepared too.
 
+In a [`RegressionDownstreamModel`](@ref), the family gives the distribution of a measurement
+in the data, which has a value for a timestep of a session each, and `data` is the column
+that it is read from, when that isn't the column with the name of the regression, or a
+vector with the value of every timestep of every session.
+
 # Examples
 ```jldoctest
 julia> using Distributions: Normal, Exponential
@@ -80,7 +85,9 @@ struct DistributionFamily{
     Tdata_values<:Union{Nothing,AbstractVector},
     Tvalues_in_data<:Union{Nothing,AbstractVector},
     Tsessions<:Union{Nothing,Vector{Int}},
-    Tsession_numbers<:Union{OwnSessionNumbers,SessionNumbersOfModel},
+    Tsession_numbers<:Union{
+        OwnSessionNumbers,SessionNumbersOfModel,SessionAndTimestepNumbers
+    },
 }
     distribution::Tdistribution
     distribution_parameters::Tdistribution_parameters
@@ -91,7 +98,7 @@ struct DistributionFamily{
     values_in_data::Tvalues_in_data
     sessions_with_data::Tsessions
     sessions_without_data::Tsessions
-    #The numbers that the values it samples for the sessions are named after, which are those of the sessions it is prepared for
+    #The numbers that the values it samples are named after: those of the sessions it is prepared for, or those of the sessions and the timesteps of the measurements of a downstream model
     session_numbers::Tsession_numbers
 
     #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order, and the data that the family is fitted to
@@ -198,10 +205,13 @@ struct DistributionFamily{
         )
         sessions_with_data = setdiff(eachindex(data_values), sessions_without_data)
 
-        #When every session has a value, the values are a vector of them, and otherwise the values of the sessions that have one are kept beside all of them
+        #When every session has a value, the values are a vector of them, and otherwise the values of the sessions that have one are kept beside all of them, or nothing when no session has one
         if isempty(sessions_without_data)
             kept_values = data_values isa DataColumn ? data_values.values : data_values
             values_in_data = kept_values
+        elseif isempty(sessions_with_data)
+            kept_values = data_values
+            values_in_data = nothing
         else
             kept_values = data_values
             values_in_data = map(session -> data_values[session], sessions_with_data)
@@ -230,7 +240,7 @@ struct DistributionFamily{
         )
     end
 
-    #The same family for sessions that were read from another table than their model was made with, with the numbers that they have in the model
+    #The same family for sessions that were read from another table than their model was made with, with the numbers that they have in the model, or for the measurements of a downstream model, with the numbers of their sessions and their timesteps
     function DistributionFamily(
         family::DistributionFamily{
             Tdistribution,
@@ -242,7 +252,7 @@ struct DistributionFamily{
             Tvalues_in_data,
             Tsessions,
         },
-        session_numbers::SessionNumbersOfModel,
+        session_numbers::Tsession_numbers,
     ) where {
         Tdistribution,
         Tdistribution_parameters,
@@ -252,6 +262,7 @@ struct DistributionFamily{
         Tdata_values,
         Tvalues_in_data,
         Tsessions,
+        Tsession_numbers<:Union{SessionNumbersOfModel,SessionAndTimestepNumbers},
     }
         return new{
             Tdistribution,
@@ -262,7 +273,7 @@ struct DistributionFamily{
             Tdata_values,
             Tvalues_in_data,
             Tsessions,
-            typeof(session_numbers),
+            Tsession_numbers,
         }(
             family.distribution,
             family.distribution_parameters,

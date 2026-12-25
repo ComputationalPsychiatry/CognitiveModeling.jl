@@ -1,12 +1,14 @@
 ## Reading the columns that a parameter model uses ##
 
 """
-    read_one_value_of_each_session(sessions_info, column, reader; missing_allowed=false)
+    read_one_value_of_each_session(sessions_info, column, reader; missing_allowed=false,
+                                   sessions=eachindex(sessions_info.sessions))
 
 Return the value of `column` in every session of `sessions_info`, as a vector in the order
-of the sessions, from the table that the sessions were split from. A session with more than
-one value in the column, or with a missing one unless `missing_allowed` is `true`, is an
-error, which starts with `reader`, a description of what reads the column, such as
+of the sessions, from the table that the sessions were split from, or in those whose
+numbers are in `sessions`, in that order. A session with more than one value in the column,
+or with a missing one unless `missing_allowed` is `true`, is an error, which starts with
+`reader`, a description of what reads the column, such as
 `"HierarchicalGroupedParameters groups learning_rate by"`. Used by
 [`read_level_of_each_session`](@ref), by the continuous predictors of a
 [`HierarchicalRegressionParameters`](@ref), and by [`read_data_values`](@ref), for the data
@@ -17,15 +19,16 @@ function read_one_value_of_each_session(
     column::Symbol,
     reader::String;
     missing_allowed::Bool=false,
+    sessions=eachindex(sessions_info.sessions),
 )
     values_of_sessions = session_column_values(sessions_info, column)
-    return map(eachindex(values_of_sessions)) do i
+    return map(sessions) do i
         values_of_session = unique(values_of_sessions[i])
         if length(values_of_session) != 1 ||
             (!missing_allowed && ismissing(only(values_of_session)))
             throw(
                 ArgumentError(
-                    "$reader the column $column, which has the values $(values_of_session) in the session $(repr(sessions_info.session_ids[i])). Each session must have one value of every column that a parameter model reads.",
+                    "$reader the column $column, which has the values $(values_of_session) in the session $(repr(sessions_info.session_ids[i])). Each session must have one value of every column that is read for the sessions.",
                 ),
             )
         end

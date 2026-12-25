@@ -94,6 +94,7 @@ makedocs(;
             "generated/predictive_checks_and_parameter_recovery.md",
             "generated/regressions_on_parameters.md",
             "generated/predicting_for_other_data.md",
+            "generated/regressions_of_measurements.md",
             "generated/discrete_parameters.md",
             "generated/models_with_submodels.md",
             "generated/selecting_between_models.md",
@@ -117,6 +118,7 @@ makedocs(;
             "api/fitting.md",
             "api/parameter_models.md",
             "api/regressions.md",
+            "api/downstream_models.md",
             "api/fitting_with_turing.md",
         ],
         "Internals" => [
@@ -132,8 +134,10 @@ makedocs(;
                 "Regressions" => [
                     "Terms and regressions" => "internals/regressions.md",
                     "The parameter model" => "internals/regression_parameters.md",
+                    "Units" => "internals/regression_units.md",
                     "Designs" => "internals/regression_designs.md",
                 ],
+                "Downstream models" => "internals/downstream_models.md",
                 "Preparing models" => "internals/preparing_models.md",
                 "Preparing full models" => "internals/preparing_full_models.md",
                 "Within models" => "internals/within_models.md",

@@ -26,6 +26,14 @@ const REGRESSION_TABLE = merge(
     (; age=[30, 30, 40, 40, 50, 60], participant=["P1", "P1", "P1", "P1", "P2", "P2"]),
 )
 
+#The sessions as the units of the regression of a parameter, as HierarchicalRegressionParameters gives them to the functions that
+#build a design
+function units_of(sessions_info)
+    return CognitiveModeling.SessionsAsUnits(
+        sessions_info, "HierarchicalRegressionParameters"
+    )
+end
+
 #The regression of one parameter after a HierarchicalRegressionParameters gave its terms their default priors and settings,
 #its own and the model's, which are given as keywords
 function regression_with_defaults(parameter_regression; keywords...)
@@ -203,9 +211,9 @@ end
         @test Intercept().prior === nothing &&
             Intercept(; name=:baseline).name === :baseline
         age = ContinuousPredictor(:age, 2)
-        @test age.column === :age && age.prior === 2 && age.name === :age
+        @test age.columns === (:age,) && age.prior === 2 && age.name === :age
         years = ContinuousPredictor(:age; name=:years)
-        @test years.column === :age && years.prior === nothing && years.name === :years
+        @test years.columns === (:age,) && years.prior === nothing && years.name === :years
         #Without a coding, a categorical predictor takes the regression's default coding
         diagnosis = CategoricalPredictor(:diagnosis, 3)
         @test diagnosis.columns === (:diagnosis,) &&
@@ -873,10 +881,22 @@ end
         @test_throws "The interaction intercept_by_age of a Regression multiplies intercept, which is of type Intercept, but an interaction multiplies ContinuousPredictors and CategoricalPredictors." Regression(
             Intercept(1), ContinuousPredictor(:age, 1), Interaction((:intercept, :age), 2)
         )
-        #A continuous predictor reads one column, and a categorical one reads one or several and is coded in one of three ways, of which one has no reference level
-        @test_throws "A ContinuousPredictor reads one column, given as a Symbol such as :age, but it was given (:age, :iq)." ContinuousPredictor(
+        #A continuous predictor reads one column, or several that its function makes one predictor of, with a name of its own
+        @test ContinuousPredictor(:age, 1).columns === (:age,)
+        @test ContinuousPredictor((:age,), 1; name=:years).name === :years
+        @test ContinuousPredictor((:age,), 1).name === :age
+        of_two = ContinuousPredictor((:age, :iq), 1; name=:age_per_iq, preprocessing=(./))
+        @test of_two.columns === (:age, :iq) && of_two.name === :age_per_iq
+        @test_throws "A ContinuousPredictor of the columns (:age, :iq) is what a function makes of them, so it needs a name and a preprocessing, a function which takes a vector with the values of each column and returns the vector of the predictor, as in ContinuousPredictor((:weight, :height); name = :body_mass_index, preprocessing = (weights, heights) -> weights ./ heights .^ 2). The product of several predictors is an Interaction." ContinuousPredictor(
             (:age, :iq), 1
         )
+        @test_throws "A ContinuousPredictor of the columns (:age, :iq) is what a function makes of them" ContinuousPredictor(
+            (:age, :iq), 1; name=:age_per_iq
+        )
+        @test_throws "A ContinuousPredictor reads a column, given as a Symbol such as :age, or several in a tuple of Symbols, but it was given \"age\"." ContinuousPredictor(
+            "age", 1
+        )
+        #A categorical predictor reads one or several and is coded in one of three ways, of which one has no reference level
         @test_throws "The coding of a CategoricalPredictor is :dummy, where each coefficient is the difference between a level and the reference level, :effects, where each is the difference between a level and the mean of the levels, or :full_dummy, where every level has a coefficient, but it was given :sum_to_zero." CategoricalPredictor(
             :diagnosis, 1; coding=:sum_to_zero
         )
@@ -974,7 +994,7 @@ end
         #Varying effects have the levels of their column, each in the group of its sessions, and the prior of the standard deviation of each coefficient under the name of each group
         participant = design.varying_effects.participant
         @test participant.levels == (;
-            level_of_each_session=[1, 1, 2, 2],
+            level_of_each_unit=[1, 1, 2, 2],
             n_levels=2,
             level_symbol_names=[:P1, :P2],
             groups=(;
@@ -995,7 +1015,7 @@ end
         #Varying effects over the column that identifies the sessions have every session as a level of its own
         session = design.varying_effects.session
         @test session.levels == (;
-            level_of_each_session=[1, 2, 3, 4],
+            level_of_each_unit=[1, 2, 3, 4],
             n_levels=4,
             level_symbol_names=[:S1, :S2, :S3, :S4],
             groups=nothing,
@@ -1031,11 +1051,365 @@ end
         ).parts[1].designs == prepared.designs
     end
 
+    @testset "The units of a regression are the sessions, or the timesteps of the sessions, and each has a value of every column" begin
+        #S1 and S2 have two timesteps each, and S3 and S4 one
+        sessions_info = grouped_sessions()
+        sessions = units_of(sessions_info)
+        timesteps = CognitiveModeling.TimestepsAsUnits(
+            sessions_info, "RegressionDownstreamModel"
+        )
+        @test CognitiveModeling.n_units(sessions) == 4
+        @test CognitiveModeling.n_units(timesteps) == 6
+        @test timesteps.session_of_each_unit == [1, 1, 2, 2, 3, 4]
+        @test timesteps.timestep_of_each_unit == [1, 2, 1, 2, 1, 1]
+        @test CognitiveModeling.unit_names(sessions) ==
+            (; one="session", several="sessions")
+        @test CognitiveModeling.unit_names(timesteps) ==
+            (; one="timestep", several="timesteps")
+
+        #A session has the one value of a column, and a timestep the value of its row
+        read = CognitiveModeling.read_one_value_of_each_unit
+        @test read(sessions, :site, "Reads") == [1, 1, 2, 2]
+        @test read(timesteps, :site, "Reads") == [1, 1, 1, 1, 2, 2]
+        @test read(timesteps, :wave, "Reads") == [1, 2, 1, 1, 1, 1]
+        #The wave differs within the first session, which is an error for the sessions only
+        @test_throws "Reads the column wave, which has the values [1, 2] in the session \"S1\"." read(
+            sessions, :wave, "Reads"
+        )
+        #The level of a unit is its value of one column, or a NamedTuple of its values of several
+        levels = CognitiveModeling.read_level_of_each_unit
+        @test levels(timesteps, (:diagnosis,), "Reads")[[1, 3]] == ["clinical", "control"]
+        @test levels(timesteps, (:site, :wave), "Reads")[2] == (; site=1, wave=2)
+        @test levels(sessions, (:diagnosis, :site), "Reads")[4] ==
+            (; diagnosis="control", site=2)
+        #The groups are numbered in the order of their first unit
+        @test CognitiveModeling.group_units(timesteps, (:wave,), "Groups") == (;
+            group_of_each_unit=[1, 2, 1, 1, 1, 1],
+            n_groups=2,
+            group_symbol_names=[Symbol("1"), Symbol("2")],
+        )
+        @test CognitiveModeling.group_units(sessions, (:diagnosis,), "Groups") == (;
+            group_of_each_unit=[1, 2, 1, 2],
+            n_groups=2,
+            group_symbol_names=[:clinical, :control],
+        )
+
+        #Some of the timesteps only, such as those with a measurement
+        some = CognitiveModeling.TimestepsAsUnits(
+            sessions_info, "RegressionDownstreamModel", [1, 2, 4], [2, 1, 1]
+        )
+        @test CognitiveModeling.n_units(some) == 3
+        @test read(some, :wave, "Reads") == [2, 1, 1]
+        @test read(some, :id, "Reads") == ["S1", "S2", "S4"]
+        @test_throws "A unit of a regression is timestep 2 of session number 3, which the table that the sessions were split from has no row for." CognitiveModeling.TimestepsAsUnits(
+            sessions_info, "RegressionDownstreamModel", [3], [2]
+        )
+        @test_throws "The units of a regression have a session and a timestep each, but 2 sessions and 1 timesteps were given." CognitiveModeling.TimestepsAsUnits(
+            sessions_info, "RegressionDownstreamModel", [1, 2], [1]
+        )
+
+        #A missing value of a column is an error which names the timestep, unless it is allowed
+        with_missing = merge(GROUPS_TABLE, (; wave=[1, missing, 1, 1, 1, 1]))
+        timesteps_with_missing = CognitiveModeling.TimestepsAsUnits(
+            grouped_sessions(with_missing), "RegressionDownstreamModel"
+        )
+        @test_throws "Reads the column wave, which is missing in timestep 2 of the session \"S1\". Each timestep that a regression has a row for must have a value of every column that the regression reads." read(
+            timesteps_with_missing, :wave, "Reads"
+        )
+        @test isequal(
+            read(timesteps_with_missing, :wave, "Reads"; missing_allowed=true),
+            [1, missing, 1, 1, 1, 1],
+        )
+
+        #Sessions without the table that they were split from have no rows to read by their timesteps
+        without_table = MultipleSessionsInfo(
+            sessions_info.sessions, sessions_info.session_ids
+        )
+        @test_throws "RegressionDownstreamModel reads the table that the sessions were split from by the timesteps of the sessions, but the sessions have no table." CognitiveModeling.TimestepsAsUnits(
+            without_table, "RegressionDownstreamModel"
+        )
+    end
+
+    @testset "The design of a regression with a row for each timestep has the values of the rows, and its messages name the model and the timesteps" begin
+        sessions_info = grouped_sessions()
+        timesteps = CognitiveModeling.TimestepsAsUnits(
+            sessions_info, "RegressionDownstreamModel"
+        )
+        design = CognitiveModeling.build_regression_design(
+            timesteps,
+            Regression(
+                Intercept(1),
+                ContinuousPredictor(:wave, 2),
+                CategoricalPredictor(:diagnosis, 3),
+                Interaction((:wave, :diagnosis), 4),
+                VaryingEffects(:id, Intercept(5), ContinuousPredictor(:wave, 6)),
+            ),
+            :rating,
+        )
+        #A row for each of the six timesteps, with the values of its row of the table
+        @test design.design_columns == (;
+            intercept=ones(6),
+            wave=[1.0, 2.0, 1.0, 1.0, 1.0, 1.0],
+            diagnosis_control=[0.0, 0.0, 1.0, 1.0, 0.0, 1.0],
+            wave_by_diagnosis_control=[0.0, 0.0, 1.0, 1.0, 0.0, 1.0],
+        )
+        @test design.coefficient_priors ===
+            (; intercept=1, wave=2, diagnosis_control=3, wave_by_diagnosis_control=4)
+        #The levels of the varying effects are the sessions, which the timesteps of a session share
+        levels = design.varying_effects.id.levels
+        @test levels.level_of_each_unit == [1, 1, 2, 2, 3, 4]
+        @test levels.level_symbol_names == [:S1, :S2, :S3, :S4]
+        @test design.varying_effects.id.design_columns.wave ==
+            [1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
+
+        #A varying slope whose values are the same within every level
+        @test_throws "The varying slope site of the varying effects id of rating has one value in all the timesteps of each level, so it can't be told apart from a varying intercept. A varying slope needs values that differ between the timesteps of a level, such as a condition that changes within a participant." CognitiveModeling.build_regression_design(
+            timesteps,
+            Regression(VaryingEffects(:id, Intercept(5), ContinuousPredictor(:site, 6))),
+            :rating,
+        )
+        #A predictor with one level
+        @test_logs (
+            :warn,
+            "RegressionDownstreamModel predicts rating from the column choice as a categorical predictor, but every timestep has the value true after its preprocessing, so there is no difference between levels to estimate, and the predictor has no coefficient.",
+        ) CognitiveModeling.build_regression_design(
+            timesteps,
+            Regression(
+                CategoricalPredictor(:choice, 3; preprocessing=choices -> fill(true, 6))
+            ),
+            :rating,
+        )
+        #A preprocessing takes the value of every timestep
+        @test_throws ArgumentError(
+            "The preprocessing of the predictor wave of rating takes a vector with the value of each of the 6 timesteps and must return a vector with one for each of them, but it returned Float64.",
+        ) CognitiveModeling.build_regression_design(
+            timesteps,
+            Regression(
+                ContinuousPredictor(:wave, 2; preprocessing=waves -> sum(waves) / 6)
+            ),
+            :rating,
+        )
+        #A value that isn't a number names the model
+        @test_throws "RegressionDownstreamModel predicts rating from the column diagnosis as a continuous predictor, but it has the value \"clinical\", which isn't a number. Give it as a CategoricalPredictor instead." CognitiveModeling.build_regression_design(
+            timesteps, Regression(ContinuousPredictor(:diagnosis, 2)), :rating
+        )
+
+        #For another table, the levels of the model are kept, and a level that the model doesn't have comes after them
+        other = merge(
+            GROUPS_TABLE,
+            (;
+                id=["S2", "S2", "S9", "S9", "S1", "S1"],
+                diagnosis=fill("control", 6),
+                wave=[1, 2, 1, 2, 1, 2],
+            ),
+        )
+        other_timesteps = CognitiveModeling.TimestepsAsUnits(
+            grouped_sessions(other), "RegressionDownstreamModel"
+        )
+        again = CognitiveModeling.build_regression_design(
+            other_timesteps,
+            Regression(
+                Intercept(1),
+                CategoricalPredictor(:diagnosis, 3),
+                VaryingEffects(:id, Intercept(5)),
+            ),
+            :rating,
+            CognitiveModeling.build_regression_design(
+                timesteps,
+                Regression(
+                    Intercept(1),
+                    CategoricalPredictor(:diagnosis, 3),
+                    VaryingEffects(:id, Intercept(5)),
+                ),
+                :rating,
+            ),
+        )
+        @test again.design_columns.diagnosis_control == ones(6)
+        @test again.reference_levels.diagnosis == "clinical"
+        @test again.varying_effects.id.levels.level_of_each_unit == [2, 2, 5, 5, 1, 1]
+        @test again.varying_effects.id.levels.new_levels.level_symbol_names == [:S9]
+    end
+
+    @testset "A predictor of a regression of data can be what the sessions give when the model runs, which the design has a column to fill for" begin
+        #The counter has the parameter probability, the state n_timesteps, the observation reward, which the sessions read from the column outcome, and the action choice
+        sessions_info = grouped_sessions()
+        names = CognitiveModeling.names_given_by_sessions(sessions_info)
+        @test names == (;
+            parameters=(:probability,),
+            states=(:n_timesteps,),
+            observations=(:reward,),
+            actions=(:choice,),
+        )
+        timesteps = CognitiveModeling.TimestepsAsUnits(
+            sessions_info, "RegressionDownstreamModel"; names_of_sessions=names
+        )
+        doubled(values) = 2 .* values
+        design = CognitiveModeling.build_regression_design(
+            timesteps,
+            Regression(
+                Intercept(1),
+                ContinuousPredictor(:n_timesteps, 2),
+                ContinuousPredictor(:probability, 3; preprocessing=doubled),
+                ContinuousPredictor(:choice, 4),
+                ContinuousPredictor(:reward, 5),
+                ContinuousPredictor(:wave, 6),
+                Interaction((:n_timesteps, :wave), 7),
+                VaryingEffects(:id, Intercept(8), ContinuousPredictor(:n_timesteps, 9)),
+            ),
+            :rating,
+        )
+        #A column of the table is a vector of values, and what the sessions give is a column to fill, with its kind, its name and the preprocessing of its predictor
+        columns = design.design_columns
+        @test columns.intercept == ones(6) && columns.wave == [1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
+        @test columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
+            CognitiveModeling.StatesOfSessions(), :n_timesteps
+        )
+        @test columns.probability === CognitiveModeling.ColumnFromSessions(
+            CognitiveModeling.ParametersOfSessions(), :probability, doubled
+        )
+        #The table has a column choice too, which the sessions have their actions from: the predictor is the action of the sessions
+        @test columns.choice === CognitiveModeling.ColumnFromSessions(
+            CognitiveModeling.ActionsOfSessions(), :choice
+        )
+        @test columns.reward === CognitiveModeling.ColumnFromSessions(
+            CognitiveModeling.ObservationsOfSessions(), :reward
+        )
+        #An interaction with such a predictor is a product to fill, and a varying slope of one isn't asked to differ within the levels
+        @test columns.n_timesteps_by_wave ===
+            CognitiveModeling.ProductOfColumns((columns.n_timesteps, columns.wave))
+        @test design.varying_effects.id.design_columns.n_timesteps === columns.n_timesteps
+        @test design.coefficient_priors.n_timesteps_by_wave === 7
+
+        #What the sessions gave: the parameter of each of the four sessions, and the state, the observation and the action of each of their timesteps
+        output = ParametersModelOutput((; probability=[0.1, 0.2, 0.3, 0.4]))
+        trajectories_of(counts, rewards, choices) = SessionTrajectories(
+            [(; n_timesteps=count) for count in counts],
+            [(; reward) for reward in rewards],
+            [(; choice) for choice in choices],
+            (;),
+            NoEnvironment(),
+            fill(1, length(counts)),
+            NoInitialValue(),
+            true,
+            length(counts),
+            nothing,
+        )
+        saved = [
+            trajectories_of([1.0, 2.0], [1.0, 0.0], [true, false]),
+            trajectories_of([1.5, 2.5], [1.0, 1.0], [true, true]),
+            trajectories_of([3.0], [0.0], [false]),
+            trajectories_of([4.0], [1.0], [true]),
+        ]
+        filled = CognitiveModeling.fill_design_columns(
+            columns,
+            output,
+            saved,
+            timesteps.session_of_each_unit,
+            timesteps.timestep_of_each_unit,
+        )
+        @test filled.intercept === columns.intercept && filled.wave === columns.wave
+        #A predictor of several columns, of which the sessions give some, has what its function makes of them
+        filled_columns_of(design_columns) = CognitiveModeling.fill_design_columns(
+            design_columns,
+            output,
+            saved,
+            timesteps.session_of_each_unit,
+            timesteps.timestep_of_each_unit,
+        )
+        of_two(preprocessing) = CognitiveModeling.build_regression_design(
+            timesteps,
+            Regression(
+                ContinuousPredictor(
+                    (:wave, :n_timesteps), 2; name=:count_per_wave, preprocessing
+                ),
+            ),
+            :rating,
+        ).design_columns
+        per_wave = of_two((waves, counts) -> counts ./ waves)
+        @test per_wave.count_per_wave isa CognitiveModeling.FunctionOfColumns
+        @test filled_columns_of(per_wave).count_per_wave == [1.0, 1.0, 1.5, 2.5, 3.0, 4.0]
+        @test_throws "The predictor count_per_wave of a regression is what its preprocessing makes of 2 columns, of which the sessions give some when the model runs, and needs a number for each of the 6 units of the regression, but its preprocessing returned Float64." filled_columns_of(
+            of_two((waves, counts) -> sum(counts))
+        )
+        @test filled.n_timesteps == [1.0, 2.0, 1.5, 2.5, 3.0, 4.0]
+        @test filled.probability == [0.2, 0.2, 0.4, 0.4, 0.6, 0.8]
+        @test filled.choice == [true, false, true, true, false, true]
+        @test filled.reward == [1.0, 0.0, 1.0, 1.0, 0.0, 1.0]
+        @test filled.n_timesteps_by_wave == [1.0, 4.0, 1.5, 2.5, 3.0, 4.0]
+        @test (@inferred CognitiveModeling.fill_design_columns(
+            columns,
+            output,
+            saved,
+            timesteps.session_of_each_unit,
+            timesteps.timestep_of_each_unit,
+        )) == filled
+
+        #With a row for each session, a parameter has the value of the session, and a state the vector of its values, which a preprocessing makes a number of
+        sessions = CognitiveModeling.SessionsAsUnits(
+            sessions_info, "RegressionDownstreamModel"; names_of_sessions=names
+        )
+        last_of_each(trajectories) = map(last, trajectories)
+        per_session = CognitiveModeling.build_regression_design(
+            sessions,
+            Regression(
+                ContinuousPredictor(:probability, 1),
+                ContinuousPredictor(:n_timesteps, 2; preprocessing=last_of_each),
+                ContinuousPredictor(:site, 3),
+            ),
+            :symptoms,
+        ).design_columns
+        filled = CognitiveModeling.fill_design_columns(
+            per_session, output, saved, 1:4, nothing
+        )
+        @test filled.probability == [0.1, 0.2, 0.3, 0.4]
+        @test filled.n_timesteps == [2.0, 2.5, 3.0, 4.0]
+        @test filled.site == [1.0, 1.0, 2.0, 2.0]
+        #Without a preprocessing, the state of a session is a vector, which isn't a number
+        without_preprocessing = CognitiveModeling.build_regression_design(
+            sessions, Regression(ContinuousPredictor(:n_timesteps, 2)), :symptoms
+        ).design_columns
+        @test_throws "The predictor n_timesteps of a regression is a state of the cognitive model, and needs a number for each of the 4 units of the regression, but after its preprocessing it is 4-element Vector{Vector{Float64}}." CognitiveModeling.fill_design_columns(
+            without_preprocessing, output, saved, 1:4, nothing
+        )
+
+        #A name that is neither a column nor something of the sessions names both
+        @test_throws "RegressionDownstreamModel predicts rating from age, which is neither a column of the table that the sessions were split from nor a parameter, a state, an observation or an action of the cognitive model. The table has the columns (:id, :diagnosis, :site, :wave, :outcome, :choice), and the cognitive model has the parameters (:probability,), the states (:n_timesteps,), the observations (:reward,) and the actions (:choice,)." CognitiveModeling.build_regression_design(
+            timesteps, Regression(ContinuousPredictor(:age, 2)), :rating
+        )
+        #The column that the sessions read their observation from is named as the model names the observation
+        @test_throws "RegressionDownstreamModel predicts rating from the column outcome, which the sessions read their observation reward from. A predictor is what the sessions have when the model runs, also when they are simulated, so name it as the cognitive model names it, as a continuous predictor." CognitiveModeling.build_regression_design(
+            timesteps, Regression(ContinuousPredictor(:outcome, 2)), :rating
+        )
+        #A parameter or a state with the name of a column of the table
+        with_state_column = CognitiveModeling.TimestepsAsUnits(
+            grouped_sessions(merge(GROUPS_TABLE, (; n_timesteps=1:6))),
+            "RegressionDownstreamModel";
+            names_of_sessions=names,
+        )
+        @test_throws "RegressionDownstreamModel predicts rating from n_timesteps, which is both a column of the table and a state of the cognitive model. Rename the column of the table, so that the name says which of the two is meant." CognitiveModeling.build_regression_design(
+            with_state_column, Regression(ContinuousPredictor(:n_timesteps, 2)), :rating
+        )
+        #The levels of a categorical predictor of several columns and of varying effects are read from the table
+        @test_throws "RegressionDownstreamModel predicts rating from choice, which is an action of the cognitive model, where a column of the table is needed. What the sessions give when the model runs can be a continuous predictor, or a categorical predictor of its own, and the levels of a categorical predictor of several columns, the levels of varying effects and their groups are read from columns of the table." CognitiveModeling.build_regression_design(
+            timesteps, Regression(CategoricalPredictor((:diagnosis, :choice), 2)), :rating
+        )
+        @test_throws "RegressionDownstreamModel has varying effects of rating for each value of n_timesteps, which is a state of the cognitive model, where a column of the table is needed." CognitiveModeling.build_regression_design(
+            timesteps, Regression(VaryingEffects(:n_timesteps, Intercept(2))), :rating
+        )
+
+        #The regression of a parameter only reads the table, since the sessions haven't run when the parameters are given
+        @test_throws "The table that the sessions were split from has no column n_timesteps." CognitiveModeling.build_regression_design(
+            units_of(sessions_info),
+            Regression(ContinuousPredictor(:n_timesteps, 2)),
+            :probability,
+        )
+    end
+
     @testset "The column of a predictor goes through its preprocessing before the design is built" begin
         sessions_info = grouped_sessions(REGRESSION_TABLE)
         function design_of(terms...)
             return CognitiveModeling.build_regression_design(
-                sessions_info, Regression(terms...), :probability
+                units_of(sessions_info), Regression(terms...), :probability
             )
         end
         #The function of a continuous predictor takes the value of each session, in the order of the sessions, and what it returns is the column of the design
@@ -1051,6 +1425,21 @@ end
         centered(ages) = ages .- sum(ages) / length(ages)
         @test design_of(ContinuousPredictor(:age, 2; preprocessing=centered)).design_columns ==
             (; age=[-15.0, -5.0, 5.0, 15.0])
+        #The function of a predictor of several columns takes the values of each, and what it returns is the column of the design
+        per_site(ages, sites) = ages ./ sites
+        @test design_of(
+            ContinuousPredictor(
+                (:age, :site), 2; name=:age_per_site, preprocessing=per_site
+            ),
+        ).design_columns == (; age_per_site=[30.0, 40.0, 25.0, 30.0])
+        @test_throws "The preprocessing of the predictor age_per_site of probability takes 2 vectors, one for each column, with the value of each of the 4 sessions and must return a vector with one for each of them, but it returned Float64." design_of(
+            ContinuousPredictor(
+                (:age, :site),
+                2;
+                name=:age_per_site,
+                preprocessing=(ages, sites) -> sum(ages) / sum(sites),
+            ),
+        )
         #The function of a categorical predictor takes the level of each session, and what it returns are the levels that have coefficients
         site_names(sites) = ifelse.(sites .== 1, "first", "second")
         design = design_of(CategoricalPredictor(:site, 3; preprocessing=site_names))
@@ -1199,7 +1588,7 @@ end
         @test combined.regressions.sd.transformation === exp
         @test combined.form === CognitiveModeling.NamedTupleForm()
         #A column must have one value in each session, and a vector a value for each session
-        @test_throws "HierarchicalRegressionParameters reads the data of probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." prepared_probability(
+        @test_throws "HierarchicalRegressionParameters reads the data of probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that is read for the sessions." prepared_probability(
             DistributionFamily(tuple; data=:wave)
         )
         @test_throws "The table that the sessions were split from has no column iq." prepared_probability(
@@ -1460,7 +1849,7 @@ end
         sessions_info = grouped_sessions(REGRESSION_TABLE)
         function design_of(terms...)
             return CognitiveModeling.build_regression_design(
-                sessions_info, Regression(terms...), :probability
+                units_of(sessions_info), Regression(terms...), :probability
             )
         end
         #A predictor that is given a name reads its column, and its coefficient takes the name
@@ -1518,7 +1907,7 @@ end
         #Varying effects of several columns have the combinations of their values as their levels, and are named after them
         by_visit = design_of(VaryingEffects((:participant, :site), Intercept(2)))
         @test by_visit.varying_effects.participant__site.levels == (;
-            level_of_each_session=[1, 1, 2, 2],
+            level_of_each_unit=[1, 1, 2, 2],
             n_levels=2,
             level_symbol_names=[:participant_P1__site_1, :participant_P2__site_2],
             groups=nothing,
@@ -1560,7 +1949,7 @@ end
         sessions_info = grouped_sessions(REGRESSION_TABLE)
         function design_of(terms...)
             return CognitiveModeling.build_regression_design(
-                sessions_info, Regression(terms...), :probability
+                units_of(sessions_info), Regression(terms...), :probability
             )
         end
         #Two continuous predictors give one coefficient, multiplied by the product of their values
@@ -1604,7 +1993,7 @@ end
             choice=fill(true, 9),
         ))
         crossed = CognitiveModeling.build_regression_design(
-            crossed_sessions,
+            units_of(crossed_sessions),
             Regression(
                 CategoricalPredictor(:condition, 1),
                 CategoricalPredictor(:group, 2),
@@ -1705,10 +2094,10 @@ end
         sessions_info = grouped_sessions(REGRESSION_TABLE)
         function design_of(terms...; sessions=sessions_info)
             return CognitiveModeling.build_regression_design(
-                sessions, Regression(terms...), :probability
+                units_of(sessions), Regression(terms...), :probability
             )
         end
-        @test_throws "HierarchicalRegressionParameters predicts probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." design_of(
+        @test_throws "HierarchicalRegressionParameters predicts probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that is read for the sessions." design_of(
             ContinuousPredictor(:wave, 2)
         )
         @test_throws "HierarchicalRegressionParameters has varying effects of probability for each value of the column wave, which has the values [1, 2] in the session \"S1\"." design_of(
@@ -1804,7 +2193,7 @@ end
             sessions=no_control_at_site_2,
         )
         #Each participant has one site, so a varying slope of the site can't be told apart from the varying intercept
-        @test_throws "The varying slope site of the varying effects participant of probability has one value in all the sessions of each level, so it can't be told apart from a varying intercept. A varying slope needs values that differ between the sessions of a level, such as a condition that changes between the blocks of a participant." design_of(
+        @test_throws "The varying slope site of the varying effects participant of probability has one value in all the sessions of each level, so it can't be told apart from a varying intercept. A varying slope needs values that differ between the sessions of a level, such as a condition that changes within a participant." design_of(
             VaryingEffects(:participant, Intercept(2), ContinuousPredictor(:site, 3))
         )
         #The coefficient of a level can't take the name of another coefficient
@@ -1897,7 +2286,7 @@ end
         @test CognitiveModeling.n_sessions(prepared.sessions_info) == 2
         design = prepared.parameters_model.designs.probability
         @test design.design_columns.age == [30.0, 50.0]
-        @test design.varying_effects.participant.levels.level_of_each_session == [1, 2]
+        @test design.varying_effects.participant.levels.level_of_each_unit == [1, 2]
         @test prepared.parameters_model.drop_missing_predictor_rows === true
 
         #The sessions that are left keep their data identifiers and their rows in the table

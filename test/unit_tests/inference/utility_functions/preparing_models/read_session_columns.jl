@@ -10,7 +10,7 @@
             sessions_info, :site, reader
         ) == [1, 1, 2, 2]
         #The error starts with what reads the column
-        @test_throws "HierarchicalRegressionParameters predicts probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." CognitiveModeling.read_one_value_of_each_session(
+        @test_throws "HierarchicalRegressionParameters predicts probability from the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that is read for the sessions." CognitiveModeling.read_one_value_of_each_session(
             sessions_info,
             :wave,
             "HierarchicalRegressionParameters predicts probability from",
@@ -69,7 +69,7 @@
 
     @testset "A session must have one value of each column that is read, and the table must have the column" begin
         sessions_info = grouped_sessions()
-        @test_throws "HierarchicalGroupedParameters groups probability by the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that a parameter model reads." CognitiveModeling.group_sessions(
+        @test_throws "HierarchicalGroupedParameters groups probability by the column wave, which has the values [1, 2] in the session \"S1\". Each session must have one value of every column that is read for the sessions." CognitiveModeling.group_sessions(
             sessions_info, (:wave,), reader
         )
         with_missing = grouped_sessions(

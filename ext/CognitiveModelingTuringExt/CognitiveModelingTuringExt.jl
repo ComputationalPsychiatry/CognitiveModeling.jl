@@ -42,6 +42,7 @@ using CognitiveModeling:
     session_number,
     OwnSessionNumbers,
     SessionNumbersOfModel,
+    SessionAndTimestepNumbers,
     has_environment,
     remake_session_without_environment,
     collect_parameters_in_session_order,
@@ -61,6 +62,9 @@ using CognitiveModeling:
     initialize_output_distributions_for_conditioning,
     store_output_distributions_for_conditioning,
     groups_of_every_level,
+    fill_designs,
+    PreparedRegressionDownstreamModel,
+    UnpreparedRegressionDownstreamModel,
     select_row,
     select_row_values,
     statuses_of_row,
@@ -167,6 +171,9 @@ include("parameter_models/regressions/transformations.jl")
 include("parameter_models/regressions/effects.jl")
 include("parameter_models/regressions/correlated_varying_effects.jl")
 include("parameter_models/composite_parameters.jl")
+
+#The downstream model that regresses data on what the sessions did, which runs the regressions of the parameter models above
+include("downstream_models/regression_downstream_model.jl")
 
 #Reading the trajectories and the parameters of fitted sessions from a chain, simulating the sessions again, and taking their data out of them and putting it back
 include("workflow_and_postprocessing/get_sampled_variables.jl")

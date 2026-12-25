@@ -40,6 +40,7 @@ end
 
 """
     ContinuousPredictor(column, prior=nothing; name=column, preprocessing=identity)
+    ContinuousPredictor(columns::Tuple, prior=nothing; name, preprocessing)
 
 A continuous predictor of a [`Regression`](@ref): a coefficient which is multiplied
 by the value of `column` in each session, a column of the table that the sessions were split
@@ -54,14 +55,19 @@ used. It takes the column, a vector with the value of each session in the order 
 sessions, and returns the vector to use in its place, with a number for each session, such
 as `ages -> (ages .- mean(ages)) ./ std(ages)`, which standardizes them.
 
-Each argument is kept in a field of the same name.
+The second form is a predictor that a function makes of several columns, given in a tuple.
+`preprocessing` is then that function: it takes a vector for each column, in their order,
+and returns the vector of the predictor, which needs a `name` of its own. The product of
+several predictors is an [`Interaction`](@ref).
+
+Each argument is kept in a field of the same name, and the columns in `columns`, as a tuple.
 
 # Examples
 ```jldoctest
 julia> using Distributions: Normal
 
-julia> ContinuousPredictor(:age, Normal(0, 0.5); name = :years).column
-:age
+julia> ContinuousPredictor(:age, Normal(0, 0.5); name = :years).columns
+(:age,)
 
 julia> in_decades = ContinuousPredictor(:age; preprocessing = ages -> ages ./ 10);
 
@@ -69,10 +75,22 @@ julia> in_decades.preprocessing([30, 40])
 2-element Vector{Float64}:
  3.0
  4.0
+
+julia> body_mass_index = ContinuousPredictor(
+           (:weight, :height);
+           name = :body_mass_index,
+           preprocessing = (weights, heights) -> weights ./ heights .^ 2,
+       );
+
+julia> body_mass_index.preprocessing([70.0, 80.0], [1.75, 2.0])
+2-element Vector{Float64}:
+ 22.857142857142858
+ 20.0
 ```
 """
-struct ContinuousPredictor{Tprior,Tpreprocessing} <: AbstractRegressionTerm
-    column::Symbol
+struct ContinuousPredictor{Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Tpreprocessing} <:
+       AbstractRegressionTerm
+    columns::Tcolumns
     prior::Tprior
     name::Symbol
     preprocessing::Tpreprocessing
@@ -81,15 +99,43 @@ struct ContinuousPredictor{Tprior,Tpreprocessing} <: AbstractRegressionTerm
     function ContinuousPredictor(
         column::Symbol, prior=nothing; name::Symbol=column, preprocessing=identity
     )
-        return new{typeof(prior),typeof(preprocessing)}(column, prior, name, preprocessing)
+        columns = (column,)
+        return new{typeof(columns),typeof(prior),typeof(preprocessing)}(
+            columns, prior, name, preprocessing
+        )
+    end
+
+    #Takes several columns, which its function makes one predictor of, with a name of its own. One column in a tuple is the predictor of that column
+    function ContinuousPredictor(
+        columns::Tuple{Symbol,Vararg{Symbol}},
+        prior=nothing;
+        name::Union{Nothing,Symbol}=nothing,
+        preprocessing=identity,
+    )
+        if length(columns) == 1
+            column = only(columns)
+            return ContinuousPredictor(
+                column, prior; name=something(name, column), preprocessing
+            )
+        end
+        if name === nothing || preprocessing === identity
+            throw(
+                ArgumentError(
+                    "A ContinuousPredictor of the columns $columns is what a function makes of them, so it needs a name and a preprocessing, a function which takes a vector with the values of each column and returns the vector of the predictor, as in ContinuousPredictor((:weight, :height); name = :body_mass_index, preprocessing = (weights, heights) -> weights ./ heights .^ 2). The product of several predictors is an Interaction.",
+                ),
+            )
+        end
+        return new{typeof(columns),typeof(prior),typeof(preprocessing)}(
+            columns, prior, name, preprocessing
+        )
     end
 end
 
-#A continuous predictor reads one column, and the product of several is an interaction
+#A continuous predictor reads a column, or several in a tuple
 function ContinuousPredictor(columns, prior=nothing; keyword_arguments...)
     return throw(
         ArgumentError(
-            "A ContinuousPredictor reads one column, given as a Symbol such as :age, but it was given $(repr(columns)).",
+            "A ContinuousPredictor reads a column, given as a Symbol such as :age, or several in a tuple of Symbols, but it was given $(repr(columns)).",
         ),
     )
 end
