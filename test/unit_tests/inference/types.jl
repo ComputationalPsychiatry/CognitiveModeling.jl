@@ -201,6 +201,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             (; reward=[1.0, ImputedMissingValue(), 1.0]),
             COUNTER_CHOICES;
+            impute_missing_observations=true,
             who_starts=AgentStarts(),
             environment=GivesReward(),
             save_environment_trajectories=SaveTrajectories(; outputs=:cue),
@@ -212,6 +213,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             (; reward=[1.0, ImputedMissingValue(), 0.0]),
             COUNTER_CHOICES;
+            impute_missing_observations=true,
             who_starts=AgentStarts(),
             environment=GivesPayoffAndCue(),
             observation_map=NameMap(:payoff => :reward),
@@ -278,6 +280,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             (; reward=[1.0, ImputedMissingValue(), 1.0]),
             COUNTER_CHOICES;
+            impute_missing_observations=true,
             who_starts=AgentStarts(),
             environment=GivesReward(),
             timestep_sizes=[0.5, 1.0, 1.5],
@@ -364,6 +367,8 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             actions;
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
+            impute_missing_observations=true,
+            impute_missing_actions=true,
             keywords...,
         )
         last_timesteps(session_info) = (
@@ -426,7 +431,9 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
     end
 
     @testset "A missing in the data becomes ImputedMissingValue by default" begin
-        session_info = SessionInfo(
+        session_info = @test_logs (:warn, r"^1 observation is missing in the session") (
+            :warn, r"^1 action is missing in the session"
+        ) SessionInfo(
             SessionCounter(),
             (; reward=[1.0, missing, 1.0]),
             (; choice=[true, missing, true]);
@@ -561,6 +568,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             (; reward=Any[1.0, 0.0, 1.0]),
             (; choice=[true, ImputedMissingValue(), true]);
+            impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
         )
         @test session_info.actions.choice isa
@@ -579,6 +587,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             (; reward=[1.0, ImputedMissingValue(), 1.0]),
             COUNTER_CHOICES;
+            impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
         )
@@ -588,6 +597,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             COUNTER_REWARDS,
             (; choice=[true, ImputedMissingValue(), true]);
+            impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
         ).includes_environment
@@ -596,6 +606,8 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             rewards,
             (; choice=[true, ImputedMissingValue(), true]);
+            impute_missing_actions=true,
+            impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
             environment=FixedObservationsEnvironment(
                 rewards; observation_priors=(; reward=normal(ByHand(), 0.5, 1.0))
@@ -666,6 +678,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             COUNTER_REWARDS,
             (; choice=[true, ImputedMissingValue(), true]);
+            impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
             include_environment=false,
@@ -683,6 +696,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             SessionCounter(),
             (; reward=[1.0, ImputedMissingValue(), 1.0]),
             COUNTER_CHOICES;
+            impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
             include_environment=false,
@@ -725,6 +739,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
                 SessionCounter(),
                 COUNTER_REWARDS,
                 [true, missing, true];
+                impute_missing_actions=true,
                 who_starts=EnvironmentStarts(),
             ).actions.choice,
             [true, ImputedMissingValue(), true],
@@ -764,6 +779,8 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             ChoosesWithinDomains(),
             [0.5, missing],
             [NoValue(), ImputedMissingValue()];
+            impute_missing_actions=true,
+            impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
         ) isa SessionInfo
@@ -906,6 +923,7 @@ const COUNTER_TABLE = (;
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=:choice,
             session_columns=:id,
@@ -928,6 +946,7 @@ const COUNTER_TABLE = (;
         by_block = MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=:choice,
             session_columns=(:id, :block),
@@ -994,6 +1013,7 @@ const COUNTER_TABLE = (;
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             table;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=(; choice=:choicecol, rt=:rtcol) => :choice,
             session_columns=:id,
@@ -1014,6 +1034,7 @@ const COUNTER_TABLE = (;
         @test MultipleSessionsInfo(
             SessionCounter(),
             table;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=(:choicecol, :rtcol) => ((c, rt) -> (c ? 1 : -1) * rt) => :choice,
             session_columns=:id,
@@ -1022,6 +1043,7 @@ const COUNTER_TABLE = (;
         @test_throws "The table has no column named rt." MultipleSessionsInfo(
             SessionCounter(),
             table;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=(; choice=:choicecol, rt=:rt),
             session_columns=:id,
@@ -1039,6 +1061,7 @@ const COUNTER_TABLE = (;
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             table;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=(; choice=:choicecol, rt=:rtcol) => :choice,
             session_columns=:id,
@@ -1061,6 +1084,7 @@ const COUNTER_TABLE = (;
         with_code = MultipleSessionsInfo(
             SessionCounter(),
             (; id=["S1", "S2"], outcome=[1.0, -1.0], choice=[true, false]);
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=:choice,
             session_columns=:id,
@@ -1075,6 +1099,7 @@ const COUNTER_TABLE = (;
         kept = MultipleSessionsInfo(
             SessionCounter(),
             table;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=:choicecol,
             session_columns=:id,
@@ -1196,6 +1221,7 @@ const COUNTER_TABLE = (;
         @test MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=:choice,
             session_columns=:id,
@@ -1209,6 +1235,7 @@ const COUNTER_TABLE = (;
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
+            impute_missing_actions=true,
             observation_columns=:outcome => :reward,
             action_columns=:choice,
             session_columns=:id,
@@ -1309,6 +1336,7 @@ const COUNTER_TABLE = (;
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
+            impute_missing_actions=true,
             observation_columns=:outcome,
             action_columns=:choice,
             session_columns=:id,
@@ -1365,6 +1393,7 @@ const COUNTER_TABLE = (;
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
+            impute_missing_actions=true,
             observation_columns=:outcome,
             action_columns=:choice,
             session_columns=:id,
@@ -1422,6 +1451,7 @@ const COUNTER_TABLE = (;
             SessionCounter(),
             COUNTER_REWARDS,
             (; choice=[true, ImputedMissingValue(), true]);
+            impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
         )
         @test_throws "The sessions must all have the same type" MultipleSessionsInfo(
@@ -1452,6 +1482,7 @@ end
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
+            impute_missing_actions=true,
             observation_columns=:outcome,
             action_columns=:choice,
             session_columns=:id,

@@ -22,6 +22,7 @@ Who starts: environment"""
                 SessionCounter(),
                 (; reward=[1.0, ImputedMissingValue(), 1.0]),
                 COUNTER_CHOICES;
+                impute_missing_observations=true,
                 who_starts=AgentStarts(),
                 environment=GivesReward(),
             ),
@@ -41,6 +42,7 @@ Who starts: agent"""
             MultipleSessionsInfo(
                 SessionCounter(),
                 COUNTER_TABLE;
+                impute_missing_actions=true,
                 observation_columns=:outcome => :reward,
                 action_columns=:choice,
                 session_columns=:id,

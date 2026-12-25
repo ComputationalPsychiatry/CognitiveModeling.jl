@@ -56,6 +56,7 @@
             SessionCounter(),
             COUNTER_REWARDS,
             (; choice=[true, missing, true]);
+            impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
         )
         @test session_info.row_type_of_observations ===
@@ -86,6 +87,7 @@
             Baseline(Means()),
             (; reward=[1.0, missing]),
             (; choice=[true, false]);
+            impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
             environment=OtherNamesEnvironment(Means()),
             observation_map=NameMap(:payoff => :reward),
@@ -136,6 +138,7 @@
         imputed = MultipleSessionsInfo(
             SessionCounter(),
             table;
+            impute_missing_actions=true,
             observation_columns=:reward,
             action_columns=:choice,
             session_columns=:id,
@@ -191,6 +194,7 @@
             SessionCounter(),
             COUNTER_REWARDS,
             (; choice=Union{Missing,Bool}[true, missing, true]);
+            impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
         )
         without_imputed_choice = SessionInfo(

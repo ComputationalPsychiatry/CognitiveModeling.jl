@@ -908,10 +908,11 @@ end
         @test prepared_again.regressions.parameters.rating.transformation.data_values ==
             [0.7, 0.4, 0.6, 0.5]
 
-        #Prepared as for any sessions, it takes its levels from the table, which are others than those of the model
-        prepared_anew = CognitiveModeling.prepare_downstream_model(
-            with_varying, other_sessions
-        )
+        #Prepared as for any sessions, it takes its levels from the table, which are others than those of the model, and has one level of the diagnosis
+        prepared_anew = @test_logs (
+            :warn,
+            r"^RegressionDownstreamModel predicts rating from the column diagnosis as a categorical predictor, but every",
+        ) CognitiveModeling.prepare_downstream_model(with_varying, other_sessions)
         @test CognitiveModeling.names_from_table(prepared_anew) !=
             CognitiveModeling.names_from_table(prepared)
         @test prepared_anew.regressions.designs.rating.varying_effects.id.levels.level_symbol_names ==

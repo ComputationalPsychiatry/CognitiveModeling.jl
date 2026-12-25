@@ -27,6 +27,7 @@
             ScoringModel(),
             (; reward=[1.0, 0.0]),
             (; choice=[true, ImputedMissingValue()]);
+            impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
             environment=ScoringEnvironment(),
         )
@@ -40,6 +41,7 @@
                 ScoringModel(),
                 (; reward=[1.0, 0.0]),
                 (; choice=[ImputedMissingValue(), ImputedMissingValue()]);
+                impute_missing_actions=true,
                 who_starts=EnvironmentStarts(),
                 environment=ScoringEnvironment(),
             ),
