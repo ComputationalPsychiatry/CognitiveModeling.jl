@@ -140,7 +140,7 @@ function InstantiatedModel(
     #Put the parameters in the order of the model's attributes, whichever of them were given and whichever are defaults
     parameters = NamedTuple{get_attribute_names(model).parameters}(parameters)
 
-    #Check that the inputs and outputs selected for the trajectories are among those in the model's attributes
+    #Check that the SaveTrajectories selects names in the model's attributes
     check_savetrajectories_selection_names(save_trajectories, model)
 
     #Start the trajectories from where the model starts

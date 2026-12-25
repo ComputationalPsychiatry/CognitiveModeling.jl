@@ -81,9 +81,10 @@ end
 
 Return whether `sample` and `other_sample`, samples that two models of a
 [`ModelSelection`](@ref) gave for one output, can be selected between one number at a time,
-with [`select_values`](@ref): numbers, `NamedTuple`s with the same names, tuples of the same
-length and arrays of the same size, whose elements can be, or the same value of a type with
-a single value. Used by [`check_samples_of_one_layout`](@ref).
+with [`select_values`](@ref): numbers; `NamedTuple`s with the same names and tuples of the
+same length, whose entries have one layout in turn; arrays of the same size, whatever they
+hold; or the same value of a type with a single value. Used by
+[`check_samples_of_one_layout`](@ref).
 """
 function have_one_layout(
     sample::NamedTuple{names}, other_sample::NamedTuple{names}

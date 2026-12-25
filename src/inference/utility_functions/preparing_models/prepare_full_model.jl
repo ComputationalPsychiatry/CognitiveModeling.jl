@@ -103,9 +103,9 @@ end
 """
     sessions_to_leave_out(parameters_model, sessions_info)
 
-Return the numbers of the sessions in `sessions_info` that a full model leaves out because
-`parameters_model` can't give them parameters, in a vector: none for most parameter models,
-the sessions without a value of a column that the regressions of a
+Return the places, among the sessions in `sessions_info`, of those that a full model leaves
+out because `parameters_model` can't give them parameters, in a vector: none for most
+parameter models, the sessions without a value of a column that the regressions of a
 [`HierarchicalRegressionParameters`](@ref) read, when its `drop_missing_predictor_rows` is
 `true`, and those of every part of a [`CompositeParameters`](@ref). Used by
 [`without_sessions_left_out`](@ref).

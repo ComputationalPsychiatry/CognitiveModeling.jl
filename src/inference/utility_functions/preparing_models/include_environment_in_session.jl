@@ -73,9 +73,11 @@ end
 """
     remake_session_without_environment(session_info)
 
-Return the session with `NoEnvironment()` as its environment and everything else the same,
-so that it runs as a session without an environment. Used by fitted sessions whose
-environment doesn't run, since every observation is in the data.
+Return the session as one without an environment, so that it runs as such: with
+`NoEnvironment()` as its environment, without maps, with `includes_environment` as `false`,
+and with the observations, their row type and the previous observation of the cognitive
+model in the place of the environment's. Everything else is the same. Used by fitted
+sessions whose environment doesn't run, since every observation is in the data.
 """
 function remake_session_without_environment(session_info::SessionInfo)
     return SessionInfo(
