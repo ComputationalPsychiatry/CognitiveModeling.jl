@@ -850,8 +850,8 @@ end
             CategoricalPredictor(:strategy, 3)
         )
 
-        #Its levels are known before its values, so it has no preprocessing, and the model must give its possible values
-        @test_throws "RegressionDownstreamModel predicts rating from strategy as a categorical predictor with a preprocessing, but strategy is a state of the cognitive model, whose levels are the possible values that the model gives it, which are known before its values are. Leave the preprocessing out." CognitiveModeling.prepare_downstream_model(
+        #Its levels are known before its values, so with a preprocessing it needs them given, and without, the model must give its possible values
+        @test_throws "RegressionDownstreamModel predicts rating from strategy as a categorical predictor with a preprocessing, but strategy is a state of the cognitive model, whose values are only known when the model runs, so the levels that the preprocessing makes of them aren't known when the model is made. Give them as levels: a tuple of the values that the preprocessing can return, such as levels = (\"low\", \"high\")." CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(
                 Regression(
                     CategoricalPredictor(:strategy, 3; preprocessing=reverse);
@@ -863,7 +863,7 @@ end
             ),
             strategy_sessions,
         )
-        @test_throws "RegressionDownstreamModel predicts rating from n_timesteps as a categorical predictor, which is a state of the cognitive model. Its levels are the possible values that the model gives it, since its values are only known when the model runs, but the model gives it no domain. Add a method of CognitiveModeling.state_domains for the model which returns them, as in (; n_timesteps = Domain(; possible_values = (:explore, :exploit)))." CognitiveModeling.prepare_downstream_model(
+        @test_throws "RegressionDownstreamModel predicts rating from n_timesteps as a categorical predictor, which is a state of the cognitive model. Without levels of its own, its levels are the possible values that the model gives it, since its values are only known when the model runs, but the model gives it no domain. Give the predictor its levels, as in levels = (:explore, :exploit), or add a method of CognitiveModeling.state_domains for the model which returns them, as in (; n_timesteps = Domain(; possible_values = (:explore, :exploit)))." CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(
                 Regression(
                     CategoricalPredictor(:n_timesteps, 3);
@@ -874,6 +874,130 @@ end
                 impute_missing_data=false,
             ),
             sessions_info,
+        )
+    end
+
+    @testset "A categorical predictor that the sessions give can be given its levels, which it needs with a preprocessing or with other columns" begin
+        strategy_sessions = MultipleSessionsInfo(
+            SwitchesStrategy(),
+            table;
+            observation_columns=:outcome,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+        )
+        with_predictor(predictor) = RegressionDownstreamModel(
+            Regression(predictor; name=:rating, transformation=family);
+            impute_missing_data=false,
+        )
+        function prepared_with(predictor)
+            return CognitiveModeling.prepare_downstream_model(
+                with_predictor(predictor), strategy_sessions
+            )
+        end
+        trajectories_of(strategies) = SessionTrajectories(
+            [(; strategy) for strategy in strategies],
+            [(;) for _ in strategies],
+            [(; choice=true) for _ in strategies],
+            (;),
+            NoEnvironment(),
+            fill(1, length(strategies)),
+            NoInitialValue(),
+            true,
+            length(strategies),
+            nothing,
+        )
+        saved = [
+            trajectories_of([:explore, :exploit]),
+            trajectories_of([:exploit, :rest]),
+            trajectories_of([:rest]),
+            trajectories_of([:explore]),
+        ]
+        output = ParametersModelOutput((; mode=[1, 2, 3, 2]))
+        function columns_of(prepared)
+            return CognitiveModeling.fill_designs(prepared, output, saved).rating.design_columns
+        end
+
+        #Levels that are given put the possible values in another order, and the first is the reference level
+        reordered = prepared_with(
+            CategoricalPredictor(:strategy, 3; levels=(:rest, :explore, :exploit))
+        )
+        @test reordered.regressions.designs.rating.reference_levels.strategy === :rest
+        #The five timesteps with a rating: the first of S1, both of S2, and those of S3 and S4
+        @test columns_of(reordered) == (;
+            strategy_explore=[1.0, 0.0, 0.0, 0.0, 1.0],
+            strategy_exploit=[0.0, 1.0, 0.0, 0.0, 0.0],
+        )
+        @test_throws "The categorical predictor strategy of rating was given the levels (:explore, :exploit), but the cognitive model gives strategy, a state, the possible values (:explore, :exploit, :rest), which are the values that it can have. Give those as its levels, in any order." prepared_with(
+            CategoricalPredictor(:strategy, 3; levels=(:explore, :exploit))
+        )
+
+        #With a preprocessing, the levels are what it returns for the values of every timestep when the model runs
+        resting = prepared_with(
+            CategoricalPredictor(
+                :strategy,
+                3;
+                preprocessing=strategies -> strategies .== :rest,
+                levels=(false, true),
+            ),
+        )
+        @test columns_of(resting) == (; strategy_true=[0.0, 0.0, 1.0, 1.0, 0.0])
+        @test (@inferred CognitiveModeling.fill_designs(resting, output, saved)) isa
+            NamedTuple
+        active_or_resting(strategies) =
+            map(strategy -> strategy === :rest ? "resting" : "active", strategies)
+        misspelled = prepared_with(
+            CategoricalPredictor(
+                :strategy, 3; preprocessing=active_or_resting, levels=("active", "rest")
+            ),
+        )
+        @test_throws "The categorical predictor strategy of a regression has the level \"resting\" after its preprocessing when the model runs, which isn't one of the levels that it was given, (\"active\", \"rest\"). Its levels must have every value that its preprocessing returns." columns_of(
+            misspelled
+        )
+
+        #A predictor of a column of the table and one that the sessions give has the levels that it is given, such as the combinations of their values
+        cells = Tuple(
+            (; diagnosis, strategy) for diagnosis in ("control", "clinical") for
+            strategy in (:explore, :exploit, :rest)
+        )
+        by_cell = prepared_with(
+            CategoricalPredictor((:diagnosis, :strategy), 7; levels=cells)
+        )
+        design_columns = by_cell.regressions.designs.rating.design_columns
+        @test keys(design_columns) == (
+            :diagnosis_control__strategy_exploit,
+            :diagnosis_control__strategy_rest,
+            :diagnosis_clinical__strategy_explore,
+            :diagnosis_clinical__strategy_exploit,
+            :diagnosis_clinical__strategy_rest,
+        )
+        @test design_columns.diagnosis_clinical__strategy_rest isa
+            CognitiveModeling.ContrastOfColumns
+        #S1 and S3 are clinical, and S4 has the reference level
+        @test columns_of(by_cell) == (;
+            diagnosis_control__strategy_exploit=[0.0, 1.0, 0.0, 0.0, 0.0],
+            diagnosis_control__strategy_rest=[0.0, 0.0, 1.0, 0.0, 0.0],
+            diagnosis_clinical__strategy_explore=[1.0, 0.0, 0.0, 0.0, 0.0],
+            diagnosis_clinical__strategy_exploit=[0.0, 0.0, 0.0, 0.0, 0.0],
+            diagnosis_clinical__strategy_rest=[0.0, 0.0, 0.0, 1.0, 0.0],
+        )
+        @test (@inferred CognitiveModeling.fill_designs(by_cell, output, saved)) isa
+            NamedTuple
+        #The sessions save the state that it reads
+        @test CognitiveModeling.trajectories_to_save(
+            with_predictor(CategoricalPredictor((:diagnosis, :strategy), 7; levels=cells)),
+            strategy_sessions,
+        ).save_cognitive_trajectories ===
+            SaveTrajectories(; states=:strategy, save_initial_timestep=false)
+        #A combination that isn't among the levels is an error when the model runs, and without levels the predictor is an error
+        without_last = prepared_with(
+            CategoricalPredictor((:diagnosis, :strategy), 7; levels=cells[1:5])
+        )
+        @test_throws "The categorical predictor diagnosis__strategy of a regression has the value (diagnosis = \"clinical\", strategy = :rest) when the model runs, which isn't one of the levels that it was given" columns_of(
+            without_last
+        )
+        @test_throws "RegressionDownstreamModel predicts rating from diagnosis and strategy as a categorical predictor, but strategy is a state of the cognitive model, whose values are only known when the model runs, so the levels of the predictor aren't known when the model is made. Give them as levels: a tuple of the NamedTuples of the values of the columns that the predictor can have, or of the values that its preprocessing can return." prepared_with(
+            CategoricalPredictor((:diagnosis, :strategy), 7)
         )
     end
 

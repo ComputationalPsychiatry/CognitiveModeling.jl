@@ -715,6 +715,87 @@ end
               sum(logpdf.(Normal.(means, 0.5), ratings))
     end
 
+    @testset "A categorical predictor that the sessions give can have a preprocessing or other columns, with the levels that it is given" begin
+        function with_predictor(predictor)
+            return @test_logs (:warn, r"^The downstream model") full_model(
+                TuringBackend(),
+                sessions_for_test(WithPossibleChoices(DistributionsJl()), RATING_TABLE),
+                IndependentParameters(FULL_PRIORS);
+                downstream_model=RegressionDownstreamModel(
+                    Regression(
+                        Intercept(Normal(0, 1)),
+                        predictor;
+                        name=:rating,
+                        transformation=normal_family,
+                    );
+                    impute_missing_data=false,
+                ),
+            )
+        end
+        function values_with(coefficients)
+            return merge(
+                session_values,
+                Dict(
+                    @varname(downstream_model.rating.coef) => coefficients,
+                    @varname(downstream_model.rating.family) => (; sd=0.5),
+                ),
+            )
+        end
+
+        #A choice which is true is a level of its own after the preprocessing, so its coefficient is that of the choice
+        passed_or_chose(choices) = ifelse.(choices, "chose", "passed")
+        model = with_predictor(
+            CategoricalPredictor(
+                :choice,
+                Normal(0, 1);
+                preprocessing=passed_or_chose,
+                levels=("passed", "chose"),
+            ),
+        )
+        values = values_with((; intercept=0.1, choice_chose=0.3))
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        means = [0.1 + 0.3 * RATING_TABLE.choice[row] for row in ROWS_WITH_RATING]
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 1), 0.3) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), ratings))
+
+        #The level of a timestep can be its participant and its choice, each with a coefficient but the first
+        cells = Tuple(
+            (; participant, choice) for participant in ("P1", "P2") for
+            choice in (false, true)
+        )
+        model = with_predictor(
+            CategoricalPredictor((:participant, :choice), Normal(0, 1); levels=cells)
+        )
+        values = values_with((;
+            intercept=0.1,
+            participant_P1__choice_true=0.3,
+            participant_P2__choice_false=-0.2,
+            participant_P2__choice_true=0.5,
+        ))
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+        coefficient_of_cell = Dict(
+            ("P1", false) => 0.0,
+            ("P1", true) => 0.3,
+            ("P2", false) => -0.2,
+            ("P2", true) => 0.5,
+        )
+        means = [
+            0.1 +
+            coefficient_of_cell[(RATING_TABLE.participant[row], RATING_TABLE.choice[row])]
+            for row in ROWS_WITH_RATING
+        ]
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 1), 0.1) +
+              sum(logpdf.(Normal(0, 1), (0.3, -0.2, 0.5))) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), ratings))
+    end
+
     @testset "A predictor can be what a function makes of several columns, of the table and of the sessions" begin
         #How far the reward of a timestep is from the expected reward after it
         surprise(rewards, expected_rewards) = abs.(rewards .- expected_rewards)
