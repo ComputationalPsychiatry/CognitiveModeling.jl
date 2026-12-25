@@ -245,7 +245,7 @@ Return the coefficients of `term`, an [`Intercept`](@ref) or a predictor in the 
 named `regression_name`, for the units in `units`, as a `NamedTuple` with the name of each
 coefficient, `names`, and the values it is multiplied by for every unit, `columns`: 1 for
 the intercept, the values of a continuous predictor, and the columns of the levels of a
-categorical predictor, from [`build_contrast_columns`](@ref), with its `reference_level` and
+categorical predictor, from [`build_coding_columns`](@ref), with its `reference_level` and
 its `levels`. For the sessions of a new table, `predictor_in_fit` has the levels and the
 reference level that a categorical predictor keeps, from [`predictor_levels_of_term`](@ref).
 Used by [`build_coefficients`](@ref).
@@ -270,7 +270,7 @@ function build_term_columns(
     regression_name::Symbol,
     predictor_in_fit,
 )
-    return build_contrast_columns(units, term, regression_name, predictor_in_fit)
+    return build_coding_columns(units, term, regression_name, predictor_in_fit)
 end
 
 """
@@ -325,7 +325,7 @@ Return what the preprocessing of `predictor`, a [`ContinuousPredictor`](@ref) or
 a vector with its value or its level for every unit in `units`, or, for a continuous
 predictor, of its columns in a tuple, with a vector for each. It is an error when the
 function doesn't return a vector with an element for each unit. Used by
-[`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
+[`read_predictor_values`](@ref) and [`build_coding_columns`](@ref).
 """
 function preprocess_column(
     units::RegressionUnits,
@@ -363,14 +363,14 @@ end
 
 Return `" after its preprocessing"` for a predictor with a preprocessing of its own, and an
 empty string for one without, for the errors about the values of its column. Used by
-[`read_predictor_values`](@ref) and [`build_contrast_columns`](@ref).
+[`read_predictor_values`](@ref) and [`build_coding_columns`](@ref).
 """
 function describe_preprocessed(predictor::Union{ContinuousPredictor,CategoricalPredictor})
     return predictor.preprocessing === identity ? "" : " after its preprocessing"
 end
 
 """
-    build_contrast_columns(units, predictor, regression_name, predictor_in_fit)
+    build_coding_columns(units, predictor, regression_name, predictor_in_fit)
 
 Return the coefficients of `predictor`, a [`CategoricalPredictor`](@ref) in the regression
 named `regression_name`, for the units in `units`, in a `NamedTuple` with `names`,
@@ -397,9 +397,9 @@ levels, also one only, in any order, and a level that isn't among them is an err
 
 A predictor with a column that the sessions give when the model runs, a state, an
 observation, an action or a parameter of the cognitive model, has the coefficients that
-[`contrast_columns_from_sessions`](@ref) returns. Used by [`build_term_columns`](@ref).
+[`coding_columns_from_sessions`](@ref) returns. Used by [`build_term_columns`](@ref).
 """
-function build_contrast_columns(
+function build_coding_columns(
     units::RegressionUnits,
     predictor::CategoricalPredictor,
     regression_name::Symbol,
@@ -411,7 +411,7 @@ function build_contrast_columns(
     #A predictor with a column that the sessions give has its values when the model runs, and its levels as they are given or from the cognitive model
     from_sessions = map(column -> column_from_sessions(units, column, reader), columns)
     if any(!isnothing, from_sessions)
-        return contrast_columns_from_sessions(
+        return coding_columns_from_sessions(
             units, predictor, from_sessions, regression_name, predictor_in_fit
         )
     end
@@ -424,7 +424,7 @@ function build_contrast_columns(
         check_levels_are_of_previous_model(
             units, level_of_each_unit, predictor_in_fit.levels, predictor, regression_name
         )
-        return contrast_columns_of_levels(
+        return coding_columns_of_levels(
             predictor,
             level_of_each_unit,
             predictor_in_fit.levels,
@@ -463,9 +463,7 @@ function build_contrast_columns(
             units, level_of_each_unit, predictor, regression_name, reference_level
         )
     end
-    return contrast_columns_of_levels(
-        predictor, level_of_each_unit, levels, reference_level
-    )
+    return coding_columns_of_levels(predictor, level_of_each_unit, levels, reference_level)
 end
 
 """
@@ -474,7 +472,7 @@ end
 Throw an `ArgumentError` if a level in `level_of_each_unit`, the level of every unit in
 `units` for `predictor`, a [`CategoricalPredictor`](@ref) in the regression named
 `regression_name` that was given its levels, isn't among them. Used by
-[`build_contrast_columns`](@ref).
+[`build_coding_columns`](@ref).
 """
 function check_units_have_given_levels(
     units::RegressionUnits,
@@ -504,7 +502,7 @@ Warn when a level that `predictor`, a [`CategoricalPredictor`](@ref) in the regr
 `level_of_each_unit`: the warning names those levels, and says that the coefficient of each,
 if it has one, is informed only by its prior, and that the intercept is informed only by the
 priors as well when one of them is `reference_level` or the coding is `:effects`. Used by
-[`build_contrast_columns`](@ref).
+[`build_coding_columns`](@ref).
 """
 function warn_of_levels_without_units(
     units::RegressionUnits,
@@ -546,7 +544,7 @@ end
 Throw an `ArgumentError` if a level in `level_of_each_unit`, the level of every unit in
 `units`, the units of a new table, for `predictor`, a [`CategoricalPredictor`](@ref) in the
 regression named `regression_name`, isn't among `levels_in_fit`, the levels that the
-predictor has in the model. Used by [`build_contrast_columns`](@ref).
+predictor has in the model. Used by [`build_coding_columns`](@ref).
 """
 function check_levels_are_of_previous_model(
     units::RegressionUnits,
@@ -567,15 +565,15 @@ function check_levels_are_of_previous_model(
 end
 
 """
-    contrast_columns_of_levels(predictor, level_of_each_unit, levels, reference_level)
+    coding_columns_of_levels(predictor, level_of_each_unit, levels, reference_level)
 
-Return the coefficients of `predictor`, a [`CategoricalPredictor`](@ref), for units with
-the levels in `level_of_each_unit`, as [`build_contrast_columns`](@ref) returns them:
-for each of `levels` other than `reference_level`, or for every one when it is `nothing`,
-the name of its coefficient and its column, with `reference_level` and `levels`. Used by
-[`build_contrast_columns`](@ref).
+Return the coefficients of `predictor`, a [`CategoricalPredictor`](@ref), for units with the
+levels in `level_of_each_unit`, as [`build_coding_columns`](@ref) returns them: for each of
+`levels` other than `reference_level`, or for every one when it is `nothing`, the name of
+its coefficient and its column, with `reference_level` and `levels`. Used by
+[`build_coding_columns`](@ref).
 """
-function contrast_columns_of_levels(
+function coding_columns_of_levels(
     predictor::CategoricalPredictor,
     level_of_each_unit::AbstractVector,
     levels::AbstractVector,
@@ -584,10 +582,10 @@ function contrast_columns_of_levels(
     levels_with_coefficients = levels_with_a_coefficient(levels, reference_level)
 
     #Each of these levels has a column with 1 for its units, and with -1 for the units of the reference level with effects coding, so that the coefficients sum to zero
-    value_of_reference_level = contrast_of_reference_level(predictor)
-    contrast_columns = map(levels_with_coefficients) do level
+    value_of_reference_level = coding_of_reference_level(predictor)
+    coding_columns = map(levels_with_coefficients) do level
         return map(level_of_each_unit) do level_of_unit
-            return contrast_value(
+            return coding_value(
                 level_of_unit, level, reference_level, value_of_reference_level
             )
         end
@@ -596,7 +594,7 @@ function contrast_columns_of_levels(
     names = map(
         level -> coefficient_name_of_level(predictor, level), levels_with_coefficients
     )
-    return (; names, columns=contrast_columns, reference_level, levels)
+    return (; names, columns=coding_columns, reference_level, levels)
 end
 
 #A level of one column is named after the predictor and its value, and a level of several columns by its symbol name, which has the names of the columns
@@ -605,11 +603,11 @@ end
 
 Return the name of the coefficient of `level`, a level of `predictor`, a
 [`CategoricalPredictor`](@ref): for a predictor of one column, the name of the predictor and
-the symbol name of the level, made as [`session_id_to_symbol`](@ref) makes that of a session,
-as in `diagnosis_clinical`, and for a predictor of several columns, the symbol name of the
-level alone, as in `diagnosis_clinical__site_2` for the `NamedTuple` of the values of the
-columns `diagnosis` and `site`. Used by [`contrast_columns_of_levels`](@ref) and
-[`contrast_columns_from_sessions`](@ref).
+the symbol name of the level, made as [`session_id_to_symbol`](@ref) makes that of a
+session, as in `diagnosis_clinical`, and for a predictor of several columns, the symbol name
+of the level alone, as in `diagnosis_clinical__site_2` for the `NamedTuple` of the values of
+the columns `diagnosis` and `site`. Used by [`coding_columns_of_levels`](@ref) and
+[`coding_columns_from_sessions`](@ref).
 """
 function coefficient_name_of_level(predictor::CategoricalPredictor, level)
     length(predictor.columns) == 1 || return session_id_to_symbol(level)
@@ -622,7 +620,7 @@ end
 Return what follows for `predictor`, a [`CategoricalPredictor`](@ref) of a regression with
 the units in `units`, from having one level only, as text for the warnings: no coefficient,
 or with the coding `:full_dummy` one that can't be told apart from an intercept. Used by
-[`build_contrast_columns`](@ref) and [`contrast_columns_from_sessions`](@ref).
+[`build_coding_columns`](@ref) and [`coding_columns_from_sessions`](@ref).
 """
 function consequence_of_one_level(units::RegressionUnits, predictor::CategoricalPredictor)
     if predictor.coding === :full_dummy
@@ -637,7 +635,7 @@ end
 Return the reference level of `predictor`, a [`CategoricalPredictor`](@ref) with the levels
 `levels`, in their order: `nothing` with the coding `:full_dummy`, where every level has a
 coefficient, and otherwise the one that the predictor was given, or the first level. Used by
-[`build_contrast_columns`](@ref) and [`contrast_columns_from_sessions`](@ref).
+[`build_coding_columns`](@ref) and [`coding_columns_from_sessions`](@ref).
 """
 function reference_level_of(predictor::CategoricalPredictor, levels)
     predictor.coding === :full_dummy && return nothing
@@ -649,8 +647,8 @@ end
     levels_with_a_coefficient(levels, reference_level)
 
 Return the levels among `levels` that have a coefficient: every one but `reference_level`,
-or every one when it is `nothing`. Used by [`contrast_columns_of_levels`](@ref) and
-[`contrast_columns_from_sessions`](@ref).
+or every one when it is `nothing`. Used by [`coding_columns_of_levels`](@ref) and
+[`coding_columns_from_sessions`](@ref).
 """
 function levels_with_a_coefficient(levels, reference_level)
     reference_level === nothing && return levels
@@ -658,20 +656,20 @@ function levels_with_a_coefficient(levels, reference_level)
 end
 
 """
-    contrast_of_reference_level(predictor)
-    contrast_value(level_of_unit, level, reference_level, value_of_reference_level)
+    coding_of_reference_level(predictor)
+    coding_value(level_of_unit, level, reference_level, value_of_reference_level)
 
-Return what the columns of `predictor`, a [`CategoricalPredictor`](@ref), have for a unit
-of the reference level, -1 with the coding `:effects` and 0 otherwise, and what the column
-of the coefficient of `level` has for a unit whose level is `level_of_unit`: 1 for `level`,
+Return what the columns of `predictor`, a [`CategoricalPredictor`](@ref), have for a unit of
+the reference level, -1 with the coding `:effects` and 0 otherwise, and what the column of
+the coefficient of `level` has for a unit whose level is `level_of_unit`: 1 for `level`,
 `value_of_reference_level` for `reference_level`, which is `nothing` when every level has a
-coefficient, and 0 for any other. Used by [`contrast_columns_of_levels`](@ref),
-[`contrast_columns_from_sessions`](@ref) and [`ContrastOfLevel`](@ref).
+coefficient, and 0 for any other. Used by [`coding_columns_of_levels`](@ref),
+[`coding_columns_from_sessions`](@ref) and [`CodingOfLevel`](@ref).
 """
-function contrast_of_reference_level(predictor::CategoricalPredictor)
+function coding_of_reference_level(predictor::CategoricalPredictor)
     return predictor.coding === :effects ? -1.0 : 0.0
 end
-function contrast_value(level_of_unit, level, reference_level, value_of_reference_level)
+function coding_value(level_of_unit, level, reference_level, value_of_reference_level)
     isequal(level_of_unit, level) && return 1.0
     if reference_level !== nothing && isequal(level_of_unit, reference_level)
         return value_of_reference_level
@@ -680,28 +678,28 @@ function contrast_value(level_of_unit, level, reference_level, value_of_referenc
 end
 
 """
-    contrast_columns_from_sessions(units, predictor, from_sessions, regression_name,
+    coding_columns_from_sessions(units, predictor, from_sessions, regression_name,
                                    predictor_in_fit)
 
 Return the coefficients of `predictor`, a [`CategoricalPredictor`](@ref) in the regression
 named `regression_name` with a column that the sessions of `units` give when the model runs,
-as [`build_contrast_columns`](@ref) returns those of the columns of the table.
-`from_sessions` has a [`ColumnFromSessions`](@ref) for each column that the sessions give,
-and `nothing` for each column of the table. Its levels are those that the predictor was
-given, in their order, or the possible values that the cognitive model gives its column,
-from [`levels_from_domain`](@ref), and the first is the reference level unless the predictor
-has one. A predictor with a preprocessing, or of several columns, needs its levels, since
-its values are only known when the model runs, and the levels given to a predictor of a
-column whose possible values the cognitive model gives must be those, as
+as [`build_coding_columns`](@ref) returns those of the columns of the table. `from_sessions`
+has a [`ColumnFromSessions`](@ref) for each column that the sessions give, and `nothing` for
+each column of the table. Its levels are those that the predictor was given, in their order,
+or the possible values that the cognitive model gives its column, from
+[`levels_from_domain`](@ref), and the first is the reference level unless the predictor has
+one. A predictor with a preprocessing, or of several columns, needs its levels, since its
+values are only known when the model runs, and the levels given to a predictor of a column
+whose possible values the cognitive model gives must be those, as
 [`check_given_levels_are_possible_values`](@ref) checks. Each coefficient has a column that
-a [`ContrastOfLevel`](@ref) makes of the values when the model runs: a `ColumnFromSessions`
-with it as its preprocessing for one column, and a [`ContrastOfColumns`](@ref) for several.
-A state, an observation or an action in a regression with a row for each session, where it
-is a vector over the timesteps, is an error. For the sessions of a new table,
+a [`CodingOfLevel`](@ref) makes of the values when the model runs: a `ColumnFromSessions`
+with it as its preprocessing for one column, and a [`CodingOfColumns`](@ref) for several. A
+state, an observation or an action in a regression with a row for each session, where it is
+a vector over the timesteps, is an error. For the sessions of a new table,
 `predictor_in_fit` has the `levels` and the `reference_level` of the model. Used by
-[`build_contrast_columns`](@ref).
+[`build_coding_columns`](@ref).
 """
-function contrast_columns_from_sessions(
+function coding_columns_from_sessions(
     units::RegressionUnits,
     predictor::CategoricalPredictor,
     from_sessions::Tuple,
@@ -782,13 +780,13 @@ function contrast_columns_from_sessions(
 
     #Each level other than the reference level has a column, which is made of the values of the sessions when the model runs
     levels_with_coefficients = levels_with_a_coefficient(levels, reference_level)
-    value_of_reference_level = contrast_of_reference_level(predictor)
+    value_of_reference_level = coding_of_reference_level(predictor)
     every_level = Tuple(levels)
     levels_are_given = predictor.levels !== nothing
-    contrast_columns = map(enumerate(levels_with_coefficients)) do (index, level)
+    coding_columns = map(enumerate(levels_with_coefficients)) do (index, level)
 
         #The column of the first coefficient checks the values of the sessions for all of them
-        contrast = ContrastOfLevel(
+        coding = CodingOfLevel(
             predictor.name,
             level,
             reference_level,
@@ -798,13 +796,13 @@ function contrast_columns_from_sessions(
             levels_are_given,
             predictor.preprocessing,
         )
-        length(columns) == 1 && return with_preprocessing(only(parts), contrast)
-        return ContrastOfColumns(columns, parts, contrast)
+        length(columns) == 1 && return with_preprocessing(only(parts), coding)
+        return CodingOfColumns(columns, parts, coding)
     end
     names = map(
         level -> coefficient_name_of_level(predictor, level), levels_with_coefficients
     )
-    return (; names, columns=contrast_columns, reference_level, levels)
+    return (; names, columns=coding_columns, reference_level, levels)
 end
 
 """
@@ -816,7 +814,7 @@ Throw an `ArgumentError` if the levels given to `predictor`, a
 the sessions of `units` give when the model runs, as the [`ColumnFromSessions`](@ref) in
 `from_sessions` says, aren't the possible values that the cognitive model gives the column,
 in any order. A predictor with a preprocessing or of several columns, and a column without
-possible values, pass. Used by [`contrast_columns_from_sessions`](@ref).
+possible values, pass. Used by [`coding_columns_from_sessions`](@ref).
 """
 function check_given_levels_are_possible_values(
     units::RegressionUnits,

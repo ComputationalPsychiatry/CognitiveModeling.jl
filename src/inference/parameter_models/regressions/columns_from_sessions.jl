@@ -137,7 +137,7 @@ whose name a column of the table has too is an error, which starts with `reader`
 description of what reads it, such as `"RegressionDownstreamModel predicts rating from"`,
 and so is the state of one model of a selection whose selected model a fit sums out, as
 [`check_state_is_of_session`](@ref) describes. Used by [`read_predictor_values`](@ref),
-[`build_contrast_columns`](@ref) and [`check_is_column_of_table`](@ref).
+[`build_coding_columns`](@ref) and [`check_is_column_of_table`](@ref).
 """
 function column_from_sessions(units::RegressionUnits, column::Symbol, reader::String)
     names_from_sessions = units.names_from_sessions
@@ -231,7 +231,7 @@ end
 
 Return `column`, a [`ColumnFromSessions`](@ref), with `preprocessing`, the function of its
 predictor, which is applied to its values when they are read. Used by
-[`read_predictor_values`](@ref) and [`contrast_columns_from_sessions`](@ref).
+[`read_predictor_values`](@ref) and [`coding_columns_from_sessions`](@ref).
 """
 function with_preprocessing(
     column::ColumnFromSessions{<:Any,name}, preprocessing
@@ -256,24 +256,23 @@ product_of_columns(columns::Tuple) = ProductOfColumns(columns)
 
 #The levels of a categorical predictor are known when its design is built, where the values that the sessions give aren't. So its levels are those that it is given, or the possible values that the cognitive model says it can take, and each of its coefficients has a column that is made of its values when the model runs
 """
-    ContrastOfLevel(name, level, reference_level, value_of_reference_level, levels,
+    CodingOfLevel(name, level, reference_level, value_of_reference_level, levels,
                     checks_levels, levels_are_given, preprocessing)
 
 The function which makes the column of the coefficient of `level`, a level of the
 categorical predictor `name` with a column that the sessions give, of the values of its
 columns for every unit when the model runs, as the preprocessing of a
-[`ColumnFromSessions`](@ref) or in a [`ContrastOfColumns`](@ref). The values first go
-through `preprocessing`, the preprocessing of the predictor, which must return a vector with
-the level of each unit, and the column has 1 for a unit with `level`,
-`value_of_reference_level` for one with `reference_level`, which is `nothing` when every
-level has a coefficient, and 0 for any other. `levels` has every level: those that the
-predictor was given when `levels_are_given` is `true`, and otherwise the possible values
-that the cognitive model gives it. With `checks_levels`, a level that isn't one of them is
-an error, with the message from [`describe_level_not_among_levels`](@ref), which the first
-coefficient of a predictor checks for all of them. Made by
-[`contrast_columns_from_sessions`](@ref).
+[`ColumnFromSessions`](@ref) or in a [`CodingOfColumns`](@ref). The values first go through
+`preprocessing`, the preprocessing of the predictor, which must return a vector with the
+level of each unit, and the column has 1 for a unit with `level`, `value_of_reference_level`
+for one with `reference_level`, which is `nothing` when every level has a coefficient, and 0
+for any other. `levels` has every level: those that the predictor was given when
+`levels_are_given` is `true`, and otherwise the possible values that the cognitive model
+gives it. With `checks_levels`, a level that isn't one of them is an error, with the message
+from [`describe_level_not_among_levels`](@ref), which the first coefficient of a predictor
+checks for all of them. Made by [`coding_columns_from_sessions`](@ref).
 """
-struct ContrastOfLevel{Tlevel,Treference_level,Tlevels<:Tuple,Tpreprocessing}
+struct CodingOfLevel{Tlevel,Treference_level,Tlevels<:Tuple,Tpreprocessing}
     name::Symbol
     level::Tlevel
     reference_level::Treference_level
@@ -283,72 +282,72 @@ struct ContrastOfLevel{Tlevel,Treference_level,Tlevels<:Tuple,Tpreprocessing}
     levels_are_given::Bool
     preprocessing::Tpreprocessing
 end
-function (contrast::ContrastOfLevel)(values::AbstractVector)
+function (coding::CodingOfLevel)(values::AbstractVector)
 
     #The level of each unit is what the preprocessing makes of its values
-    level_of_each_unit = contrast.preprocessing(values)
+    level_of_each_unit = coding.preprocessing(values)
     if !(level_of_each_unit isa AbstractVector) ||
         length(level_of_each_unit) != length(values)
         throw(
             ArgumentError(
-                "The preprocessing of the categorical predictor $(contrast.name) of a regression takes a vector with the value of each of the $(length(values)) units of the regression when the model runs, and must return a vector with the level of each of them, but it returned $(summary(level_of_each_unit)).",
+                "The preprocessing of the categorical predictor $(coding.name) of a regression takes a vector with the value of each of the $(length(values)) units of the regression when the model runs, and must return a vector with the level of each of them, but it returned $(summary(level_of_each_unit)).",
             ),
         )
     end
     return map(level_of_each_unit) do level_of_unit
-        if contrast.checks_levels && !any(isequal(level_of_unit), contrast.levels)
-            throw(ArgumentError(describe_level_not_among_levels(contrast, level_of_unit)))
+        if coding.checks_levels && !any(isequal(level_of_unit), coding.levels)
+            throw(ArgumentError(describe_level_not_among_levels(coding, level_of_unit)))
         end
-        return contrast_value(
+        return coding_value(
             level_of_unit,
-            contrast.level,
-            contrast.reference_level,
-            contrast.value_of_reference_level,
+            coding.level,
+            coding.reference_level,
+            coding.value_of_reference_level,
         )
     end
 end
 
 """
-    describe_level_not_among_levels(contrast, level_of_unit)
+    describe_level_not_among_levels(coding, level_of_unit)
 
 Return the message of the error for `level_of_unit`, the level of a unit when the model
-runs, which isn't one of the levels of `contrast`, a [`ContrastOfLevel`](@ref): those that
-its predictor was given, or the possible values that the cognitive model gives it. Used by
-`ContrastOfLevel`.
+runs, which isn't one of the levels of `coding`, a [`CodingOfLevel`](@ref): those that its
+predictor was given, or the possible values that the cognitive model gives it. Used by
+`CodingOfLevel`.
 """
-function describe_level_not_among_levels(contrast::ContrastOfLevel, level_of_unit)
-    name = contrast.name
-    levels = contrast.levels
-    if !contrast.levels_are_given
+function describe_level_not_among_levels(coding::CodingOfLevel, level_of_unit)
+    name = coding.name
+    levels = coding.levels
+    if !coding.levels_are_given
         return "The categorical predictor $name of a regression got the value $(repr(level_of_unit)) from the sessions, which isn't one of the possible values that the cognitive model gives it, $levels. The levels of a categorical predictor that the sessions give are the possible values in its domain, so the domain must have every value that it takes."
     end
-    if contrast.preprocessing === identity
+    if coding.preprocessing === identity
         return "The categorical predictor $name of a regression has the value $(repr(level_of_unit)) when the model runs, which isn't one of the levels that it was given, $levels. Its levels must have every value that it takes."
     end
     return "The categorical predictor $name of a regression has the level $(repr(level_of_unit)) after its preprocessing when the model runs, which isn't one of the levels that it was given, $levels. Its levels must have every value that its preprocessing returns."
 end
 
 """
-    ContrastOfColumns(names, columns, contrast)
+    CodingOfColumns(names, columns, coding)
 
 A column of the design of a regression which is the column of the coefficient of a level of
 a categorical predictor of several columns, named `names`, of which at least one is read
 from the sessions when the model runs. `columns` is a tuple with a
 [`ColumnFromSessions`](@ref) for a column that the sessions give and a vector of values for
 one of the table, and the level of a unit is the `NamedTuple` of its values of the columns
-under their names, which `contrast`, a [`ContrastOfLevel`](@ref), makes the values of the
-column of. Made by [`contrast_columns_from_sessions`](@ref), and read by
+under their names, which `coding`, a [`CodingOfLevel`](@ref), makes the values of the column
+of. Made by [`coding_columns_from_sessions`](@ref), and read by
 [`fill_design_column`](@ref).
 """
-struct ContrastOfColumns{names,Tcolumns<:Tuple,Tcontrast<:ContrastOfLevel}
+struct CodingOfColumns{names,Tcolumns<:Tuple,Tcoding<:CodingOfLevel}
     columns::Tcolumns
-    contrast::Tcontrast
+    coding::Tcoding
 
     #The names of the columns are in the type, so that the NamedTuple of the values of a unit has a type that the compiler knows
-    function ContrastOfColumns(
-        names::Tuple{Vararg{Symbol}}, columns::Tuple, contrast::ContrastOfLevel
+    function CodingOfColumns(
+        names::Tuple{Vararg{Symbol}}, columns::Tuple, coding::CodingOfLevel
     )
-        return new{names,typeof(columns),typeof(contrast)}(columns, contrast)
+        return new{names,typeof(columns),typeof(coding)}(columns, coding)
     end
 end
 
@@ -388,9 +387,9 @@ Return the levels of a categorical predictor without levels of its own that the 
 `units` give, the state, the observation, the action or the parameter `column`, as `kind`
 says: the possible values of the [`Domain`](@ref) that the cognitive model gives it, in a
 vector, in their order. A predictor without a domain, or with one that has no possible
-values, is an error, which starts with `reader`, a description of what reads it, and says
-to give the predictor its levels or which function gives them. Used by
-[`contrast_columns_from_sessions`](@ref).
+values, is an error, which starts with `reader`, a description of what reads it, and says to
+give the predictor its levels or which function gives them. Used by
+[`coding_columns_from_sessions`](@ref).
 """
 function levels_from_domain(units::RegressionUnits, kind, column::Symbol, reader::String)
     cognitive_model = first(units.sessions_info.sessions).cognitive_model
@@ -449,10 +448,9 @@ Return `column`, a column of the design of a regression, as a vector with a valu
 unit: a vector of values from the table as it is, a [`ColumnFromSessions`](@ref) with the
 values that [`values_from_sessions`](@ref) reads, after its preprocessing, which must give a
 number for every unit, a [`FunctionOfColumns`](@ref) with what its function makes of its
-columns, a [`ContrastOfColumns`](@ref) with what its contrast makes of the levels of the
-units in its columns, read by [`values_of_each_unit`](@ref), and a
-[`ProductOfColumns`](@ref) with the product of its columns. Used by
-[`fill_design_columns`](@ref).
+columns, a [`CodingOfColumns`](@ref) with what its coding makes of the levels of the units
+in its columns, read by [`values_of_each_unit`](@ref), and a [`ProductOfColumns`](@ref) with
+the product of its columns. Used by [`fill_design_columns`](@ref).
 """
 function fill_design_column(
     column::AbstractVector,
@@ -505,7 +503,7 @@ function fill_design_column(
     return values
 end
 function fill_design_column(
-    column::ContrastOfColumns{names},
+    column::CodingOfColumns{names},
     parameters_model_output::ParametersModelOutput,
     saved_trajectories::AbstractVector,
     session_of_each_unit::AbstractVector{Int},
@@ -524,7 +522,7 @@ function fill_design_column(
 
     #The level of a unit is the NamedTuple of its values of the columns
     level_of_each_unit = map((values...) -> NamedTuple{names}(values), values_of_columns...)
-    return column.contrast(level_of_each_unit)
+    return column.coding(level_of_each_unit)
 end
 function fill_design_column(
     column::ProductOfColumns,
@@ -553,7 +551,7 @@ end
 Return the values of `column`, a column of a categorical predictor of several columns, for
 every unit, as they are: a vector of values from the table as it is, and for a
 [`ColumnFromSessions`](@ref) the values that [`values_from_sessions`](@ref) reads. Used by
-[`fill_design_column`](@ref) for a [`ContrastOfColumns`](@ref).
+[`fill_design_column`](@ref) for a [`CodingOfColumns`](@ref).
 """
 function values_of_each_unit(
     column::AbstractVector,

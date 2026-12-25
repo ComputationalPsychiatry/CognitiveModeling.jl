@@ -972,7 +972,7 @@ end
             :diagnosis_clinical__strategy_rest,
         )
         @test design_columns.diagnosis_clinical__strategy_rest isa
-            CognitiveModeling.ContrastOfColumns
+            CognitiveModeling.CodingOfColumns
         #S1 and S3 are clinical, and S4 has the reference level
         @test columns_of(by_cell) == (;
             diagnosis_control__strategy_exploit=[0.0, 1.0, 0.0, 0.0, 0.0],

@@ -330,7 +330,7 @@ Return the level of every unit in `units`, the units of a regression, in the col
 column, or a `NamedTuple` of its values of several. Each value is read with
 [`read_one_value_of_each_unit`](@ref), whose errors start with `reader`. Used by
 [`group_units`](@ref) and by the functions that build the design of a regression, such as
-[`build_contrast_columns`](@ref).
+[`build_coding_columns`](@ref).
 """
 function read_level_of_each_unit(
     units::RegressionUnits, columns::Tuple{Vararg{Symbol}}, reader::String
