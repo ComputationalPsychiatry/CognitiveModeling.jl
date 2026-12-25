@@ -13,9 +13,9 @@ simulation samples the outputs itself, from the `output_distribution` of the
 [`ModelOutput`](@ref) that the method returns, so an output that isn't random is wrapped in
 a [`Deterministic`](@ref). In simulations, anything else that is random, such as a change of
 the state, should be sampled from `context.rng`. If states are mutated in place, a
-[`prepare_state_for_saving`](@ref) method must be added. For use within PPLs, this function
-can also have special implementations, and there may be special constraints: see the
-documentation for the specific PPL for details.
+[`prepare_state_for_saving`](@ref) method must be added. An inference backend can have a
+version of its own of this function, with constraints of its own: see the documentation of
+the backend.
 
 # Examples
 ```jldoctest
@@ -48,7 +48,7 @@ function CognitiveModeling.timestep_model(model::RescorlaWagner, context::ModelC
 end
 
 parameters = (; learning_rate = 0.1, inverse_temperature = 2.0)
-context = ModelContext(; input = (; reward = 1.0), previous_state = (; expected_reward = 0.5), previous_output = (; choice = NoValue()), parameters)
+context = ModelContext(; input = (; reward = 1.0), previous_state = (; expected_reward = 0.5), previous_output = (; choice = NoInitialValue()), parameters)
 
 CognitiveModeling.timestep_model(RescorlaWagner(), context).new_state
 
@@ -79,12 +79,12 @@ other state starts as [`NoInitialValue`](@ref), such as a prediction error, so t
 `(; expected_reward = 0.5)` starts a model with the states `expected_reward` and
 `prediction_error` as `(; expected_reward = 0.5, prediction_error = NoInitialValue())`, and
 a model without such a state returns an empty `NamedTuple`, `(;)`. The state of a submodel
-that it leaves out starts as the submodel's own `initialize_state` gives it, completed in the
-same way, with the context that [`InitializationContext`](@ref) makes for the submodel. A
-name that isn't a state in the model's attributes is an error. A model whose initial state
+that it leaves out starts as the submodel's own `initialize_state` gives it, completed in
+the same way, with the context that [`InitializationContext`](@ref) makes for the submodel.
+A name that isn't a state in the model's attributes is an error. A model whose initial state
 is random samples it from `context.rng`, and says so with
-[`is_stochastic_at_initialization`](@ref). For use within PPLs, this function can also have
-special implementations: see the documentation for the specific PPL for details.
+[`is_stochastic_at_initialization`](@ref). An inference backend can have a version of its
+own of this function: see the documentation of the backend.
 
 # Examples
 ```jldoctest
@@ -162,8 +162,8 @@ end
 """
     prepare_state_for_saving(model::AbstractSubmodel, state)
 
-Return what a simulation saves of `state`, the state of a cognitive model or of an
-environment model, as it is about to save it. The state that the next timestep starts from
+Return what a simulation saves of `state`, the state of a cognitive model, an environment
+model or a submodel, as it is about to save it. The state that the next timestep starts from
 isn't affected.
 
 # Implementation
@@ -195,12 +195,12 @@ end
 """
     default_parameters(model::AbstractSubmodel)
 
-Return the default parameter values of a cognitive model or of an environment model, such as
-`(; learning_rate = 0.1)`, which [`InstantiatedModel`](@ref) and [`simulate_session`](@ref)
-use for the parameters they aren't given. A default value under a name that isn't one of
-the model's parameters throws an `ArgumentError` when the model is first used, as
-[`CognitiveModeling.check_model`](@ref) describes. The display of a model shows
-each default value after the name of its parameter, and
+Return the default parameter values of a cognitive model, an environment model or a
+submodel, such as `(; learning_rate = 0.1)`, which [`InstantiatedModel`](@ref) and
+[`simulate_session`](@ref) use for the parameters they aren't given. A default value under a
+name that isn't one of the model's parameters throws an `ArgumentError` when the model is
+first used, as [`CognitiveModeling.check_model`](@ref) describes. The display of a model
+shows each default value after the name of its parameter, and
 [`CognitiveModeling.get_default_parameters`](@ref) gives them together with those of the
 model's submodels.
 
@@ -215,14 +215,14 @@ end
 """
     parameter_domains(model::AbstractSubmodel)
 
-Return the values that the parameters of `model`, a cognitive model or an environment
-model, can take: a `NamedTuple` with a [`Domain`](@ref) under the name of each
+Return the values that the parameters of `model`, a cognitive model, an environment model or
+a submodel, can take: a `NamedTuple` with a [`Domain`](@ref) under the name of each
 parameter that has one. A parameter without a domain can take any value.
 
 The parameters of a simulation and of a fitted session are checked against their domains
 before anything runs, and a value outside its domain throws a
 [`ParameterDomainError`](@ref), unless [`simulate_session`](@ref),
-[`InstantiatedModel`](@ref) or [`SessionInfo`](@ref) is given
+[`simulate_timestep`](@ref), [`InstantiatedModel`](@ref) or [`SessionInfo`](@ref) is given
 `check_parameter_domains = false`. A domain under a name that isn't one of the model's
 parameters throws an `ArgumentError` when the model is first used, with or without that
 check, as [`CognitiveModeling.check_model`](@ref) describes.

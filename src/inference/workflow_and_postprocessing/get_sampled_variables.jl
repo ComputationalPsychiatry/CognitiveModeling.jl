@@ -33,6 +33,7 @@ sample. Its elements are what one of three models returns:
   way.
 - The model of a single session, given without a session info, with no symbol name of a
   session in the names, such as `expected_value`.
+
 A model of one's own around the model of several sessions or of a single session can return
 what they return, and its returned values are then read in the same way.
 

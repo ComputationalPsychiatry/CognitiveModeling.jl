@@ -86,6 +86,9 @@ wherever they give one, which are those of the selection.
   other names than the selection's, from every output in the model's attributes to the names
   of the selection, such as `(; guesser = NameMap(:response => :choice))`.
 
+The models are kept in the field `models`, the maps in `input_maps` and `output_maps`, and
+the markers in `timing` and `fitting`.
+
 The selection's own parameter, `selection_probabilities`, is a vector with the probability
 of each model before the data, in the order of `models`, which sum to 1. By default every
 model has the same probability. A probability can be 0, as in `[1, 0]`, which always selects
@@ -144,29 +147,31 @@ A model can't give the outputs of a timestep on which its parameters are invalid
 after it in the session, nor of a timestep after its
 [`CognitiveModeling.stopping_criterion`](@ref) is met: it is ruled out. The state
 `invalid_models` has 1 under the name of each model that is ruled out on a timestep, and 0
-under the others. A model that is ruled out keeps the state it had before the
-first timestep on which it is ruled out, and gives what
-[`CognitiveModeling.invalid_timestep`](@ref) gives from it on every timestep after, which by
-default runs the model from that state. A selection that is a model of another keeps the
-state it gives when it is ruled out, in which it keeps the states of its own models. A
-selection per timestep that is a model of another is ruled out only when every one of its
-own models is, and a timestep on which it draws a model that is ruled out is one whose
-outputs it can't give. In a simulation, and in a fit which samples the selected model, the
-parameters of the selection are valid on a timestep when the selected model isn't ruled out,
-and a simulation whose selected model had stopped ends there, as when a stopping criterion
-is met, without a warning. In a fit which sums the selected model out, an inference backend
-gives a model that is ruled out a weight of zero, and the parameters of the selection are
-invalid when every model is ruled out that has a weight above zero. So the posterior
-probability of a model is the same in both fits, and includes the probability, under its
-prior, that its parameters are valid and that it doesn't stop before the session ends. The
-stopping criterion of a selection per session is met when that of the selected model is, or
-that of every one of its models when no model is selected, as in a fit which sums the
+under the others. A model that is ruled out keeps the state it had before the first timestep
+on which it is ruled out, and gives what [`CognitiveModeling.invalid_timestep`](@ref) gives
+from it on every timestep after, which by default runs the model from that state. A
+selection that is a model of another keeps the state it gives when it is ruled out, in which
+it keeps the states of its own models. A selection per timestep that is a model of another
+is ruled out only when every one of its own models is, and a timestep on which it draws a
+model that is ruled out is one whose outputs it can't give.
+
+In a simulation, and in a fit which samples the selected model, the parameters of the
+selection are valid on a timestep when the selected model isn't ruled out, and a simulation
+whose selected model had stopped ends there, as when a stopping criterion is met, without a
+warning. In a fit which sums the selected model out, an inference backend gives a model that
+is ruled out a weight of zero, and the parameters of the selection are invalid when every
+model is ruled out that has a weight above zero. So the posterior probability of a model is
+the same in both fits, and includes the probability, under its prior, that its parameters
+are valid and that it doesn't stop before the session ends.
+
+The stopping criterion of a selection per session is met when that of the selected model is,
+or that of every one of its models when no model is selected, as in a fit which sums the
 selected model out, and that of a selection per timestep when that of every one of its
 models is. It is [`NoStoppingCriterion`](@ref) when none of its models has a criterion, and
-also when one of them has none and no model is selected for the session. A model that gives
-[`ValidByDefault`](@ref) and has no stopping criterion is never ruled out, and a selection
-of only such models gives `ValidByDefault()` too. The models are kept in the field `models`,
-the maps in `input_maps` and `output_maps`, and the markers in `timing` and `fitting`.
+also when one of them has none and no model is selected for the session.
+
+A model that gives [`ValidByDefault`](@ref) and has no stopping criterion is never ruled
+out, and a selection of only such models gives `ValidByDefault()` too.
 
 # Examples
 ```jldoctest
@@ -376,13 +381,13 @@ function initialize_state(
     )
 end
 
-#A selection per session draws its model when it initializes, and a selection per timestep when one of its models does
+#A selection per session draws its model when it initializes, so it samples then. A selection per timestep does when one of its models does
 is_stochastic_at_initialization(model::SelectionWith{SelectedPerSession}) = true
 function is_stochastic_at_initialization(model::SelectionWith{SelectedPerTimestep})
     return any(is_stochastic_at_initialization, values(model.models))
 end
 
-#A selection per timestep draws the model of each timestep, so it samples within its timesteps. A selection per session does when one of its models does. An inference backend has methods of its own, which sum the selected model out or sample it
+#A selection per timestep draws the model of each timestep, so it samples within its timesteps. A selection per session does when one of its models does. An inference backend has its own methods of the timestep of a selection, which sum the selected model out or sample it
 is_stochastic(model::SelectionWith{SelectedPerTimestep}) = true
 function is_stochastic(model::SelectionWith{SelectedPerSession})
     return any(is_stochastic, values(model.models))
