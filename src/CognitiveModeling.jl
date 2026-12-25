@@ -20,7 +20,16 @@ include("defining_models/utility_functions/compare_names.jl")
 include("defining_models/utility_functions/lazy_messages.jl")
 include("defining_models/utility_functions/leave_out_outputs.jl")
 include("defining_models/utility_functions/map_names.jl")
-include("defining_models/utility_functions/selecting_models.jl")
+include("defining_models/utility_functions/selecting_models/check_models_of_selection.jl")
+include("defining_models/utility_functions/selecting_models/domains_of_selection.jl")
+include(
+    "defining_models/utility_functions/selecting_models/markers_and_parameters_of_selection.jl",
+)
+include("defining_models/utility_functions/selecting_models/run_models_of_selection.jl")
+include("defining_models/utility_functions/selecting_models/ruled_out_models.jl")
+include(
+    "defining_models/utility_functions/selecting_models/stopping_criteria_of_selection.jl"
+)
 include("defining_models/utility_functions/check_attributes_against_names.jl")
 include("defining_models/utility_functions/check_parameters_in_domains.jl")
 include("defining_models/utility_functions/check_domains_against_names.jl")

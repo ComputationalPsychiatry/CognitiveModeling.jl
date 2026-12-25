@@ -139,7 +139,15 @@ include("extension_defaults.jl")
 #The distribution of an output that isn't random, which the selections of models and the scoring of the recorded values use
 include("utility_functions/point_mass.jl")
 #The Turing.jl models of the selections of models, and the distributions of their outputs
-include("defining_models/model_selection.jl")
+include("defining_models/model_selection/initial_state_of_selection.jl")
+include("defining_models/model_selection/timesteps_of_each_model.jl")
+include("defining_models/model_selection/weights_of_valid_models.jl")
+include("defining_models/model_selection/timestep_of_selection.jl")
+include("defining_models/model_selection/combine_outputs_of_models.jl")
+include("defining_models/model_selection/output_distributions.jl")
+include("defining_models/model_selection/score_and_sample_outputs.jl")
+include("defining_models/model_selection/jointly_mixed_outputs.jl")
+include("defining_models/model_selection/posterior_of_models.jl")
 include("defining_models/initial_state.jl")
 #The Turing.jl models of the full model, the sessions, a session and a timestep, each in a file named after it, and the
 #helpers they use: the names of the sessions with what sessions that run in parallel saved, the scoring of the values to
