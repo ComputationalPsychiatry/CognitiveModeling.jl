@@ -203,11 +203,13 @@ learning_rate_with_standardized_age = Regression(
 
 # ## Sessions without a predictor
 #
-# A regression needs the value of every column that it reads in every session. When a
-# column is `missing` in a session, making the full model is an error, which names the
-# column and the session. With `drop_missing_predictor_rows = true`, the full model leaves
-# those sessions out instead, as a regression of data leaves out the rows with a missing
-# predictor, and says which in an info message:
+# A regression needs the value of every column that it reads in every session. When a column
+# is `missing` in a session, the full model leaves the session out, as a regression of data
+# leaves out the rows with a missing predictor, with a warning that names it, since a
+# missing predictor can be meant or a mistake in the data. With
+# `drop_missing_predictor_rows = true`, as here, it leaves such sessions out without the
+# warning, and with `false` a session without a predictor is an error, which names the
+# column and the session:
 
 parameters_model_without_those_sessions = HierarchicalRegressionParameters(
     learning_rate_with_curve,

@@ -11,7 +11,8 @@ missing, `marked_values`, and the units that the regression can have a row for,
 `units_of_regression`. The measurement is the column named `name`, or the column or the
 vector that the family has as its `data`, and a value that is one of the family's
 `missing_data_values` is missing. When `impute_missing_data` is `true`, the regression can
-have a row for every unit. Otherwise it can have one for the units with a value, and a
+have a row for every unit. Otherwise it can have one for the units with a value, with a
+warning that says how many units have none when `impute_missing_data` is `nothing`, and a
 measurement without a value for any unit is an error. Used by
 [`units_and_family_of_regression`](@ref).
 """
@@ -19,7 +20,7 @@ function read_measurement(
     every_unit::RegressionUnits,
     regression::Regression,
     name::Symbol,
-    impute_missing_data::Bool,
+    impute_missing_data::Union{Nothing,Bool},
 )
     family = regression.transformation
     data = family.data === nothing ? name : family.data
@@ -28,8 +29,8 @@ function read_measurement(
     #The values that stand for a missing one are marked as those of the actions of a session are
     marked_values = mark_missing_values(values, family.missing_data_values, true)
 
-    #The units without a value have theirs sampled, or have no row in the regression
-    if impute_missing_data
+    #The units without a value have theirs sampled, or have no row in the regression, with a warning by default, since a missing measurement can be meant or a mistake in the data
+    if impute_missing_data === true
         return (; data, marked_values, units_of_regression=collect(eachindex(values)))
     end
     units_with_value = findall(value -> !(value isa ImputedMissingValue), marked_values)
@@ -39,6 +40,10 @@ function read_measurement(
                 "RegressionDownstreamModel reads the measurement $name from $(describe_measurement(data)), which has no value for any $(unit_names(every_unit).one). With impute_missing_data = true, the model samples the measurement of every $(unit_names(every_unit).one) without one, as a prediction of it.",
             ),
         )
+    end
+    n_without_value = length(values) - length(units_with_value)
+    if impute_missing_data === nothing && n_without_value > 0
+        @warn "RegressionDownstreamModel has no value of the measurement $name, from $(describe_measurement(data)), for $n_without_value of the $(length(values)) $(unit_names(every_unit).several), which are left out of its regression. Set impute_missing_data = false to leave them out without this warning, or true to sample the measurement of each of them."
     end
     return (; data, marked_values, units_of_regression=units_with_value)
 end

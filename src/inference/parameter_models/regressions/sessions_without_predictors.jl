@@ -91,15 +91,18 @@ function describe_sessions_without_predictors(
     return join(descriptions, "; ")
 end
 
-#With the flag, the sessions without a predictor are left out of the full model, with a message that names them, since data that isn't used should be seen to be left out
+#The sessions without a predictor are left out of the full model unless the flag is false: by default with a warning that names them, since data that isn't used should be seen to be left out, and without it when the flag says that it is meant
 function sessions_to_leave_out(
     parameters_model::HierarchicalRegressionParameters, sessions_info::MultipleSessionsInfo
 )
-    parameters_model.drop_missing_predictor_rows || return Int[]
+    drop_missing_predictor_rows = parameters_model.drop_missing_predictor_rows
+    drop_missing_predictor_rows === false && return Int[]
     sessions_of_columns = sessions_without_predictors(parameters_model, sessions_info)
     isempty(sessions_of_columns) && return Int[]
     left_out = sort!(unique(Iterators.flatten(map(last, sessions_of_columns))))
-    @info "HierarchicalRegressionParameters leaves $(length(left_out)) of the $(n_sessions(sessions_info)) sessions out of the full model, since drop_missing_predictor_rows is true and they have no value of a column that its regressions read: $(describe_sessions_without_predictors(sessions_of_columns, sessions_info))."
+    if drop_missing_predictor_rows === nothing
+        @warn "HierarchicalRegressionParameters leaves $(length(left_out)) of the $(n_sessions(sessions_info)) sessions out of the full model, since they have no value of a column that its regressions read: $(describe_sessions_without_predictors(sessions_of_columns, sessions_info)). Set drop_missing_predictor_rows = true to leave them out without this warning, or false to make a session without a predictor an error."
+    end
     return left_out
 end
 
@@ -120,7 +123,7 @@ function check_predictors_of_every_session(
     column, sessions = first(sessions_of_columns)
     return throw(
         ArgumentError(
-            "HierarchicalRegressionParameters reads the column $column, which is missing in $(length(sessions)) of the $(n_sessions(sessions_info)) sessions, the first of them $(repr(sessions_info.session_ids[first(sessions)])). A regression needs the value of every column that it reads in every session. With drop_missing_predictor_rows = true, a full model leaves the sessions without one out.",
+            "HierarchicalRegressionParameters reads the column $column, which is missing in $(length(sessions)) of the $(n_sessions(sessions_info)) sessions, the first of them $(repr(sessions_info.session_ids[first(sessions)])). A regression needs the value of every column that it reads in every session. A full model leaves the sessions without one out, unless drop_missing_predictor_rows is false.",
         ),
     )
 end

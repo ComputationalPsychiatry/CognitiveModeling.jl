@@ -90,6 +90,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         #The variables of the regression are under downstream_model and the name of the measurement, and the ratings are data
@@ -159,6 +161,7 @@ end
                     name=:rating,
                     transformation=normal_family,
                 );
+                impute_missing_data=false,
                 default_priors=DefaultRegressionPriors(; correlation=nothing),
             ),
         )
@@ -223,6 +226,7 @@ end
             RegressionDownstreamModel(
                 varying(:rating),
                 varying(:confidence; data=confidences);
+                impute_missing_data=false,
                 default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
             ),
         )
@@ -290,6 +294,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         chain = sample(Xoshiro(3), model, NUTS(), 20; progress=false)
@@ -312,6 +318,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         regression_values = Dict(
@@ -514,6 +522,8 @@ end
                     Regression(
                         Intercept(Normal(0, 1)); name=:rating, transformation=normal_family
                     ),
+                    ;
+                    impute_missing_data=false,
                 ),
             )
             @test_throws "RegressionDownstreamModel reads the measurement rating from the column rating, which has no value for any timestep. With impute_missing_data = true, the model samples the measurement of every timestep without one, as a prediction of it." condition_sessions(
@@ -529,16 +539,13 @@ end
         end
     end
 
-    @testset "With drop_missing_predictor_rows, a timestep without a value of a predictor has no row" begin
+    @testset "With drop_missing_predictor_rows = true, a timestep without a value of a predictor has no row, without a message" begin
         #The age is missing in the fourth row, the first timestep of the second session
         sessions_without_an_age = sessions_for_test(
             WithDefaultParameters(DistributionsJl()),
             merge(RATING_TABLE, (; age=[20, 20, 20, missing, 30, 40, 40, 40, 40])),
         )
-        model = @test_logs (:warn, r"^The downstream model") (
-            :info,
-            r"^RegressionDownstreamModel leaves 1 of the 8 timesteps out of the regression of rating",
-        ) match_mode = :any full_model(
+        model = @test_logs (:warn, r"^The downstream model") full_model(
             TuringBackend(),
             sessions_without_an_age,
             IndependentParameters(FULL_PRIORS);
@@ -549,6 +556,7 @@ end
                     name=:rating,
                     transformation=normal_family,
                 );
+                impute_missing_data=false,
                 drop_missing_predictor_rows=true,
             ),
         )
@@ -598,7 +606,9 @@ end
             TuringBackend(),
             sessions_with_symptoms,
             IndependentParameters(FULL_PRIORS);
-            downstream_model=RegressionDownstreamModel(; per_session=symptoms),
+            downstream_model=RegressionDownstreamModel(;
+                impute_missing_data=false, per_session=symptoms
+            ),
         )
         values = merge(
             session_values,
@@ -682,6 +692,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         #The choice can be false or true, so its coefficient is that of a choice which is true
@@ -719,6 +731,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         values = merge(
@@ -766,6 +780,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         values = merge(
@@ -801,6 +817,8 @@ end
                 Regression(
                     Intercept(Normal(0, 1)); name=:rating, transformation=normal_family
                 ),
+                ;
+                impute_missing_data=false,
             ),
             sessions_info,
             ParametersModelOutput((; learning_rate=learning_rates)),

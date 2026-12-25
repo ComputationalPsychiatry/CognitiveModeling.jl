@@ -186,20 +186,22 @@ posterior_means = (;
 
 # ## Measurements that are missing
 #
-# By default, a timestep without a measurement has no row in its regression, and neither
-# has a session without one, so a rating on some of the timesteps only needs nothing more.
-# With `impute_missing_data = true`, as here, every timestep has a row, and a rating that
-# is missing is sampled from the regression, in a variable which is named after its
-# session and its timestep. The fit has one for each rating that is missing in the data:
+# By default, a timestep without a measurement has no row in its regression, and neither has
+# a session without one, with a warning that says how many have none, since a missing
+# measurement can be meant, as a rating on some of the timesteps only, or a mistake in the
+# data. `impute_missing_data = false` leaves them out without the warning. With
+# `impute_missing_data = true`, as here, every timestep has a row, and a rating that is
+# missing is sampled from the regression, in a variable which is named after its session and
+# its timestep. The fit has one for each rating that is missing in the data:
 
 names_of_sampled_ratings = filter(
     name -> startswith(string(name), "rating.sessions"),
     collect(Turing.FlexiChains.parameters(regression_variables)),
 )
 
-# A timestep without a value of a predictor is an error, which says how many rows lack it.
-# With `drop_missing_predictor_rows = true`, those rows are left out of the regression that
-# reads the predictor, with a message that says how many are.
+# A timestep without a value of a predictor is left out of the regression that reads it,
+# with a warning that says how many rows lack it. `drop_missing_predictor_rows = true`
+# leaves them out without the warning, and `false` makes such a timestep an error.
 
 # ## Predicting the measurements
 #
