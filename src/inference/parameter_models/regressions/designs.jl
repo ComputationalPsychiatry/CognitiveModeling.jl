@@ -386,8 +386,7 @@ the units of the reference level have -1 in every column. The reference level is
 predictor's, or the level of the first unit, and `nothing` with the coding `:full_dummy`.
 With one level only, it warns that the predictor has no coefficient, or with the coding
 `:full_dummy` one that can't be told apart from an intercept. A reference level that isn't
-one of the levels is a warning too, and the level of the first unit is the reference level
-then.
+one of the levels is an error, which lists them.
 
 For the sessions of another table than the model was made with, `predictor_in_fit` has the
 `levels` and the `reference_level` that the predictor has in the model, for the sessions
