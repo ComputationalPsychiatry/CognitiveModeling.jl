@@ -383,36 +383,36 @@ full_model(::TuringBackend, sessions_info::MultipleSessionsInfo, parameters_mode
 Create the Turing.jl model of a full model from `prepared_full_model`, the parts that
 [`prepare_full_model`](@ref) prepared, a [`CognitiveModeling.PreparedFullModel`](@ref): the
 parameter model gives or samples the parameters of every session, which its
-[`ParametersModelOutput`](@ref) has split into those of the cognitive model and those of
-the environment model, the sessions run with them as
+[`ParametersModelOutput`](@ref) has split into those of the cognitive model and those of the
+environment model, the sessions run with them as
 [`turing_multiple_behavioral_sessions`](@ref), and the downstream model runs after them, as
 [`full_model`](@ref) with [`TuringBackend`](@ref) describes, which prepares the parts and
 returns this model. The sessions come without the table they were split from, which the
 parameter model and the downstream model read when they were prepared. The two models as
 they were before they were prepared are kept in `prepared_full_model` too, and the model
-doesn't read them: [`condition_sessions`](@ref) prepares them again for the sessions of
-another table. This needs Turing.jl to be loaded.
+doesn't read them: [`condition_sessions`](@ref) prepares them again for the sessions of a
+new table. This needs Turing.jl to be loaded.
 """
 function turing_full_model end
 
-#A parameter model of one's own which samples a value for each session does it with this, so that it takes the sessions of another table than it was made with, as the parameter models of the package do
+#A parameter model of one's own which samples a value for each session does it with this, so that it takes the sessions of a new table, as the parameter models of the package do
 """
     turing_variable_per_session(distributions, sessions_info)
 
 Create a Turing.jl model which samples a value for each session in `sessions_info`, a
 [`MultipleSessionsInfo`](@ref), from its distribution in `distributions`, a vector with the
-distribution of each session, and returns the value of each session in a vector. The
-values of the sessions that a model was made with are one variable, `sessions`, with the
-value of each session along its last dimension. For the sessions of another table than the
-model was made with, which [`condition_sessions`](@ref) gives the numbers that they have in
-the model, each value is a variable of its own at the place that the session has in that
-variable, such as `sessions[3]`, so that a chain of the model has the value of every one of
-its sessions, and a session that the model doesn't have is sampled from its distribution
-when the chain's values are used for the rest. This needs Turing.jl to be loaded.
+distribution of each session, and returns the value of each session in a vector. The values
+of the sessions that a model was made with are one variable, `sessions`, with the value of
+each session along its last dimension. For the sessions of a new table, which
+[`condition_sessions`](@ref) gives the numbers that they have in the model, each value is a
+variable of its own at the place that the session has in that variable, such as
+`sessions[3]`, so that a chain of the model has the value of every one of its sessions, and
+a session that the model doesn't have is sampled from its distribution when the chain's
+values are used for the rest. This needs Turing.jl to be loaded.
 
 Useful for the Turing.jl model of a parameter model of one's own, which samples the values
 of its sessions with it as a submodel, and then has
-[`CognitiveModeling.supports_other_tables`](@ref) return `true`:
+[`CognitiveModeling.supports_new_tables`](@ref) return `true`:
 ```julia
 values ~ to_submodel(
     CognitiveModeling.turing_variable_per_session(distributions, sessions_info), false

@@ -4,13 +4,13 @@
     prepare_full_model(sessions_info::MultipleSessionsInfo, parameters_model;
                        downstream_model=NoDownstreamModel(), fixed_parameters=(;))
 
-Prepare the parts of a full model once, before an inference backend makes its model of
-them, and return them as a [`PreparedFullModel`](@ref): the sessions without their table,
-the parameter model and the downstream model prepared for the sessions, and the two models
-as they were before, which [`prepare_full_model_again`](@ref) prepares for the sessions of
-another table. Useful for an inference backend, whose full model takes what it returns, so
-that what doesn't change between the evaluations of the model is worked out once, and the
-table is read here and nowhere after.
+Prepare the parts of a full model once, before an inference backend makes its model of them,
+and return them as a [`PreparedFullModel`](@ref): the sessions without their table, the
+parameter model and the downstream model prepared for the sessions, and the two models as
+they were before, which [`prepare_full_model_again`](@ref) prepares for the sessions of a
+new table. Useful for an inference backend, whose full model takes what it returns, so that
+what doesn't change between the evaluations of the model is worked out once, and the table
+is read here and nowhere after.
 
 The parameter model gives the parameters of the cognitive model and those of the environment
 model, whose names start with `environment__`, as in `environment__reward_probability`. Its
@@ -87,7 +87,7 @@ function prepare_full_model(
     #The sessions save the trajectories that the downstream model reads, beside what they save already
     sessions_info = with_trajectories_of_downstream_model(sessions_info, downstream_model)
 
-    #Prepare the two models for the sessions, which read what they need from the table here, and keep them as they were before too, so that they can be prepared again when the sessions get another table. The sessions are kept without the table
+    #Prepare the two models for the sessions, which read what they need from the table here, and keep them as they were before too, so that they can be prepared again when the sessions get a new table. The sessions are kept without the table
     return PreparedFullModel(
         sessions_info,
         prepare_parameters_model(parameters_model, sessions_info),
@@ -118,7 +118,7 @@ sessions_to_leave_out(parameters_model, sessions_info::MultipleSessionsInfo) = I
 Return `sessions_info` without the sessions that `parameters_model` leaves out, from
 [`sessions_to_leave_out`](@ref), or as it is when it leaves none out. It is an error when it
 leaves every session out. Used by [`prepare_full_model`](@ref), and by
-[`condition_sessions`](@ref) for the sessions of another table.
+[`condition_sessions`](@ref) for the sessions of a new table.
 """
 function without_sessions_left_out(parameters_model, sessions_info::MultipleSessionsInfo)
     left_out = sessions_to_leave_out(parameters_model, sessions_info)
@@ -185,10 +185,10 @@ end
 """
     check_models_take_other_sessions(prepared_full_model, sessions_info)
 
-Throw an `ArgumentError` if the sessions in `sessions_info`, which were read from another
-table than `prepared_full_model` was made with, aren't the sessions of the model in their
-order, and its parameter model or its downstream model can only be given those, as
-[`supports_other_tables`](@ref) says. Used by [`condition_sessions`](@ref).
+Throw an `ArgumentError` if the sessions in `sessions_info`, which were read from a new
+table, aren't the sessions of the model in their order, and its parameter model or its
+downstream model can only be given those, as [`supports_new_tables`](@ref) says. Used by
+[`condition_sessions`](@ref).
 """
 function check_models_take_other_sessions(
     prepared_full_model::PreparedFullModel, sessions_info::MultipleSessionsInfo
@@ -199,30 +199,29 @@ function check_models_take_other_sessions(
         "downstream model" => prepared_full_model.unprepared_downstream_model,
     )
     for (kind, model) in models
-        supports_other_tables(model) && continue
+        supports_new_tables(model) && continue
         throw(
             ArgumentError(
-                "The table doesn't have the sessions of the model in their order, but the $kind, a $(nameof(typeof(model))), takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order. A model of one's own takes other sessions when the model that the inference backend makes of it names the variables of its sessions after their numbers, as CognitiveModeling.supports_other_tables describes.",
+                "The table doesn't have the sessions of the model in their order, but the $kind, a $(nameof(typeof(model))), takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order. A model of one's own supports new tables when the model that the inference backend makes of it names the variables of its sessions after their numbers, as CognitiveModeling.supports_new_tables describes.",
             ),
         )
     end
     return nothing
 end
 
-#The two models read their predictors, and the groups and the rows of the sessions, from the table when they are prepared, so a model whose sessions get another table would otherwise keep those of the first
+#The two models read their predictors, and the groups and the rows of the sessions, from the table when they are prepared, so a model whose sessions get a new table would otherwise keep those of the first
 """
     prepare_full_model_again(prepared_full_model, sessions_info)
 
 Return a [`PreparedFullModel`](@ref) for the sessions in `sessions_info`, which were read
-from another table than those of `prepared_full_model`, with the parameter model and the
-downstream model that it keeps as they were before they were prepared, prepared for these
-sessions with [`prepare_parameters_model_again`](@ref) and
-[`prepare_downstream_model_again`](@ref). The sessions include their environment when the
-parameter model estimates a parameter of it, and save the trajectories that the downstream
-model reads, as when [`prepare_full_model`](@ref) prepared the model, and are kept without
-their table. Used by the method of [`condition_sessions`](@ref) for a
-[`PreparedFullModel`](@ref) and a table, which an inference backend's method for its full
-model calls.
+from a new table, with the parameter model and the downstream model that it keeps as they
+were before they were prepared, prepared for these sessions with
+[`prepare_parameters_model_again`](@ref) and [`prepare_downstream_model_again`](@ref). The
+sessions include their environment when the parameter model estimates a parameter of it, and
+save the trajectories that the downstream model reads, as when [`prepare_full_model`](@ref)
+prepared the model, and are kept without their table. Used by the method of
+[`condition_sessions`](@ref) for a [`PreparedFullModel`](@ref) and a table, which an
+inference backend's method for its full model calls.
 """
 function prepare_full_model_again(
     prepared_full_model::PreparedFullModel, sessions_info::MultipleSessionsInfo
@@ -370,13 +369,12 @@ end
 
 Return `unprepared_parameters_model`, the parameter model of a full model as
 [`prepare_full_model`](@ref) keeps it, prepared with [`prepare_parameters_model`](@ref) for
-the sessions in `sessions_info`, which were read from another table than those that
-`prepared_parameters_model` was prepared for. The built-in parameter models keep the levels
-and the groups that they took from the first table, so that the other table can have fewer
-of them, in any order. The names that the parameter model then has from the table must be
-those it had before, as [`check_same_names_from_table`](@ref) checks, which they are for a
-model that keeps them, and which a parameter model of one's own must take from the other
-table again. Used by [`prepare_full_model_again`](@ref).
+the sessions in `sessions_info`, which were read from a new table. The built-in parameter
+models keep the levels and the groups that they took from the first table, so that the new
+table can have fewer of them, in any order. The names that the parameter model then has from
+the table must be those it had before, as [`check_same_names_from_table`](@ref) checks,
+which they are for a model that keeps them, and which a parameter model of one's own must
+take from the new table again. Used by [`prepare_full_model_again`](@ref).
 """
 function prepare_parameters_model_again(
     unprepared_parameters_model,
@@ -398,13 +396,13 @@ end
 
 Return `unprepared_downstream_model`, the downstream model of a full model as
 [`prepare_full_model`](@ref) keeps it, prepared with [`prepare_downstream_model`](@ref) for
-the sessions in `sessions_info`, which were read from another table than those that
-`prepared_downstream_model` was prepared for. A [`RegressionDownstreamModel`](@ref) keeps
-the levels and the groups that it took from the first table, so that the other table can
-have fewer of them, in any order. The names that the downstream model then has from the
-table must be those it had before, as [`check_same_names_from_table`](@ref) checks, which
-they are for a model that keeps them, and which a downstream model of one's own must take
-from the other table again. Used by [`prepare_full_model_again`](@ref).
+the sessions in `sessions_info`, which were read from a new table. A
+[`RegressionDownstreamModel`](@ref) keeps the levels and the groups that it took from the
+first table, so that the new table can have fewer of them, in any order. The names that the
+downstream model then has from the table must be those it had before, as
+[`check_same_names_from_table`](@ref) checks, which they are for a model that keeps them,
+and which a downstream model of one's own must take from the new table again. Used by
+[`prepare_full_model_again`](@ref).
 """
 function prepare_downstream_model_again(
     unprepared_downstream_model,
@@ -425,11 +423,11 @@ end
     check_same_names_from_table(previous_model, prepared_again, kind)
 
 Throw an `ArgumentError` if `prepared_again`, a parameter model or a downstream model
-prepared for the sessions of another table, took other names from that table than
+prepared for the sessions of a new table, took other names from that table than
 `previous_model`, the same model prepared for the sessions of the first table, as
 [`names_from_table`](@ref) gives those of each: other coefficients, reference levels, levels
 of predictors or of varying effects, or groups, or the same in another order. The parameter
-models of the package keep theirs for another table, so they pass, and a model of one's own
+models of the package keep theirs for a new table, so they pass, and a model of one's own
 which takes them from the table again has to find the same. The error names the first that
 differs, and `kind`, which the model is, as in `"parameter model"`. Used by
 [`prepare_parameters_model_again`](@ref) and [`prepare_downstream_model_again`](@ref).
@@ -440,7 +438,7 @@ function check_same_names_from_table(previous_model, prepared_again, kind::Strin
     isequal(names_of_previous_model, names_again) && return nothing
     return throw(
         ArgumentError(
-            "The table gives the $kind other names than the table that the model was made with: $(describe_first_difference(names_of_previous_model, names_again)). The variables of the model are named and numbered after the levels and the groups that it took from that table, so a copy of the model for another table has to have the same ones in the same order. The models of the package keep them for another table, and a model of one's own that takes them from the table again has to find the same.",
+            "The table gives the $kind other names than the table that the model was made with: $(describe_first_difference(names_of_previous_model, names_again)). The variables of the model are named and numbered after the levels and the groups that it took from that table, so a copy of the model for a new table has to have the same ones in the same order. The models of the package keep them for a new table, and a model of one's own that takes them from the table again has to find the same.",
         ),
     )
 end
@@ -494,9 +492,9 @@ was prepared with, took from the table of its sessions, each as a pair of its pl
 is there, where `place` is a tuple with the names that lead to `prepared`, and return
 `names`. What a parameter model was prepared with is searched through its `NamedTuple`s,
 tuples and arrays, for the names of its coefficients and its reference levels, and for the
-names of its levels and its groups. The levels of varying effects that a model doesn't
-have, under `new_levels`, are left out: they are what another table has beside the levels
-of the model. Used by [`names_from_table`](@ref).
+names of its levels and its groups. The levels of varying effects that a model doesn't have,
+under `new_levels`, are left out: they are what a new table has beside the levels of the
+model. Used by [`names_from_table`](@ref).
 """
 function collect_names_from_table!(
     names::Vector, place::Tuple, parameters_model::HierarchicalRegressionParameters

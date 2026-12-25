@@ -42,18 +42,17 @@ end
 
 ### THE VALUES OF THE SESSIONS OF ANOTHER TABLE ###
 
-#A model has the values that it samples for its sessions in one variable, sessions, with the value of each along its last dimension. In a copy of the model for another table, each session has its value in a variable of its own, at the place that the session has in that variable: sessions[3] for the third session of the model. A chain of the model has the variable sessions, and its values are looked up at that place, so a session keeps what was sampled for it, whichever sessions the table has and in whichever order. A session that the model doesn't have has a number above those of the model, where the chain has nothing, so its value is sampled from its distribution when the chain's values are the rest, as for a new session
+#A model has the values that it samples for its sessions in one variable, sessions, with the value of each along its last dimension. In a copy of the model for a new table, each session has its value in a variable of its own, at the place that the session has in that variable: sessions[3] for the third session of the model. A chain of the model has the variable sessions, and its values are looked up at that place, so a session keeps what was sampled for it, whichever sessions the table has and in whichever order. A session that the model doesn't have has a number above those of the model, where the chain has nothing, so its value is sampled from its distribution when the chain's values are the rest, as for a new session
 """
     turing_variable_per_numbered_session(distributions, numbers)
 
-Turing.jl model which samples the value of each session of another table than a model was
-made with from its distribution in `distributions`, a vector with the distribution of each
-session, as a variable of its own under the number that the session has in the model, in
-`numbers`: `sessions[3]` for a number, `sessions[:, 3]` for a vector and `sessions[:, :, 3]`
-for a matrix, which is where the variable `sessions` of the model has the value of its third
-session. It returns the value of each session in a vector. Used by the models of
-[`IndependentParameters`](@ref), [`HierarchicalGroupedParameters`](@ref) and
-[`DistributionFamily`](@ref) for sessions with a
+Turing.jl model which samples the value of each session of a new table from its distribution
+in `distributions`, a vector with the distribution of each session, as a variable of its own
+under the number that the session has in the model, in `numbers`: `sessions[3]` for a
+number, `sessions[:, 3]` for a vector and `sessions[:, :, 3]` for a matrix, which is where
+the variable `sessions` of the model has the value of its third session. It returns the
+value of each session in a vector. Used by the models of [`IndependentParameters`](@ref),
+[`HierarchicalGroupedParameters`](@ref) and [`DistributionFamily`](@ref) for sessions with a
 [`CognitiveModeling.PreviousModelSessionNumbers`](@ref), and by
 [`turing_variable_per_session_by_numbering`](@ref).
 """
@@ -96,7 +95,7 @@ Turing.@model function turing_variable_per_numbered_session(
     return map(number -> map(identity, sessions[:, :, number]), numbers)
 end
 
-#A model of one's own samples the values of its sessions with this, and then takes the sessions of another table. The model is chosen by the numbering of the sessions, and is no layer of its own
+#A model of one's own samples the values of its sessions with this, and then takes the sessions of a new table. The model is chosen by the numbering of the sessions, and is no layer of its own
 function CognitiveModeling.turing_variable_per_session(
     distributions::AbstractVector, sessions_info::MultipleSessionsInfo
 )
@@ -111,10 +110,9 @@ end
 Return the Turing.jl model which samples the value of each session from its distribution in
 `distributions`, a vector with the distribution of each session, and returns the values in a
 vector: one variable `sessions` for sessions numbered as they come, with
-[`CognitiveModeling.OwnSessionNumbers`](@ref), and for the sessions of another table than
-the model was made with, whose `session_numbers` are a
-[`CognitiveModeling.PreviousModelSessionNumbers`](@ref), a variable of its own for each
-session, under the number that the session has in the model, from
+[`CognitiveModeling.OwnSessionNumbers`](@ref), and for the sessions of a new table, whose
+`session_numbers` are a [`CognitiveModeling.PreviousModelSessionNumbers`](@ref), a variable
+of its own for each session, under the number that the session has in the model, from
 [`turing_variable_per_numbered_session`](@ref). Used by
 [`CognitiveModeling.turing_variable_per_session`](@ref).
 """

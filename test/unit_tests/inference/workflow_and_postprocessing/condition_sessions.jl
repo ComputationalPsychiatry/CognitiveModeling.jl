@@ -188,7 +188,7 @@ end
             r"The table has 7 sessions that the model doesn't have: \"A\", \"B\", \"C\", \"D\", \"E\" and 2 others\.",
         ) condition_sessions(sessions_info, many_new)
 
-        #The sessions of yet another table are found among those of the first sessions, whose numbers they keep
+        #The sessions of another new table are found among those of the first sessions, whose numbers they keep
         once_more = condition_sessions(
             reordered, (; id=["S1"], outcome=[1.0], choice=[true], dt=[1.0])
         )

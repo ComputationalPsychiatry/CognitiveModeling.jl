@@ -15,4 +15,4 @@ function parameter_names(parameters_model::FixedParameters)
     return keys(parameters_model.parameters)
 end
 estimates_parameters(::FixedParameters) = false
-supports_other_tables(::FixedParameters) = true
+supports_new_tables(::FixedParameters) = true

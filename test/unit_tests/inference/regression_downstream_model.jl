@@ -320,7 +320,7 @@ end
         @test with_every_value.regressions.parameters.rating.transformation.data_values isa
             Vector{Float64}
 
-        #The sessions of another table have the numbers that they have in the model
+        #The sessions of a new table have the numbers that they have in the model
         other_sessions = grouped_sessions(
             map(column -> column[[6, 3, 4]], merge(table, (; rating=fill(missing, 6))))
         )
@@ -814,7 +814,7 @@ end
             [trajectories_of([:sleep, :exploit], [true, false]), saved[2:4]...],
         )
 
-        #For another table, the levels and the reference level of the model are kept
+        #For a new table, the levels and the reference level of the model are kept
         prepared_again = CognitiveModeling.prepare_downstream_model(
             on_strategy, sessions_of(map(column -> column[[3, 4]], table)), prepared
         )
@@ -1048,7 +1048,7 @@ end
             CognitiveModeling.ColumnFromSessions
     end
 
-    @testset "For the sessions of another table, it keeps the levels of the model, and takes those that the model doesn't have" begin
+    @testset "For the sessions of a new table, it keeps the levels of the model, and takes those that the model doesn't have" begin
         with_varying = RegressionDownstreamModel(
             Regression(
                 Intercept(1),
@@ -1062,7 +1062,7 @@ end
         )
         prepared = CognitiveModeling.prepare_downstream_model(with_varying, sessions_info)
         design_of_previous_model = prepared.regressions.designs.rating
-        @test CognitiveModeling.supports_other_tables(with_varying)
+        @test CognitiveModeling.supports_new_tables(with_varying)
 
         #Two of the control sessions in the other order, and a session that the model doesn't have
         other_table = (;
@@ -1107,7 +1107,7 @@ end
         @test prepared_anew.regressions.designs.rating.varying_effects.id.levels.level_symbol_names ==
             [:S4, :S2, :S9]
         #A model that wasn't prepared has no levels to keep
-        @test_throws "A RegressionDownstreamModel is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs." CognitiveModeling.prepare_downstream_model(
+        @test_throws "A RegressionDownstreamModel is prepared for the sessions of a new table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs." CognitiveModeling.prepare_downstream_model(
             with_varying, other_sessions, with_varying
         )
     end

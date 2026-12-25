@@ -1211,7 +1211,7 @@ end
             timesteps, Regression(ContinuousPredictor(:diagnosis, 2)), :rating
         )
 
-        #For another table, the levels of the model are kept, and a level that the model doesn't have comes after them
+        #For a new table, the levels of the model are kept, and a level that the model doesn't have comes after them
         other = merge(
             GROUPS_TABLE,
             (;
@@ -2415,7 +2415,7 @@ end
             [:age => collect(1:7)], many
         ) == "age in the sessions \"A\", \"B\", \"C\", \"D\", \"E\" and 2 others"
 
-        #The same sessions are left out of another table that the full model is conditioned on, before its sessions are compared with the model's
+        #The same sessions are left out of a new table that the full model is conditioned on, before its sessions are compared with the model's
         other_choices = merge(table, (; choice=[false, true, true, true, true, false]))
         conditioned = @test_logs condition_sessions(prepared, other_choices)
         @test conditioned.sessions_info.session_ids == ["S1", "S3"]

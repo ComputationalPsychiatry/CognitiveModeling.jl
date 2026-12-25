@@ -13,13 +13,13 @@ values of each coefficient of the intercept, the predictors and the interactions
 [`build_coefficients`](@ref), and the design of the varying effects of each column, from
 [`build_varying_effects_design`](@ref).
 
-For the sessions of another table than the model was made with, `design_of_previous_model`
-is the design that the regression has in the model, for the sessions that it was made with.
-The design then keeps the levels of its categorical predictors, with their reference levels,
-and the levels and the groups of its varying effects, so that it has the same coefficients
-and deviations: the units can have fewer of them, in any order. A level of a categorical
-predictor or a group that `design_of_previous_model` doesn't have is an error, and a level
-of varying effects that it doesn't have comes after its levels, as
+For the sessions of a new table, `design_of_previous_model` is the design that the
+regression has in the model, for the sessions that it was made with. The design then keeps
+the levels of its categorical predictors, with their reference levels, and the levels and
+the groups of its varying effects, so that it has the same coefficients and deviations: the
+units can have fewer of them, in any order. A level of a categorical predictor or a group
+that `design_of_previous_model` doesn't have is an error, and a level of varying effects
+that it doesn't have comes after its levels, as
 [`find_levels_among_those_of_previous_model`](@ref) describes. Used by
 [`prepare_regressions`](@ref) and [`prepare_regressions_of_measurements`](@ref).
 """
@@ -80,7 +80,7 @@ function select_terms(predicate, terms::NamedTuple)
     return NamedTuple{names}(map(name -> getproperty(terms, name), names))
 end
 
-#A design built for the sessions of another table keeps the levels and the reference levels that the fit found for its categorical predictors, so that the coefficients of the levels are those of the fit, whichever levels that table has and in whichever order
+#A design built for the sessions of a new table keeps the levels and the reference levels that the fit found for its categorical predictors, so that the coefficients of the levels are those of the fit, whichever levels that table has and in whichever order
 """
     predictor_levels_from_design(design_of_previous_model)
 
@@ -152,10 +152,10 @@ the order of the terms, and with the reference level of each categorical predict
 of the predictors, and those of the categorical predictors that an interaction was given
 themselves in a `NamedTuple` under the name of the interaction. The coefficients of each
 term come from [`build_term_columns`](@ref) and [`build_interaction_columns`](@ref), and
-must have names of their own. For the sessions of another table than the model was made
-with, `predictor_levels_of_previous_model` has the levels and the reference levels of the
-fit, from [`predictor_levels_from_design`](@ref), which the categorical predictors keep.
-Used by [`build_regression_design`](@ref) and [`build_varying_effects_design`](@ref).
+must have names of their own. For the sessions of a new table,
+`predictor_levels_of_previous_model` has the levels and the reference levels of the fit,
+from [`predictor_levels_from_design`](@ref), which the categorical predictors keep. Used by
+[`build_regression_design`](@ref) and [`build_varying_effects_design`](@ref).
 """
 function build_coefficients(
     units::RegressionUnits,
@@ -246,9 +246,9 @@ named `regression_name`, for the units in `units`, as a `NamedTuple` with the na
 coefficient, `names`, and the values it is multiplied by for every unit, `columns`: 1 for
 the intercept, the values of a continuous predictor, and the columns of the levels of a
 categorical predictor, from [`build_contrast_columns`](@ref), with its `reference_level` and
-its `levels`. For the sessions of another table than the model was made with,
-`predictor_in_fit` has the levels and the reference level that a categorical predictor
-keeps, from [`predictor_levels_of_term`](@ref). Used by [`build_coefficients`](@ref).
+its `levels`. For the sessions of a new table, `predictor_in_fit` has the levels and the
+reference level that a categorical predictor keeps, from [`predictor_levels_of_term`](@ref).
+Used by [`build_coefficients`](@ref).
 """
 function build_term_columns(
     units::RegressionUnits, term::Intercept, regression_name::Symbol, predictor_in_fit
@@ -388,11 +388,10 @@ have -1 in every column. The reference level is the predictor's, or the first le
 has no coefficient, or with the coding `:full_dummy` one that can't be told apart from an
 intercept. A reference level that isn't one of the levels is an error, which lists them.
 
-For the sessions of another table than the model was made with, `predictor_in_fit` has the
-`levels` and the `reference_level` that the predictor has in the model, for the sessions
-that it was made with. They are kept, so that the coefficients are those of the fit: the
-units can have fewer levels, also one only, in any order, and a level that isn't among them
-is an error.
+For the sessions of a new table, `predictor_in_fit` has the `levels` and the
+`reference_level` that the predictor has in the model, for the sessions that it was made
+with. They are kept, so that the coefficients are those of the fit: the units can have fewer
+levels, also one only, in any order, and a level that isn't among them is an error.
 
 A predictor with a column that the sessions give when the model runs, a state, an
 observation, an action or a parameter of the cognitive model, has the coefficients that
@@ -418,7 +417,7 @@ function build_contrast_columns(
         units, predictor, read_level_of_each_unit(units, columns, reader), regression_name
     )
 
-    #The levels and the reference level of the fit are kept for the sessions of another table, which must have no level beside them
+    #The levels and the reference level of the fit are kept for the sessions of a new table, which must have no level beside them
     if predictor_in_fit !== nothing
         check_levels_are_of_previous_model(
             units, level_of_each_unit, predictor_in_fit.levels, predictor, regression_name
@@ -502,10 +501,9 @@ end
                             regression_name)
 
 Throw an `ArgumentError` if a level in `level_of_each_unit`, the level of every unit in
-`units`, the units of another table than the model was made with, for `predictor`, a
-[`CategoricalPredictor`](@ref) in the regression named `regression_name`, isn't among
-`levels_in_fit`, the levels that the predictor has in the model. Used by
-[`build_contrast_columns`](@ref).
+`units`, the units of a new table, for `predictor`, a [`CategoricalPredictor`](@ref) in the
+regression named `regression_name`, isn't among `levels_in_fit`, the levels that the
+predictor has in the model. Used by [`build_contrast_columns`](@ref).
 """
 function check_levels_are_of_previous_model(
     units::RegressionUnits,
@@ -656,7 +654,7 @@ column whose possible values the cognitive model gives must be those, as
 a [`ContrastOfLevel`](@ref) makes of the values when the model runs: a `ColumnFromSessions`
 with it as its preprocessing for one column, and a [`ContrastOfColumns`](@ref) for several.
 A state, an observation or an action in a regression with a row for each session, where it
-is a vector over the timesteps, is an error. For the sessions of another table,
+is a vector over the timesteps, is an error. For the sessions of a new table,
 `predictor_in_fit` has the `levels` and the `reference_level` of the model. Used by
 [`build_contrast_columns`](@ref).
 """
@@ -684,7 +682,7 @@ function contrast_columns_from_sessions(
     end
 
     if predictor_in_fit !== nothing
-        #The levels and the reference level of the model are kept for the sessions of another table
+        #The levels and the reference level of the model are kept for the sessions of a new table
         levels = predictor_in_fit.levels
         reference_level = predictor_in_fit.reference_level
     elseif predictor.levels !== nothing
@@ -819,11 +817,11 @@ combinations are in the order of the coefficients of the first predictor, then o
 second, and so on. The reference levels of the categorical predictors that the interaction
 was given themselves are returned as `reference_levels`, and their levels as
 `levels_of_predictors`, under their names. A column that is zero for every unit is an error,
-since no unit informs its coefficient. For the sessions of another table than the model was
-made with, `predictor_levels_of_previous_model` has the levels and the reference levels that
-those predictors keep, from [`predictor_levels_of_term`](@ref), and a column that is zero
-for every unit is fine, since its coefficient was estimated from the sessions of the fit.
-Used by [`build_coefficients`](@ref).
+since no unit informs its coefficient. For the sessions of a new table,
+`predictor_levels_of_previous_model` has the levels and the reference levels that those
+predictors keep, from [`predictor_levels_of_term`](@ref), and a column that is zero for
+every unit is fine, since its coefficient was estimated from the sessions of the fit. Used
+by [`build_coefficients`](@ref).
 """
 function build_interaction_columns(
     units::RegressionUnits,
@@ -911,7 +909,7 @@ name for a predictor given by its name, which is a term of its own, and those th
 `build_term_columns` builds for a predictor that the interaction was given itself, which
 keeps its levels and its reference level in `predictor_levels_of_previous_model`, those of
 the interaction's own predictors from [`predictor_levels_of_term`](@ref), for the sessions
-of another table than the model was made with. Used by [`build_interaction_columns`](@ref).
+of a new table. Used by [`build_interaction_columns`](@ref).
 """
 function columns_of_interaction_predictor(
     units::RegressionUnits,

@@ -181,7 +181,7 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
     ))
 end
 
-#A parameter model of its own which takes the sessions of another table than it was made with: it samples the inverse temperature of each session with the function that names the values after the numbers of the sessions, and says that it does
+#A parameter model of its own which takes the sessions of a new table: it samples the inverse temperature of each session with the function that names the values after the numbers of the sessions, and says that it does
 struct NumbersItsSessions <: AbstractParametersModel end
 Turing.@model function CognitiveModeling.turing_parameters_model(
     parameters_model::NumbersItsSessions, sessions_info::MultipleSessionsInfo
@@ -197,7 +197,7 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
         learning_rate=fill(0.3, n_sessions), inverse_temperature
     ))
 end
-CognitiveModeling.supports_other_tables(::NumbersItsSessions) = true
+CognitiveModeling.supports_new_tables(::NumbersItsSessions) = true
 
 #A parameter model of its own which also computes something beside the parameters: the mean of the inverse temperatures
 #of the sessions, and each of them doubled

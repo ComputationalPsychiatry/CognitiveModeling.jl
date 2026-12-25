@@ -14,12 +14,11 @@ whether they are centered, and the levels of the units, from
 [`find_varying_effects_levels`](@ref). The values of a coefficient other than the intercept
 must differ between the units of some level, or it is an error.
 
-For the sessions of another table than the model was made with, `design_of_previous_model`
-is the design that the varying effects have in the model, for the sessions that it was made
-with, whose levels and groups, and the levels of whose predictors, are kept, with the levels
-that it doesn't have after them. The values of a coefficient needn't differ within a level
-then, since its deviations were estimated from the sessions of the fit. Used by
-[`build_regression_design`](@ref).
+For the sessions of a new table, `design_of_previous_model` is the design that the varying
+effects have in the model, for the sessions that it was made with, whose levels and groups,
+and the levels of whose predictors, are kept, with the levels that it doesn't have after
+them. The values of a coefficient needn't differ within a level then, since its deviations
+were estimated from the sessions of the fit. Used by [`build_regression_design`](@ref).
 """
 function build_varying_effects_design(
     units::RegressionUnits,
@@ -46,7 +45,7 @@ function build_varying_effects_design(
         predictor_levels_from_design(design_of_previous_model),
     )
 
-    #The deviations are estimated from these units only when the model is made with them, and not for the sessions of another table
+    #The deviations are estimated from these units only when the model is made with them, and not for the sessions of a new table
     if design_of_previous_model === nothing
         intercept_names = Tuple(
             term.name for term in values(varying_effects.terms) if term isa Intercept
@@ -120,11 +119,11 @@ Return the levels of `varying_effects`, a [`VaryingEffects`](@ref) of the regres
 which is `nothing`. The levels are the values of a single column, or the combinations of
 the values of several, numbered in the order of their first unit.
 
-For the sessions of another table than the model was made with, `levels_of_previous_model`
-has the levels that the varying effects have in the model, for the sessions that it was made
-with, which are kept with their groups, and `new_levels` has the levels of the units that
-aren't among them, as [`find_levels_among_those_of_previous_model`](@ref) returns them. Used
-by [`build_varying_effects_design`](@ref).
+For the sessions of a new table, `levels_of_previous_model` has the levels that the varying
+effects have in the model, for the sessions that it was made with, which are kept with their
+groups, and `new_levels` has the levels of the units that aren't among them, as
+[`find_levels_among_those_of_previous_model`](@ref) returns them. Used by
+[`build_varying_effects_design`](@ref).
 """
 function find_varying_effects_levels(
     units::RegressionUnits,
@@ -135,7 +134,7 @@ function find_varying_effects_levels(
     reader = "$(units.model_name) has varying effects of $regression_name for each value of"
     description = "the varying effects $(varying_effects.name) of $regression_name"
 
-    #The levels of the fit are kept for the sessions of another table, with the group of each, and the levels that the model doesn't have come after them
+    #The levels of the fit are kept for the sessions of a new table, with the group of each, and the levels that the model doesn't have come after them
     if levels_of_previous_model !== nothing
         return find_levels_among_those_of_previous_model(
             units, varying_effects, levels_of_previous_model, reader, description
@@ -214,17 +213,16 @@ end
     find_levels_among_those_of_previous_model(units, varying_effects,
                                               levels_of_previous_model, reader, description)
 
-Return the levels of `varying_effects` for the units in `units`, those of another table than
-the model was made with, as [`find_varying_effects_levels`](@ref) returns them, with the
-levels that the varying effects have in the model, in `levels_of_previous_model`, kept with
-their groups: a unit of one of them has its number, by the symbol name of its level. A level
-that the model doesn't have gets a number after those of the model, in the order of its
-first unit, and `new_levels` has those levels: how many they are, `n_levels`, their symbol
-names, `level_symbol_names`, and their `groups`, from [`find_groups_of_new_levels`](@ref).
-Without such levels `new_levels` is `nothing`. A level of the model whose units are in
-another group than in the model is an error, from
-[`check_groups_of_levels_are_of_previous_model`](@ref). `reader` starts the errors of
-reading the columns, and `description` says what is grouped, such as
+Return the levels of `varying_effects` for the units in `units`, those of a new table, as
+[`find_varying_effects_levels`](@ref) returns them, with the levels that the varying effects
+have in the model, in `levels_of_previous_model`, kept with their groups: a unit of one of
+them has its number, by the symbol name of its level. A level that the model doesn't have
+gets a number after those of the model, in the order of its first unit, and `new_levels` has
+those levels: how many they are, `n_levels`, their symbol names, `level_symbol_names`, and
+their `groups`, from [`find_groups_of_new_levels`](@ref). Without such levels `new_levels`
+is `nothing`. A level of the model whose units are in another group than in the model is an
+error, from [`check_groups_of_levels_are_of_previous_model`](@ref). `reader` starts the
+errors of reading the columns, and `description` says what is grouped, such as
 `"the varying effects participant of learning_rate"`. Used by
 [`find_varying_effects_levels`](@ref).
 """
@@ -289,13 +287,12 @@ end
     check_groups_of_levels_are_of_previous_model(units, group_by, level_of_each_unit,
                                       levels_of_previous_model, description)
 
-Throw an `ArgumentError` if a unit in `units`, the units of another table than the model was
-made with, is in another group than its level of varying effects has in the model: its group
-by the columns in `group_by` against the group of its level in `levels_of_previous_model`,
-the levels that the varying effects have in the model, by their symbol names.
-`level_of_each_unit` has the level of every unit, and a unit of a level that the model
-doesn't have, whose number is after those of the model's levels, isn't checked.
-`description` says what is grouped, such as
+Throw an `ArgumentError` if a unit in `units`, the units of a new table, is in another group
+than its level of varying effects has in the model: its group by the columns in `group_by`
+against the group of its level in `levels_of_previous_model`, the levels that the varying
+effects have in the model, by their symbol names. `level_of_each_unit` has the level of
+every unit, and a unit of a level that the model doesn't have, whose number is after those
+of the model's levels, isn't checked. `description` says what is grouped, such as
 `"the varying effects participant of learning_rate"`. Without columns to group by there is
 nothing to check. Used by [`find_levels_among_those_of_previous_model`](@ref).
 """
@@ -414,9 +411,9 @@ end
 
 Return the groups of every level of varying effects in `levels`, as
 [`find_varying_effects_levels`](@ref) returns them: their `groups` as they are for the
-sessions that a model was made with, and for the sessions of another table with levels that
-the model doesn't have, in `new_levels`, with the group of each of those after the groups
-of the model's levels. Without groups it is `nothing`. Used by the models of an inference
+sessions that a model was made with, and for the sessions of a new table with levels that
+the model doesn't have, in `new_levels`, with the group of each of those after the groups of
+the model's levels. Without groups it is `nothing`. Used by the models of an inference
 backend, where the deviations of the levels that the model doesn't have come after those of
 the model's levels.
 """
@@ -440,9 +437,9 @@ end
 
 Give an info message which names the levels that the model doesn't have, for the varying
 effects with such levels in `designs`, the designs of the regressions of a
-[`HierarchicalRegressionParameters`](@ref) for the sessions of another table than the model
-was made with, once for the same levels of varying effects of one name. Used by
-[`prepare_regressions`](@ref) and [`prepare_regressions_of_measurements`](@ref).
+[`HierarchicalRegressionParameters`](@ref) for the sessions of a new table, once for the
+same levels of varying effects of one name. Used by [`prepare_regressions`](@ref) and
+[`prepare_regressions_of_measurements`](@ref).
 """
 function inform_of_new_levels(designs::NamedTuple)
     named_before = Tuple{Symbol,Vector{Symbol}}[]

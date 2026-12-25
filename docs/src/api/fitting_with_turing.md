@@ -191,7 +191,7 @@ recovery_model = condition_sessions(model, simulated_table)
 single_recovery_model = condition_sessions(single_session_model, (; reward = rewards), (; choice = choices))
 ```
 
-### Predicting for another table
+### Predicting for a new table
 
 [`condition_sessions`](@ref) with a table gives a copy of a full model for the sessions of
 that table, and the chain of the fit is read with the copy. Its sessions are those of the
@@ -221,9 +221,9 @@ its own, at the place that the session has in the model's variable, such as
 variable with every session. The deviations of the levels of varying effects that the model
 doesn't have are variables of their own, after those of the model's levels, such as
 `parameters_model.learning_rate.participant.intercept.deviation_z_of_new_levels`. A
-parameter model of one's own takes other sessions when it samples the values of its
-sessions with [`CognitiveModeling.turing_variable_per_session`](@ref) and has a method of
-[`CognitiveModeling.supports_other_tables`](@ref) which returns `true`. A model made by
+parameter model of one's own supports new tables when it samples the values of its sessions
+with [`CognitiveModeling.turing_variable_per_session`](@ref) and has a method of
+[`CognitiveModeling.supports_new_tables`](@ref) which returns `true`. A model made by
 [`multiple_sessions_model`](@ref) takes the sessions that it was made with, in their order.
 
 The measurements of a [`RegressionDownstreamModel`](@ref) with `impute_missing_data = true`

@@ -389,10 +389,9 @@ end
 
 Turing.jl model which samples a standard normal value for every level in `levels`, the
 levels of varying effects, as the variable `deviation_z`, and returns them. For the sessions
-of another table with levels that the model doesn't have, in the `new_levels` of `levels`,
-the values of those levels are a variable of their own, `deviation_z_of_new_levels`, and
-come after those of the model's levels. Used by
-[`turing_standard_normals_of_regressions`](@ref).
+of a new table with levels that the model doesn't have, in the `new_levels` of `levels`, the
+values of those levels are a variable of their own, `deviation_z_of_new_levels`, and come
+after those of the model's levels. Used by [`turing_standard_normals_of_regressions`](@ref).
 """
 Turing.@model function turing_standard_normals(levels)
     deviation_z ~ filldist(Normal(), levels.n_levels)

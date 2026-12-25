@@ -217,11 +217,10 @@ correlated, `correlated_row` has the coefficient's correlated standard normal va
 the standard deviation scales, and is `nothing` otherwise. `levels` has the number of levels
 and their groups.
 
-For the sessions of another table with levels that the model doesn't have, in the
-`new_levels` of `levels`, the deviations of those levels are sampled in the same way as
-variables of their own, `deviation_of_new_levels` and `deviation_z_of_new_levels`, and come
-after those of the model's levels in what is returned. Used by
-[`deviations_submodels`](@ref).
+For the sessions of a new table with levels that the model doesn't have, in the `new_levels`
+of `levels`, the deviations of those levels are sampled in the same way as variables of
+their own, `deviation_of_new_levels` and `deviation_z_of_new_levels`, and come after those
+of the model's levels in what is returned. Used by [`deviations_submodels`](@ref).
 """
 Turing.@model function turing_regression_deviations(
     sd_prior, levels, centered, correlated_row

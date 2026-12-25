@@ -23,8 +23,8 @@ end
 
 ### PREPARING IT FOR THE SESSIONS ###
 
-#Its variables are the coefficients of its regressions, which aren't those of a session, and the measurements that it samples, which are named after the number of their session, so it takes the sessions of another table than it was made with
-supports_other_tables(::RegressionDownstreamModel) = true
+#Its variables are the coefficients of its regressions, which aren't those of a session, and the measurements that it samples, which are named after the number of their session, so it takes the sessions of a new table
+supports_new_tables(::RegressionDownstreamModel) = true
 
 #The design of every regression is built once, when the full model is prepared, for the timesteps that have its measurement, which the family of the regression is given as its data
 function prepare_downstream_model(
@@ -33,7 +33,7 @@ function prepare_downstream_model(
     return prepare_regressions_of_measurements(downstream_model, sessions_info, nothing)
 end
 
-#For the sessions of another table, the design of every regression keeps the levels that it has in the model, of its categorical predictors and of its varying effects, so that the rows get the coefficients and the deviations that were estimated for their levels
+#For the sessions of a new table, the design of every regression keeps the levels that it has in the model, of its categorical predictors and of its varying effects, so that the rows get the coefficients and the deviations that were estimated for their levels
 function prepare_downstream_model(
     downstream_model::RegressionDownstreamModel,
     sessions_info::MultipleSessionsInfo,
@@ -44,7 +44,7 @@ function prepare_downstream_model(
     if designs_of_previous_model === nothing
         throw(
             ArgumentError(
-                "A RegressionDownstreamModel is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs.",
+                "A RegressionDownstreamModel is prepared for the sessions of a new table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs.",
             ),
         )
     end
@@ -63,9 +63,9 @@ that it has a row for, from [`units_and_family_of_regression`](@ref), the design
 regression for those units, from [`build_regression_design`](@ref), the correlated varying
 effects, and the session and the timestep of each row of each regression, where a regression
 with a row for each session has `nothing` for the timesteps. `designs_of_previous_model` is
-`nothing`, or, for the sessions of another table than the model was made with, a
-`NamedTuple` with the design that each regression has in the model under its name, whose
-levels the designs keep. Used by [`prepare_downstream_model`](@ref).
+`nothing`, or, for the sessions of a new table, a `NamedTuple` with the design that each
+regression has in the model under its name, whose levels the designs keep. Used by
+[`prepare_downstream_model`](@ref).
 """
 function prepare_regressions_of_measurements(
     downstream_model::RegressionDownstreamModel,
@@ -228,7 +228,7 @@ function check_same_levels_of_correlated_effects(
     for (name, correlation) in pairs(correlations)
         regression_names = keys(correlation.coefficients_of_regressions)
 
-        #The levels of the model, and after them those that only another table has
+        #The levels of the model, and after them those that only a new table has
         levels_of_regressions = map(regression_names) do regression_name
             varying_effects = getproperty(designs, regression_name).varying_effects
             levels = getproperty(varying_effects, name).levels

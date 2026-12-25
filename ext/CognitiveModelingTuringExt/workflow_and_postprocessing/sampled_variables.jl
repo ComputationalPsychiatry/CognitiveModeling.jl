@@ -233,7 +233,7 @@ function info_of(model::DynamicPPL.Model)
     end
 end
 
-#A chain has what a model sampled under the names that the model gave it: one variable with every session, for a parameter with a value for each session. A copy of the model for another table asks for a part of such a variable, such as the value of its third session. FlexiChains.jl finds a part of a variable by rebuilding the whole sample, which fails for a sample with imputed values at different timesteps of different sessions (DynamicPPL 0.42, fixed on its main branch). So each sample is given to the model as a dictionary from the names of the chain to their values, in which DynamicPPL.jl finds a part of a variable without rebuilding anything. DynamicPPL.jl 0.43 has the fix, and makes returned with InitFromParams public, which this can then call in place of the internal functions
+#A chain has what a model sampled under the names that the model gave it: one variable with every session, for a parameter with a value for each session. A copy of the model for a new table asks for a part of such a variable, such as the value of its third session. FlexiChains.jl finds a part of a variable by rebuilding the whole sample, which fails for a sample with imputed values at different timesteps of different sessions (DynamicPPL 0.42, fixed on its main branch). So each sample is given to the model as a dictionary from the names of the chain to their values, in which DynamicPPL.jl finds a part of a variable without rebuilding anything. DynamicPPL.jl 0.43 has the fix, and makes returned with InitFromParams public, which this can then call in place of the internal functions
 """
     returned_for_samples(model, chain; sample_new_variables=false, rng=default_rng())
 

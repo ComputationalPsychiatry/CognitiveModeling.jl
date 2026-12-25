@@ -114,7 +114,7 @@ sampled for each session of the model from the model for it with
 `sample_new_variables = true`, given the values of each sample for everything else, which is
 a prediction for a new session. This needs a parameter model that names the variables of its
 sessions after their numbers, as those of the package do and as
-[`CognitiveModeling.supports_other_tables`](@ref) says. A parameter model of one's own which
+[`CognitiveModeling.supports_new_tables`](@ref) says. A parameter model of one's own which
 doesn't, and a model of several sessions without a parameter model, take the sessions they
 were made with, in their order.
 

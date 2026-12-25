@@ -16,4 +16,4 @@ end
 function parameter_names(parameters_model::IdenticalParameters)
     return keys(parameters_model.priors)
 end
-supports_other_tables(::IdenticalParameters) = true
+supports_new_tables(::IdenticalParameters) = true

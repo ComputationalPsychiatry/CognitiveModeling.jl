@@ -2146,7 +2146,7 @@ end
     @test @varname(S3.inverse_temperature) in names
     @test !(@varname(S2.inverse_temperature) in names)
 
-    #Another table for the sessions leaves the session out as well, and gives the other two its data
+    #A new table for the sessions leaves the session out as well, and gives the other two its data
     other_table = merge(
         table, (; choice=[false, true, true, false, true, true, false, missing, true])
     )

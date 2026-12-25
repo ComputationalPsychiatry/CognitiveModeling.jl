@@ -6,18 +6,17 @@
 Return `downstream_model` prepared for the sessions in `sessions_info`, with what doesn't
 change between the evaluations of an inference backend's model worked out once, before the
 model is made, such as the columns that it reads from the table of the sessions, with
-[`CognitiveModeling.session_column_values`](@ref). A [`RegressionDownstreamModel`](@ref)
-has the measurement of every regression read and its design built. Used by
-[`prepare_full_model`](@ref), and when the sessions of a full model get another table, by
+[`CognitiveModeling.session_column_values`](@ref). A [`RegressionDownstreamModel`](@ref) has
+the measurement of every regression read and its design built. Used by
+[`prepare_full_model`](@ref), and when the sessions of a full model get a new table, by
 [`prepare_downstream_model_again`](@ref).
 
 With a third argument,
 `prepare_downstream_model(downstream_model, sessions_info, previous_model)` prepares the
-model for the sessions of another table than it was made with, where `previous_model` is
-the model as it was prepared for the sessions that it was made with. A
-[`RegressionDownstreamModel`](@ref) then keeps the levels and the groups of
-`previous_model`, so that the rows get what was estimated for their levels, whichever of
-them the other table has and in whichever order.
+model for the sessions of a new table, where `previous_model` is the model as it was
+prepared for the sessions that it was made with. A [`RegressionDownstreamModel`](@ref) then
+keeps the levels and the groups of `previous_model`, so that the rows get what was estimated
+for their levels, whichever of them the new table has and in whichever order.
 
 # Implementation
 A downstream model of one's own can add a method of this function, which returns a
@@ -33,7 +32,7 @@ function prepare_downstream_model(
     return downstream_model
 end
 
-#A downstream model without a method for the sessions of another table is prepared for them as for any sessions
+#A downstream model without a method for the sessions of a new table is prepared for them as for any sessions
 function prepare_downstream_model(
     downstream_model, sessions_info::MultipleSessionsInfo, previous_model
 )
@@ -75,5 +74,5 @@ function trajectories_to_save(
     )
 end
 
-#A downstream model of one's own can add a method of supports_other_tables too, whose docstring is with the functions of a parameter model. Without a downstream model, nothing takes the values of the sessions by their place
-supports_other_tables(::NoDownstreamModel) = true
+#A downstream model of one's own can add a method of supports_new_tables too, whose docstring is with the functions of a parameter model. Without a downstream model, nothing takes the values of the sessions by their place
+supports_new_tables(::NoDownstreamModel) = true

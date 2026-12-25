@@ -306,7 +306,7 @@ end
     end
 end
 
-@testset "Preparing the parameter model again for the sessions of another table" begin
+@testset "Preparing the parameter model again for the sessions of a new table" begin
     sessions_info = grouped_sessions(REGRESSION_TABLE)
     regression = HierarchicalRegressionParameters(
         (;
@@ -393,7 +393,7 @@ end
         @test regrouped.groups.probability.group_of_each_session == [1, 2, 2, 1]
     end
 
-    @testset "The model keeps its levels and its groups for another table, which can have fewer of them in any order, and a group or a level of a predictor that the model doesn't have is an error" begin
+    @testset "The model keeps its levels and its groups for a new table, which can have fewer of them in any order, and a group or a level of a predictor that the model doesn't have is an error" begin
         prepare_again = CognitiveModeling.prepare_parameters_model_again
         #The groups in another order, since the first session is in the other group: every session is in its group of the model
         swapped = merge(
@@ -462,10 +462,10 @@ end
             regression, prepared_regression, grouped_sessions(GROUPS_TABLE)
         )
         #The levels and the groups to keep are those of a model that was prepared
-        @test_throws "A HierarchicalRegressionParameters is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs." CognitiveModeling.prepare_parameters_model(
+        @test_throws "A HierarchicalRegressionParameters is prepared for the sessions of a new table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs." CognitiveModeling.prepare_parameters_model(
             regression, sessions_info, regression
         )
-        @test_throws "A HierarchicalGroupedParameters is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose groups it keeps, but it was given one that wasn't prepared, which has no groups." CognitiveModeling.prepare_parameters_model(
+        @test_throws "A HierarchicalGroupedParameters is prepared for the sessions of a new table with the model as it was prepared for the sessions of the first, whose groups it keeps, but it was given one that wasn't prepared, which has no groups." CognitiveModeling.prepare_parameters_model(
             grouped, sessions_info, grouped
         )
     end
@@ -498,7 +498,7 @@ end
             );
             default_priors=DefaultRegressionPriors(; correlation=nothing),
         )
-        #The wave differs within a participant, as a varying slope needs, where it is the same in all the sessions of one in the other table
+        #The wave differs within a participant, as a varying slope needs, where it is the same in all the sessions of one in the new table
         waves = merge(table, (; wave=[1, 1, 2, 2, 1, 2]))
         prepared = CognitiveModeling.prepare_parameters_model(
             with_own_predictor, grouped_sessions(waves)
@@ -507,7 +507,7 @@ end
         @test design.levels_of_predictors == (; age_by_site=(; site=[1, 2]))
         @test design.varying_effects.participant.levels_of_predictors == (; wave=[1, 2])
 
-        #The other table has the sites in the other order, one wave, and a combination of age and site that is zero in every session
+        #The new table has the sites in the other order, one wave, and a combination of age and site that is zero in every session
         other = merge(waves, (; site=[2, 2, 2, 2, 2, 2], wave=[2, 2, 2, 2, 2, 2]))
         again = prepare_again(with_own_predictor, prepared, grouped_sessions(other))
         design_again = again.designs.probability
@@ -552,7 +552,7 @@ end
         #The names that the model took from its table are compared without the new levels
         @test CognitiveModeling.names_from_table(again) ==
             CognitiveModeling.names_from_table(prepared_regression)
-        #Yet another table is given the levels of the model again, and not the new ones of the table before it
+        #Another new table is given the levels of the model again, and not the new ones of the table before it
         back = @test_logs prepare_again(regression, again, sessions_info)
         @test back.designs.probability.varying_effects.participant.levels ==
             prepared_regression.designs.probability.varying_effects.participant.levels
@@ -754,7 +754,7 @@ end
         @test prepared.unprepared_downstream_model === ReadsCountAndSites()
     end
 
-    @testset "A downstream model is prepared again for the sessions of another table, from what it was before" begin
+    @testset "A downstream model is prepared again for the sessions of a new table, from what it was before" begin
         prepared = CognitiveModeling.prepare_downstream_model(
             ReadsCountAndSites(), sessions_to_prepare()
         )
@@ -800,7 +800,7 @@ end
     end
 end
 
-@testset "A prepared full model with other sessions, without its downstream model, and for another table" begin
+@testset "A prepared full model with other sessions, without its downstream model, and for a new table" begin
     saved_counts = SaveTrajectories(; states=:n_timesteps, save_initial_timestep=false)
     prepared = @test_logs (:warn, r"^The downstream model") CognitiveModeling.prepare_full_model(
         sessions_to_prepare(), ReadsSites(); downstream_model=ReadsCountAndSites()
@@ -851,7 +851,7 @@ end
         @test prepared.downstream_model isa HasSitesToRegressOn
     end
 
-    @testset "prepare_full_model_again prepares both models for the sessions of another table, which are kept without it" begin
+    @testset "prepare_full_model_again prepares both models for the sessions of a new table, which are kept without it" begin
         other_sites = merge(GROUPS_TABLE, (; site=[3, 3, 4, 4, 5, 6]))
         #The table is read with the settings of the prepared sessions, which save what the downstream model reads already, so nothing warns
         again = @test_logs CognitiveModeling.prepare_full_model_again(
