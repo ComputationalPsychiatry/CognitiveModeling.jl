@@ -285,8 +285,8 @@ comparison = compare((;
 
 # ## Missing responses
 #
-# A trial without a response, or with only one of its two columns, has a missing response.
-# A missing response can't be imputed: a DDM can't be a variable that a sampler samples, since
+# A trial without a response, or with only one of its two columns, has a missing response. A
+# missing response can't be imputed: a DDM can't be a variable that a sampler samples, since
 # its choice is discrete and its response time continuous. So such trials are left out of
 # the fit, with `impute_missing_actions = false`:
 

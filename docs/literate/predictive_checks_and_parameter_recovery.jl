@@ -1,11 +1,11 @@
 # # Predictive checks and parameter recovery
 #
 # A model that is fitted to the data of some sessions can also simulate that data. With
-# parameters sampled from their priors, the simulated data shows what the model expects before
-# it is fitted, a prior predictive check, and with the parameters of a fit, how well the
-# fitted model describes the data, a posterior predictive check. Data simulated with known
-# parameters can also be fitted again, to see whether the fit finds the parameters that
-# simulated it: a parameter recovery. This page does all three with Turing.jl.
+# parameters sampled from their priors, the simulated data shows what the model expects
+# before it is fitted, a prior predictive check, and with the parameters of a fit, how well
+# the fitted model describes the data, a posterior predictive check. Data simulated with
+# known parameters can also be fitted again, to see whether the fit finds the parameters
+# that simulated it: a parameter recovery. This page does all three with Turing.jl.
 #
 # The package's models of the sessions take their data as arguments, and Turing.jl's
 # `decondition` and `condition` work on the variables of a model, so they leave that data as

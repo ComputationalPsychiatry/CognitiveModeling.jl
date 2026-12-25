@@ -182,8 +182,8 @@ model_of_third_sessions = condition_sessions(model, third_sessions);
 # `"P2_again"` here, so that a misspelled identifier shows. The chain has no values for the
 # choices of these sessions, so [`sampled_session_parameters`](@ref), which reads what was
 # sampled, is an error with this copy. [`predict_session_parameters`](@ref) and
-# [`predict_session_trajectories`](@ref) sample what the chain lacks from the model, with the
-# values of each sample for everything else. The participants are those of the model, so
+# [`predict_session_trajectories`](@ref) sample what the chain lacks from the model, with
+# the values of each sample for everything else. The participants are those of the model, so
 # each session has the deviation that was estimated for its participant, and with it the
 # learning rate that the fit gave the participant's session after the drug:
 
