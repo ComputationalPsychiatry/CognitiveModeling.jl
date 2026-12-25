@@ -5,8 +5,8 @@
 
 Return whether any entry of `columns`, the observations or the actions in the data of a
 session with one vector for each name, is [`ImputedMissingValue`](@ref) or
-[`SimulatedMissingValue`](@ref). Used by [`SessionInfo`](@ref), to decide whether the
-environment runs, and by [`check_environment_fits`](@ref).
+[`SimulatedMissingValue`](@ref). Used by [`decide_whether_environment_is_included`](@ref),
+which decides whether the environment runs, and by [`check_environment_fits`](@ref).
 """
 function has_entries_to_sample(columns::NamedTuple)
     return any(column -> any(value -> value isa LatentValueMarker, column), values(columns))
@@ -160,7 +160,8 @@ Return the sessions as a full model runs them with `parameters_model`, its param
 as they are when it estimates no parameter of the environment model, as
 [`estimates_environment_parameters`](@ref) says, and otherwise with every session that has
 an environment including it, so that the observations in the data inform the parameters.
-Used by [`prepare_full_model`](@ref).
+Used by [`prepare_full_model`](@ref), [`prepare_full_model_again`](@ref) and
+[`with_sessions_info`](@ref).
 """
 function include_environments_if_estimated(
     parameters_model, sessions_info::MultipleSessionsInfo

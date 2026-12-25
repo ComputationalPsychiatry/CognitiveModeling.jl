@@ -19,8 +19,8 @@ using CognitiveModeling:
     check_parameters_in_domains,
     check_model_output,
     parameters_are_valid,
-    masks_flag,
-    masks_bool,
+    flag_must_be_masked,
+    must_be_masked,
     map_names,
     get_timestep_size
 using CognitiveModeling:
@@ -495,7 +495,8 @@ function timesteps_by_hand(
     )
 
     #A flag of the first timestep, or a criterion before it, that a compiler traces masks the remaining timesteps
-    if masks_flag(timestep_values.parameters_valid) | masks_bool(stopped_before_first)
+    if flag_must_be_masked(timestep_values.parameters_valid) |
+        must_be_masked(stopped_before_first)
         return masked_timesteps_by_hand(
             session_info,
             cognitive_parameters,
@@ -561,7 +562,7 @@ function remaining_timesteps_by_hand(
                 environment_parameters,
             ),
         )
-        if masks_bool(criterion_met)
+        if must_be_masked(criterion_met)
             return masked_timesteps_by_hand(
                 session_info,
                 cognitive_parameters,
@@ -619,7 +620,7 @@ function remaining_timesteps_by_hand(
         )
 
         #A traced flag is counted as the masking counts it, and masks the remaining timesteps
-        if masks_flag(timestep_values.parameters_valid)
+        if flag_must_be_masked(timestep_values.parameters_valid)
             return masked_timesteps_by_hand(
                 session_info,
                 cognitive_parameters,

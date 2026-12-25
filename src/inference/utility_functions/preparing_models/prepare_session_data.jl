@@ -11,8 +11,8 @@ vector has the element type of its column without [`ImputedMissingValue`](@ref) 
 other markers, so that a session without values to condition on for a name gets an empty
 vector of the same type as other sessions, which scores nothing. A name whose column can
 only hold those markers is left out, which is decided by its type, so that it is the same
-for every session of a table. Used by [`SessionInfo`](@ref), which keeps the results in its
-fields `actions_to_condition_on` and `observations_to_condition_on`.
+for every session of a table. Used by [`prepare_session`](@ref), whose `SessionInfo` keeps
+the results in its fields `actions_to_condition_on` and `observations_to_condition_on`.
 """
 function collect_values_to_condition_on(columns::NamedTuple{names}) where {names}
     values_to_condition_on = map(columns) do column
@@ -67,9 +67,10 @@ end
     matches_missing_value(missing_value, value)
 
 Return whether `value` in the data stands for a missing one by `missing_value`, one of the
-values given for missing ones: whether `missing_value` returns `true` for `value` when it
-is a function, and whether the two are equal, as `isequal` compares them, otherwise. Used by
-[`is_missing_data_value`](@ref) and [`mark_missing_values`](@ref).
+values given for missing ones: whether `missing_value` returns `true` for `value` when it is
+a function, and whether the two are equal, as `isequal` compares them, otherwise. Used by
+[`is_missing_data_value`](@ref), [`mark_missing_values`](@ref) and
+[`column_can_hold`](@ref).
 """
 matches_missing_value(missing_value, value) = isequal(missing_value, value)
 matches_missing_value(missing_value::Function, value) = missing_value(value) === true
@@ -152,16 +153,17 @@ replaced by the marker for a missing value: [`ImputedMissingValue`](@ref) when `
 `ImputedMissingValue()` that is in the data already becomes too. The arrays in the values
 that are kept are narrowed to the types they hold, by [`narrow_arrays_in_values`](@ref).
 
-A column gets the type of the marker in its element type when its element type allows one
-of the values, whether it holds one or not, so that sessions whose columns have the same
-types keep them, or when it holds a value equal to one of them of another type, such as
-`-1.0` for `-1`, or a value that one of them, a function, returns `true` for. Any other
-column is kept as it is, after [`narrow_element_type`](@ref). A column whose element type
-has a marker is returned as a [`DataColumn`](@ref), as [`as_data_column`](@ref) makes it,
-and one that is a `DataColumn` already is returned as it is when nothing in it is replaced.
-Anything that isn't a `NamedTuple` of vectors is returned as it is, for
-[`check_data_fits`](@ref) to report. Used by [`SessionInfo`](@ref) on the observations and
-the actions, and by [`build_column`](@ref).
+A column gets the type of the marker in its element type when its element type allows one of
+the values, whether it holds one or not, so that sessions whose columns have the same types
+keep them, or when it holds a value equal to one of them of another type, such as `-1.0` for
+`-1`, or a value that one of them, a function, returns `true` for. Any other column is kept
+as it is, after [`narrow_element_type`](@ref). A column whose element type has a marker is
+returned as a [`DataColumn`](@ref), as [`as_data_column`](@ref) makes it, and one that is a
+`DataColumn` already is returned as it is when nothing in it is replaced. Anything that
+isn't a `NamedTuple` of vectors is returned as it is, for [`check_data_fits`](@ref) to
+report. Used by [`prepare_session`](@ref) on the observations and the actions, by
+[`build_column`](@ref), by [`mark_missing_data_values`](@ref) and by
+[`read_measurement`](@ref).
 """
 function mark_missing_values(columns::NamedTuple, missing_values::Tuple, impute::Bool)
     return map(column -> mark_missing_values(column, missing_values, impute), columns)
@@ -277,7 +279,7 @@ Return the words of the warning of [`warn_of_imputed_values`](@ref) that differ 
 observations and the actions, for [`ObservationKind`](@ref) or [`ActionKind`](@ref) as
 `kind`, and for one value or several: what the values are called, what kind of latent
 variable each is, the keyword argument, and what happens without imputation, in a
-`NamedTuple`.
+`NamedTuple`. Used by [`warn_of_imputed_values`](@ref).
 """
 function wording_of_imputed_values(::ActionKind, is_one::Bool)
     return (;
@@ -302,7 +304,7 @@ end
 Throw an informative error if the data of a session isn't a `NamedTuple` of vectors for the
 observations and one for the actions, doesn't have the observations and the actions in the
 cognitive model's attributes, from [`attribute_names`](@ref), or has columns of different
-lengths, and return the number of timesteps otherwise. Used by [`SessionInfo`](@ref).
+lengths, and return the number of timesteps otherwise. Used by [`prepare_session`](@ref).
 """
 function check_data_fits(
     cognitive_model::AbstractTimestepModel, observations::NamedTuple, actions::NamedTuple
@@ -348,12 +350,14 @@ function check_data_fits(cognitive_model::AbstractTimestepModel, observations, a
 end
 
 """
-    check_environment_fits(cognitive_model, environment, observations)
+    check_environment_fits(cognitive_model, environment, observations, observation_map,
+                           action_map)
 
-Throw an informative error if a session can't run with `environment`: without one, the
-observations in the data can't have an [`ImputedMissingValue`](@ref), since nothing imputes
-it, and with one, its attributes must have the same observations and actions as those of
-`cognitive_model`. Used by [`SessionInfo`](@ref).
+Throw an informative error if a session can't run with `environment`: without one, it takes
+no `observation_map` or `action_map`, and no observation in the data can be
+[`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), since nothing imputes or
+simulates it, and with one, the names of the two models must fit, directly or through the
+maps, as [`check_names_fit`](@ref) checks. Used by [`prepare_session`](@ref).
 """
 function check_environment_fits(
     cognitive_model::AbstractTimestepModel,
@@ -397,7 +401,7 @@ Return `values`, a `NamedTuple` in the names under which the cognitive model rec
 observations, as `environment` gives them: under each output name in the environment's
 attributes, the value that `observation_map` passes on from it, or `value_if_not_passed_on`
 for an output that the map doesn't pass on. Without a map the names are the same. Without an
-environment `values` is returned as it is. Used by [`SessionInfo`](@ref) for the
+environment `values` is returned as it is. Used by [`prepare_session`](@ref) for the
 environment's data, with a column of the marker from [`marker_of_unmapped_outputs`](@ref)
 for each output that isn't passed on, and for the observation the environment starts from,
 with [`NoInitialValue`](@ref).
@@ -427,7 +431,7 @@ Return the marker of the outputs of the environment that the observation map doe
 on, on every timestep of a session: [`SimulatedMissingValue`](@ref) when a column of
 `observations` or `actions` can hold one, so that they are simulated, and
 [`ImputedMissingValue`](@ref) otherwise, so that they are imputed. Used by
-[`SessionInfo`](@ref), with [`map_to_environment_outputs`](@ref).
+[`prepare_session`](@ref), with [`map_to_environment_outputs`](@ref).
 """
 function marker_of_unmapped_outputs(observations::NamedTuple, actions::NamedTuple)
     if can_hold_simulated_value(observations, actions)
@@ -443,7 +447,8 @@ end
 Return the value in `values` that the environment's output `name` is received as: under the
 same name without a map, under the name `observation_map` gives it, or
 `value_if_not_passed_on` when the map doesn't pass it on. Used by
-[`map_to_environment_outputs`](@ref).
+[`map_to_environment_outputs`](@ref), and by the Turing.jl extension when it puts the values
+of a chain in the data of a session.
 """
 value_passed_on(values, name, ::Nothing, value_if_not_passed_on) = values[name]
 function value_passed_on(
@@ -463,8 +468,8 @@ outside the domain of its input in [`input_domains`](@ref), and an action outsid
 of its output in [`output_domains`](@ref), as [`check_value_in_domain`](@ref) checks them.
 Markers, such as [`ImputedMissingValue`](@ref) and [`NoValue`](@ref), aren't checked. The
 error names the row of the table when `in_table` is `true`, and the timestep of the session
-otherwise. Used by [`SessionInfo`](@ref), and by [`MultipleSessionsInfo`](@ref) for a whole
-table.
+otherwise. Used by [`prepare_session`](@ref), and by [`MultipleSessionsInfo`](@ref) for a
+whole table.
 """
 function check_data_in_domains(
     cognitive_model::AbstractTimestepModel,

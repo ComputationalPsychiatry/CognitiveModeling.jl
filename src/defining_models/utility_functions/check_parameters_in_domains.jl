@@ -1,4 +1,4 @@
-## Checking parameters against their domains ##
+## Checking the parameters of a model against their domains ##
 """
     check_parameters_in_domains(model, parameters)
 
@@ -24,10 +24,9 @@ end
     check_domains_fit_model(model, domains)
 
 Throw an `ArgumentError` if `domains`, what [`parameter_domains`](@ref) returns for `model`,
-isn't a `NamedTuple` of [`Domain`](@ref)s, or names a parameter that isn't in the
-model's attributes, from [`attribute_names`](@ref). Used by
-[`check_parameters_in_domains`](@ref), [`get_parameter_domains`](@ref) and the display of a
-model.
+isn't a `NamedTuple` of [`Domain`](@ref)s, or names a parameter that isn't in the model's
+attributes, from [`attribute_names`](@ref). Used by [`check_domain_names`](@ref),
+[`checked_parameter_domains`](@ref) and [`check_parameters_of_submodels_in_domains`](@ref).
 """
 check_domains_fit_model(::AbstractSubmodel, ::NamedTuple{()}) = nothing
 function check_domains_fit_model(
@@ -58,7 +57,7 @@ end
 Check the value in `parameters` of each parameter with a domain in `domains`, with
 [`check_values_in_domains`](@ref). `parameters` must have every parameter with a domain,
 which it has when its names are those in the model's attributes. Used by
-[`check_parameters_in_domains`](@ref).
+[`check_parameters_of_submodels_in_domains`](@ref).
 """
 function check_each_parameter_in_domain(
     model::AbstractSubmodel, parameters::NamedTuple, domains::NamedTuple{names}
@@ -99,7 +98,7 @@ A value in the data of a fitted session, which [`check_value_in_domain`](@ref) c
 against the domain of the input or the output of the cognitive model that it is: an
 `:observation` or an `:action`, as `kind` says, at `index`, a row of the table when
 `in_table` is `true`, and a timestep of the session otherwise. Used by
-[`check_data_in_domains`](@ref).
+[`check_columns_in_domains`](@ref).
 """
 struct DataValue
     kind::Symbol
@@ -140,19 +139,21 @@ function domain_error(::AbstractSubmodel, message::AbstractString)
 end
 domain_error(::DataValue, message::AbstractString) = ArgumentError(message)
 
+## Checking a value against a domain ##
+
 """
     check_value_in_domain(checked, name, value, domain)
 
 Throw an error if `value`, the value of `name`, is outside `domain`, a [`Domain`](@ref): a
 [`ParameterDomainError`](@ref) when `checked` is a model and `name` one of its parameters,
 and an `ArgumentError` when `checked` is a [`DataValue`](@ref), a value in the data of a
-fitted session. A domain of single values checks
-`value` with [`check_single_value`](@ref). A domain of arrays takes an array with the number
-of dimensions of its type, and a domain of tuples a tuple of the length of its type, if it
-has one, and each element is then checked with `check_single_value` against the type of the
-elements. The whole value is then checked against the domain's constraint, with
-[`check_constraint`](@ref). A number that isn't a real number, and an array of them, is left
-alone. Used by [`check_values_in_domains`](@ref) and [`check_data_in_domains`](@ref).
+fitted session. A domain of single values checks `value` with [`check_single_value`](@ref).
+A domain of arrays takes an array with the number of dimensions of its type, and a domain of
+tuples a tuple of the length of its type, if it has one, and each element is then checked
+with `check_single_value` against the type of the elements. The whole value is then checked
+against the domain's constraint, with [`check_constraint`](@ref). A number that isn't a real
+number, and an array of them, is left alone. Used by [`check_values_in_domains`](@ref) and
+[`check_columns_in_domains`](@ref).
 """
 function check_value_in_domain(
     checked::Union{AbstractSubmodel,DataValue}, name::Symbol, value, domain::Domain{Ttype}
@@ -427,14 +428,16 @@ end
 """
     takes_value(type, value)
 
-Return whether a [`Domain`](@ref) takes the real number `value` as a value of
-`type`: when it is of the type, when the type is a type of whole numbers and it is a whole
-number in another number type, such as `3.0`, and when the type is `Bool` and it is 0 or 1.
-Used by [`check_single_value`](@ref).
+Return whether a [`Domain`](@ref) takes the real number `value` as a value of `type`: when
+it is of the type, when the type is a type of whole numbers and it is a whole number in
+another number type, such as `3.0`, and when the type is `Bool` and it is 0 or 1. Used by
+[`check_single_value`](@ref) and [`is_value_of_type`](@ref).
 """
 takes_value(::Type{T}, value::Real) where {T} = value isa T
 takes_value(::Type{T}, value::Real) where {T<:Integer} = value isa T || isinteger(value)
 takes_value(::Type{Bool}, value::Real) = value isa Bool || iszero(value) || isone(value)
+
+## The errors of a value outside its domain ##
 
 #Functions of their own, which aren't inlined, and whose messages are made by functions of their own when the error is shown, so that the code that throws them holds no calls that make strings
 """
@@ -603,10 +606,10 @@ end
 """
     describe_constraint(constraint)
 
-Return `constraint`, the constraint of a [`Domain`](@ref), as errors write it: with
-its name, as in `the constraint sums_to_one`, and without one for an anonymous function, as
-in `the constraint`. Used by [`throw_constraint_not_satisfied`](@ref) and
-[`throw_constraint_not_true_or_false`](@ref).
+Return `constraint`, the constraint of a [`Domain`](@ref), as errors write it: with its
+name, as in `the constraint sums_to_one`, and without one for an anonymous function, as in
+`the constraint`. Used by [`describe_constraint_not_satisfied`](@ref) and
+[`describe_constraint_not_true_or_false`](@ref).
 """
 function describe_constraint(constraint)
     name = name_of_constraint(constraint)
@@ -618,8 +621,8 @@ end
 
 Return the element at `position` of the value of `name` as it is indexed, such as
 `choice_probabilities[3]`, or `weights[2, 1]` for a position in a matrix. Used by
-[`throw_not_of_type`](@ref), [`throw_outside_bounds`](@ref) and
-[`throw_not_possible_value`](@ref).
+[`describe_not_of_type`](@ref), [`describe_outside_bounds`](@ref) and
+[`describe_not_possible_value`](@ref).
 """
 describe_element(name::Symbol, position::Integer) = "$name[$position]"
 function describe_element(name::Symbol, position::CartesianIndex)

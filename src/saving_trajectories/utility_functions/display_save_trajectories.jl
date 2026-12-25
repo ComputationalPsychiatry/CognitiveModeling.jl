@@ -6,7 +6,7 @@
 Return the names that a [`SaveTrajectories`](@ref) selects of one kind, as they are shown:
 each name as it is, and each state of a submodel with the name of the submodel and a dot
 before it, as in `perception.expected_reward`, down through its submodels. Used by the
-display of a `SaveTrajectories`.
+display of a `SaveTrajectories` and by [`describe_selections`](@ref).
 """
 function selected_names_to_show(selection::Tuple)
     shown = String[]

@@ -56,10 +56,10 @@ end
 """
     state_read_for_posterior(selection)
 
-Return the name of the state of `selection`, a [`ModelSelection`](@ref), which its
-posterior is read from: `log_model_selection_posterior` when a fit sums the selected model
-out, and `selected_model` when it samples it. Used by [`model_selection_posterior`](@ref),
-and by the method of an inference backend which saves that state.
+Return the name of the state of `selection`, a [`ModelSelection`](@ref), which its posterior
+is read from: `log_model_selection_posterior` when a fit sums the selected model out, and
+`selected_model` when it samples it. Used by [`saved_selection_states`](@ref) and
+[`save_selection_state`](@ref), and by the error of [`probabilities_of_models`](@ref).
 """
 function state_read_for_posterior(
     ::SelectionWith{<:AbstractSelectionTiming,MarginalizedFitting}
@@ -200,8 +200,7 @@ as a `NamedTuple` with the names of its models, from `values`, what the samples 
 saved in the state that the posterior is read from, at one point of a session, one value for
 each sample: the mean over the samples of the probabilities that
 [`probabilities_of_models`](@ref) gives for each, which for a sampled selected model is the
-share of the samples that selected each model. Used by
-[`posterior_table_of_selection`](@ref) and [`posterior_of_selection_in_session`](@ref).
+share of the samples that selected each model. Used by [`posterior_of_one_session`](@ref).
 """
 function posterior_of_saved_states(selection::ModelSelection, values::AbstractVector)
     probabilities = map(value -> probabilities_of_models(selection, value), values)
@@ -262,7 +261,7 @@ end
 Throw an informative error if a model of `selection`, a [`ModelSelection`](@ref), is named
 like one of `column_names`, the other columns of the table of
 [`model_selection_posterior`](@ref), since its column couldn't be told from them. Used by
-[`posterior_table_of_selection`](@ref) and [`posterior_of_selection_in_session`](@ref).
+[`table_of_posteriors`](@ref) and [`posterior_or_table_of_session`](@ref).
 """
 function check_model_names_for_table(selection::ModelSelection, column_names::Tuple)
     for name in column_names

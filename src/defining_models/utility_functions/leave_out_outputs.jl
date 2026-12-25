@@ -13,7 +13,7 @@ function check_no_output(
     no_output::NamedTuple{flagged_names,<:Tuple{Vararg{Bool}}}, ::NamedTuple{output_names}
 ) where {flagged_names,output_names}
     has_every_name(flagged_names, output_names) ||
-        throw_no_output_names_no_output(flagged_names, output_names)
+        throw_no_output_names_unknown_output(flagged_names, output_names)
     return no_output
 end
 function check_no_output(no_output, ::NamedTuple)
@@ -22,14 +22,14 @@ end
 
 #The errors are functions of their own, so that the code of a model which gives the flag right holds no message
 """
-    throw_no_output_names_no_output(flagged_names, output_names)
+    throw_no_output_names_unknown_output(flagged_names, output_names)
     throw_no_output_of_another_type(no_output)
 
 Throw the `ArgumentError` for a `no_output` in a [`ModelOutput`](@ref) which names something
 that isn't among the outputs of the model, `output_names`, and for one that is neither a
 `Bool` nor a `NamedTuple` of them. Used by [`check_no_output`](@ref).
 """
-@noinline function throw_no_output_names_no_output(flagged_names, output_names)
+@noinline function throw_no_output_names_unknown_output(flagged_names, output_names)
     return throw(
         ArgumentError(
             lazy"no_output of a ModelOutput has a Bool for $flagged_names, but the outputs of the model are $output_names. It can only name outputs.",

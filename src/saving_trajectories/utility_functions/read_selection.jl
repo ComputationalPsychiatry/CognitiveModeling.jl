@@ -58,8 +58,8 @@ end
 
 Return whether `save_trajectories` selects nothing of any kind. Whether it saves the initial
 timestep values doesn't matter, since there is nothing to save of them. Used by
-[`simulate_session!`](@ref), [`InstantiatedModel`](@ref) and fitted sessions, which save
-nothing at all then.
+[`simulate_session!`](@ref), [`simulate_timestep!`](@ref), [`InstantiatedModel`](@ref) and
+fitted sessions, which save nothing at all then, and by [`combine_save_trajectories`](@ref).
 """
 function saves_nothing(
     ::SaveTrajectories{(),(),(),(),Tsave_initial_timestep}

@@ -262,7 +262,8 @@ Return `sessions_info` with sessions that save the trajectories that `downstream
 reads, as [`trajectories_to_save`](@ref) gives them, beside what they save already, combined
 with [`combine_save_trajectories`](@ref), or `sessions_info` itself when its sessions save
 them already. It warns when the sessions then save more than they were made to, with what
-the downstream model reads. Used by [`prepare_full_model`](@ref).
+the downstream model reads. Used by [`prepare_full_model`](@ref) and
+[`prepare_full_model_again`](@ref).
 """
 function with_trajectories_of_downstream_model(
     sessions_info::MultipleSessionsInfo, downstream_model
@@ -698,7 +699,7 @@ of a full model, as its parameter model gives them: each name in its attributes,
 [`get_attribute_names`](@ref), with those of its submodels, after the prefix
 `environment__`, as [`environment_parameter_name`](@ref) gives it. Sessions without an
 environment, where `environment` is `NoEnvironment()`, have none. Used by
-[`check_parameters_of_models`](@ref) and [`check_given_parameters`](@ref).
+[`check_parameters_of_models`](@ref).
 """
 function names_of_environment_parameters(environment::AbstractTimestepModel)
     return map(environment_parameter_name, get_attribute_names(environment).parameters)

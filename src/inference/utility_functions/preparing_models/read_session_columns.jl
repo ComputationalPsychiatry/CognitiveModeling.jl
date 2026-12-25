@@ -1,18 +1,19 @@
-## Reading the columns that a parameter model uses ##
+## Reading the columns that a parameter model or a downstream model uses ##
 
 """
     read_one_value_of_each_session(sessions_info, column, reader; missing_allowed=false,
                                    sessions=eachindex(sessions_info.sessions))
 
 Return the value of `column` in every session of `sessions_info`, as a vector in the order
-of the sessions, from the table that the sessions were split from, or in those whose
-numbers are in `sessions`, in that order. A session with more than one value in the column,
-or with a missing one unless `missing_allowed` is `true`, is an error, which starts with
-`reader`, a description of what reads the column, such as
+of the sessions, from the table that the sessions were split from, or in those whose numbers
+are in `sessions`, in that order. A session with more than one value in the column, or with
+a missing one unless `missing_allowed` is `true`, is an error, which starts with `reader`, a
+description of what reads the column, such as
 `"HierarchicalGroupedParameters groups learning_rate by"`. Used by
-[`read_level_of_each_session`](@ref), by the continuous predictors of a
-[`HierarchicalRegressionParameters`](@ref), and by [`read_data_values`](@ref), for the data
-of a [`DistributionFamily`](@ref), where a value can be missing.
+[`read_level_of_each_session`](@ref), by [`read_one_value_of_each_unit`](@ref), for the
+predictors of a regression, by [`read_data_values`](@ref), for the data of a
+[`DistributionFamily`](@ref), where a value can be missing, and by
+[`values_of_column_for_units`](@ref), for the measurement of a downstream model.
 """
 function read_one_value_of_each_session(
     sessions_info::MultipleSessionsInfo,
@@ -43,8 +44,7 @@ Return the level of every session of `sessions_info` in the columns in `columns`
 names, as a vector in the order of the sessions: its value of a single column, or a
 `NamedTuple` of its values of several. Each value is read with
 [`read_one_value_of_each_session`](@ref), whose errors start with `reader`. Used by
-[`group_sessions`](@ref) and by the categorical predictors of a
-[`HierarchicalRegressionParameters`](@ref).
+[`group_sessions`](@ref).
 """
 function read_level_of_each_session(
     sessions_info::MultipleSessionsInfo, columns::Tuple{Vararg{Symbol}}, reader::String
@@ -74,8 +74,7 @@ their first session, and with no columns every session is in one group. A sessio
 than one value, or a missing value, in one of the columns is an error, which starts with
 `reader`, as for [`read_level_of_each_session`](@ref). Used by
 [`prepare_parameters_model`](@ref), for the groups of a
-[`HierarchicalGroupedParameters`](@ref) and for the varying effects of a
-[`HierarchicalRegressionParameters`](@ref).
+[`HierarchicalGroupedParameters`](@ref).
 """
 function group_sessions(sessions_info::MultipleSessionsInfo, ::Tuple{}, ::String)
     return (;

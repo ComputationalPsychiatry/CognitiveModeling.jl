@@ -487,8 +487,8 @@ end
 
 Return the [`SessionInfo`](@ref) of one session, with the checks of the data and the names,
 the missing values in the data marked, whether the environment runs, and what is scored and
-returned prepared, as its constructor describes. Used by `SessionInfo` and
-[`MultipleSessionsInfo`](@ref).
+returned prepared, as its constructor describes. Used by `SessionInfo`,
+[`MultipleSessionsInfo`](@ref) and [`with_data`](@ref).
 """
 function prepare_session(
     cognitive_model::AbstractTimestepModel,

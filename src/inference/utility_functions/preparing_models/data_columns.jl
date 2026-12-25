@@ -5,7 +5,8 @@
 
 Return the [`ValueStatus`](@ref) that an entry of a column of data has in a
 [`DataColumn`](@ref): the status of the marker that `value` is, of [`MarkerInData`](@ref),
-and `VALUE_IN_DATA` for anything else. Used by [`as_data_column`](@ref).
+and `VALUE_IN_DATA` for anything else. Used by [`as_data_column`](@ref),
+[`row_value_status`](@ref) and [`status_at`](@ref).
 """
 status_of_value(value) = VALUE_IN_DATA
 status_of_value(::ImputedMissingValue) = VALUE_TO_IMPUTE

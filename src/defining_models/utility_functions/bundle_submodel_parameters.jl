@@ -16,7 +16,7 @@ end
 #What separates the name of a submodel from the name of a parameter in the flat names, when a model uses prefixes
 const SUBMODEL_PREFIX_SEPARATOR = "__"
 
-#Everything is in the type, so that the code that reads it is decided when it is compiled
+#bundle_parameters, flatten_parameters and the collected names are generated functions, so that nothing is looked up while a model runs. A generated function sees only the types of its arguments, and can't call attribute_names, submodels or uses_submodel_prefixes, since a model adds its methods of them after the generated function is defined. So model_layout calls them in ordinary code and puts what they return in the type of a ModelLayout, which the generated functions read
 """
     ModelLayout{Tattributes,prefixes,Tsubmodels}
 
@@ -95,8 +95,7 @@ function layout_with(
 end
 
 ## Reading a layout's type, while code is generated ##
-#A generated function sees types only, and the methods of the functions above may be defined after it, so the layout
-#reaches it through the type of a value
+#The generated functions read these from the type of a layout, see the comment above ModelLayout
 """
     parameter_paths(::Type{<:ModelLayout})
 

@@ -6,7 +6,7 @@
 
 Return `values` with `prefix` and `__` before the name of each entry, as the flat names of
 the parameters of a submodel named `prefix` start when its model uses prefixes. Used by
-[`collect_parameter_values`](@ref).
+[`prefixed_each`](@ref).
 """
 @generated function prefixed_names(
     ::Val{prefix}, values::NamedTuple{names}

@@ -71,7 +71,7 @@ end
 Return the selection of one kind which has every name of two selections, as a
 [`SaveTrajectories`](@ref) keeps them: the names of the first, and then those of the second
 which the first doesn't have, or [`SaveEverything`](@ref) when one of them is. Used by
-[`combine_save_trajectories`](@ref).
+[`combine_selected_kinds`](@ref).
 """
 combine_selections(::SaveEverything, ::SaveEverything) = SaveEverything()
 combine_selections(::SaveEverything, ::Tuple) = SaveEverything()
@@ -89,7 +89,7 @@ whole, or a `Tuple` of the name of a submodel and the selection of its states: t
 of the first, each combined with the entry of the same name in the second, which
 [`selected_state_name`](@ref) finds, with [`combine_state_entries`](@ref), and then the
 entries that only the second has, or [`SaveEverything`](@ref) when one of them is. Used by
-[`combine_save_trajectories`](@ref).
+[`combine_selected_kinds`](@ref) and [`combine_state_entries`](@ref).
 """
 combine_state_selections(::SaveEverything, ::SaveEverything) = SaveEverything()
 combine_state_selections(::SaveEverything, ::Tuple) = SaveEverything()

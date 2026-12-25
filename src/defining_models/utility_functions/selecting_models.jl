@@ -396,7 +396,7 @@ Return the number of the model that `selected_model`, the state of a
 [`NoValue`](@ref) in the state of a fit which sums the selected model out. A number that a
 compiler like Reactant.jl traces isn't a real number, and is returned as it is, unchecked.
 Used by the methods of [`timestep_model`](@ref) and [`stopping_criterion`](@ref) of a
-selection per session.
+selection per session, by [`probabilities_of_models`](@ref), and by an inference backend.
 """
 function model_index(selected_model::Real, ::Val{n_models}) where {n_models}
     if !(isinteger(selected_model) && 1 <= selected_model <= n_models)
@@ -454,7 +454,8 @@ end
 
 Return the [`NameMap`](@ref) that `maps`, the `input_maps` or the `output_maps` of a
 [`ModelSelection`](@ref), has for the model `name`, or `nothing` when it has none. Used by
-[`context_of_model`](@ref) and [`outputs_in_combined_names`](@ref).
+[`context_of_model`](@ref) and [`outputs_in_combined_names`](@ref), and by an inference
+backend.
 """
 function map_of_model(maps::NamedTuple, ::Val{name}) where {name}
     return hasfield(typeof(maps), name) ? getfield(maps, name) : nothing
@@ -465,8 +466,8 @@ end
 
 Return the state of the model `name` of a [`ModelSelection`](@ref), which `state`, the state
 of the selection, keeps under the model's name, or an empty `NamedTuple` for a model without
-a state, which has no entry. Used by [`context_of_model`](@ref) and by the stopping criteria
-of a selection.
+a state, which has no entry. Used by [`context_of_model`](@ref), by the functions that rule
+models out and keep their states, and by the stopping criteria of a selection.
 """
 function state_of_model(state::NamedTuple, ::Val{name}) where {name}
     return hasfield(typeof(state), name) ? getfield(state, name) : (;)
@@ -478,7 +479,7 @@ end
 Return `state`, the state of the model `name` of a [`ModelSelection`](@ref), in a
 `NamedTuple` under the model's name, as the state of the selection keeps it, or an empty
 `NamedTuple` for a model without a state. Used by [`initial_state_of_each_model`](@ref) and
-[`timestep_of_each_model`](@ref).
+[`timestep_of_each_model`](@ref), and by an inference backend.
 """
 named_state(::Val, ::NamedTuple{()}) = (;)
 named_state(::Val{name}, state) where {name} = NamedTuple{(name,)}((state,))

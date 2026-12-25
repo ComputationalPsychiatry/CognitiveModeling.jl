@@ -68,8 +68,8 @@ Return `parameters_model` as one parameter model: a tuple of parameter models as
 [`CompositeParameters`](@ref) of them, and a `NamedTuple` of them as a `CompositeParameters`
 with each part under its name, which its variables are then named under. Anything else is
 returned as it is, for [`prepare_full_model`](@ref) to check. A tuple or a `NamedTuple` with
-something other than a parameter model in it is an error. Used by `prepare_full_model` and
-by the methods of `full_model` of the inference backends.
+something other than a parameter model in it is an error. Used by
+[`prepare_full_model`](@ref).
 """
 as_parameters_model(parameters_model) = parameters_model
 function as_parameters_model(parts::Tuple)

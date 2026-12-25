@@ -560,8 +560,8 @@ end
 
 Store `saved`, what timestep `t` saved, as element `t` of each vector in `storage`, with
 [`store_value!`](@ref), and return the vectors arranged in the same way, in which a vector
-is wider when a value didn't fit it. Used by [`simulate_remaining_timesteps`](@ref) and by
-fitted sessions.
+is wider when a value didn't fit it. Used by [`simulate_remaining_timesteps`](@ref),
+[`simulate_remaining_timesteps_masked`](@ref) and fitted sessions.
 """
 function store_timestep_values!(storage, saved, t)
     return map_saved((vector, value) -> store_value!(vector, value, t), storage, saved)
@@ -824,7 +824,7 @@ end
 
 Throw an informative error if [`stopping_criterion`](@ref) of `model` is already met with
 `state` and `parameters`, before the first timestep, since no timestep can then run, and
-return `false` otherwise. A criterion that must be masked, as [`masks_bool`](@ref) says,
+return `false` otherwise. A criterion that must be masked, as [`must_be_masked`](@ref) says,
 such as a traced `Bool` of a compiler like Reactant.jl, can't be checked, and is returned
 instead, for the masking of the simulation or the session. Used for each model by
 [`simulate_all_timesteps`](@ref), and by fitted sessions, where there is nothing to check
@@ -832,7 +832,7 @@ for an environment a session doesn't have.
 """
 function check_stopping_criterion_not_met(model, state, parameters)
     criterion_met = stopping_criterion_is_met(stopping_criterion(model, state, parameters))
-    masks_bool(criterion_met) && return criterion_met
+    must_be_masked(criterion_met) && return criterion_met
     if criterion_met
         throw(
             ArgumentError(
@@ -867,7 +867,7 @@ Return what [`simulate_remaining_timesteps`](@ref) returns when the
 [`stopping_criterion`](@ref) of either model is met after timestep `t - 1`, whose values are
 `timestep_values`, so that the simulation ends before timestep `t`, and `nothing` when it
 goes on. The simulation keeps the timesteps before `t`, and its last record is that of
-timestep `t - 1`. A criterion that must be masked, as [`masks_bool`](@ref) says, continues
+timestep `t - 1`. A criterion that must be masked, as [`must_be_masked`](@ref) says, continues
 the simulation with [`simulate_remaining_timesteps_masked`](@ref) from timestep `t` instead.
 Used by `simulate_remaining_timesteps`.
 """
@@ -901,7 +901,7 @@ Used by `simulate_remaining_timesteps`.
     )
 
     #A criterion that must be masked can't be branched on, so the remaining timesteps are masked
-    if masks_bool(criterion_met)
+    if must_be_masked(criterion_met)
         return simulate_remaining_timesteps_masked(
             storage,
             masking_before_timestep(timestep_values, t),
@@ -951,7 +951,7 @@ Simulate the timesteps after the first, whose values are `timestep_values`, and 
 [`stopping_criterion`](@ref) of either model is met after a timestep, as
 [`end_before_timestep`](@ref) checks. It also stops when the parameters of either model turn
 invalid on a timestep, which is left out. From the first timestep whose stopping criterion
-or `parameters_valid` must be masked, as [`masks_flag`](@ref) says, the simulation continues
+or `parameters_valid` must be masked, as [`flag_must_be_masked`](@ref) says, the simulation continues
 with [`simulate_remaining_timesteps_masked`](@ref) instead. The record of the last timestep
 that was simulated comes from [`record_of_timestep`](@ref) when the simulation ends. Used
 by [`simulate_all_timesteps`](@ref).
@@ -1033,7 +1033,7 @@ function simulate_remaining_timesteps(
         )
 
         #A flag that must be masked can't be branched on, so this timestep is counted as the masking loop counts it, which masks the remaining ones
-        if masks_flag(timestep_values.parameters_valid)
+        if flag_must_be_masked(timestep_values.parameters_valid)
             return simulate_remaining_timesteps_masked(
                 store_timestep_values!(storage, timestep_values.saved, t),
                 masking_from_timestep(
@@ -1151,7 +1151,7 @@ vectors start with the first timestep: what is saved from before it, the initial
 is collected by the caller, with [`collect_initial_timestep_values`](@ref), before the first
 timestep is simulated, since a timestep can change a state in place.
 
-A flag that must be masked, as [`masks_flag`](@ref) says, such as a traced Bool of a
+A flag that must be masked, as [`flag_must_be_masked`](@ref) says, such as a traced Bool of a
 compiler like Reactant.jl, can't be branched on. From the first timestep with such a
 `parameters_valid` or stopping criterion, the simulation is masked instead of stopped, with
 [`simulate_remaining_timesteps_masked`](@ref): every timestep is simulated and stored, and
@@ -1228,7 +1228,8 @@ function simulate_all_timesteps(
     storage = initialize_all_storage(timestep_values.saved, n_steps)
 
     #Nothing can branch on a flag that a compiler traces, so the remaining timesteps are masked when the flag of the first timestep or the stopping criterion before it must be masked
-    if masks_flag(timestep_values.parameters_valid) | masks_bool(stopped_before_first)
+    if flag_must_be_masked(timestep_values.parameters_valid) |
+        must_be_masked(stopped_before_first)
         return simulate_remaining_timesteps_masked(
             storage,
             masking_after_first_timestep(
@@ -2064,7 +2065,7 @@ state
 
     #Warn when the parameters turned invalid, which nothing can branch on when the flag must be masked
     parameters_valid = parameters_are_valid(timestep_values.parameters_valid)
-    if warn_on_invalid_parameters && !masks_bool(parameters_valid) && !parameters_valid
+    if warn_on_invalid_parameters && !must_be_masked(parameters_valid) && !parameters_valid
         warn_of_invalid_parameters_on_timestep(model, "")
     end
 
@@ -2157,7 +2158,7 @@ function simulate_timestep!(
     )
 
     #Whether the instantiated model is updated depends on the flag, which nothing can branch on when it must be masked
-    if masks_flag(timestep_values.parameters_valid)
+    if flag_must_be_masked(timestep_values.parameters_valid)
         throw(
             ArgumentError(
                 "simulate_timestep! can't simulate a model whose parameters_valid must be masked, such as a Bool that a compiler like Reactant.jl traces, since whether the instantiated model is updated depends on it. Use simulate_timestep, which returns the flag.",
