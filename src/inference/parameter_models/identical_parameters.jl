@@ -1,4 +1,4 @@
-## Each parameter sampled once, for every session ##
+### EACH PARAMETER SAMPLED ONCE, FOR EVERY SESSION ###
 
 """
     IdenticalParameters(priors)

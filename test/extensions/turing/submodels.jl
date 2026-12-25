@@ -1,4 +1,4 @@
-## The baseline as a model with submodels: a perception, which learns the expected reward, and a response ##
+### THE BASELINE AS A MODEL WITH SUBMODELS: A PERCEPTION, WHICH LEARNS THE EXPECTED REWARD, AND A RESPONSE ###
 #The perception keeps the expected reward as its state
 struct PerceivesRewards <: AbstractSubmodel end
 function CognitiveModeling.attribute_names(perception::PerceivesRewards)
@@ -190,7 +190,7 @@ function CognitiveModeling.timestep_model(
     )
 end
 
-## Models whose initialize_state leaves the state of a submodel out ##
+### MODELS WHOSE initialize_state LEAVES THE STATE OF A SUBMODEL OUT ###
 #The baseline with the two submodels, which leaves the state of the perception out, so that it starts as the perception's own initialize_state gives it
 struct BaselineLeavingOutPerception{Tperception} <: AbstractCognitiveModel
     perception::Tperception

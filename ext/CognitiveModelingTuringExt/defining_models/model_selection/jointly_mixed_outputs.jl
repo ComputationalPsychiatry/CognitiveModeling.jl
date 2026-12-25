@@ -1,4 +1,4 @@
-## The outputs of a timestep that are mixed together ##
+### THE OUTPUTS OF A TIMESTEP THAT ARE MIXED TOGETHER ###
 
 #An output of a mixture with more than one output is neither scored nor sampled on its own, where it could be from another model than the other outputs of its timestep
 function Distributions.logpdf(output::JointlyMixedOutput, value)

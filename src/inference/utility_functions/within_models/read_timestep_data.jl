@@ -1,4 +1,4 @@
-## NamedTuples whose values can have two types ##
+### NamedTuples WHOSE VALUES CAN HAVE TWO TYPES ###
 
 #A call of its own, so that a value which can have two types gives one of two NamedTuples with a concrete field each: (; a = x) written out is inferred as a NamedTuple whose field type is the Union, which nothing is compiled for, while a call with a Union-typed argument is split by type
 """
@@ -22,7 +22,7 @@ function build_named_values(::Val{names}, values::Vararg{Any,N}) where {names,N}
     return NamedTuple{names}(values)
 end
 
-## Reading the data of one timestep ##
+### READING THE DATA OF ONE TIMESTEP ###
 
 """
     select_row(columns, t)
@@ -328,7 +328,7 @@ function any_value_to_sample(statuses::Tuple, values::Tuple)
            any_value_to_sample(Base.tail(statuses), Base.tail(values))
 end
 
-## The values of a timestep of a fitted session ##
+### THE VALUES OF A TIMESTEP OF A FITTED SESSION ###
 
 #The action that the environment received is made here from the action, and not handed in beside it. When an action can have one of two types, the compiler would otherwise count the types of the two as if they could differ, which gives more types of these values than it keeps apart
 """

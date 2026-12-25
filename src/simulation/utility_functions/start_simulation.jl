@@ -1,4 +1,4 @@
-## Starting a simulation ##
+### STARTING A SIMULATION ###
 """
     merge_default_parameters(model, parameters)
 
@@ -12,7 +12,7 @@ function merge_default_parameters(model::AbstractTimestepModel, parameters)
     return merge(collected_default_parameters(model), parameters)
 end
 
-## Passing outputs between the model and the environment ##
+### PASSING OUTPUTS BETWEEN THE MODEL AND THE ENVIRONMENT ###
 """
     check_names_fit(cognitive_model, environment, observation_map=nothing,
                     action_map=nothing)

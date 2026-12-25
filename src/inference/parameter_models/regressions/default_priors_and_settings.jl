@@ -1,4 +1,4 @@
-## The priors of correlations, and the default priors and settings of a regression ##
+### THE PRIORS OF CORRELATIONS, AND THE DEFAULT PRIORS AND SETTINGS OF A REGRESSION ###
 
 """
     LKJCholeskyPrior(eta)

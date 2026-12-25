@@ -1,7 +1,7 @@
 using FlexiChains: FlexiChains
 using JET: JET
 
-## A model and its sessions ##
+### A MODEL AND ITS SESSIONS ###
 #A model which predicts the next outcome with its expected value, for the session info
 struct PredictsNextOutcome <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(
@@ -44,7 +44,7 @@ function chain_sessions(session_columns=:participant)
     )
 end
 
-## Results made by hand, so that no PPL is needed ##
+### RESULTS MADE BY HAND, SO THAT NO PPL IS NEEDED ###
 #What a session saved, as turing_behavioral_session returns it under saved_trajectories, in a SessionTrajectories. Each
 #kind is given as a vector over the timesteps from timestep 0, with an empty NamedTuple on every timestep when nothing
 #of that kind is saved, and the environment's record in the same way when the session has one. The first element of
@@ -179,7 +179,7 @@ const FULL_MODEL_RESULTS = two_samples(
     ),
 )
 
-## Reading the chain ##
+### READING THE CHAIN ###
 #The names of the entries of a chain as text, in their order, which reads the same with the VarName of FlexiChains 0.6 and 0.7
 entry_names(chain) = [string(FlexiChains.get_name(key)) for key in keys(chain)]
 

@@ -1,4 +1,4 @@
-## Checking attributes against a model's names ##
+### CHECKING ATTRIBUTES AGAINST A MODEL'S NAMES ###
 """
     check_match_attribute_names(model, parameters, state, previous_output)
 

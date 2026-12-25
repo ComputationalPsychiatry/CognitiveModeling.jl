@@ -1,4 +1,4 @@
-## What the models sampled in a session of an inference backend ##
+### WHAT THE MODELS SAMPLED IN A SESSION OF AN INFERENCE BACKEND ###
 #What a model sampled of its own in a session, read with `variable`, which gives the value of a variable of the session by
 #its name within the session, in the form that log_likelihood_by_hand and log_density_of_latents_by_hand take it. Most
 #models sample nothing of their own

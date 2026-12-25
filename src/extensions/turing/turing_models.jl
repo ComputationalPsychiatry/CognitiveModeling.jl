@@ -1,4 +1,4 @@
-## Turing.jl models which users call, defined in the Turing extension ##
+### Turing.jl MODELS WHICH USERS CALL, DEFINED IN THE TURING EXTENSION ###
 
 """
     TuringBackend()

@@ -1,4 +1,4 @@
-## Functions that a cognitive model or an environment model can implement ##
+### FUNCTIONS THAT A COGNITIVE MODEL OR AN ENVIRONMENT MODEL CAN IMPLEMENT ###
 
 """
     turing_timestep_model(model::AbstractTimestepModel, context::ModelContext)
@@ -130,7 +130,7 @@ end
 """
 function turing_initialize_state end
 
-## Functions that a parameter model implements ##
+### FUNCTIONS THAT A PARAMETER MODEL IMPLEMENTS ###
 
 """
     turing_parameters_model(parameters_model, sessions_info::MultipleSessionsInfo)
@@ -162,7 +162,7 @@ environment of every session, so that the observations in the data inform them.
 """
 function turing_parameters_model end
 
-## Functions that a downstream model implements ##
+### FUNCTIONS THAT A DOWNSTREAM MODEL IMPLEMENTS ###
 
 """
     turing_downstream_model(downstream_model, sessions_info::MultipleSessionsInfo,

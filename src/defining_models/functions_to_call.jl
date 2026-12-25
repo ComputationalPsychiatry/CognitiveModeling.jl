@@ -1,4 +1,4 @@
-## Functions that users call to read a model ##
+### FUNCTIONS THAT USERS CALL TO READ A MODEL ###
 
 """
     get_parameter_names(model; with_default_parameters=true)
@@ -202,7 +202,7 @@ function continuous_parameter_names(
     return Tuple(name for name in names if !(name in discrete_names))
 end
 
-## Function that users call to check a model ##
+### FUNCTION THAT USERS CALL TO CHECK A MODEL ###
 
 """
     check_model(model)

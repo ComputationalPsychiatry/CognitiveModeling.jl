@@ -6,7 +6,7 @@
 #in the main suite, where a case samples with a random number generator of its own, seeded on every run
 using Random: Xoshiro
 
-## The real numbers of the parameters ##
+### THE REAL NUMBERS OF THE PARAMETERS ###
 #The real numbers among the values of a NamedTuple of parameters, in order, which a case is differentiated by: numbers
 #that aren't whole numbers or Bools, and the elements of vectors of them. Symbols, Bools and whole numbers are kept as
 #they are
@@ -43,7 +43,7 @@ function both_with_real_numbers(cognitive_parameters, environment_parameters, x)
     return cognitive_values, environment_values
 end
 
-## The sum that is differentiated ##
+### THE SUM THAT IS DIFFERENTIATED ###
 #The sum of every number in what a case returned, which the AD and Reactant suites differentiate, a number of an
 #automatic differentiation package and a traced number of Reactant included. Markers and Symbols add nothing, a
 #Deterministic adds its value, and other distributions add nothing. The elements of a tuple are added one by one, those
@@ -108,7 +108,7 @@ function sum_of_kept_elements(vector::AbstractVector, n_kept)
     return total
 end
 
-## The kinds of cases ##
+### THE KINDS OF CASES ###
 #Every case is a NamedTuple with its name, the function that runs it at x, x itself, whether Reactant compiles it,
 #whether the type of what it returns is inferred, whether a second run gives the same, and whether it has a gradient to
 #compare, which it doesn't when x is empty or nothing that the case saves depends on x
@@ -404,7 +404,7 @@ function timestep_sizes_case(
     )
 end
 
-## The cases ##
+### THE CASES ###
 #Saving everything of both models
 const SAVE_BOTH = (;
     save_cognitive_trajectories=SaveTrajectories(SaveEverything()),

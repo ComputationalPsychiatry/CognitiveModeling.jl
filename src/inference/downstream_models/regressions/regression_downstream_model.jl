@@ -1,4 +1,4 @@
-## A downstream model that regresses data on what the sessions did ##
+### A DOWNSTREAM MODEL THAT REGRESSES DATA ON WHAT THE SESSIONS DID ###
 
 """
     NAME_OF_REGRESSION_DOWNSTREAM_MODEL

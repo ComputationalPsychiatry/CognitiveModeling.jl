@@ -1,4 +1,4 @@
-## Several regressions that give one parameter together ##
+### SEVERAL REGRESSIONS THAT GIVE ONE PARAMETER TOGETHER ###
 
 #Which form a combination has is in its type, so that the values of a session are put together in it without a branch when a model runs
 """

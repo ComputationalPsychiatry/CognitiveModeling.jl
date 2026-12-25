@@ -1,4 +1,4 @@
-## Single timesteps with simulate_timestep, in a kernel and broadcast over sessions ##
+### SINGLE TIMESTEPS WITH simulate_timestep, IN A KERNEL AND BROADCAST OVER SESSIONS ###
 
 #A session of a cognitive model and an environment with simulate_timestep, the environment first on each timestep, with
 #the checks of the names and of the domains of the parameters, and the sum of what the two models sampled. The models

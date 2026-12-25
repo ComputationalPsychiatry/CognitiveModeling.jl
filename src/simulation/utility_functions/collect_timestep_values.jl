@@ -1,4 +1,4 @@
-## The values of a timestep ##
+### THE VALUES OF A TIMESTEP ###
 """
     size_of_timestep(timestep_sizes, t)
 

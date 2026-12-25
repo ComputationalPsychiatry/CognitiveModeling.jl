@@ -1,4 +1,4 @@
-## Columns of a design that the sessions give when the model runs ##
+### COLUMNS OF A DESIGN THAT THE SESSIONS GIVE WHEN THE MODEL RUNS ###
 
 #The predictors of a regression of data in a downstream model can be what the sessions of the full model give it: a state, an observation or an action of a timestep, or a parameter of a session. Those values aren't in the table, and they differ between the evaluations of the model, so the design has, in the place of such a column, how to read it, and the model of an inference backend reads it on every evaluation
 #The name is in the type, so that the compiler knows the type of the values that are read from the NamedTuple of a timestep, which can have values of other types beside it
@@ -252,7 +252,7 @@ function product_of_columns(columns::Tuple{Vararg{AbstractVector}})
 end
 product_of_columns(columns::Tuple) = ProductOfColumns(columns)
 
-## A categorical predictor that the sessions give ##
+### A CATEGORICAL PREDICTOR THAT THE SESSIONS GIVE ###
 
 #The levels of a categorical predictor are known when its design is built, where the values that the sessions give aren't. So its levels are the possible values that the cognitive model says it can take, and each of its coefficients has a column that is made of its values when the model runs
 """
@@ -347,7 +347,7 @@ function levels_from_domain(units::RegressionUnits, kind, column::Symbol, reader
     return collect(domain.possible_values)
 end
 
-## Reading them when the model runs ##
+### READING THEM WHEN THE MODEL RUNS ###
 
 """
     fill_design_columns(design_columns, parameters_model_output, saved_trajectories,

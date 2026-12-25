@@ -1,4 +1,4 @@
-## An environment which gives fixed observations ##
+### AN ENVIRONMENT WHICH GIVES FIXED OBSERVATIONS ###
 
 """
     FixedObservationsEnvironment(observations; observation_priors=(;),

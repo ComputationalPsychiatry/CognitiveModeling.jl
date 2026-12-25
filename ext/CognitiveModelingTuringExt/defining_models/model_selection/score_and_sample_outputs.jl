@@ -1,4 +1,4 @@
-## Scoring and sampling what the models give together for an output ##
+### SCORING AND SAMPLING WHAT THE MODELS GIVE TOGETHER FOR AN OUTPUT ###
 
 """
     add_log_density(log_weight, log_density)

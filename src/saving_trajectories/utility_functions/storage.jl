@@ -1,4 +1,4 @@
-## Storing what is saved ##
+### STORING WHAT IS SAVED ###
 
 """
     initialize_storage(first_value, n_steps)

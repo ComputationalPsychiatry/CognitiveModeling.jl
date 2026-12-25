@@ -1,4 +1,4 @@
-## Stand-ins for the values that a compiler traces ##
+### STAND-INS FOR THE VALUES THAT A COMPILER TRACES ###
 #A stand-in for the traced Bool of a compiler like Reactant.jl: ifelse takes it as a condition, and !, & and | combine it
 #with others and with Bools, but nothing branches on it, so a simulation that gets one is masked
 struct TracedBoolStandIn

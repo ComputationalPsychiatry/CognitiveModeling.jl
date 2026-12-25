@@ -1,4 +1,4 @@
-## Types for several sessions, the numbers of their sessions and their table ##
+### TYPES FOR SEVERAL SESSIONS, THE NUMBERS OF THEIR SESSIONS AND THEIR TABLE ###
 #A full model reads the table of its sessions once, when its parts are prepared, and runs the sessions without it
 """
     LeftOutTable()

@@ -1,4 +1,4 @@
-## The domains of the states of a model with submodels ##
+### THE DOMAINS OF THE STATES OF A MODEL WITH SUBMODELS ###
 
 """
     collected_state_domains(model::AbstractSubmodel)

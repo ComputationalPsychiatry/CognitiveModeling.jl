@@ -1,4 +1,4 @@
-## A random number generator for one work item of a kernel ##
+### A RANDOM NUMBER GENERATOR FOR ONE WORK ITEM OF A KERNEL ###
 #A kernel can't hold Julia's own generators, and the generator that a backend gives each work item can't be seeded so
 #that it samples what a generator in Julia samples. This one keeps its state in one element of an array on the device, so
 #that a kernel and the same loop in Julia sample the same numbers from the same seeds. It is xorshift64*, and Julia's

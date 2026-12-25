@@ -1,4 +1,4 @@
-## Models for the tests ##
+### MODELS FOR THE TESTS ###
 #Lists its attributes, which is all that preparing a session needs from a model
 struct SessionCounter <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(::SessionCounter)

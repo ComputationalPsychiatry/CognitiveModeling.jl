@@ -1,4 +1,4 @@
-## Instantiated models ##
+### INSTANTIATED MODELS ###
 
 """
     InstantiatedModel(model, parameters; save_trajectories=SaveTrajectories(),

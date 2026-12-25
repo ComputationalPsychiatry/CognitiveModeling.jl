@@ -1,4 +1,4 @@
-## Functions that a downstream model can extend ##
+### FUNCTIONS THAT A DOWNSTREAM MODEL CAN EXTEND ###
 
 """
     prepare_downstream_model(downstream_model, sessions_info)

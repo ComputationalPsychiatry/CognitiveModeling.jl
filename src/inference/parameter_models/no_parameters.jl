@@ -1,4 +1,4 @@
-## No parameters ##
+### NO PARAMETERS ###
 
 """
     NoParameters()

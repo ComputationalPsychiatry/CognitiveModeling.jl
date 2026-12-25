@@ -1,4 +1,4 @@
-## Reading what a session is set up with ##
+### READING WHAT A SESSION IS SET UP WITH ###
 
 """
     has_environment(session_info)

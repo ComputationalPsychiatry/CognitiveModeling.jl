@@ -1,4 +1,4 @@
-## Functions that users call to read the sessions ##
+### FUNCTIONS THAT USERS CALL TO READ THE SESSIONS ###
 
 """
     n_sessions(sessions_info)

@@ -1,4 +1,4 @@
-## The values that a distribution family is conditioned on, and the numbers that its sampled values are named after ##
+### THE VALUES THAT A DISTRIBUTION FAMILY IS CONDITIONED ON, AND THE NUMBERS THAT ITS SAMPLED VALUES ARE NAMED AFTER ###
 
 """
     with_data_values(sessions_info, regression, parameter_name)

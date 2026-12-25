@@ -1,4 +1,4 @@
-## The sizes of the timesteps that are saved ##
+### THE SIZES OF THE TIMESTEPS THAT ARE SAVED ###
 
 """
     each_timestep_size(timestep_sizes, n_steps)

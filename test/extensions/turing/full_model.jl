@@ -1345,7 +1345,7 @@ end
     end
 end
 
-## Parameter domains in fits ##
+### PARAMETER DOMAINS IN FITS ###
 
 #The environment with rewards around a mean, with a domain for the mean
 struct BoundedRewardsAroundMean <: AbstractEnvironmentModel end

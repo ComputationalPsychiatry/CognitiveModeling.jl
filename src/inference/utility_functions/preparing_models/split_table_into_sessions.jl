@@ -1,4 +1,4 @@
-## Splitting a table into sessions ##
+### SPLITTING A TABLE INTO SESSIONS ###
 
 """
     data_names(cognitive_model, kind)

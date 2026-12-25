@@ -1,4 +1,4 @@
-## Checking the domains against a model's names ##
+### CHECKING THE DOMAINS AGAINST A MODEL'S NAMES ###
 """
     check_data_domains_fit_model(model, domains, attribute)
 
@@ -48,7 +48,7 @@ function domains_function_name(attribute::Symbol)
     return "state_domains"
 end
 
-## Checking the domains of a model and of its submodels ##
+### CHECKING THE DOMAINS OF A MODEL AND OF ITS SUBMODELS ###
 
 #The names of the domains are compared with those in the model's attributes when the code is compiled, since both are in the types, so the check costs nothing when a model runs
 """

@@ -1,4 +1,4 @@
-## Models whose initialize_state leaves states out ##
+### MODELS WHOSE initialize_state LEAVES STATES OUT ###
 #A learner whose prediction error has no value before the first timestep, which its initialize_state leaves out
 struct LeavesOutPredictionError <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(model::LeavesOutPredictionError)

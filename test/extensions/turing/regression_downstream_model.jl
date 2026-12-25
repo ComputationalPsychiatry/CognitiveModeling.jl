@@ -1,4 +1,4 @@
-## The downstream model that regresses a measurement of each timestep on what the sessions did ##
+### THE DOWNSTREAM MODEL THAT REGRESSES A MEASUREMENT OF EACH TIMESTEP ON WHAT THE SESSIONS DID ###
 
 #The three sessions of FULL_TABLE with every choice recorded, a rating on every timestep but the third, the age of each session, and its participant: S1 and S3 are of P1
 const RATING_TABLE = merge(

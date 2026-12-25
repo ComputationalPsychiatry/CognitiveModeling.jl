@@ -1,4 +1,4 @@
-## Simulating a timestep of both models ##
+### SIMULATING A TIMESTEP OF BOTH MODELS ###
 #Always inlined, because a call here makes the loop several times slower
 """
     simulate_timestep_both_models(::EnvironmentStarts, cognitive_model, environment,

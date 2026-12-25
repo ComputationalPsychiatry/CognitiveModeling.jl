@@ -1,7 +1,7 @@
 using JET: JET
 using Random: AbstractRNG, Xoshiro
 
-## Models and environments for the tests ##
+### MODELS AND ENVIRONMENTS FOR THE TESTS ###
 #The tests use the example models that the test suites share. The models below are for what no example model should
 #have, such as errors in how a model is defined, or for a feature that no example model has
 

@@ -1,4 +1,4 @@
-## The state where a session starts ##
+### THE STATE WHERE A SESSION STARTS ###
 
 #A selection per session which a fit sums out starts from the logarithm of the probability of each model before the data, and selects no model. The state of each model comes from the Turing.jl version of its initialize_state, so that a model which samples its start has its variables, named under the model's name, as in initial_state.learner.initial_offset
 Turing.@model function CognitiveModeling.turing_initialize_state(

@@ -1,4 +1,4 @@
-## The measurement of a regression of a downstream model ##
+### THE MEASUREMENT OF A REGRESSION OF A DOWNSTREAM MODEL ###
 
 """
     read_measurement(every_unit, regression, name, impute_missing_data)

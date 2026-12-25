@@ -1,4 +1,4 @@
-## The posterior probability of each model once the outputs of a timestep are known ##
+### THE POSTERIOR PROBABILITY OF EACH MODEL ONCE THE OUTPUTS OF A TIMESTEP ARE KNOWN ###
 
 """
     state_after_outputs(model, state, output_distributions, outputs)

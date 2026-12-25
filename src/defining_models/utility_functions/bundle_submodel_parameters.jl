@@ -1,4 +1,4 @@
-## The parameters of a model with submodels ##
+### THE PARAMETERS OF A MODEL WITH SUBMODELS ###
 
 #The names of the fields are in the type of the Val, and ntuple with a Val unrolls, so that each field is read with a
 #constant name and the NamedTuple is inferred
@@ -94,7 +94,7 @@ function layout_with(
     return ModelLayout{typeof(attributes),prefixes}(layouts)
 end
 
-## Reading a layout's type, while code is generated ##
+### READING A LAYOUT'S TYPE, WHILE CODE IS GENERATED ###
 #The generated functions read these from the type of a layout, see the comment above ModelLayout
 """
     parameter_paths(::Type{<:ModelLayout})
@@ -150,7 +150,7 @@ function bundling_expression(
     return Expr(:tuple, Expr(:parameters, entries...))
 end
 
-## Flat parameters to bundled parameters, and back ##
+### FLAT PARAMETERS TO BUNDLED PARAMETERS, AND BACK ###
 
 """
     bundle_parameters(model::AbstractSubmodel, parameters::NamedTuple)

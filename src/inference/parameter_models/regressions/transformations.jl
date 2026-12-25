@@ -1,4 +1,4 @@
-## From the outcome of a regression to the parameter: distribution families and submodels ##
+### FROM THE OUTCOME OF A REGRESSION TO THE PARAMETER: DISTRIBUTION FAMILIES AND SUBMODELS ###
 
 """
     RegressionOutcome()

@@ -1,4 +1,4 @@
-## The error of a function that reads the sampled variables of a fit, without a method for its arguments ##
+### THE ERROR OF A FUNCTION THAT READS THE SAMPLED VARIABLES OF A FIT, WITHOUT A METHOD FOR ITS ARGUMENTS ###
 
 """
     throw_no_sampled_method(function_name, arguments)
@@ -39,7 +39,7 @@ function no_sampled_method_error(
     )
 end
 
-## The variables of the parts of a full model, read from a chain of FlexiChains.jl ##
+### THE VARIABLES OF THE PARTS OF A FULL MODEL, READ FROM A CHAIN OF FlexiChains.jl ###
 
 """
     variables_of_parameters_model(chain, parameters_model, additional_outputs=nothing)

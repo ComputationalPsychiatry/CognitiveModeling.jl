@@ -1,4 +1,4 @@
-## Submodels for the tests ##
+### SUBMODELS FOR THE TESTS ###
 #A perception with two parameters and a state, and a response with one parameter, which are only ever submodels
 struct PerceptionForTest <: AbstractSubmodel end
 function CognitiveModeling.attribute_names(perception::PerceptionForTest)

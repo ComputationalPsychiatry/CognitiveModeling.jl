@@ -1,4 +1,4 @@
-## Selecting what is saved ##
+### SELECTING WHAT IS SAVED ###
 """
     SaveEverything()
 
@@ -206,7 +206,7 @@ function Base.propertynames(::SaveTrajectories)
     return (:states, :inputs, :outputs, :output_distributions, :save_initial_timestep)
 end
 
-## What was saved of an instantiated model ##
+### WHAT WAS SAVED OF AN INSTANTIATED MODEL ###
 
 """
     TrajectoryHistory(states, inputs, outputs, output_distributions, timestep_sizes,
@@ -256,7 +256,7 @@ struct TrajectoryHistory{Tinitial_timestep<:Union{Nothing,NamedTuple}}
     initial_timestep::Tinitial_timestep
 end
 
-## What was saved of a session ##
+### WHAT WAS SAVED OF A SESSION ###
 
 """
     SessionTrajectories(states, observations, actions, action_distributions, environment,

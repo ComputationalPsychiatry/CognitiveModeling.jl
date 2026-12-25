@@ -1,4 +1,4 @@
-## The initial state of a model, with the states that initialize_state leaves out ##
+### THE INITIAL STATE OF A MODEL, WITH THE STATES THAT initialize_state LEAVES OUT ###
 
 """
     initial_state(model::AbstractSubmodel, context::InitializationContext)

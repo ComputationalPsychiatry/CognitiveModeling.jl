@@ -1,4 +1,4 @@
-## Checking the names a SaveTrajectories selects ##
+### CHECKING THE NAMES A SaveTrajectories SELECTS ###
 
 """
     check_save_trajectories_selection_names(save_trajectories, model)

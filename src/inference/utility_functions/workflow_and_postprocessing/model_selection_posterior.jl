@@ -1,4 +1,4 @@
-## The selected models of fitted sessions, read from the returned values of a fit ##
+### THE SELECTED MODELS OF FITTED SESSIONS, READ FROM THE RETURNED VALUES OF A FIT ###
 
 """
     models_with_selection_of(session_info)

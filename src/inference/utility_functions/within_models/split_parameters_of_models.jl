@@ -1,4 +1,4 @@
-## The parameters of the cognitive model and of the environment, from one parameter model ##
+### THE PARAMETERS OF THE COGNITIVE MODEL AND OF THE ENVIRONMENT, FROM ONE PARAMETER MODEL ###
 
 """
     ENVIRONMENT_PARAMETER_PREFIX

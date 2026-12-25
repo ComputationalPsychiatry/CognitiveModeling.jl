@@ -1,4 +1,4 @@
-## The trajectories and the parameters of fitted sessions, read from a fit ##
+### THE TRAJECTORIES AND THE PARAMETERS OF FITTED SESSIONS, READ FROM A FIT ###
 
 """
     sampled_session_trajectories(returned_values, sessions_info::MultipleSessionsInfo;
@@ -125,7 +125,7 @@ parameters[@varname(P1.learning_rate)]
 """
 function sampled_session_parameters end
 
-## The variables of the parameter model and of the downstream model, read from a fit ##
+### THE VARIABLES OF THE PARAMETER MODEL AND OF THE DOWNSTREAM MODEL, READ FROM A FIT ###
 
 """
     sampled_parameters_model(model, chain; with_additional_output=true)

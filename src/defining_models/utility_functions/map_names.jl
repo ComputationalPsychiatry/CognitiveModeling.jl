@@ -1,4 +1,4 @@
-## Passing values on under other names ##
+### PASSING VALUES ON UNDER OTHER NAMES ###
 """
     map_names(x, name_map)
 

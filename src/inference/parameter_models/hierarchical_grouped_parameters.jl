@@ -1,4 +1,4 @@
-## Each parameter sampled from the distribution of a group of sessions ##
+### EACH PARAMETER SAMPLED FROM THE DISTRIBUTION OF A GROUP OF SESSIONS ###
 
 """
     ConstructorOf{T}()

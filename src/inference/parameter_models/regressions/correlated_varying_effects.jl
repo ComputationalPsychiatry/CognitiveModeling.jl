@@ -1,4 +1,4 @@
-## The varying effects that are correlated across the regressions ##
+### THE VARYING EFFECTS THAT ARE CORRELATED ACROSS THE REGRESSIONS ###
 
 """
     varying_effects_names(regressions)

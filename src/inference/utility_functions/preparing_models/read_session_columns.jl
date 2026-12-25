@@ -1,4 +1,4 @@
-## Reading the columns that a parameter model or a downstream model uses ##
+### READING THE COLUMNS THAT A PARAMETER MODEL OR A DOWNSTREAM MODEL USES ###
 
 """
     read_one_value_of_each_session(sessions_info, column, reader; missing_allowed=false,
@@ -152,7 +152,7 @@ function group_sessions(
     )
 end
 
-## The priors of groups, and columns in messages ##
+### THE PRIORS OF GROUPS, AND COLUMNS IN MESSAGES ###
 
 """
     priors_of_groups(prior, groups)

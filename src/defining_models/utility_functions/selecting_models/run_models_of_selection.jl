@@ -1,4 +1,4 @@
-## Running the models of a selection ##
+### RUNNING THE MODELS OF A SELECTION ###
 
 """
     map_of_model(maps, ::Val{name})

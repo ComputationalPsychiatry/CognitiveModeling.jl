@@ -1,4 +1,4 @@
-## The trajectories that its regressions read ##
+### THE TRAJECTORIES THAT ITS REGRESSIONS READ ###
 
 #The sessions save what the predictors of the regressions read of them, so that the model has it when it runs
 function trajectories_to_save(
@@ -21,7 +21,7 @@ function trajectories_to_save(
     )
 end
 
-## Preparing it for the sessions ##
+### PREPARING IT FOR THE SESSIONS ###
 
 #Its variables are the coefficients of its regressions, which aren't those of a session, and the measurements that it samples, which are named after the number of their session, so it takes the sessions of another table than it was made with
 supports_other_tables(::RegressionDownstreamModel) = true

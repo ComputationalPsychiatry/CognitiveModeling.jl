@@ -1,4 +1,4 @@
-## Types for how a session is set up, which are the same whatever it is fitted with ##
+### TYPES FOR HOW A SESSION IS SET UP, WHICH ARE THE SAME WHATEVER IT IS FITTED WITH ###
 
 """
     NoEnvironment()

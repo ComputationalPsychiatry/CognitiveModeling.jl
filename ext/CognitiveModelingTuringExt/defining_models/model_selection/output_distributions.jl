@@ -1,4 +1,4 @@
-## What the models give together for an output ##
+### WHAT THE MODELS GIVE TOGETHER FOR AN OUTPUT ###
 
 """
     MixtureOfOutputs(log_weights, distributions_of_models)

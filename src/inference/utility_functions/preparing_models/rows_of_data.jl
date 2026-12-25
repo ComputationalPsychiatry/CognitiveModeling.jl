@@ -1,4 +1,4 @@
-## The types of the rows of the data of a session ##
+### THE TYPES OF THE ROWS OF THE DATA OF A SESSION ###
 
 #The rows themselves aren't kept, which would double the data in memory, and Reactant.jl can't compile a function which holds a vector whose element type is a union of NamedTuple or Tuple types, since it reads the parameters of the union as those of one type
 """

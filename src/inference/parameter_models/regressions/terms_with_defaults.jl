@@ -1,4 +1,4 @@
-## The terms of a regression with their default priors and settings ##
+### THE TERMS OF A REGRESSION WITH THEIR DEFAULT PRIORS AND SETTINGS ###
 
 """
     with_default_priors_and_settings(regression, model_default_priors,

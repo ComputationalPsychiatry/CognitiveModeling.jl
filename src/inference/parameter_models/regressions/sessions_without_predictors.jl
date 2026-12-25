@@ -1,4 +1,4 @@
-## The sessions without a predictor ##
+### THE SESSIONS WITHOUT A PREDICTOR ###
 
 #A regression needs the value of every column that it reads in every session. A session without one is an error, or is left out of the full model when the parameter model says so, as a regression of data leaves out the rows with a missing predictor
 """

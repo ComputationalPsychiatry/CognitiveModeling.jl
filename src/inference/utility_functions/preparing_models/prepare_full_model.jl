@@ -1,4 +1,4 @@
-## Preparing the parts of a full model ##
+### PREPARING THE PARTS OF A FULL MODEL ###
 
 """
     prepare_full_model(sessions_info::MultipleSessionsInfo, parameters_model;
@@ -97,7 +97,7 @@ function prepare_full_model(
     )
 end
 
-## The sessions that the parameter model leaves out ##
+### THE SESSIONS THAT THE PARAMETER MODEL LEAVES OUT ###
 
 #A parameter model can need something of every session that some sessions lack, such as a predictor of a regression. Those sessions are left out before the sessions and the two models are prepared, so that everything that follows is made for the sessions that are fitted
 """
@@ -133,7 +133,7 @@ function without_sessions_left_out(parameters_model, sessions_info::MultipleSess
     return without_sessions(sessions_info, left_out)
 end
 
-## A prepared full model with other sessions ##
+### A PREPARED FULL MODEL WITH OTHER SESSIONS ###
 
 #The functions that read or simulate a fit again, and those that give the sessions values, change the sessions and nothing that was read from the table, so the two models stay as they were prepared
 """
@@ -180,7 +180,7 @@ function without_downstream_model(prepared_full_model::PreparedFullModel)
     )
 end
 
-## Preparing a full model again for the sessions of another table ##
+### PREPARING A FULL MODEL AGAIN FOR THE SESSIONS OF ANOTHER TABLE ###
 
 """
     check_models_take_other_sessions(prepared_full_model, sessions_info)
@@ -252,7 +252,7 @@ function prepare_full_model_again(
     )
 end
 
-## The trajectories that the downstream model reads ##
+### THE TRAJECTORIES THAT THE DOWNSTREAM MODEL READS ###
 
 #A downstream model reads what the sessions save, so it says what it reads, and the sessions save that, where they would otherwise have to be made to save it by hand. Saving adds a cost to every evaluation, so the user is told
 """

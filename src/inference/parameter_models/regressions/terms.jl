@@ -1,4 +1,4 @@
-## The terms of a regression ##
+### THE TERMS OF A REGRESSION ###
 
 """
     AbstractRegressionTerm

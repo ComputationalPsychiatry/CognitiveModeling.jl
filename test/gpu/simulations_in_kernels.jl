@@ -1,4 +1,4 @@
-## Simulations of every pair of models inside a kernel ##
+### SIMULATIONS OF EVERY PAIR OF MODELS INSIDE A KERNEL ###
 
 #The sum of the real numbers in what a model sampled, which adds nothing for anything else, such as a marker
 sum_of_sampled(value::Real) = Float64(value)

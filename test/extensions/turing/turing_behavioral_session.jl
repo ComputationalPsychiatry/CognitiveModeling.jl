@@ -1,4 +1,4 @@
-## Models and environments for the sessions ##
+### MODELS AND ENVIRONMENTS FOR THE SESSIONS ###
 #Two continuous actions, so that missing ones can be imputed
 struct TwoContinuousActions <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(

@@ -1,4 +1,4 @@
-## Sampling outputs ##
+### SAMPLING OUTPUTS ###
 """
     sample_output(rng, output_distribution)
     sample_output(rng, model_output::ModelOutput)

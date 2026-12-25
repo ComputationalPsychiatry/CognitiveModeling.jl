@@ -1,6 +1,6 @@
 using Random: AbstractRNG, randexp
 
-## Models for the tests ##
+### MODELS FOR THE TESTS ###
 #A stand-in for the distributions of SequentialSamplingModels.jl, whose values are NamedTuples of a choice and a response time: the choice is 1 with a probability and 2 otherwise, and the time is exponential with a rate, independent of the choice
 struct ChoiceAndTime{T} <: Turing.Distributions.Distribution{
     Turing.Distributions.Multivariate,Turing.Distributions.ValueSupport

@@ -1,4 +1,4 @@
-## A timestep of a selection ##
+### A TIMESTEP OF A SELECTION ###
 #A selection that another selection has ruled out runs its own Turing.jl timestep, as invalid_timestep runs its timestep in a simulation, since the default would call the timestep of a simulation for a selection whose models don't sample within their timesteps
 Turing.@model function CognitiveModeling.turing_invalid_timestep(
     model::ModelSelection, context::ModelContext

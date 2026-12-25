@@ -1,4 +1,4 @@
-## The timestep of each model of a selection ##
+### THE TIMESTEP OF EACH MODEL OF A SELECTION ###
 
 """
     turing_timestep_of_each_model(::Val{names}, models, model, context, ruled_out)

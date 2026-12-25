@@ -1,4 +1,4 @@
-## Types for the columns of the data which can hold a marker ##
+### TYPES FOR THE COLUMNS OF THE DATA WHICH CAN HOLD A MARKER ###
 
 """
     MarkerInData

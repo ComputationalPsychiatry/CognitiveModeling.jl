@@ -1,4 +1,4 @@
-## Supertypes of models ##
+### SUPERTYPES OF MODELS ###
 
 """
     AbstractSubmodel
@@ -151,7 +151,7 @@ Outputs: reward
 """
 abstract type AbstractEnvironmentModel <: AbstractTimestepModel end
 
-## Markers for a value that isn't there ##
+### MARKERS FOR A VALUE THAT ISN'T THERE ###
 
 """
     AbstractNoValue
@@ -201,7 +201,7 @@ Its observation and action are this marker unless others are given, and so is it
 """
 struct NoInitialValue <: AbstractNoValue end
 
-## Type for an action or an observation that isn't random ##
+### TYPE FOR AN ACTION OR AN OBSERVATION THAT ISN'T RANDOM ###
 
 """
     Deterministic(value)
@@ -236,7 +236,7 @@ function Base.rand(::AbstractRNG, deterministic::Deterministic)
     return deterministic.value
 end
 
-## Types for who moves first on a timestep ##
+### TYPES FOR WHO MOVES FIRST ON A TIMESTEP ###
 
 """
     AgentStarts()
@@ -279,7 +279,7 @@ the other two, which a simulation or a fitted session passes on from its own `wh
 """
 struct UnknownWhoStarts end
 
-## What a model receives and returns ##
+### WHAT A MODEL RECEIVES AND RETURNS ###
 
 """
     ModelContext(; input, previous_state, previous_output, parameters, timestep_size=1,
@@ -596,7 +596,7 @@ struct ModelOutput{Toutput,Tstate,Tparameters_valid,Tno_output}
     end
 end
 
-## The names of a model's attributes ##
+### THE NAMES OF A MODEL'S ATTRIBUTES ###
 
 """
     ModelAttributes(; parameters, states, inputs, outputs)
@@ -743,7 +743,7 @@ end
 
 Base.propertynames(::ModelAttributes) = (:parameters, :states, :inputs, :outputs)
 
-## Kinds of attributes ##
+### KINDS OF ATTRIBUTES ###
 
 """
     AbstractAttributeKind
@@ -797,7 +797,7 @@ The kind of attribute that the states of a model are, see [`AbstractAttributeKin
 """
 struct StateKind <: AbstractAttributeKind end
 
-## Passing names between models ##
+### PASSING NAMES BETWEEN MODELS ###
 
 """
     NameMap(names...)
@@ -859,7 +859,7 @@ given_name(names::Pair{Symbol,Symbol}) = first(names)
 received_name(name::Symbol) = name
 received_name(names::Pair{Symbol,Symbol}) = last(names)
 
-## The values a parameter, a state, an input or an output can take ##
+### THE VALUES A PARAMETER, A STATE, AN INPUT OR AN OUTPUT CAN TAKE ###
 
 """
     Domain(; type=Real, lower=-Inf, upper=Inf, possible_values=nothing, constraint=nothing)
@@ -1153,7 +1153,7 @@ function name_of_constraint(constraint::Function)
 end
 name_of_constraint(constraint) = repr(constraint)
 
-## Errors ##
+### ERRORS ###
 
 """
     ParameterDomainError(message)

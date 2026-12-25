@@ -1,4 +1,4 @@
-## The regressions of the parameters, by name and by place ##
+### THE REGRESSIONS OF THE PARAMETERS, BY NAME AND BY PLACE ###
 
 """
     regression_of_parameter(name, regression)

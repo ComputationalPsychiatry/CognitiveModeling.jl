@@ -5,7 +5,7 @@
 #compared with
 include("joint_mixture_of_outputs.jl")
 
-## The data of a session, and the likelihoods of its choices under each model by hand ##
+### THE DATA OF A SESSION, AND THE LIKELIHOODS OF ITS CHOICES UNDER EACH MODEL BY HAND ###
 const REWARDS_OF_COMBINED_MODELS = [1.0, 0.0, 1.0, 1.0, 0.0, 1.0]
 const CHOICES_OF_COMBINED_MODELS = [true, false, true, true, true, false]
 
@@ -75,7 +75,7 @@ function turing_session_of_combined_model(model, parameters; keywords...)
     )
 end
 
-## Models with outputs of other kinds ##
+### MODELS WITH OUTPUTS OF OTHER KINDS ###
 #Gives a choice and a rating on every timestep, which belong together: both from the value of the model
 struct ChoiceAndRatingFromValue <: AbstractCognitiveModel
     value::Float64

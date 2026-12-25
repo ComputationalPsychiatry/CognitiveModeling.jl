@@ -1,4 +1,4 @@
-## Models for the tests ##
+### MODELS FOR THE TESTS ###
 #A cognitive model which chooses one of three options with probabilities that are a parameter, a vector, mixed with a lapse rate, a number, which makes every option equally likely and is zero unless it is given
 struct ChoosesWithProbabilities <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(

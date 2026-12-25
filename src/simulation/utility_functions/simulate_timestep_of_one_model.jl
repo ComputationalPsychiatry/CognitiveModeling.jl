@@ -1,4 +1,4 @@
-## A timestep of one model, for simulate_timestep and simulate_timestep! ##
+### A TIMESTEP OF ONE MODEL, FOR simulate_timestep AND simulate_timestep! ###
 #Its own function, so that it is compiled for the types in an instantiated model's untyped fields, which makes simulate_timestep! several times faster
 """
     simulate_timestep_one_model(model, input, previous_state, previous_output, parameters,

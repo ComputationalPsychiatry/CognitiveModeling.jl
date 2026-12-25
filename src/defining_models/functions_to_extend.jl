@@ -1,4 +1,4 @@
-## Functions that a model must implement ##
+### FUNCTIONS THAT A MODEL MUST IMPLEMENT ###
 
 """
     timestep_model(model::AbstractTimestepModel, context::ModelContext)::ModelOutput
@@ -157,7 +157,7 @@ function attribute_names(model::AbstractSubmodel)
     )
 end
 
-## Functions that a model can implement ##
+### FUNCTIONS THAT A MODEL CAN IMPLEMENT ###
 
 """
     prepare_state_for_saving(model::AbstractSubmodel, state)
@@ -532,7 +532,7 @@ function is_stochastic_at_initialization(model::AbstractSubmodel)
     return false
 end
 
-## Functions that a model with submodels implements ##
+### FUNCTIONS THAT A MODEL WITH SUBMODELS IMPLEMENTS ###
 
 """
     submodel_fields(model::AbstractSubmodel)::Tuple{Vararg{Symbol}}

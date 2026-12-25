@@ -1,11 +1,11 @@
-## Cognitive models ##
+### COGNITIVE MODELS ###
 #Every model is a learner of a task with rewards, which differs from the baseline in the feature it is named after. Each
 #is followed by the log likelihood of its outputs by hand, written without the model, from a vector of timesteps, each a
 #NamedTuple of the input that the model received, the output it gave, and the size of the timestep. An output that is a
 #marker, such as an action that wasn't recorded, adds nothing. A model that samples within a timestep or when it starts
 #takes what it sampled as latents, whose log density is added separately by log_density_of_latents_by_hand
 
-## Helpers ##
+### HELPERS ###
 #The expected reward after a reward, which stays as it was on a timestep without a reward, whose input is a marker
 function learn(expected_reward, learning_rate, reward)
     return expected_reward + learning_rate * (reward - expected_reward)
@@ -39,7 +39,7 @@ log_density_of_latents_by_hand(model, parameters, latents) = 0.0
 #latents_from_states, so that it gives the distributions it gave in the simulation. Most models sample nothing of their own
 timestep_model_with_latents(model, context, latents, t) = timestep_model(model, context)
 
-## The baseline ##
+### THE BASELINE ###
 #Learns the expected reward of choosing true, and chooses true with a probability that grows with it
 struct Baseline{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
@@ -84,7 +84,7 @@ function log_likelihood_by_hand(model::Baseline, parameters, timesteps, latents=
     return log_likelihood
 end
 
-## Without one kind of attribute ##
+### WITHOUT ONE KIND OF ATTRIBUTE ###
 #Learns with a fixed learning rate of a half, and chooses true with the expected reward as the probability
 struct WithoutParameters{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
@@ -211,7 +211,7 @@ function CognitiveModeling.attribute_names(model::WithoutOutputs)
 end
 log_likelihood_by_hand(model::WithoutOutputs, parameters, timesteps, latents=(;)) = 0.0
 
-## More and other kinds of values ##
+### MORE AND OTHER KINDS OF VALUES ###
 #Three of each attribute: it learns from the reward, and remembers the last reward as a number, zero before the first,
 #and how many timesteps it has seen.
 #It chooses with the expected reward and a cue, rates its confidence around the expected reward and a bonus, and reports
@@ -513,7 +513,7 @@ function log_likelihood_by_hand(model::SymbolOutput, parameters, timesteps, late
     return log_likelihood
 end
 
-## Kinds of parameters ##
+### KINDS OF PARAMETERS ###
 #The baseline with a strategy, a Symbol, which is :learning for the baseline, and :guessing for a choice of true with a
 #probability of a half on every timestep
 struct WithSymbolParameter{Tdistributions} <: AbstractCognitiveModel
@@ -666,7 +666,7 @@ function log_likelihood_by_hand(model::WithDomains, parameters, timesteps, laten
     return log_likelihood_by_hand(Baseline(ByHand()), parameters, timesteps)
 end
 
-## How it runs ##
+### HOW IT RUNS ###
 #The baseline, which signals for a simulation to stop once its expected reward is above a threshold
 struct WithStoppingCriterion{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
@@ -1135,7 +1135,7 @@ function log_likelihood_by_hand(
     return log_likelihood_by_hand(Baseline(ByHand()), parameters, timesteps)
 end
 
-## Kinds of states ##
+### KINDS OF STATES ###
 #The baseline, which keeps its expected reward in a vector that it changes in place, and copies the vector when it is
 #saved. The vector has the number type of the parameters, so that it can hold numbers of automatic differentiation
 struct StateChangedInPlace{Tdistributions} <: AbstractCognitiveModel
@@ -1263,7 +1263,7 @@ function log_likelihood_by_hand(
     return log_likelihood_by_hand(Baseline(ByHand()), parameters, timesteps)
 end
 
-## Submodels ##
+### SUBMODELS ###
 #The baseline as a perception and a response, which are its submodels. The model is given the parameters of both flat,
 #and reads those of each under the name of its field, and it keeps the state of the perception under that name too
 
@@ -1436,7 +1436,7 @@ function WithSubmodelChangedInPlace(distributions)
     return WithSubmodels(distributions; perception=LearnsRewardsInPlace())
 end
 
-## Methods from a supertype ##
+### METHODS FROM A SUPERTYPE ###
 #A family of models, which defines the methods of its members once for all of them: each runs as the baseline
 abstract type BaselineFamily <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(
@@ -1461,7 +1461,7 @@ function log_likelihood_by_hand(
     return log_likelihood_by_hand(Baseline(ByHand()), parameters, timesteps)
 end
 
-## Every feature ##
+### EVERY FEATURE ###
 #Two models with every feature at once, which share their methods as a family. Each learns an expected reward, with its
 #learning rate times whether it learns at all and adjusted to the size of the timestep, from a value that starts at a
 #parameter, and expected rewards of three options in a vector that it changes in place, from the rewards of all three,
@@ -1698,7 +1698,7 @@ function log_density_of_latents_by_hand(model::EveryFeature, parameters, latents
     )
 end
 
-## Selections of models ##
+### SELECTIONS OF MODELS ###
 #The parameters of one model of a selection, from the flat parameters of the selection, where their names start with the
 #name of the model and two underscores
 function parameters_of_combined_model(parameters::NamedTuple, model_name)

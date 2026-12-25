@@ -1,4 +1,4 @@
-## The trajectories of fitted sessions simulated again ##
+### THE TRAJECTORIES OF FITTED SESSIONS SIMULATED AGAIN ###
 
 """
     predict_session_trajectories([rng,] model, chain;
@@ -28,7 +28,7 @@ the documentation of the inference backend.
 """
 function predict_session_trajectories end
 
-## The parameters of sessions that a chain has no values for ##
+### THE PARAMETERS OF SESSIONS THAT A CHAIN HAS NO VALUES FOR ###
 
 """
     predict_session_parameters([rng,] model, chain)
@@ -50,7 +50,7 @@ be loaded.
 """
 function predict_session_parameters end
 
-## What a downstream model returns, with what a chain has no values for ##
+### WHAT A DOWNSTREAM MODEL RETURNS, WITH WHAT A CHAIN HAS NO VALUES FOR ###
 
 """
     predict_downstream_values([rng,] model, chain)

@@ -1,4 +1,4 @@
-## Each cognitive model with the environment it runs with ##
+### EACH COGNITIVE MODEL WITH THE ENVIRONMENT IT RUNS WITH ###
 #The pairs that the models' own tests simulate, and that the test cases are made from, with every kind of
 #distributions, and helpers to simulate them and to read what each model received
 

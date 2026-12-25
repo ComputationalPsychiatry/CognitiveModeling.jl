@@ -1,4 +1,4 @@
-## Displaying sessions ##
+### DISPLAYING SESSIONS ###
 
 """
     print_model_name(io, model)
@@ -56,7 +56,7 @@ function Base.show(io::IO, ::MIME"text/plain", sessions_info::MultipleSessionsIn
     return nothing
 end
 
-## Naming sessions and levels in messages ##
+### NAMING SESSIONS AND LEVELS IN MESSAGES ###
 
 """
     describe_first_few(names)

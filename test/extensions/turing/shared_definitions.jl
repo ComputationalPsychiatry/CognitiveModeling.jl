@@ -166,7 +166,7 @@ end
 
 ### FROM full_model.jl ###
 
-## Models for the tests ##
+### MODELS FOR THE TESTS ###
 #A parameter model of its own: one learning rate for every session, and an inverse temperature for each
 struct SharedLearningRate <: AbstractParametersModel end
 Turing.@model function CognitiveModeling.turing_parameters_model(

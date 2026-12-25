@@ -1,4 +1,4 @@
-## Simulating a cognitive model with an environment ##
+### SIMULATING A COGNITIVE MODEL WITH AN ENVIRONMENT ###
 """
     simulate_session(cognitive_model, environment; <keyword arguments>)
 
@@ -538,7 +538,7 @@ function simulate_session!(
     )
 end
 
-## Simulating a model on a single input ##
+### SIMULATING A MODEL ON A SINGLE INPUT ###
 #Its code is put into the code that calls it, so that a call with warn_on_invalid_parameters = false holds no warning at all: the compiler then drops the branch that warns, which a GPU kernel can't compile, where it otherwise depends on the model whether it does
 """
     simulate_timestep(model, input; <keyword arguments>)

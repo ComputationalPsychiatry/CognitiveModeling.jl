@@ -1,4 +1,4 @@
-## The models that are ruled out ##
+### THE MODELS THAT ARE RULED OUT ###
 
 """
     no_model_invalid(model)

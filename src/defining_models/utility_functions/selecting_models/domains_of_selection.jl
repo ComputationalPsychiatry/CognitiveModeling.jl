@@ -1,4 +1,4 @@
-## The domains of the inputs and the outputs of the models ##
+### THE DOMAINS OF THE INPUTS AND THE OUTPUTS OF THE MODELS ###
 
 """
     input_name_in_selection(name, input_map)

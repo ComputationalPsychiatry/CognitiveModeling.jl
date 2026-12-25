@@ -1,4 +1,4 @@
-## The outputs that a model leaves out on a timestep ##
+### THE OUTPUTS THAT A MODEL LEAVES OUT ON A TIMESTEP ###
 
 """
     check_no_output(no_output, output_distribution)

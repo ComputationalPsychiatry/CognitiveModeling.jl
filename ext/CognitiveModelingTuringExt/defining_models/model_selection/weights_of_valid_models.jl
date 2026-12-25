@@ -1,4 +1,4 @@
-## The weights of the models whose parameters are valid ##
+### THE WEIGHTS OF THE MODELS WHOSE PARAMETERS ARE VALID ###
 """
     LogProbabilityOfValidModels(log_probability)
 

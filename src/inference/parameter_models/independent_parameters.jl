@@ -1,4 +1,4 @@
-## Each parameter sampled for each session ##
+### EACH PARAMETER SAMPLED FOR EACH SESSION ###
 
 """
     IndependentParameters(priors)

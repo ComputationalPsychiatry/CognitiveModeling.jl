@@ -1,4 +1,4 @@
-## Checking the default values of the parameters against a model's names ##
+### CHECKING THE DEFAULT VALUES OF THE PARAMETERS AGAINST A MODEL'S NAMES ###
 
 #The names of the default values are compared with those in the model's attributes when the code is compiled, since both are in the types, so the check costs nothing when a model runs
 """

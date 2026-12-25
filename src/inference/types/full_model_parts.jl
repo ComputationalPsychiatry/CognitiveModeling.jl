@@ -1,4 +1,4 @@
-## Types for what gives the parameters of the sessions in a full model ##
+### TYPES FOR WHAT GIVES THE PARAMETERS OF THE SESSIONS IN A FULL MODEL ###
 
 """
     AbstractParametersModel
@@ -107,7 +107,7 @@ struct ParametersModelOutput{
     end
 end
 
-## Types for what runs after the sessions in a full model ##
+### TYPES FOR WHAT RUNS AFTER THE SESSIONS IN A FULL MODEL ###
 
 """
     AbstractDownstreamModel
@@ -135,7 +135,7 @@ the sessions. This is the default.
 """
 struct NoDownstreamModel <: AbstractDownstreamModel end
 
-## The parts of a full model, prepared for an inference backend ##
+### THE PARTS OF A FULL MODEL, PREPARED FOR AN INFERENCE BACKEND ###
 
 #The table is read when the parts are prepared, and isn't among what the model then holds: nothing that the model runs can read a value of the table that no longer fits its sessions, and an inference backend doesn't carry columns that nothing reads through every evaluation and every gradient
 """
@@ -200,7 +200,7 @@ struct PreparedFullModel{
     end
 end
 
-## Types for how the models of several sessions run ##
+### TYPES FOR HOW THE MODELS OF SEVERAL SESSIONS RUN ###
 
 """
     SerialSessions()

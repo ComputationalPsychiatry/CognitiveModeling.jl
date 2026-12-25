@@ -1,4 +1,4 @@
-## The same given values for every session ##
+### THE SAME GIVEN VALUES FOR EVERY SESSION ###
 
 """
     FixedParameters(parameters)

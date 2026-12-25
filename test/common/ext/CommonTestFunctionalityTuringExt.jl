@@ -7,7 +7,7 @@ using CognitiveModeling
 using CommonTestFunctionality
 using Turing
 
-## The models which sample something of their own ##
+### THE MODELS WHICH SAMPLE SOMETHING OF THEIR OWN ###
 #The noise of each timestep, named timesteps[t].noise in a session
 Turing.@model function CognitiveModeling.turing_timestep_model(
     model::Union{SamplingWithinTimestep,EveryFeature}, context::ModelContext

@@ -1,4 +1,4 @@
-## Checking the models of a selection ##
+### CHECKING THE MODELS OF A SELECTION ###
 
 """
     check_models_of_selection(models, input_maps, output_maps)

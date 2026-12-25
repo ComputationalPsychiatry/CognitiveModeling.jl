@@ -1,4 +1,4 @@
-## Displaying name maps and instantiated models ##
+### DISPLAYING NAME MAPS AND INSTANTIATED MODELS ###
 
 #Shows the map as it is written
 function Base.show(io::IO, ::NameMap{Tgiven,Treceived}) where {Tgiven,Treceived}

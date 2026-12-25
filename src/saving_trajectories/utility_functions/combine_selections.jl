@@ -1,4 +1,4 @@
-## Combining what two SaveTrajectories select ##
+### COMBINING WHAT TWO SaveTrajectories SELECT ###
 
 """
     combine_save_trajectories(first_selection, second_selection)

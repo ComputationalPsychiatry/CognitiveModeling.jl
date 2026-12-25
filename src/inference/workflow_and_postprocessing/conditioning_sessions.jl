@@ -1,4 +1,4 @@
-## Sessions whose data is simulated instead of fitted to, and the other way round ##
+### SESSIONS WHOSE DATA IS SIMULATED INSTEAD OF FITTED TO, AND THE OTHER WAY ROUND ###
 
 """
     decondition_sessions(session_info)

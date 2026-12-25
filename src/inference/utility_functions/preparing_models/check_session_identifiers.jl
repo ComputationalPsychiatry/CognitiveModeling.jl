@@ -1,4 +1,4 @@
-## Checking the data identifiers of the sessions ##
+### CHECKING THE DATA IDENTIFIERS OF THE SESSIONS ###
 
 """
     check_unique_session_symbol_names(session_ids)

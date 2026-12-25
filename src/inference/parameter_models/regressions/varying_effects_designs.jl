@@ -1,4 +1,4 @@
-## The design of varying effects: their levels and their groups ##
+### THE DESIGN OF VARYING EFFECTS: THEIR LEVELS AND THEIR GROUPS ###
 
 """
     build_varying_effects_design(units, varying_effects, regression_name,
@@ -207,7 +207,7 @@ function find_groups_of_levels(
     )
 end
 
-## The levels for the sessions of another table ##
+### THE LEVELS FOR THE SESSIONS OF ANOTHER TABLE ###
 
 #A level that the model doesn't have, such as a new participant, has no deviations estimated for it. It is numbered after the levels of the model, and an inference backend samples its deviations as variables of their own, which a chain of the model has no values for: they are then sampled from the distribution of the deviations of the levels, with the standard deviation that each sample has, as for a new level
 """

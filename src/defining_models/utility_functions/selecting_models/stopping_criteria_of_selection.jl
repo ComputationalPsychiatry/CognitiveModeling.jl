@@ -1,4 +1,4 @@
-## The stopping criteria of the models ##
+### THE STOPPING CRITERIA OF THE MODELS ###
 
 """
     stopping_criteria_of_models(::Val{names}, models, state, parameters)

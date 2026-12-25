@@ -1,4 +1,4 @@
-## The design of a regression: its coefficients and their values for every unit ##
+### THE DESIGN OF A REGRESSION: ITS COEFFICIENTS AND THEIR VALUES FOR EVERY UNIT ###
 
 """
     build_regression_design(units, regression, regression_name,

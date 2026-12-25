@@ -1,4 +1,4 @@
-## A regression: its terms, its transformation and its names ##
+### A REGRESSION: ITS TERMS, ITS TRANSFORMATION AND ITS NAMES ###
 
 """
     Regression(terms...; transformation=identity,

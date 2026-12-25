@@ -1,4 +1,4 @@
-## Types for data where a value wasn't recorded ##
+### TYPES FOR DATA WHERE A VALUE WASN'T RECORDED ###
 
 """
     ImputedMissingValue()

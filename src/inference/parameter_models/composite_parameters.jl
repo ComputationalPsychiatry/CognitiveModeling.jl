@@ -1,4 +1,4 @@
-## Several parameter models, each giving some of the parameters ##
+### SEVERAL PARAMETER MODELS, EACH GIVING SOME OF THE PARAMETERS ###
 
 """
     CompositeParameters(parts...; named_parts...)

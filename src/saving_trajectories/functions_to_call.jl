@@ -1,4 +1,4 @@
-## Functions that users call on the trajectories of a session ##
+### FUNCTIONS THAT USERS CALL ON THE TRAJECTORIES OF A SESSION ###
 
 """
     with_initial_timestep(trajectories::SessionTrajectories)

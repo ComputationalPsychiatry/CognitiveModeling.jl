@@ -1,4 +1,4 @@
-## The outputs of the models combined for each output ##
+### THE OUTPUTS OF THE MODELS COMBINED FOR EACH OUTPUT ###
 """
     combine_each_output(combine, outputs_of_models)
 

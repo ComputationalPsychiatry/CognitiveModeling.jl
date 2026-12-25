@@ -1,4 +1,4 @@
-## The distributions that the models give ##
+### THE DISTRIBUTIONS THAT THE MODELS GIVE ###
 #Every model of the tests that gives outputs, or samples anything of its own, takes a kind of distributions, and calls the
 #functions below with it, such as bernoulli(model.distributions, probability). Each suite chooses the kind it needs, so
 #that the same models run with the distributions written by hand here, with their means, which makes a simulation
@@ -52,7 +52,7 @@ function exponential end
 function product_of end
 function dirichlet end
 
-## Written by hand ##
+### WRITTEN BY HAND ###
 #Each has a method of rand, which a simulation samples with, and of log_density, which the likelihoods by hand use. The
 #type parameters let the numbers be numbers of automatic differentiation
 struct BernoulliByHand{T<:Real}
@@ -173,7 +173,7 @@ function reward_and_cue(::ByHand, probability, cue_mean, cue_noise)
     return RewardAndCueByHand(promote(probability, cue_mean, cue_noise)...)
 end
 
-## Their means ##
+### THEIR MEANS ###
 bernoulli(::Means, probability) = Deterministic(probability)
 bernoulli_logit(::Means, logit) = Deterministic(inv(1 + exp(-logit)))
 normal(::Means, mean, standard_deviation) = Deterministic(mean)

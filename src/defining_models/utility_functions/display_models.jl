@@ -1,4 +1,4 @@
-## Displaying models, and describing them in messages ##
+### DISPLAYING MODELS, AND DESCRIBING THEM IN MESSAGES ###
 """
     print_attribute_names(io, attributes; shorten=false, domains=(;), defaults=(;))
 

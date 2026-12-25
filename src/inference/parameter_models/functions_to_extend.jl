@@ -1,4 +1,4 @@
-## Functions that a parameter model can implement ##
+### FUNCTIONS THAT A PARAMETER MODEL CAN IMPLEMENT ###
 
 """
     parameter_names(parameters_model)

@@ -2,7 +2,7 @@
 #the baseline
 using Random: Xoshiro
 
-## Models that are selected among ##
+### MODELS THAT ARE SELECTED AMONG ###
 #Gives the same choice on every timestep, and counts its timesteps. Its bonus has a default
 struct GivesTheSame{T} <: AbstractCognitiveModel
     choice::T

@@ -1,4 +1,4 @@
-## The defaults and the domains of the parameters of a model with submodels ##
+### THE DEFAULTS AND THE DOMAINS OF THE PARAMETERS OF A MODEL WITH SUBMODELS ###
 
 #Generated, so that the names are known when the code is compiled
 """
@@ -104,7 +104,7 @@ function checked_parameter_domains(model::AbstractSubmodel)
     return domains
 end
 
-## Checks on each submodel ##
+### CHECKS ON EACH SUBMODEL ###
 
 """
     check_parameters_of_submodels_in_domains(model::AbstractSubmodel, parameters::NamedTuple)
@@ -195,7 +195,7 @@ function check_each_submodel_state(
     )
 end
 
-## Saving the states of submodels ##
+### SAVING THE STATES OF SUBMODELS ###
 
 """
     prepare_submodel_states_for_saving(model::AbstractSubmodel, state)

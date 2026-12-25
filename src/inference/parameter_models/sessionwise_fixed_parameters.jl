@@ -1,4 +1,4 @@
-## Given parameters for each session ##
+### GIVEN PARAMETERS FOR EACH SESSION ###
 
 """
     SessionwiseFixedParameters(parameters_by_session)

@@ -1,4 +1,4 @@
-## The parameter model, and its preparation for the sessions ##
+### THE PARAMETER MODEL, AND ITS PREPARATION FOR THE SESSIONS ###
 
 """
     HierarchicalRegressionParameters(parameters; default_priors=DefaultRegressionPriors(),

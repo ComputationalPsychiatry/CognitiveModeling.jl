@@ -1,4 +1,4 @@
-## The markers and the parameters of a selection ##
+### THE MARKERS AND THE PARAMETERS OF A SELECTION ###
 
 """
     selection_markers(markers)

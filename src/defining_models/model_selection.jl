@@ -1,4 +1,4 @@
-## Selections of models ##
+### SELECTIONS OF MODELS ###
 
 """
     AbstractSelectionTiming
@@ -292,12 +292,12 @@ models.
 """
 n_models(::ModelSelection{Tmodels}) where {Tmodels} = fieldcount(Tmodels)
 
-## The models as submodels ##
+### THE MODELS AS SUBMODELS ###
 #The models are the submodels, and the flat names of their parameters always start with the name of their model, since models of the same kind have parameters of the same names
 submodels(model::ModelSelection) = model.models
 uses_submodel_prefixes(model::ModelSelection) = true
 
-## The names, the defaults and the domains ##
+### THE NAMES, THE DEFAULTS AND THE DOMAINS ###
 #The selection's own parameter is the probability of each model, and its own states are the selected model, the posterior probability of each model and whether each is ruled out. Its inputs and outputs are those that its models share
 function attribute_names(
     ::ModelSelection{<:Any,<:Any,<:Any,Tinputs,Toutputs}
@@ -347,7 +347,7 @@ end
 #The domains of the inputs and the outputs of a selection are worked out from those of its models, under names that come from its maps, and checked when the selection is made, with check_domains_of_models_agree. Working them out again is more than the compiler follows, so the check of a model that is first used leaves them out for the selection itself, and checks those of its models, each against its own names
 check_input_and_output_domain_names(::ModelSelection) = nothing
 
-## Running the models in a simulation ##
+### RUNNING THE MODELS IN A SIMULATION ###
 #A selection per session samples its model before the first timestep, and its state has the state of each model that has one, under the model's name. No model is ruled out yet
 function initialize_state(
     model::SelectionWith{SelectedPerSession}, context::InitializationContext
@@ -510,7 +510,7 @@ function stopping_criterion(model::SelectionWith{SelectedPerTimestep}, state, pa
     )
 end
 
-## Displaying and describing them ##
+### DISPLAYING AND DESCRIBING THEM ###
 #What a display and an error message call a selection, with the names of its models
 model_kind(::ModelSelection) = "selection of models"
 function describe_model(model::ModelSelection)

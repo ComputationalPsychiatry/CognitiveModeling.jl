@@ -1,4 +1,4 @@
-## The parameter models on their own, with the three sessions of FULL_TABLE, S1, S2 and S3 ##
+### THE PARAMETER MODELS ON THEIR OWN, WITH THE THREE SESSIONS OF FULL_TABLE, S1, S2 AND S3 ###
 
 #The Turing.jl model of a parameter model prepared for the sessions, as the full model prepares it
 function prepared_turing_model(parameters_model, sessions_info)
@@ -119,7 +119,7 @@ end
     end
 end
 
-## The parameter models which sample from the distributions of groups, or combine others ##
+### THE PARAMETER MODELS WHICH SAMPLE FROM THE DISTRIBUTIONS OF GROUPS, OR COMBINE OTHERS ###
 
 @testset "HierarchicalGroupedParameters and CompositeParameters" begin
     sessions_info = sessions_for_test(
@@ -395,7 +395,7 @@ end
     end
 end
 
-## The parameter model which gives each parameter by a regression on columns of the table ##
+### THE PARAMETER MODEL WHICH GIVES EACH PARAMETER BY A REGRESSION ON COLUMNS OF THE TABLE ###
 
 #Turing.jl models for a RegressionSubmodel: the values of the sessions from a normal distribution around their outcomes, sampled non-centered, and the difference of each outcome from the mean of them all, which samples nothing
 Turing.@model function normal_around_outcomes(outcomes)
@@ -975,7 +975,7 @@ end
     end
 end
 
-## Correlated varying effects ##
+### CORRELATED VARYING EFFECTS ###
 
 @testset "Correlated varying effects" begin
     sessions_info = sessions_for_test(
@@ -1314,7 +1314,7 @@ end
     end
 end
 
-## Several regressions combined into one parameter ##
+### SEVERAL REGRESSIONS COMBINED INTO ONE PARAMETER ###
 
 #A Turing.jl model for a RegressionSubmodel of two regressions: the values of each session from a multivariate normal distribution around their outcomes, sampled non-centered
 Turing.@model function correlated_around_outcomes(outcomes)
@@ -1676,7 +1676,7 @@ end
     end
 end
 
-## The compiler follows the Turing.jl model of each kind of parameter model ##
+### THE COMPILER FOLLOWS THE Turing.jl MODEL OF EACH KIND OF PARAMETER MODEL ###
 
 #What JET.jl reports along one evaluation of the log density of a Turing.jl model, in the package and its extension: the calls whose method the compiler can't tell beforehand, and the variables whose type it doesn't know
 function reports_along_log_density(model)

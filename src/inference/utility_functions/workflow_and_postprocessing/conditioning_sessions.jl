@@ -1,4 +1,4 @@
-## Sessions with other data, for conditioning and deconditioning them ##
+### SESSIONS WITH OTHER DATA, FOR CONDITIONING AND DECONDITIONING THEM ###
 
 """
     with_data(session_info, observations, actions;
@@ -134,7 +134,7 @@ function with_common_element_types(
     end
 end
 
-## The sessions of another table ##
+### THE SESSIONS OF ANOTHER TABLE ###
 
 """
     read_sessions_of_table(sessions_info, table)

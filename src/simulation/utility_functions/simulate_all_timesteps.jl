@@ -1,4 +1,4 @@
-## Simulating the timesteps of a session ##
+### SIMULATING THE TIMESTEPS OF A SESSION ###
 """
     check_stopping_criterion_not_met(model, state, parameters)
 
