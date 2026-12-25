@@ -2024,7 +2024,7 @@ end
         @test prepared.designs.probability.coefficient_priors === (; site_1=3)
         @test prepared.designs.probability.design_columns ==
             (; site_1=[1.0, 1.0, -1.0, -1.0])
-        #A session with a value that isn't among the levels is an error, and so is a level that no session has
+        #A session with a value that isn't among the levels is an error
         @test_throws "The categorical predictor diagnosis of probability was given the levels (\"control\", \"healthy\"), but the session \"S1\" has the value \"clinical\" in the column diagnosis, which isn't one of them. Give every level that the predictor has in its levels." design_of(
             CategoricalPredictor(:diagnosis, 2; levels=("control", "healthy"))
         )
@@ -2033,8 +2033,43 @@ end
                 :site, 2; preprocessing=site_names, levels=("first", "third")
             ),
         )
-        @test_throws "The categorical predictor diagnosis of probability was given the levels (\"control\", \"clinical\", \"healthy\"), but no session has the value \"healthy\" in the column diagnosis, so the data say nothing about it. Give only the levels that the sessions have." design_of(
+        #A level that no session has keeps its coefficient, which only its prior informs, with a warning that says so
+        with_healthy = @test_logs (
+            :warn,
+            "The categorical predictor diagnosis of probability was given the levels (\"control\", \"clinical\", \"healthy\"), but no session has \"healthy\" in the column diagnosis, so the data say nothing about the coefficient of \"healthy\", which only its prior informs.",
+        ) design_of(
             CategoricalPredictor(:diagnosis, 2; levels=("control", "clinical", "healthy"))
+        )
+        @test with_healthy.design_columns ==
+            (; diagnosis_clinical=[1.0, 0.0, 1.0, 0.0], diagnosis_healthy=zeros(4))
+        @test with_healthy.levels_of_predictors ==
+            (; diagnosis=["control", "clinical", "healthy"])
+        #When it is the reference level, the warning says that the data don't determine the intercept, and how to avoid that
+        healthy_first = @test_logs (
+            :warn,
+            "The categorical predictor diagnosis of probability was given the levels (\"healthy\", \"control\", \"clinical\"), but no session has \"healthy\" in the column diagnosis. \"healthy\" is the reference level, so the data don't determine the intercept: they inform it only together with each coefficient, the priors decide the rest, and the posterior is harder to sample. A reference level that the sessions have, given as reference_level, avoids that.",
+        ) design_of(
+            CategoricalPredictor(:diagnosis, 2; levels=("healthy", "control", "clinical"))
+        )
+        @test healthy_first.design_columns == (;
+            diagnosis_control=[0.0, 1.0, 0.0, 1.0], diagnosis_clinical=[1.0, 0.0, 1.0, 0.0]
+        )
+        #With the coding effects it says the same of the intercept, whichever level the sessions don't have, and names each level that they don't have
+        effects = @test_logs (
+            :warn,
+            "The categorical predictor diagnosis of probability was given the levels (\"control\", \"clinical\", \"healthy\", \"other\"), but no session has \"healthy\" or \"other\" in the column diagnosis, so the data say nothing about the coefficients of \"healthy\" and \"other\", which only their priors inform. With the coding :effects, the intercept is the mean of every level, so the data don't determine it: they inform it only together with the coefficients, the priors decide the rest, and the posterior is harder to sample.",
+        ) design_of(
+            CategoricalPredictor(
+                :diagnosis,
+                2;
+                coding=:effects,
+                levels=("control", "clinical", "healthy", "other"),
+            ),
+        )
+        @test effects.design_columns == (;
+            diagnosis_clinical=[1.0, -1.0, 1.0, -1.0],
+            diagnosis_healthy=[0.0, -1.0, 0.0, -1.0],
+            diagnosis_other=[0.0, -1.0, 0.0, -1.0],
         )
     end
 

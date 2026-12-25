@@ -378,15 +378,17 @@ named `regression_name`, for the units in `units`, in a `NamedTuple` with `names
 for every level with the coding `:full_dummy`, in the order of the levels, the name of its
 coefficient, from [`coefficient_name_of_level`](@ref), and a vector with 1 for the units of
 that level and 0 for the others, and every level in that order. The levels are those that
-the predictor was given, which must be those of the units, as
-[`check_units_have_given_levels`](@ref) checks, or the values of the columns in the order of
-their first unit: the values of a single column, or the `NamedTuple`s of the values of
-several, after they went through the predictor's preprocessing, with
-[`preprocess_column`](@ref). With the coding `:effects`, the units of the reference level
-have -1 in every column. The reference level is the predictor's, or the first level, and
-`nothing` with the coding `:full_dummy`. With one level only, it warns that the predictor
-has no coefficient, or with the coding `:full_dummy` one that can't be told apart from an
-intercept. A reference level that isn't one of the levels is an error, which lists them.
+the predictor was given, among which the level of every unit must be, as
+[`check_units_have_given_levels`](@ref) checks, with a warning from
+[`warn_of_levels_without_units`](@ref) for a level that no unit has, or the values of the
+columns in the order of their first unit: the values of a single column, or the
+`NamedTuple`s of the values of several, after they went through the predictor's
+preprocessing, with [`preprocess_column`](@ref). With the coding `:effects`, the units of
+the reference level have -1 in every column. The reference level is the predictor's, or the
+first level, and `nothing` with the coding `:full_dummy`. With one level only, it warns that
+the predictor has no coefficient, or with the coding `:full_dummy` one that can't be told
+apart from an intercept. A reference level that isn't one of the levels is an error, which
+lists them.
 
 For the sessions of a new table, `predictor_in_fit` has the `levels` and the
 `reference_level` that the predictor has in the model, for the sessions that it was made
@@ -430,7 +432,7 @@ function build_contrast_columns(
         )
     end
 
-    #The levels are those that are given, which must be those of the units, or the values of the columns, in the order of their first unit
+    #The levels are those that are given, among which the level of every unit must be, or the values of the columns, in the order of their first unit
     levels = if predictor.levels === nothing
         unique(level_of_each_unit)
     else
@@ -454,6 +456,13 @@ function build_contrast_columns(
             ),
         )
     end
+
+    #A given level that no unit has keeps its coefficient, so that the predictor has the same coefficients in every table that it is given, such as the parts of the data that are fitted apart, and a warning says that the data say nothing about it
+    if predictor.levels !== nothing
+        warn_of_levels_without_units(
+            units, level_of_each_unit, predictor, regression_name, reference_level
+        )
+    end
     return contrast_columns_of_levels(
         predictor, level_of_each_unit, levels, reference_level
     )
@@ -464,8 +473,7 @@ end
 
 Throw an `ArgumentError` if a level in `level_of_each_unit`, the level of every unit in
 `units` for `predictor`, a [`CategoricalPredictor`](@ref) in the regression named
-`regression_name` that was given its levels, isn't among them, and if one of those levels is
-the level of no unit, since the data would say nothing about it. Used by
+`regression_name` that was given its levels, isn't among them. Used by
 [`build_contrast_columns`](@ref).
 """
 function check_units_have_given_levels(
@@ -484,15 +492,50 @@ function check_units_have_given_levels(
         )
     end
 
-    #A level that no unit has would have a coefficient that only its prior informs
-    for level in given_levels
-        any(isequal(level), level_of_each_unit) && continue
-        throw(
-            ArgumentError(
-                "The categorical predictor $(predictor.name) of $regression_name was given the levels $given_levels, but no $(unit_names(units).one) has the value $(repr(level)) in $(describe_columns(predictor.columns))$(describe_preprocessed(predictor)), so the data say nothing about it. Give only the levels that the $(unit_names(units).several) have.",
-            ),
-        )
+    return nothing
+end
+
+"""
+    warn_of_levels_without_units(units, level_of_each_unit, predictor, regression_name,
+                                 reference_level)
+
+Warn when a level that `predictor`, a [`CategoricalPredictor`](@ref) in the regression named
+`regression_name`, was given is the level of no unit in `units`, whose levels are in
+`level_of_each_unit`: the warning names those levels, and says that the coefficient of each,
+if it has one, is informed only by its prior, and that the intercept is informed only by the
+priors as well when one of them is `reference_level` or the coding is `:effects`. Used by
+[`build_contrast_columns`](@ref).
+"""
+function warn_of_levels_without_units(
+    units::RegressionUnits,
+    level_of_each_unit::AbstractVector,
+    predictor::CategoricalPredictor,
+    regression_name::Symbol,
+    reference_level,
+)
+    without_units = filter(
+        level -> !any(isequal(level), level_of_each_unit), collect(predictor.levels)
+    )
+    isempty(without_units) && return nothing
+    message = "The categorical predictor $(predictor.name) of $regression_name was given the levels $(predictor.levels), but no $(unit_names(units).one) has $(join(map(repr, without_units), ", ", " or ")) in $(describe_columns(predictor.columns))$(describe_preprocessed(predictor))"
+
+    #The levels with a coefficient of their own, which only its prior informs: every level but the reference level, which has none
+    with_coefficients = filter(level -> !isequal(level, reference_level), without_units)
+    message *= if isempty(with_coefficients)
+        "."
+    elseif length(with_coefficients) == 1
+        ", so the data say nothing about the coefficient of $(repr(only(with_coefficients))), which only its prior informs."
+    else
+        ", so the data say nothing about the coefficients of $(join(map(repr, with_coefficients), ", ", " and ")), which only their priors inform."
     end
+
+    #The intercept is the mean of every level with the coding effects, and that of the reference level otherwise, so the data inform it only together with the coefficients when a level that it depends on has no unit
+    if predictor.coding === :effects
+        message *= " With the coding :effects, the intercept is the mean of every level, so the data don't determine it: they inform it only together with the coefficients, the priors decide the rest, and the posterior is harder to sample."
+    elseif reference_level !== nothing && any(isequal(reference_level), without_units)
+        message *= " $(repr(reference_level)) is the reference level, so the data don't determine the intercept: they inform it only together with each coefficient, the priors decide the rest, and the posterior is harder to sample. A reference level that the $(unit_names(units).several) have, given as reference_level, avoids that."
+    end
+    @warn message
     return nothing
 end
 

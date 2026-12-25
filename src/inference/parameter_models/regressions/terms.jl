@@ -183,15 +183,16 @@ effects, and `prior` is the prior of the standard deviation of the deviations.
   its place, with a level for each session, such as
   `sites -> ifelse.(sites .== 1, "main site", "other sites")`, which puts levels together.
   The reference level is one of the levels that it returns.
-- `levels=nothing`: the levels in their order, in a tuple, such as `("control", "clinical")`,
-  or with `nothing` the values of the columns after the preprocessing, in the order of their
-  first session. A session with a value that isn't among the levels is an error, and so is a
-  level that no session of the table has. A column that the sessions give when the model
-  runs, such as a state of the cognitive model, has its values only then: without `levels`,
-  the levels of a predictor of such a column are the possible values that the cognitive
-  model gives it, and a predictor of it with a preprocessing, or of it and other columns,
-  needs `levels`, the values that the preprocessing can return or the `NamedTuple`s of the
-  values of the columns.
+- `levels=nothing`: the levels in their order, in a tuple, such as
+  `("control", "clinical")`, or with `nothing` the values of the columns after the
+  preprocessing, in the order of their first session. A session with a value that isn't
+  among the levels is an error, and a level that no session of the table has is kept, with a
+  warning, and its coefficient is informed only by its prior. A column that the sessions
+  give when the model runs, such as a state of the cognitive model, has its values only
+  then: without `levels`, the levels of a predictor of such a column are the possible values
+  that the cognitive model gives it, and a predictor of it with a preprocessing, or of it
+  and other columns, needs `levels`, the values that the preprocessing can return or the
+  `NamedTuple`s of the values of the columns.
 
 Each argument is kept in a field of the same name, with `columns` as a tuple of names.
 
