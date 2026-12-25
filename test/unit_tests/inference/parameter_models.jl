@@ -1123,9 +1123,15 @@ end
         ) design_of(CategoricalPredictor(:site, 3; preprocessing=sites -> fill("any", 4)))
         @test isempty(one_level.design_columns)
         @test one_level.reference_levels.site == "any"
-        @test_throws "The reference level of the categorical predictor site of probability is 1, which isn't a value of the column site after its preprocessing. Its values are [\"first\", \"second\"]." design_of(
+        #A reference level is one of the values after the preprocessing: another one gives the warning for a reference level that no session has, and the level of the first session is the reference level
+        with_first_level = @test_logs (
+            :warn,
+            "The reference level of the categorical predictor site of probability is 1, which isn't a value of the column site after its preprocessing. Its values are [\"first\", \"second\"]. The level of the first session, \"first\", is the reference level instead, so the coefficients of the other levels are their differences from it.",
+        ) design_of(
             CategoricalPredictor(:site, 3; preprocessing=site_names, reference_level=1)
         )
+        @test with_first_level.reference_levels.site == "first"
+        @test keys(with_first_level.design_columns) === (:site_second,)
     end
 
     @testset "The values of the data of a DistributionFamily are read for the sessions when the model is prepared, with the missing ones marked" begin
@@ -1751,15 +1757,31 @@ end
                 ),
             ),
         )
-        #Its reference level must be one of its levels
-        @test_throws "The reference level of the categorical predictor diagnosis of probability is \"healthy\", which isn't a value of the column diagnosis. Its values are [\"clinical\", \"control\"]." design_of(
-            CategoricalPredictor(:diagnosis, 2; reference_level="healthy")
+        #A reference level that no session has is a warning, and the level of the first session is the reference level, as without one
+        without_reference = design_of(CategoricalPredictor(:diagnosis, 2))
+        with_other_reference = @test_logs (
+            :warn,
+            "The reference level of the categorical predictor diagnosis of probability is \"healthy\", which isn't a value of the column diagnosis. Its values are [\"clinical\", \"control\"]. The level of the first session, \"clinical\", is the reference level instead, so the coefficients of the other levels are their differences from it.",
+        ) design_of(CategoricalPredictor(:diagnosis, 2; reference_level="healthy"))
+        @test with_other_reference.reference_levels == without_reference.reference_levels
+        @test with_other_reference.design_columns == without_reference.design_columns
+        #With the coding effects, the reference level is the first level in the same way
+        with_effects = @test_logs (:warn, r"is the reference level instead") design_of(
+            CategoricalPredictor(:diagnosis, 2; reference_level="healthy", coding=:effects)
         )
-        @test_throws "The reference level of the categorical predictor diagnosis__site of probability is (diagnosis = \"healthy\", site = 1), which isn't a value of the columns (:diagnosis, :site)." design_of(
+        @test with_effects.design_columns ==
+            design_of(CategoricalPredictor(:diagnosis, 2; coding=:effects)).design_columns
+        #The levels of several columns have a NamedTuple as their reference level
+        of_two_columns = @test_logs (
+            :warn,
+            r"is \(diagnosis = \"healthy\", site = 1\), which isn't a value of the columns \(:diagnosis, :site\)\.",
+        ) design_of(
             CategoricalPredictor(
                 (:diagnosis, :site), 2; reference_level=(; diagnosis="healthy", site=1)
             ),
         )
+        @test of_two_columns.reference_levels.diagnosis__site ==
+            (; diagnosis="clinical", site=1)
         #P1 has a clinical session and a control session, so its level of the varying effects is in no one group
         @test_throws "HierarchicalRegressionParameters groups the varying effects participant of probability by (:diagnosis,), but the sessions of P1 are in the groups clinical, control. The sessions of one level of varying effects must all be in one group." design_of(
             VaryingEffects(:participant, Intercept(2); group_by=:diagnosis)

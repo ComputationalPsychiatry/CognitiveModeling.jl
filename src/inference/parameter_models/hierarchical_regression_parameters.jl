@@ -110,7 +110,8 @@ effects, and `prior` is the prior of the standard deviation of the deviations.
 # Keyword arguments
 - `reference_level=nothing`: the reference level, such as `"control"`, or a `NamedTuple` of
   values for several columns, such as `(; diagnosis = "control", site = 1)`. With `nothing`,
-  it is the level of the first session. The coding `:full_dummy` has no reference level.
+  it is the level of the first session, as it is, with a warning, when no session has the
+  level that is given. The coding `:full_dummy` has no reference level.
 - `coding=nothing`: how the coefficients are coded, `:dummy`, `:effects` or `:full_dummy`,
   or with `nothing` the regression's default coding, from its
   [`DefaultRegressionSettings`](@ref), which is `:dummy` unless another is given. With
@@ -3432,12 +3433,11 @@ function build_contrast_columns(
     else
         predictor.reference_level
     end
+
+    #A reference level that no session has can't be what the other levels are compared with, as when a model is fitted to a part of the data without it. The level of the first session is the reference level then, with a warning, since a misspelled level comes here too
     if reference_level !== nothing && !any(isequal(reference_level), levels)
-        throw(
-            ArgumentError(
-                "The reference level of the categorical predictor $(predictor.name) of $parameter_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns))$(describe_preprocessed(predictor)). Its values are $levels.",
-            ),
-        )
+        @warn "The reference level of the categorical predictor $(predictor.name) of $parameter_name is $(repr(reference_level)), which isn't a value of $(describe_columns(columns))$(describe_preprocessed(predictor)). Its values are $levels. The level of the first session, $(repr(first(levels))), is the reference level instead, so the coefficients of the other levels are their differences from it."
+        reference_level = first(levels)
     end
     return contrast_columns_of_levels(
         predictor, level_of_each_session, levels, reference_level
