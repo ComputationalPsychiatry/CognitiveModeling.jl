@@ -596,6 +596,40 @@ function CognitiveModeling.variables_of_parameters_model(
     return chain_of_entries(entries, size(chain)...; numbering_of(chain)...)
 end
 
+#The variables of the parameter model that a copy of a full model for a new table had when it ran on each sample, which are under parameters_model among the values of each, without that name, and after them what the parameter model computed beside the parameters, when it is given
+function CognitiveModeling.variables_of_parameters_model(
+    values_of_samples::AbstractMatrix{<:AbstractVector{<:Pair}},
+    parameters_model,
+    additional_outputs=nothing;
+    iter_indices,
+    chain_indices,
+)
+    prefix = VarName{:parameters_model}()
+    names = [name for (name, value) in first(values_of_samples) if is_under(name, prefix)]
+    if isempty(names) && additional_outputs === nothing
+        throw(
+            ArgumentError(
+                "The parameter model of the full model, a $(nameof(typeof(parameters_model))), samples no variables, and nothing that it computed beside the parameters is read. sampled_session_parameters gives the parameters that it gave each session.",
+            ),
+        )
+    end
+    values_by_name = map(Dict, values_of_samples)
+    entries = empty_entries()
+    for name in names
+        add_entry!(
+            entries,
+            without_prefix(name, prefix),
+            map(values -> values[name], values_by_name),
+        )
+    end
+    add_additional_output_entries!(
+        entries, additional_outputs, map(name -> without_prefix(name, prefix), names)
+    )
+    return chain_of_entries(
+        entries, size(values_of_samples)...; iter_indices, chain_indices
+    )
+end
+
 """
     add_additional_output_entries!(entries, additional_outputs, variable_names)
 

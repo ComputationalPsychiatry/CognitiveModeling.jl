@@ -198,11 +198,12 @@ that table, and the chain of the fit is read with the copy. Its sessions are tho
 model with the same data identifiers, with the variables that they have in the model: the
 table can have some of them, in any order. With other values of the predictors,
 [`sampled_session_parameters`](@ref) and [`sampled_session_trajectories`](@ref) give what
-the fit says for them. A chain has no values for a session that the model doesn't have, for
-a level of varying effects that it doesn't have, such as a new participant, or for the
-actions that are missing in the table. With `sample_new_variables = true`, these functions
-sample those from the model, with the values of each sample for everything else. The
-tutorial [Predicting for other data](../generated/predicting_for_other_data.md) does each.
+the fit says for them, and [`sampled_parameters_model`](@ref) the variables of the copy's
+parameter model. A chain has no values for a session that the model doesn't have, for a
+level of varying effects that it doesn't have, such as a new participant, or for the actions
+that are missing in the table. With `sample_new_variables = true`, these functions sample
+those from the model, with the values of each sample for everything else. The tutorial
+[Predicting for other data](../generated/predicting_for_other_data.md) does each.
 
 ```julia
 chain = sample(model, NUTS(), 1000)

@@ -850,8 +850,10 @@ end
                 "The table has 1 level of the varying effects participant that the model doesn't have: P9. Nothing was estimated for a level that the model doesn't have, so its deviations are sampled for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
             ) condition_sessions(model, with_new_participant)
 
-            #The chain has no deviation for the new participant, so reading what was sampled is an error, and predicting samples it
-            @test_throws Exception sampled_session_parameters(copy, chain)
+            #The chain has no deviation for the new participant, so reading what was sampled is an error, which says how to sample it, and predicting samples it
+            @test_throws "With sample_new_variables = true, such a variable is sampled from the model" sampled_session_parameters(
+                copy, chain
+            )
             predicted = sampled_session_parameters(
                 copy, chain; sample_new_variables=true, rng=Xoshiro(7)
             )
@@ -886,6 +888,57 @@ end
                 decondition_sessions(copy), chain; sample_new_variables=true, rng=Xoshiro(8)
             )
             @test trajectories isa Turing.FlexiChains.FlexiChain
+
+            #The parameter model of the copy has a variable of its own for the standard normal value of the new participant, which reading the chain is an error without the keyword
+            @test_throws "The chain has no value for parameters_model.inverse_temperature.participant.intercept.deviation_z_of_new_levels, a variable of the model" sampled_parameters_model(
+                copy, chain
+            )
+            #With it, the other variables have the values of the chain, and the new standard normal value is the one that gave the new participant its inverse temperature above, which the same random number generator samples
+            variables = sampled_parameters_model(
+                copy, chain; sample_new_variables=true, rng=Xoshiro(7)
+            )
+            for (name, name_in_chain) in (
+                (
+                    @varname(learning_rate.coef),
+                    @varname(parameters_model.learning_rate.coef),
+                ),
+                (
+                    @varname(inverse_temperature.coef),
+                    @varname(parameters_model.inverse_temperature.coef),
+                ),
+                (
+                    @varname(inverse_temperature.participant.intercept.sd),
+                    @varname(parameters_model.inverse_temperature.participant.intercept.sd),
+                ),
+                (
+                    @varname(inverse_temperature.participant.intercept.deviation_z),
+                    @varname(
+                        parameters_model.inverse_temperature.participant.intercept.deviation_z
+                    ),
+                ),
+            )
+                @test vec(variables[name]) == vec(chain[name_in_chain])
+            end
+            new_standard_normal_values = map(
+                only,
+                vec(
+                    variables[@varname(
+                        inverse_temperature.participant.intercept.deviation_z_of_new_levels
+                    )],
+                ),
+            )
+            @test new_standard_normal_values ≈ standardized
+            #The model itself reads its variables from the chain, as before
+            @test Set(
+                Turing.FlexiChains.parameters(sampled_parameters_model(model, chain))
+            ) == setdiff(
+                Set(Turing.FlexiChains.parameters(variables)),
+                [
+                    @varname(
+                        inverse_temperature.participant.intercept.deviation_z_of_new_levels
+                    ),
+                ],
+            )
         end
     end
 
