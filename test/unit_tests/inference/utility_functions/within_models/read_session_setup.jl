@@ -14,12 +14,6 @@
         @test !CognitiveModeling.has_environment(without_environment)
         @test CognitiveModeling.has_environment(with_environment) &&
             !with_environment.includes_environment
-        @test CognitiveModeling.has_environment(
-            MultipleSessionsInfo([with_environment], ["A"])
-        )
-        @test !CognitiveModeling.has_environment(
-            MultipleSessionsInfo([without_environment], ["A"])
-        )
     end
 
     @testset "Environment parameters can only be given for sessions with an environment" begin

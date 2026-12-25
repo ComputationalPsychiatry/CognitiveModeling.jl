@@ -1,6 +1,10 @@
 #Uses the models of CommonTestFunctionality with the distributions of Distributions.jl: Baseline, WithoutStates,
 #WithoutParameters, ContinuousOutput, SamplingWithinTimestep and SampledInitialState
 
+#The distribution of several outputs of a timestep together, which the scoring and the imputation of fitted sessions are
+#compared with
+include("joint_mixture_of_outputs.jl")
+
 ## The data of a session, and the likelihoods of its choices under each model by hand ##
 const REWARDS_OF_COMBINED_MODELS = [1.0, 0.0, 1.0, 1.0, 0.0, 1.0]
 const CHOICES_OF_COMBINED_MODELS = [true, false, true, true, true, false]
@@ -1815,8 +1819,8 @@ end
             names_in_data = Tuple(
                 name for (index, name) in enumerate(names) if !is_missing_output(index)
             )
-            joint = extension.JointMixtureOfOutputs(log.(weights), distributions_of_models)
-            of_those_in_data = extension.marginal_distribution(joint, Val(names_in_data))
+            joint = JointMixtureOfOutputs(log.(weights), distributions_of_models)
+            of_those_in_data = marginal_distribution(joint, Val(names_in_data))
             @test logjoint(model, given) ≈
                 logpdf(joint, completed) -
                   logpdf(of_those_in_data, NamedTuple{names_in_data}(completed))
@@ -2291,7 +2295,7 @@ end
             rating=(Normal(-0.5, 1.0), Normal(1.0, 1.0)),
             time=(Exponential(1.0), Exponential(2.0)),
         )
-        joint = extension.JointMixtureOfOutputs(log.(weights), distributions_of_models)
+        joint = JointMixtureOfOutputs(log.(weights), distributions_of_models)
         @test joint isa Distribution{
             Turing.Distributions.NamedTupleVariate{(:choice, :rating, :time)}
         }
@@ -2320,14 +2324,14 @@ end
         @test sampled == expected
 
         #Some of the outputs together, with the others marginalized
-        marginal = @inferred extension.marginal_distribution(joint, Val((:time, :choice)))
-        @test marginal isa extension.JointMixtureOfOutputs
+        marginal = @inferred marginal_distribution(joint, Val((:time, :choice)))
+        @test marginal isa JointMixtureOfOutputs
         @test logpdf(marginal, (; time=1.2, choice=true)) ≈
             log(density((; time=1.2, choice=true)))
         @test keys(rand(Xoshiro(1), marginal)) === (:time, :choice)
 
         #One output given the values of others: the mixture of the distributions that the models gave for it, with the probability of each model given the values as its weight
-        conditional = @inferred extension.conditional_distribution(
+        conditional = @inferred conditional_distribution(
             joint, Val(:rating), (; choice=true)
         )
         @test conditional isa extension.MixtureOfOutputs
@@ -2340,43 +2344,39 @@ end
             log(density((; choice=true, rating=0.4))) - log(density((; choice=true)))
 
         #The density of all the values is that of the first, times that of each of the others given those before it
-        @test logpdf(
-                  extension.marginal_distribution(joint, Val((:choice,))), (; choice=true)
-              ) +
+        @test logpdf(marginal_distribution(joint, Val((:choice,))), (; choice=true)) +
               logpdf(conditional, 0.4) +
               logpdf(
-                  extension.conditional_distribution(
-                      joint, Val(:time), (; choice=true, rating=0.4)
-                  ),
+                  conditional_distribution(joint, Val(:time), (; choice=true, rating=0.4)),
                   1.2,
               ) ≈ logpdf(joint, values)
 
         #Given no values, an output has the weights of the mixture
-        @test extension.conditional_distribution(joint, Val(:time), (;)) ===
+        @test conditional_distribution(joint, Val(:time), (;)) ===
             extension.MixtureOfOutputs(log.(weights), distributions_of_models.time)
 
         #A value that only one model gives leaves all the weight on that model, and one that no model gives leaves the weights as they are, where its log density is -Inf
-        points = extension.JointMixtureOfOutputs(
+        points = JointMixtureOfOutputs(
             log.(weights),
             (; side=(Dirac(1.0), Dirac(2.0)), rating=(Normal(-0.5, 1.0), Normal(1.0, 1.0))),
         )
-        @test extension.conditional_distribution(points, Val(:rating), (; side=2.0)).log_weights ==
+        @test conditional_distribution(points, Val(:rating), (; side=2.0)).log_weights ==
             (-Inf, 0.0)
-        @test extension.conditional_distribution(points, Val(:rating), (; side=3.0)).log_weights ===
+        @test conditional_distribution(points, Val(:rating), (; side=3.0)).log_weights ===
             log.(weights)
         @test logpdf(points, (; side=3.0, rating=0.4)) == -Inf
 
         #Names that aren't outputs, a name that isn't in a tuple, and an output given itself are errors
-        @test_throws "The outputs (:choice, :speed) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time). Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple." extension.marginal_distribution(
+        @test_throws "The outputs (:choice, :speed) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time). Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple." marginal_distribution(
             joint, Val((:choice, :speed))
         )
-        @test_throws "The outputs :choice of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." extension.marginal_distribution(
+        @test_throws "The outputs :choice of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." marginal_distribution(
             joint, Val(:choice)
         )
-        @test_throws "The outputs (:speed, :choice) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." extension.conditional_distribution(
+        @test_throws "The outputs (:speed, :choice) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." conditional_distribution(
             joint, Val(:speed), (; choice=true)
         )
-        @test_throws "The distribution of the output choice of a JointMixtureOfOutputs was asked for given the outputs (:choice,), which it is among: an output is given others than itself." extension.conditional_distribution(
+        @test_throws "The distribution of the output choice of a JointMixtureOfOutputs was asked for given the outputs (:choice,), which it is among: an output is given others than itself." conditional_distribution(
             joint, Val(:choice), (; choice=true)
         )
     end

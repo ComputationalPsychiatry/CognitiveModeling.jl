@@ -1357,30 +1357,7 @@ its own, as `scored_or_sampled` says.
 end
 
 """
-    JointMixtureOfOutputs(log_weights, distributions_of_models)
-
-The distribution of several outputs of a [`ModelSelection`](@ref) whose selected model a fit
-sums out, on one timestep together, whose values are `NamedTuple`s with a value for each of
-them: `distributions_of_models` is a `NamedTuple` with, for each of the outputs, a tuple
-with the distribution that each model gave for it, and `log_weights` a tuple with the
-logarithm of the weight of each model. Every value is from the same model: the density of
-the values is the sum over the models of the weight of the model times the densities of the
-values under its distributions, and a sample draws one model with the weights, and every
-value from its distributions. [`marginal_distribution`](@ref) gives the distribution of
-some of its outputs, and [`conditional_distribution`](@ref) that of one of them given the
-values of others. A fitted session doesn't make one: it scores the outputs of its timesteps
-together in a [`ProductOfJointlyMixedOutputs`](@ref), and imputes those that are missing in
-[`turing_impute_missing_values`](@ref), with the same sums.
-"""
-struct JointMixtureOfOutputs{names,Tlog_weights<:Tuple,Tdistributions<:NamedTuple{names}} <:
-       Distribution{Distributions.NamedTupleVariate{names},ValueSupport}
-    log_weights::Tlog_weights
-    distributions_of_models::Tdistributions
-end
-
-"""
     add_log_densities(log_weights, distributions_of_models, value)
-    add_log_densities_of_each(log_weights, distributions_of_outputs, values)
 
 Return `log_weights`, a tuple with a number for each model of a [`ModelSelection`](@ref),
 with the log density of `value` under the model's distribution in the tuple
@@ -1388,11 +1365,9 @@ with the log density of `value` under the model's distribution in the tuple
 model without weight adds nothing. From the logarithms of the weights, the outputs of a
 timestep are added one after another, which gives the logarithm of the weight of each model
 times the densities of the values under it: the terms of the density of the values together,
-and the weights of the models given the values, before they are made to sum to one. The
-second form adds each of `values`, a tuple with the values of several outputs, under the
-distributions of its output in the tuple `distributions_of_outputs`, going through the
-outputs one at a time. Used to score and to split the outputs of a timestep, to impute those
-that are missing, by [`add_known_value`](@ref), and by [`conditional_distribution`](@ref).
+and the weights of the models given the values, before they are made to sum to one. Used to
+score and to split the outputs of a timestep, to impute those that are missing, and by
+[`add_known_value`](@ref).
 """
 function add_log_densities(log_weights::Tuple, distributions_of_models::Tuple, value)
     return map(
@@ -1402,21 +1377,6 @@ function add_log_densities(log_weights::Tuple, distributions_of_models::Tuple, v
         distributions_of_models,
     )
 end
-function add_log_densities_of_each(
-    log_weights::Tuple, distributions_of_outputs::Tuple{}, values::Tuple{}
-)
-    return log_weights
-end
-function add_log_densities_of_each(
-    log_weights::Tuple, distributions_of_outputs::Tuple, values::Tuple
-)
-    return add_log_densities_of_each(
-        add_log_densities(log_weights, first(distributions_of_outputs), first(values)),
-        Base.tail(distributions_of_outputs),
-        Base.tail(values),
-    )
-end
-
 """
     log_weights_given_values(log_weights_before, log_weights)
 
@@ -1427,8 +1387,7 @@ the logarithm of each weight before them plus the log density of the values unde
 as [`add_log_densities`](@ref) gives them, made to sum to 1 in the logarithm. Values that no
 model gives leave `log_weights_before`, the logarithms of the weights before them, as they
 are, where the probabilities would be zero divided by zero: the log density of such values
-is `-Inf` where they are scored. Used by [`distribution_to_impute_from`](@ref) and by
-[`conditional_distribution`](@ref).
+is `-Inf` where they are scored. Used by [`distribution_to_impute_from`](@ref).
 """
 function log_weights_given_values(log_weights_before::Tuple, log_weights::Tuple)
     log_density_of_values = logsumexp(log_weights)
@@ -1449,123 +1408,14 @@ end
 
 Return the number of a model drawn with `rng`, each with the weight whose logarithm is at
 its place in the tuple `log_weights`, as [`draw_model_index`](@ref) draws it from the
-weights. Used to sample a [`MixtureOfOutputs`](@ref), a [`JointMixtureOfOutputs`](@ref) and
-a [`ProductOfJointlyMixedOutputs`](@ref).
+weights. Used to sample a [`MixtureOfOutputs`](@ref) and a
+[`ProductOfJointlyMixedOutputs`](@ref).
 """
 function draw_model_index_from_log_weights(rng::AbstractRNG, log_weights::Tuple)
     log_total = logsumexp(log_weights)
     return draw_model_index(
         rng, map(log_weight -> exp(log_weight - log_total), log_weights)
     )
-end
-
-#The log density of a value for each output together: the logarithm of the sum over the models of the weight of the model times the densities of the values under its distributions
-function Distributions.logpdf(
-    joint::JointMixtureOfOutputs{names}, values::NamedTuple{names}
-) where {names}
-    return logsumexp(
-        add_log_densities_of_each(
-            joint.log_weights, Tuple(joint.distributions_of_models), Tuple(values)
-        ),
-    )
-end
-
-#A sample of every output from the distributions of one model, drawn with the weights
-function Base.rand(rng::AbstractRNG, joint::JointMixtureOfOutputs)
-    index = draw_model_index_from_log_weights(rng, joint.log_weights)
-    return map(
-        distributions_of_models -> apply_to_selected(
-            distribution -> rand(rng, distribution), distributions_of_models, index
-        ),
-        joint.distributions_of_models,
-    )
-end
-
-"""
-    marginal_distribution(joint, ::Val{output_names})
-
-Return the distribution of the outputs of `joint`, a [`JointMixtureOfOutputs`](@ref), that
-are named in the `Val`, in a tuple, as in `Val((:choice, :rating))`, with its other outputs
-marginalized: the `JointMixtureOfOutputs` of those outputs, with the same weights. The
-outputs are independent under each model, so the distributions of the others are left out.
-It is what a fitted session scores the outputs of a timestep that are in the data against,
-when others are missing.
-
-See also [`conditional_distribution`](@ref).
-"""
-function marginal_distribution(
-    joint::JointMixtureOfOutputs, ::Val{output_names}
-) where {output_names}
-    check_names_are_outputs(joint, output_names)
-    return JointMixtureOfOutputs(
-        joint.log_weights, NamedTuple{output_names}(joint.distributions_of_models)
-    )
-end
-
-"""
-    conditional_distribution(joint, ::Val{output_name}, known_values)
-
-Return the distribution of the output of `joint`, a [`JointMixtureOfOutputs`](@ref), that is
-named in the `Val`, as in `Val(:rating)`, given the values of others in the `NamedTuple`
-`known_values`, as in `(; choice = 1)`, with the rest marginalized: the
-[`MixtureOfOutputs`](@ref) of the distributions that the models gave for it, with the
-weights of the models given the known values, as [`log_weights_given_values`](@ref) gives
-them, and with the weights of `joint` as they are when no values are known. It is what a
-fitted session imputes a missing output of a timestep from, given the outputs in the data
-and those imputed before it.
-
-See also [`marginal_distribution`](@ref).
-"""
-function conditional_distribution(
-    joint::JointMixtureOfOutputs, ::Val{output_name}, known_values::NamedTuple{()}
-) where {output_name}
-    check_names_are_outputs(joint, (output_name,))
-    return MixtureOfOutputs(
-        joint.log_weights, getfield(joint.distributions_of_models, output_name)
-    )
-end
-function conditional_distribution(
-    joint::JointMixtureOfOutputs, ::Val{output_name}, known_values::NamedTuple{known_names}
-) where {output_name,known_names}
-    check_names_are_outputs(joint, (output_name, known_names...))
-    if output_name in known_names
-        throw(
-            ArgumentError(
-                "The distribution of the output $output_name of a JointMixtureOfOutputs was asked for given the outputs $known_names, which it is among: an output is given others than itself.",
-            ),
-        )
-    end
-
-    #The logarithm of the weight of each model times the densities of the known values under it
-    log_weights = add_log_densities_of_each(
-        joint.log_weights,
-        Tuple(NamedTuple{known_names}(joint.distributions_of_models)),
-        Tuple(known_values),
-    )
-    return MixtureOfOutputs(
-        log_weights_given_values(joint.log_weights, log_weights),
-        getfield(joint.distributions_of_models, output_name),
-    )
-end
-
-"""
-    check_names_are_outputs(joint, output_names)
-
-Throw an informative error if `output_names` isn't a tuple with names of outputs of `joint`,
-a [`JointMixtureOfOutputs`](@ref). Used by [`marginal_distribution`](@ref) and
-[`conditional_distribution`](@ref).
-"""
-function check_names_are_outputs(
-    joint::JointMixtureOfOutputs{names}, output_names
-) where {names}
-    if !(output_names isa Tuple{Vararg{Symbol}}) || !all(in(names), output_names)
-        throw(
-            ArgumentError(
-                "The outputs $(repr(output_names)) of a JointMixtureOfOutputs were asked for, but its outputs are $names. Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple.",
-            ),
-        )
-    end
-    return nothing
 end
 
 ## The posterior probability of each model once the outputs of a timestep are known ##

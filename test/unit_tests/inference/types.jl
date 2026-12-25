@@ -923,7 +923,7 @@ const COUNTER_TABLE = (;
         @test sessions_info.sessions[1].actions.choice isa
             CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
         @test isconcretetype(eltype(sessions_info.sessions))
-        @test !CognitiveModeling.has_environment(sessions_info)
+        @test !CognitiveModeling.has_environment(first(sessions_info.sessions))
         #Several session columns give a NamedTuple as the data identifier
         by_block = MultipleSessionsInfo(
             SessionCounter(),
@@ -1215,7 +1215,7 @@ const COUNTER_TABLE = (;
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
         )
-        @test CognitiveModeling.has_environment(sessions_info)
+        @test CognitiveModeling.has_environment(first(sessions_info.sessions))
         @test !sessions_info.sessions[1].includes_environment &&
             sessions_info.sessions[2].includes_environment
         #The sessions still have one type, and with nothing missing in any, none runs it, with no warning

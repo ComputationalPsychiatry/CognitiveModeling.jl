@@ -2,19 +2,14 @@
 
 """
     has_environment(session_info)
-    has_environment(sessions_info)
 
-Return whether a [`SessionInfo`](@ref) has an environment model, or every session of a
-[`MultipleSessionsInfo`](@ref) has, which is decided by the type. A session can have an
-environment which doesn't run, see [`SessionInfo`](@ref). Used by
-[`decondition_sessions`](@ref), [`remake_session_including_environment`](@ref) and the
+Return whether a [`SessionInfo`](@ref) has an environment model, which is decided by the
+type. A session can have an environment which doesn't run, see [`SessionInfo`](@ref). Used
+by [`decondition_sessions`](@ref), [`remake_session_including_environment`](@ref) and the
 inference backends' models of a session.
 """
 has_environment(::SessionInfo{<:Any,NoEnvironment}) = false
 has_environment(::SessionInfo{<:Any,<:AbstractTimestepModel}) = true
-function has_environment(sessions_info::MultipleSessionsInfo)
-    return has_environment(first(sessions_info.sessions))
-end
 
 """
     check_environment_parameters(session_info, environment_parameters)
