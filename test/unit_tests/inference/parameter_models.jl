@@ -2294,7 +2294,7 @@ end
         )
     end
 
-    @testset "A session without a predictor is left out of the full model, with a warning by default, without it with drop_missing_predictor_rows = true, and is an error with false" begin
+    @testset "A session without a predictor is an error by default, and is left out of the full model with drop_missing_predictor_rows = nothing, with a warning, and with true, without it" begin
         #S2 has no age and S4 no participant, in every one of their rows
         table = merge(
             REGRESSION_TABLE,
@@ -2343,22 +2343,24 @@ end
             two_regressions, sessions_info
         ) == [:age => [2], :participant => [4]]
 
-        #By default the flag is nothing, and a full model leaves the sessions without a predictor out, with a warning that names them
-        @test regressions_model().drop_missing_predictor_rows === nothing
-        warning = "HierarchicalRegressionParameters leaves 2 of the 4 sessions out of the full model, since they have no value of a column that its regressions read: age in the session \"S2\"; participant in the session \"S4\". Set drop_missing_predictor_rows = true to leave them out without this warning, or false to make a session without a predictor an error."
-        prepared_by_default = @test_logs (:warn, warning) CognitiveModeling.prepare_full_model(
+        #By default the flag is false, no session is left out, and preparing the model is an error that names the first column, how many sessions lack it and the first of them, as it is for the parameter model on its own
+        @test regressions_model().drop_missing_predictor_rows === false
+        @test CognitiveModeling.sessions_to_leave_out(regressions_model(), sessions_info) ==
+            Int[]
+        message = "HierarchicalRegressionParameters reads the column age, which is missing in 1 of the 4 sessions, the first of them \"S2\". A regression needs the value of every column that it reads in every session. With drop_missing_predictor_rows = true, a full model leaves the sessions without one out, and with nothing it leaves them out with a warning that names them."
+        @test_throws message CognitiveModeling.prepare_full_model(
             sessions_info, regressions_model()
         )
-        @test prepared_by_default.sessions_info.session_ids == ["S1", "S3"]
-
-        #With the flag false, no session is left out, and preparing the model is an error that names the first column, how many sessions lack it and the first of them, as it is for the parameter model on its own
-        strict = regressions_model(; drop_missing_predictor_rows=false)
-        @test CognitiveModeling.sessions_to_leave_out(strict, sessions_info) == Int[]
-        message = "HierarchicalRegressionParameters reads the column age, which is missing in 1 of the 4 sessions, the first of them \"S2\". A regression needs the value of every column that it reads in every session. A full model leaves the sessions without one out, unless drop_missing_predictor_rows is false."
-        @test_throws message CognitiveModeling.prepare_full_model(sessions_info, strict)
         @test_throws message CognitiveModeling.prepare_parameters_model(
             regressions_model(), sessions_info
         )
+
+        #With the flag nothing, a full model leaves the sessions without a predictor out, with a warning that names them
+        warning = "HierarchicalRegressionParameters leaves 2 of the 4 sessions out of the full model, since they have no value of a column that its regressions read: age in the session \"S2\"; participant in the session \"S4\". Set drop_missing_predictor_rows = true to leave them out without this warning, or false to make a session without a predictor an error."
+        prepared_with_warning = @test_logs (:warn, warning) CognitiveModeling.prepare_full_model(
+            sessions_info, regressions_model(; drop_missing_predictor_rows=nothing)
+        )
+        @test prepared_with_warning.sessions_info.session_ids == ["S1", "S3"]
 
         #With the flag true, the full model is prepared for the sessions that are left, without a message
         dropping = regressions_model(; drop_missing_predictor_rows=true)

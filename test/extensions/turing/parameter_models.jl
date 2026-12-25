@@ -2078,7 +2078,7 @@ end
     end
 end
 
-@testset "Sessions without a predictor are left out of a full model, with a warning by default and without it with drop_missing_predictor_rows = true" begin
+@testset "Sessions without a predictor are an error by default, and are left out of a full model with drop_missing_predictor_rows = nothing, with a warning, and with true, without it" begin
     #The three sessions, of age 20, 30 and 40, where the second has no age in the table
     table = merge(
         REGRESSION_FULL_TABLE, (; age=[20, 20, 20, missing, missing, 40, 40, 40, 40])
@@ -2102,18 +2102,20 @@ end
         )
     end
 
-    #With the flag false, the full model can't be made
+    #By default, the full model can't be made
     @test_throws "HierarchicalRegressionParameters reads the column age, which is missing in 1 of the 3 sessions, the first of them \"S2\"." full_model(
-        TuringBackend(),
-        sessions_info,
-        regressions_on_age(; drop_missing_predictor_rows=false),
+        TuringBackend(), sessions_info, regressions_on_age()
     )
 
-    #By default, the full model has the first and the third session, and a warning says which one it leaves out
+    #With the flag nothing, the full model has the first and the third session, and a warning says which one it leaves out
     @test_logs (
         :warn,
         r"^HierarchicalRegressionParameters leaves 1 of the 3 sessions out of the full model, since they have no value of a column that its regressions read: age in the session \"S2\"\.",
-    ) full_model(TuringBackend(), sessions_info, regressions_on_age())
+    ) full_model(
+        TuringBackend(),
+        sessions_info,
+        regressions_on_age(; drop_missing_predictor_rows=nothing),
+    )
 
     #With the flag true, it leaves the session out without a message
     model = @test_logs full_model(

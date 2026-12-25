@@ -20,25 +20,25 @@ be given as a tuple of parameter models, or a `NamedTuple` of them, which is mad
 [`CompositeParameters`](@ref) of them by [`as_parameters_model`](@ref), with each part of a
 `NamedTuple` under its name. It checks that the parameter model and the downstream model are
 of the right kind, and that no parameter of the cognitive model has a name that starts with
-`environment__`. The values in `fixed_parameters`, such as `(; initial_value = 0.3,
-environment__reward_probability = 0.7)`, are given to every session for the parameters they
-name: the parameter model is combined with them in a [`CompositeParameters`](@ref), so a
-parameter is either fixed or given by the parameter model. It checks the fixed parameters,
-and those that the parameter model gives when [`CognitiveModeling.parameter_names`](@ref)
-knows them, against those of the cognitive model and of the environment model: a parameter
-that isn't in the attributes of either is an error, and so is one in their attributes which
-is neither given nor has a default value, unless it is a parameter of an environment that no
-session runs. It prepares the parameter model for the sessions with
-[`CognitiveModeling.prepare_parameters_model`](@ref), and the downstream model with
-[`CognitiveModeling.prepare_downstream_model`](@ref). The sessions that the parameter model
-leaves out, from [`sessions_to_leave_out`](@ref), aren't among the returned sessions, such
-as those without a predictor of a [`HierarchicalRegressionParameters`](@ref) whose
-`drop_missing_predictor_rows` is `true`. When the parameter model estimates a
-parameter of the environment, every session with an environment includes it in the returned
-sessions, which also save the trajectories that the downstream model reads, from
-[`CognitiveModeling.trajectories_to_save`](@ref), with a warning when they weren't made to
-save them. It warns when the sessions save anything and there is no downstream model to use
-what they save.
+`environment__`. The values in `fixed_parameters`, such as
+`(; initial_value = 0.3, environment__reward_probability = 0.7)`, are given to every session
+for the parameters they name: the parameter model is combined with them in a
+[`CompositeParameters`](@ref), so a parameter is either fixed or given by the parameter
+model. It checks the fixed parameters, and those that the parameter model gives when
+[`CognitiveModeling.parameter_names`](@ref) knows them, against those of the cognitive model
+and of the environment model: a parameter that isn't in the attributes of either is an
+error, and so is one in their attributes which is neither given nor has a default value,
+unless it is a parameter of an environment that no session runs. It prepares the parameter
+model for the sessions with [`CognitiveModeling.prepare_parameters_model`](@ref), and the
+downstream model with [`CognitiveModeling.prepare_downstream_model`](@ref). The sessions
+that the parameter model leaves out, from [`sessions_to_leave_out`](@ref), aren't among the
+returned sessions, such as those without a predictor of a
+[`HierarchicalRegressionParameters`](@ref) whose `drop_missing_predictor_rows` is `true` or
+`nothing`. When the parameter model estimates a parameter of the environment, every session
+with an environment includes it in the returned sessions, which also save the trajectories
+that the downstream model reads, from [`CognitiveModeling.trajectories_to_save`](@ref), with
+a warning when they weren't made to save them. It warns when the sessions save anything and
+there is no downstream model to use what they save.
 """
 function prepare_full_model(
     sessions_info::MultipleSessionsInfo,
@@ -107,7 +107,7 @@ Return the places, among the sessions in `sessions_info`, of those that a full m
 out because `parameters_model` can't give them parameters, in a vector: none for most
 parameter models, the sessions without a value of a column that the regressions of a
 [`HierarchicalRegressionParameters`](@ref) read, when its `drop_missing_predictor_rows` is
-`true`, and those of every part of a [`CompositeParameters`](@ref). Used by
+`true` or `nothing`, and those of every part of a [`CompositeParameters`](@ref). Used by
 [`without_sessions_left_out`](@ref).
 """
 sessions_to_leave_out(parameters_model, sessions_info::MultipleSessionsInfo) = Int[]

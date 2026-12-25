@@ -265,8 +265,8 @@ intervals_of_learning_rates = (;
 #   that the parameter model reads. A `preprocessing` of a whole column, such as one that
 #   standardizes the ages, is applied to the column of the other table, so it uses the mean
 #   and the standard deviation of the ages there.
-# - The sessions without a predictor are left out of the other table as they are left out of
-#   the data, unless `drop_missing_predictor_rows` is `false`, which makes them an error.
+# - With `drop_missing_predictor_rows = true` or `nothing`, the sessions without a predictor
+#   are left out of the other table as they are left out of the data.
 #
 # Every parameter model of the package takes the sessions of another table in this way,
 # except a regression with a [`RegressionSubmodel`](@ref), whose Turing.jl model samples the

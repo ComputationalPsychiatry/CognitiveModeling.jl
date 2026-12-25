@@ -120,8 +120,8 @@ were made with, in their order.
 
 The sessions that the parameter model of a full model leaves out, such as those without a
 predictor of a [`HierarchicalRegressionParameters`](@ref) whose
-`drop_missing_predictor_rows` is `true`, are left out of the table as well, before its
-sessions are found among those of the model.
+`drop_missing_predictor_rows` is `true` or `nothing`, are left out of the table as well,
+before its sessions are found among those of the model.
 
 The parameter model of a full model is prepared again for the table, so that its predictors
 and the groups of its sessions are those of the table, which must have every column that the
