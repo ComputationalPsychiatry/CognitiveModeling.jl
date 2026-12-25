@@ -269,6 +269,16 @@ end
               sum(logpdf.(Normal.(means_of_confidences, 2.0), confidences))
         @test returned(model, values).downstream_values ==
             (; rating=ratings, confidence=confidences)
+
+        #The measurements that the data has are one variable of each regression, named timesteps, since each regression has a row for each timestep
+        prior_chain = sample(Xoshiro(2), model, Prior(), 2; progress=false)
+        observed = string.(
+            collect(
+                Turing.FlexiChains.parameters(pointwise_loglikelihoods(model, prior_chain))
+            ),
+        )
+        @test "downstream_model.rating.timesteps" in observed
+        @test "downstream_model.confidence.timesteps" in observed
     end
 
     @testset "A fit samples the coefficients with the parameters of the sessions, and the functions that read a fit give its variables" begin
@@ -617,6 +627,14 @@ end
               logpdf(Exponential(1), 0.5) +
               sum(logpdf.(Normal.(means, 0.5), [3.0, 7.0]))
         @test returned(model, values).downstream_values == (; symptoms=[3.0, 7.0])
+
+        #The symptoms that the data has are one variable, named sessions, since the regression has a row for each session
+        prior_chain = sample(Xoshiro(2), model, Prior(), 2; progress=false)
+        @test "downstream_model.symptoms.sessions" in string.(
+            collect(
+                Turing.FlexiChains.parameters(pointwise_loglikelihoods(model, prior_chain))
+            ),
+        )
 
         #Beside a regression with a row for each timestep, and with the measurements sampled, the session without
         #symptoms has them in a variable that is named after it, as the timestep without a rating has its rating
