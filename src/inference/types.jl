@@ -210,7 +210,7 @@ place of the trajectories of an environment.
 struct NoEnvironment end
 
 #A session without an environment has no trajectories of an environment whose names could be checked
-check_savetrajectories_selection_names(::SaveTrajectories, ::NoEnvironment) = nothing
+check_save_trajectories_selection_names(::SaveTrajectories, ::NoEnvironment) = nothing
 #A session without an environment has no environment model to check
 check_model(::NoEnvironment) = nothing
 #A session without an environment has no environment whose stopping criterion could be met
@@ -549,8 +549,8 @@ function prepare_session(
     end
 
     #Check that the SaveTrajectories select names in the models' attributes
-    check_savetrajectories_selection_names(save_cognitive_trajectories, cognitive_model)
-    check_savetrajectories_selection_names(save_environment_trajectories, environment)
+    check_save_trajectories_selection_names(save_cognitive_trajectories, cognitive_model)
+    check_save_trajectories_selection_names(save_environment_trajectories, environment)
 
     #A vector of timestep sizes must have one size for each timestep
     if timestep_sizes isa AbstractVector && length(timestep_sizes) != n_timesteps

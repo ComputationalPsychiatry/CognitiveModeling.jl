@@ -1580,8 +1580,8 @@ function simulate_session(
         check_parameters_in_domains(cognitive_model, cognitive_parameters)
         check_parameters_in_domains(environment, environment_parameters)
     end
-    check_savetrajectories_selection_names(save_cognitive_trajectories, cognitive_model)
-    check_savetrajectories_selection_names(save_environment_trajectories, environment)
+    check_save_trajectories_selection_names(save_cognitive_trajectories, cognitive_model)
+    check_save_trajectories_selection_names(save_environment_trajectories, environment)
 
     #The parameters of a model with submodels are bundled, as the model reads them
     cognitive_parameters = bundle_parameters(cognitive_model, cognitive_parameters)

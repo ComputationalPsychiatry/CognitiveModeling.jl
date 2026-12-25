@@ -1,7 +1,7 @@
 ## Checking the names a SaveTrajectories selects ##
 
 """
-    check_savetrajectories_selection_names(save_trajectories, model)
+    check_save_trajectories_selection_names(save_trajectories, model)
 
 Throw an informative error if `save_trajectories` selects a state, an input, an output or an
 output distribution by name that isn't in the attributes of `model`, a cognitive model or an
@@ -12,7 +12,7 @@ a submodel are checked against the attributes of the submodel, as
 [`check_state_selection_names`](@ref) describes. Used by [`InstantiatedModel`](@ref),
 [`simulate_session`](@ref) and [`SessionInfo`](@ref), before anything is saved.
 """
-function check_savetrajectories_selection_names(
+function check_save_trajectories_selection_names(
     save_trajectories::SaveTrajectories, model::AbstractTimestepModel
 )
     attributes = get_attribute_names(model)
@@ -38,7 +38,7 @@ states are selected of one that isn't the state of a submodel. The states that a
 of a submodel are checked against the submodel in the same way, down through its submodels,
 with `submodel_names` the names of the submodels that lead to `model`, which are none for
 the model of the `SaveTrajectories` itself. [`SaveEverything`](@ref) can always be selected.
-Used by [`check_savetrajectories_selection_names`](@ref).
+Used by [`check_save_trajectories_selection_names`](@ref).
 """
 check_state_selection_names(::SaveEverything, model, submodel_names) = nothing
 function check_state_selection_names(
@@ -119,7 +119,7 @@ end
 Throw an informative error if `selection` has a name that isn't among `names`, those of
 `kind` in the attributes of `model`, where `kind` is `"inputs"`, `"outputs"` or
 `"output distributions"`, the last being named like the outputs. [`SaveEverything`](@ref)
-can always be selected. Used by [`check_savetrajectories_selection_names`](@ref) for the
+can always be selected. Used by [`check_save_trajectories_selection_names`](@ref) for the
 inputs, the outputs and the output distributions.
 """
 check_selection_names(::SaveEverything, names, kind, model) = nothing
