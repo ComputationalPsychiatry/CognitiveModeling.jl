@@ -1125,7 +1125,7 @@ end
             )
         end
 
-        @testset "A parameter model of one's own takes other sessions when it samples the values of its sessions with turing_session_values" begin
+        @testset "A parameter model of one's own takes other sessions when it samples the values of its sessions with turing_variable_per_session" begin
             model = full_model(TuringBackend(), sessions_info, NumbersItsSessions())
             chain = sample(Xoshiro(9), model, Prior(), 4; progress=false)
             own = sampled_session_parameters(model, chain)

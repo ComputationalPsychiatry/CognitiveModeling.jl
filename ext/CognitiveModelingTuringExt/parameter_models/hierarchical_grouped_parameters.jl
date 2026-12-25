@@ -200,7 +200,7 @@ Turing.@model function turing_hierarchical_grouped_parameter(
     group_of_each_session = groups_of_parameter.group_of_each_session
     if hierarchical_parameter.centered
         session_values ~ to_submodel(
-            turing_numbered_session_values(
+            turing_variable_per_numbered_session(
                 group_level_distributions(
                     hierarchical_parameter.distribution,
                     group_parameters,
@@ -249,7 +249,7 @@ function non_centered_session_values(
     ) .* standard_normals
 end
 
-#The values are kept in a vector without a type of its elements while they are sampled, and the vector that is returned has the type of the values, as in turing_numbered_session_values
+#The values are kept in a vector without a type of its elements while they are sampled, and the vector that is returned has the type of the values, as in turing_variable_per_numbered_session
 """
     turing_numbered_session_z(numbers)
 

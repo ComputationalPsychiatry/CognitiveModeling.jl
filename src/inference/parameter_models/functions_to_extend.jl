@@ -64,7 +64,7 @@ A parameter model or a downstream model of one's own can add a method of this fu
 default returns `false`. A model returns `true` when it has no variable for a session, or
 when the model that an inference backend makes of it samples the values of its sessions with
 the function that the backend has for it, such as
-[`CognitiveModeling.turing_session_values`](@ref).
+[`CognitiveModeling.turing_variable_per_session`](@ref).
 
 # Examples
 ```jldoctest

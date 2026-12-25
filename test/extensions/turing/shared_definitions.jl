@@ -188,7 +188,7 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
 )
     n_sessions = CognitiveModeling.n_sessions(sessions_info)
     inverse_temperature ~ to_submodel(
-        CognitiveModeling.turing_session_values(
+        CognitiveModeling.turing_variable_per_session(
             fill(LogNormal(0, 0.5), n_sessions), sessions_info
         ),
         false,

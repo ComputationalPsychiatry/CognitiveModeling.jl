@@ -222,7 +222,7 @@ variable with every session. The deviations of the levels of varying effects tha
 doesn't have are variables of their own, after those of the model's levels, such as
 `parameters_model.learning_rate.participant.intercept.deviation_z_of_new_levels`. A
 parameter model of one's own takes other sessions when it samples the values of its
-sessions with [`CognitiveModeling.turing_session_values`](@ref) and has a method of
+sessions with [`CognitiveModeling.turing_variable_per_session`](@ref) and has a method of
 [`CognitiveModeling.supports_other_tables`](@ref) which returns `true`. A model made by
 [`multiple_sessions_model`](@ref) takes the sessions that it was made with, in their order.
 

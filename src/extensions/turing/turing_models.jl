@@ -397,7 +397,7 @@ function turing_full_model end
 
 #A parameter model of one's own which samples a value for each session does it with this, so that it takes the sessions of another table than it was made with, as the parameter models of the package do
 """
-    turing_session_values(distributions, sessions_info)
+    turing_variable_per_session(distributions, sessions_info)
 
 Create a Turing.jl model which samples a value for each session in `sessions_info`, a
 [`MultipleSessionsInfo`](@ref), from its distribution in `distributions`, a vector with the
@@ -411,8 +411,12 @@ its sessions, and a session that the model doesn't have is sampled from its dist
 when the chain's values are used for the rest. This needs Turing.jl to be loaded.
 
 Useful for the Turing.jl model of a parameter model of one's own, which samples the values
-of its sessions with it as a submodel, `values ~ to_submodel(
-CognitiveModeling.turing_session_values(distributions, sessions_info), false)`, and then
-has [`CognitiveModeling.supports_other_tables`](@ref) return `true`.
+of its sessions with it as a submodel, and then has
+[`CognitiveModeling.supports_other_tables`](@ref) return `true`:
+```julia
+values ~ to_submodel(
+    CognitiveModeling.turing_variable_per_session(distributions, sessions_info), false
+)
+```
 """
-function turing_session_values end
+function turing_variable_per_session end

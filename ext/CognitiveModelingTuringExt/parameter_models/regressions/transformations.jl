@@ -170,8 +170,8 @@ the sessions of another table than the model was made with, as
 [`turing_distribution_family`](@ref) is for the sessions of the model: it samples the other
 parameters of its distribution as the variable `family`, and the value of each session as a
 variable of its own, under the number that the session has in the model, with
-[`turing_numbered_session_values`](@ref), and returns the value of each session. Used by
-[`model_of_distribution_family`](@ref).
+[`turing_variable_per_numbered_session`](@ref), and returns the value of each session. Used
+by [`model_of_distribution_family`](@ref).
 """
 Turing.@model function turing_distribution_family_of_other_sessions(
     distribution_family::DistributionFamily, outcomes
@@ -184,7 +184,7 @@ Turing.@model function turing_distribution_family_of_other_sessions(
         distributions = family_distributions(distribution_family, outcomes, family)
     end
     session_values ~ to_submodel(
-        turing_numbered_session_values(
+        turing_variable_per_numbered_session(
             distributions, distribution_family.session_numbers.numbers
         ),
         false,

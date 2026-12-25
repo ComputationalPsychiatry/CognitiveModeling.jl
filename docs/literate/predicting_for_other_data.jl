@@ -269,9 +269,9 @@ intervals_of_learning_rates = (;
 #   the data, unless `drop_missing_predictor_rows` is `false`, which makes them an error.
 #
 # Every parameter model of the package takes the sessions of another table in this way,
-# except a regression with a [`RegressionSubmodel`](@ref), whose Turing.jl model samples
-# the values of the sessions in its own way. It takes the sessions that it was made with,
-# in their order, with other values of their predictors. A parameter model of one's own
-# does the same, unless it samples the values of its sessions with
-# [`CognitiveModeling.turing_session_values`](@ref) and says that it takes other sessions,
-# with a method of [`CognitiveModeling.supports_other_tables`](@ref).
+# except a regression with a [`RegressionSubmodel`](@ref), whose Turing.jl model samples the
+# values of the sessions in its own way. It takes the sessions that it was made with, in
+# their order, with other values of their predictors. A parameter model of one's own does
+# the same, unless it samples the values of its sessions with
+# [`CognitiveModeling.turing_variable_per_session`](@ref) and says that it takes other
+# sessions, with a method of [`CognitiveModeling.supports_other_tables`](@ref).

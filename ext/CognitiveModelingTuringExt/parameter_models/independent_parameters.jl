@@ -25,8 +25,8 @@ variables under the parameter's name: [`turing_independent_parameter`](@ref) wit
 of the parameter for each of `n_sessions` sessions, or, for the sessions of another table
 than the model was made with, whose `session_numbers` are a
 [`CognitiveModeling.PreviousModelSessionNumbers`](@ref),
-[`turing_numbered_session_values`](@ref), which has the value of each session in a variable
-of its own under the number that the session has in the model. Used by
+[`turing_variable_per_numbered_session`](@ref), which has the value of each session in a
+variable of its own under the number that the session has in the model. Used by
 `turing_parameters_model` of an `IndependentParameters`, whose
 [`turing_independent_parameters`](@ref) runs them.
 """
@@ -44,8 +44,8 @@ end
     independent_parameter_model(prior, n_sessions, session_numbers)
 
 Return the Turing.jl model which samples one parameter for each of `n_sessions` sessions
-from `prior`: [`turing_independent_parameter`](@ref) with one variable for the sessions
-that a model was made with, and [`turing_numbered_session_values`](@ref) for sessions with
+from `prior`: [`turing_independent_parameter`](@ref) with one variable for the sessions that
+a model was made with, and [`turing_variable_per_numbered_session`](@ref) for sessions with
 the numbers of a model. Used by [`independent_parameter_submodels`](@ref).
 """
 function independent_parameter_model(prior, n_sessions, ::OwnSessionNumbers)
@@ -54,7 +54,9 @@ end
 function independent_parameter_model(
     prior, n_sessions, session_numbers::PreviousModelSessionNumbers
 )
-    return turing_numbered_session_values(fill(prior, n_sessions), session_numbers.numbers)
+    return turing_variable_per_numbered_session(
+        fill(prior, n_sessions), session_numbers.numbers
+    )
 end
 
 #The compiler follows a Turing.jl model which calls itself for the parameters after the first, so that the model which uses the parameters knows their types, only when two things hold, which the models of this kind in the extension keep to, apart from those of the correlated varying effects and of a ModelSelection, which have a method written out for each number of what they go through. The submodels are made before the model runs and come in a tuple, of which the call to itself takes those after the first: a submodel made inside the model from the rest of a NamedTuple has a type that the compiler takes for one that could grow without end. And both statements have the same name on their left: the name is part of the type of the statement, and with two names the compiler stops following the model from the second parameter on
