@@ -189,8 +189,14 @@ end
         @test design.design_columns.intercept == ones(5)
         @test design.design_columns.wave == [1.0, 1.0, 1.0, 1.0, 1.0]
         @test design.design_columns.diagnosis_control == [0.0, 1.0, 1.0, 0.0, 1.0]
-        @test design.design_columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.StateKind(), :n_timesteps
+        @test design.design_columns.n_timesteps === CognitiveModeling.FunctionOfColumns(
+            (
+                CognitiveModeling.ColumnFromSessions(
+                    CognitiveModeling.StateKind(), :n_timesteps
+                ),
+            ),
+            identity,
+            :n_timesteps,
         )
         prepared_family = prepared.regressions.parameters.rating.transformation
         @test prepared_family.data === :rating
@@ -320,7 +326,7 @@ end
         @test with_every_value.regressions.parameters.rating.transformation.data_values isa
             Vector{Float64}
 
-        #The sessions of another table have the numbers that they have in the model
+        #The sessions of a new table have the numbers that they have in the model
         other_sessions = grouped_sessions(
             map(column -> column[[6, 3, 4]], merge(table, (; rating=fill(missing, 6))))
         )
@@ -595,8 +601,14 @@ end
         @test prepared.units.rating.timestep_of_each_unit == [1, 1, 2, 1, 1]
         design = prepared.regressions.designs.symptoms
         @test design.design_columns.site == [1.0, 1.0, 2.0]
-        @test design.design_columns.probability === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ParameterKind(), :probability
+        @test design.design_columns.probability === CognitiveModeling.FunctionOfColumns(
+            (
+                CognitiveModeling.ColumnFromSessions(
+                    CognitiveModeling.ParameterKind(), :probability
+                ),
+            ),
+            identity,
+            :probability,
         )
         prepared_family = prepared.regressions.parameters.symptoms.transformation
         @test prepared_family.data_values == [3.0, 5.0, 7.0]
@@ -767,8 +779,7 @@ end
         @test design.levels_of_predictors.choice == [true, false]
         @test design.reference_levels.choice === false
         @test design.levels_of_predictors.mode == [1, 2, 3]
-        @test design.design_columns.strategy_exploit isa
-            CognitiveModeling.ColumnFromSessions
+        @test design.design_columns.strategy_exploit isa CognitiveModeling.FunctionOfColumns
 
         #The sessions save the state and the action, and the columns are made of their values when the model runs
         @test CognitiveModeling.trajectories_to_save(on_strategy, strategy_sessions).save_cognitive_trajectories ===
@@ -814,7 +825,7 @@ end
             [trajectories_of([:sleep, :exploit], [true, false]), saved[2:4]...],
         )
 
-        #For another table, the levels and the reference level of the model are kept
+        #For a new table, the levels and the reference level of the model are kept
         prepared_again = CognitiveModeling.prepare_downstream_model(
             on_strategy, sessions_of(map(column -> column[[3, 4]], table)), prepared
         )
@@ -972,7 +983,7 @@ end
             :diagnosis_clinical__strategy_rest,
         )
         @test design_columns.diagnosis_clinical__strategy_rest isa
-            CognitiveModeling.ContrastOfColumns
+            CognitiveModeling.FunctionOfColumns
         #S1 and S3 are clinical, and S4 has the reference level
         @test columns_of(by_cell) == (;
             diagnosis_control__strategy_exploit=[0.0, 1.0, 0.0, 0.0, 0.0],
@@ -1045,10 +1056,10 @@ end
         @test CognitiveModeling.prepare_downstream_model(
             on_state(:selected_model), sampled
         ).regressions.designs.rating.design_columns.selected_model isa
-            CognitiveModeling.ColumnFromSessions
+            CognitiveModeling.FunctionOfColumns
     end
 
-    @testset "For the sessions of another table, it keeps the levels of the model, and takes those that the model doesn't have" begin
+    @testset "For the sessions of a new table, it keeps the levels of the model, and takes those that the model doesn't have" begin
         with_varying = RegressionDownstreamModel(
             Regression(
                 Intercept(1),
@@ -1062,7 +1073,7 @@ end
         )
         prepared = CognitiveModeling.prepare_downstream_model(with_varying, sessions_info)
         design_of_previous_model = prepared.regressions.designs.rating
-        @test CognitiveModeling.supports_other_tables(with_varying)
+        @test CognitiveModeling.supports_new_tables(with_varying)
 
         #Two of the control sessions in the other order, and a session that the model doesn't have
         other_table = (;
@@ -1107,7 +1118,7 @@ end
         @test prepared_anew.regressions.designs.rating.varying_effects.id.levels.level_symbol_names ==
             [:S4, :S2, :S9]
         #A model that wasn't prepared has no levels to keep
-        @test_throws "A RegressionDownstreamModel is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs." CognitiveModeling.prepare_downstream_model(
+        @test_throws "A RegressionDownstreamModel is prepared for the sessions of a new table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs." CognitiveModeling.prepare_downstream_model(
             with_varying, other_sessions, with_varying
         )
     end

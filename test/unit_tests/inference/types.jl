@@ -1130,7 +1130,7 @@ const COUNTER_TABLE = (;
         )
         warned = @test_logs three_actions make(table)
         @test isequal(warned.sessions[2].actions.choice, fill(ImputedMissingValue(), 2))
-        #The settings keep what was done, so that another table is read in the same way, without the warning
+        #The settings keep what was done, so that a new table is read in the same way, without the warning
         @test warned.column_settings.impute_missing_actions === true
         @test warned.column_settings.impute_missing_observations === true
         other = merge(table, (; choice=[missing, missing, true, false, missing]))
@@ -1417,7 +1417,7 @@ const COUNTER_TABLE = (;
         @test_throws "The sessions of a full model come without their table while the model runs, so they have no column block. A parameter model or a downstream model reads the columns it needs once, when the full model is prepared, in a method of CognitiveModeling.prepare_parameters_model or CognitiveModeling.prepare_downstream_model, and keeps their values." CognitiveModeling.session_column_values(
             left_out, :block
         )
-        #The copies with other SaveTrajectories and for prediction stay without it, and another table is read as the first was
+        #The copies with other SaveTrajectories and for prediction stay without it, and a new table is read as the first was
         for copy in (
             MultipleSessionsInfo(
                 left_out; save_cognitive_trajectories=SaveTrajectories(SaveEverything())

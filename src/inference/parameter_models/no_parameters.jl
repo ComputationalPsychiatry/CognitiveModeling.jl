@@ -11,4 +11,4 @@ struct NoParameters <: AbstractParametersModel end
 #It gives no parameters, and estimates nothing
 parameter_names(::NoParameters) = ()
 estimates_parameters(::NoParameters) = false
-supports_other_tables(::NoParameters) = true
+supports_new_tables(::NoParameters) = true

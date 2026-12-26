@@ -193,7 +193,7 @@ end
 function parameter_names(parameters_model::HierarchicalGroupedParameters)
     return keys(parameters_model.parameters)
 end
-supports_other_tables(::HierarchicalGroupedParameters) = true
+supports_new_tables(::HierarchicalGroupedParameters) = true
 
 #The group of every session is found once for each parameter, when a full model is prepared, and kept in the field for the groups, with the priors of the group-level parameters under the symbol name of each group
 function prepare_parameters_model(
@@ -221,7 +221,7 @@ function prepare_parameters_model(
     return HierarchicalGroupedParameters(parameters_model, groups)
 end
 
-#For the sessions of another table, the groups of each parameter are those of the fit, with their priors, and every session has its group among them
+#For the sessions of a new table, the groups of each parameter are those of the fit, with their priors, and every session has its group among them
 function prepare_parameters_model(
     parameters_model::HierarchicalGroupedParameters,
     sessions_info::MultipleSessionsInfo,
@@ -232,7 +232,7 @@ function prepare_parameters_model(
     if groups_of_previous_model === nothing
         throw(
             ArgumentError(
-                "A HierarchicalGroupedParameters is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose groups it keeps, but it was given one that wasn't prepared, which has no groups.",
+                "A HierarchicalGroupedParameters is prepared for the sessions of a new table with the model as it was prepared for the sessions of the first, whose groups it keeps, but it was given one that wasn't prepared, which has no groups.",
             ),
         )
     end

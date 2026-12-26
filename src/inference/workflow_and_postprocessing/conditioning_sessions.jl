@@ -114,14 +114,14 @@ sampled for each session of the model from the model for it with
 `sample_new_variables = true`, given the values of each sample for everything else, which is
 a prediction for a new session. This needs a parameter model that names the variables of its
 sessions after their numbers, as those of the package do and as
-[`CognitiveModeling.supports_other_tables`](@ref) says. A parameter model of one's own which
+[`CognitiveModeling.supports_new_tables`](@ref) says. A parameter model of one's own which
 doesn't, and a model of several sessions without a parameter model, take the sessions they
 were made with, in their order.
 
 The sessions that the parameter model of a full model leaves out, such as those without a
 predictor of a [`HierarchicalRegressionParameters`](@ref) whose
-`drop_missing_predictor_rows` is `true`, are left out of the table as well, before its
-sessions are found among those of the model.
+`drop_missing_predictor_rows` is `true` or `nothing`, are left out of the table as well,
+before its sessions are found among those of the model.
 
 The parameter model of a full model is prepared again for the table, so that its predictors
 and the groups of its sessions are those of the table, which must have every column that the
@@ -170,7 +170,7 @@ function condition_sessions(prepared_full_model::PreparedFullModel, table)
         ),
         prepared_full_model.sessions_info,
     )
-    check_models_take_other_sessions(prepared_full_model, conditioned)
+    check_models_support_new_tables(prepared_full_model, conditioned)
     return prepare_full_model_again(prepared_full_model, conditioned)
 end
 

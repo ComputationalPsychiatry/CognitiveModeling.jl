@@ -1,4 +1,4 @@
-#What the tutorial on predicting for other data gave when it ran: the learning rates that the fit says for other
+#What the tutorial on predicting for new data gave when it ran: the learning rates that the fit says for other
 #treatments, the predictions for sessions and for a participant that the model doesn't have, and the errors that the page
 #describes
 

@@ -65,11 +65,11 @@ parameter are, and the full model has them under `downstream_model`, as in
 `downstream_model.rating.coef`. The model returns the values of each measurement under its
 name, for the rows of its regression, in the order of the sessions and of their timesteps.
 
-For the sessions of another table, from [`condition_sessions`](@ref), the model keeps the
+For the sessions of a new table, from [`condition_sessions`](@ref), the model keeps the
 levels of its categorical predictors and the levels and the groups of its varying effects,
 as a [`HierarchicalRegressionParameters`](@ref) does: the table can have fewer of them, in
-any order, and a level of varying effects that the model doesn't have gets deviations of
-its own.
+any order, and a level of varying effects that the model doesn't have gets deviations of its
+own.
 
 # Keyword arguments
 - `per_session=(;)`: the regressions with a row for each session, where those given first
@@ -92,7 +92,7 @@ its own.
   which is named after its session and its timestep, as in
   `downstream_model.rating.sessions[3].timesteps[2].imputed`. With `true`, every timestep
   has a row, and every session in a regression with a row for each session, and the
-  measurements of another table are predicted by giving the table with the measurement
+  measurements of a new table are predicted by giving the table with the measurement
   missing, as [`sampled_downstream_values`](@ref) describes. With `false`, a timestep
   without a measurement has no row, and by default it has none either, with a warning that
   says how many timesteps have none, since a missing measurement can be meant, as a rating

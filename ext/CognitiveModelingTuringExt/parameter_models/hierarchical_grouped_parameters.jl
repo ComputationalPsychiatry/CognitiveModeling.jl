@@ -39,7 +39,7 @@ Return a tuple with the submodel of each parameter in `parameters`, the
 [`HierarchicalGroupedParameters`](@ref), in their order:
 [`turing_hierarchical_grouped_parameter`](@ref) with the groups that the sessions have for
 the parameter in `groups`, with its variables under the parameter's name. For the sessions
-of another table than the model was made with, whose `session_numbers` are a
+of a new table, whose `session_numbers` are a
 [`CognitiveModeling.PreviousModelSessionNumbers`](@ref), it is the method of that model
 which has the value of each session in a variable of its own. Used by
 `turing_parameters_model` of a `HierarchicalGroupedParameters`, whose
@@ -140,9 +140,9 @@ a standard normal value is sampled for every session, as the variable `session_z
 like `learning_rate.session_z`, and the value of the session is what
 [`non_centered_session_values`](@ref) makes of it. It returns the value of each session,
 with [`values_of_sessions`](@ref), with the transformation applied to each. With
-`session_numbers`, those of the sessions of another table than the model was made with, the
-value of each session, or its standard normal value, is a variable of its own under the
-number of the session. Used by [`hierarchical_grouped_parameter_model`](@ref).
+`session_numbers`, those of the sessions of a new table, the value of each session, or its
+standard normal value, is a variable of its own under the number of the session. Used by
+[`hierarchical_grouped_parameter_model`](@ref).
 """
 Turing.@model function turing_hierarchical_grouped_parameter(
     hierarchical_parameter, groups_of_parameter
@@ -180,7 +180,7 @@ Turing.@model function turing_hierarchical_grouped_parameter(
     return map(hierarchical_parameter.transformation, values_of_sessions(session_values))
 end
 
-#The same for the sessions of another table than the model was made with: the value of each session, or its standard normal value, is a variable of its own under the number that the session has in the model, at its place in the variable sessions or session_z of the model
+#The same for the sessions of a new table: the value of each session, or its standard normal value, is a variable of its own under the number that the session has in the model, at its place in the variable sessions or session_z of the model
 Turing.@model function turing_hierarchical_grouped_parameter(
     hierarchical_parameter,
     groups_of_parameter,
@@ -200,7 +200,7 @@ Turing.@model function turing_hierarchical_grouped_parameter(
     group_of_each_session = groups_of_parameter.group_of_each_session
     if hierarchical_parameter.centered
         session_values ~ to_submodel(
-            turing_numbered_session_values(
+            turing_variable_per_numbered_session(
                 group_level_distributions(
                     hierarchical_parameter.distribution,
                     group_parameters,
@@ -249,14 +249,14 @@ function non_centered_session_values(
     ) .* standard_normals
 end
 
-#The values are kept in a vector without a type of its elements while they are sampled, and the vector that is returned has the type of the values, as in turing_numbered_session_values
+#The values are kept in a vector without a type of its elements while they are sampled, and the vector that is returned has the type of the values, as in turing_variable_per_numbered_session
 """
     turing_numbered_session_z(numbers)
 
-Turing.jl model which samples a standard normal value for each session of another table
-than a model was made with, as a variable of its own under the number that the session has
-in the model, in `numbers`: `session_z[3]`, which is where the variable `session_z` of the
-model has the value of its third session. It returns the values in a vector. Used by
+Turing.jl model which samples a standard normal value for each session of a new table, as a
+variable of its own under the number that the session has in the model, in `numbers`:
+`session_z[3]`, which is where the variable `session_z` of the model has the value of its
+third session. It returns the values in a vector. Used by
 [`turing_hierarchical_grouped_parameter`](@ref).
 """
 Turing.@model function turing_numbered_session_z(numbers::Vector{Int})

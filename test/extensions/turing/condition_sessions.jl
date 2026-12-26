@@ -460,7 +460,7 @@ end
         groups_of(model) = model.args.prepared_full_model.parameters_model.parts[2].groups
         model = made_with(REGRESSION_FULL_TABLE)
 
-        #Another table of the same sessions, with other ages, with S3 in the other group, and with other choices
+        #A new table of the same sessions, with other ages, with S3 in the other group, and with other choices
         other_table = merge(
             REGRESSION_FULL_TABLE,
             (;
@@ -472,13 +472,13 @@ end
         conditioned = condition_sessions(model, other_table)
         from_other_table = made_with(other_table)
 
-        #The copy has the predictors and the groups of the other table, and is the model that the other table gives
+        #The copy has the predictors and the groups of the new table, and is the model that the new table gives
         @test regression_of(conditioned).designs.learning_rate.design_columns.age ==
             [25.0, 50.0, 35.0]
         @test groups_of(conditioned).inverse_temperature.group_of_each_session == [1, 2, 2]
         one_sample = rand(Xoshiro(1), from_other_table)
         @test logjoint(conditioned, one_sample) ≈ logjoint(from_other_table, one_sample)
-        #The other table was read when the two models were prepared again, and isn't kept with the sessions either
+        #The new table was read when the two models were prepared again, and isn't kept with the sessions either
         @test conditioned.args.prepared_full_model.sessions_info.table ===
             CognitiveModeling.LeftOutTable()
 
@@ -616,7 +616,7 @@ end
             REGRESSION_FULL_TABLE,
             (; participant=["P1", "P1", "P1", "P9", "P9", "P1", "P1", "P1", "P1"]),
         )
-        #The Turing.jl model of a parameter model which was prepared for the sessions of the model, and again for those of another table
+        #The Turing.jl model of a parameter model which was prepared for the sessions of the model, and again for those of a new table
         function model_for_other_table(parameters_model, table=with_new_participant)
             sessions_of_table = sessions_for_test(
                 WithDefaultParameters(DistributionsJl()),
@@ -850,8 +850,10 @@ end
                 "The table has 1 level of the varying effects participant that the model doesn't have: P9. Nothing was estimated for a level that the model doesn't have, so its deviations are sampled for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
             ) condition_sessions(model, with_new_participant)
 
-            #The chain has no deviation for the new participant, so reading what was sampled is an error, and predicting samples it
-            @test_throws Exception sampled_session_parameters(copy, chain)
+            #The chain has no deviation for the new participant, so reading what was sampled is an error, which says how to sample it, and predicting samples it
+            @test_throws "With sample_new_variables = true, such a variable is sampled from the model" sampled_session_parameters(
+                copy, chain
+            )
             predicted = sampled_session_parameters(
                 copy, chain; sample_new_variables=true, rng=Xoshiro(7)
             )
@@ -886,10 +888,61 @@ end
                 decondition_sessions(copy), chain; sample_new_variables=true, rng=Xoshiro(8)
             )
             @test trajectories isa Turing.FlexiChains.FlexiChain
+
+            #The parameter model of the copy has a variable of its own for the standard normal value of the new participant, which reading the chain is an error without the keyword
+            @test_throws "The chain has no value for parameters_model.inverse_temperature.participant.intercept.deviation_z_of_new_levels, a variable of the model" sampled_parameters_model(
+                copy, chain
+            )
+            #With it, the other variables have the values of the chain, and the new standard normal value is the one that gave the new participant its inverse temperature above, which the same random number generator samples
+            variables = sampled_parameters_model(
+                copy, chain; sample_new_variables=true, rng=Xoshiro(7)
+            )
+            for (name, name_in_chain) in (
+                (
+                    @varname(learning_rate.coef),
+                    @varname(parameters_model.learning_rate.coef),
+                ),
+                (
+                    @varname(inverse_temperature.coef),
+                    @varname(parameters_model.inverse_temperature.coef),
+                ),
+                (
+                    @varname(inverse_temperature.participant.intercept.sd),
+                    @varname(parameters_model.inverse_temperature.participant.intercept.sd),
+                ),
+                (
+                    @varname(inverse_temperature.participant.intercept.deviation_z),
+                    @varname(
+                        parameters_model.inverse_temperature.participant.intercept.deviation_z
+                    ),
+                ),
+            )
+                @test vec(variables[name]) == vec(chain[name_in_chain])
+            end
+            new_standard_normal_values = map(
+                only,
+                vec(
+                    variables[@varname(
+                        inverse_temperature.participant.intercept.deviation_z_of_new_levels
+                    )],
+                ),
+            )
+            @test new_standard_normal_values ≈ standardized
+            #The model itself reads its variables from the chain, as before
+            @test Set(
+                Turing.FlexiChains.parameters(sampled_parameters_model(model, chain))
+            ) == setdiff(
+                Set(Turing.FlexiChains.parameters(variables)),
+                [
+                    @varname(
+                        inverse_temperature.participant.intercept.deviation_z_of_new_levels
+                    ),
+                ],
+            )
         end
     end
 
-    @testset "The sessions of another table are those of the model with their data identifiers, whichever of them it has and in whichever order" begin
+    @testset "The sessions of a new table are those of the model with their data identifiers, whichever of them it has and in whichever order" begin
         #The three sessions without their missing choice imputed, so that every variable is one of the parameter model
         sessions_info = sessions_for_test(
             WithDefaultParameters(DistributionsJl()),
@@ -1006,7 +1059,7 @@ end
             @test trajectories isa Turing.FlexiChains.FlexiChain
         end
 
-        @testset "A fit that imputed choices at different timesteps of different sessions is read with a copy for another table" begin
+        @testset "A fit that imputed choices at different timesteps of different sessions is read with a copy for a new table" begin
             #S2's choice at its second timestep and S3's at its fifth are imputed, so a sample of the chain has values at timesteps of S3 that S2 doesn't have, which FlexiChains.jl can't rebuild a sample from (DynamicPPL 0.42)
             model = full_model(
                 TuringBackend(),
@@ -1060,7 +1113,7 @@ end
             ) isa Turing.FlexiChains.FlexiChain
         end
 
-        @testset "The variables of a session keep their names in a copy for another table" begin
+        @testset "The variables of a session keep their names in a copy for a new table" begin
             #With the choice that wasn't recorded imputed, the third session has a variable for it
             imputing = full_model(
                 TuringBackend(),
@@ -1084,11 +1137,11 @@ end
         @testset "A model which takes its sessions by their place only takes its own sessions, in their order" begin
             #A parameter model of one's own which samples a vector with the value of every session
             own_model = full_model(TuringBackend(), sessions_info, SharedLearningRate())
-            @test !CognitiveModeling.supports_other_tables(SharedLearningRate())
+            @test !CognitiveModeling.supports_new_tables(SharedLearningRate())
             @test_throws "The table doesn't have the sessions of the model in their order, but the parameter model, a SharedLearningRate, takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order." condition_sessions(
                 own_model, table_of_two
             )
-            #Its own sessions with other data are fine
+            #Its own sessions with new data are fine
             other_choices = merge(
                 REGRESSION_FULL_TABLE,
                 (; choice=[false, true, true, false, true, true, false, missing, true]),
@@ -1096,17 +1149,17 @@ end
             @test sessions_of(condition_sessions(own_model, other_choices)).session_ids ==
                 ["S1", "S2", "S3"]
 
-            #The parameter models of the package take other sessions, a composite when its parts do, and a regression unless it has a model of the inference backend as a transformation
-            @test all(CognitiveModeling.supports_other_tables, values(parameter_models))
-            @test CognitiveModeling.supports_other_tables(
+            #The parameter models of the package support new tables, a composite when its parts do, and a regression unless it has a model of the inference backend as a transformation
+            @test all(CognitiveModeling.supports_new_tables, values(parameter_models))
+            @test CognitiveModeling.supports_new_tables(
                 CompositeParameters(
                     parameter_models.independent, FixedParameters((; bias=0.0))
                 ),
             )
-            @test !CognitiveModeling.supports_other_tables(
+            @test !CognitiveModeling.supports_new_tables(
                 CompositeParameters(SharedLearningRate(), FixedParameters((; bias=0.0)))
             )
-            @test !CognitiveModeling.supports_other_tables(
+            @test !CognitiveModeling.supports_new_tables(
                 HierarchicalRegressionParameters((;
                     learning_rate=Regression(
                         Intercept(Normal(0, 1)); transformation=RegressionSubmodel(identity)
@@ -1125,7 +1178,7 @@ end
             )
         end
 
-        @testset "A parameter model of one's own takes other sessions when it samples the values of its sessions with turing_session_values" begin
+        @testset "A parameter model of one's own supports new tables when it samples the values of its sessions with turing_variable_per_session" begin
             model = full_model(TuringBackend(), sessions_info, NumbersItsSessions())
             chain = sample(Xoshiro(9), model, Prior(), 4; progress=false)
             own = sampled_session_parameters(model, chain)
@@ -1141,7 +1194,7 @@ end
         end
     end
 
-    @testset "A downstream model is prepared for the sessions, which save what it reads, and prepared again for another table" begin
+    @testset "A downstream model is prepared for the sessions, which save what it reads, and prepared again for a new table" begin
         downstream_model = RegressesOnStateAndAge([0.4, 0.5, 0.6])
         function made_with(table)
             return full_model(
@@ -1168,7 +1221,7 @@ end
         one_sample = rand(Xoshiro(1), model)
         @test isfinite(logjoint(model, one_sample))
 
-        #Another table of the same sessions gives the downstream model the ages of that table, as a model made from it has them
+        #A new table of the same sessions gives the downstream model the ages of that table, as a model made from it has them
         other_table = merge(
             REGRESSION_FULL_TABLE, (; age=[25, 25, 25, 50, 50, 35, 35, 35, 35])
         )

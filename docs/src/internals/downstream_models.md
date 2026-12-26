@@ -15,8 +15,8 @@ Public = false
 Pages = [
     "inference/downstream_models/regressions/regression_downstream_model.jl",
     "inference/downstream_models/regressions/prepare_for_sessions.jl",
-    "inference/downstream_models/regressions/measurements.jl",
-    "inference/downstream_models/regressions/units_without_predictors.jl",
-    "inference/downstream_models/regressions/fill_designs.jl",
+    "inference/downstream_models/regressions/utility_functions/measurements.jl",
+    "inference/downstream_models/regressions/utility_functions/units_without_predictors.jl",
+    "inference/downstream_models/regressions/utility_functions/fill_designs.jl",
 ]
 ```

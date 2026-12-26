@@ -73,7 +73,7 @@ end
         sessions_without_an_age, parameters_model_without_those_sessions
     )
     @test CognitiveModeling.n_sessions(prepared.sessions_info) == 79
-    #With the flag false, the session is an error
+    #By default, the session is an error
     @test_throws "reads the column age, which is missing in 1 of the 80 sessions" CognitiveModeling.prepare_full_model(
         sessions_without_an_age,
         HierarchicalRegressionParameters(
@@ -84,7 +84,6 @@ end
                 continuous_predictor=Normal(0, 1),
                 categorical_predictor=Normal(0, 1),
             ),
-            drop_missing_predictor_rows=false,
         ),
     )
 end

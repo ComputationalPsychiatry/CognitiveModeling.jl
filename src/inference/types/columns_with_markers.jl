@@ -62,7 +62,7 @@ in the data or which marker stands in its place. On a timestep with a marker, `v
 filler, a copy of the first value in the data, which keeps the vector of one type and is
 never taken for a value. A column without any value in the data has no `values`. Indexing
 with several timesteps, as in `column[2:3]`, gives a `DataColumn` of them. A column can't be
-changed in place: give a session other data with [`condition_sessions`](@ref), or make it
+changed in place: give a session new data with [`condition_sessions`](@ref), or make it
 again.
 
 # Examples

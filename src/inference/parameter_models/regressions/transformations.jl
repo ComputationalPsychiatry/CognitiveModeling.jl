@@ -240,7 +240,7 @@ struct DistributionFamily{
         )
     end
 
-    #The same family for sessions that were read from another table than their model was made with, with the numbers that they have in the model, or for the measurements of a downstream model, with the numbers of their sessions and their timesteps
+    #The same family for sessions that were read from a new table, with the numbers that they have in the model, or for the measurements of a downstream model, with the numbers of their sessions and their timesteps
     function DistributionFamily(
         family::DistributionFamily{
             Tdistribution,

@@ -139,9 +139,9 @@ function estimates_parameters(parameters_model::CompositeParameters)
     return any(estimates_parameters, parameters_model.parts)
 end
 
-#A composite takes other sessions when every part does
-function supports_other_tables(parameters_model::CompositeParameters)
-    return all(supports_other_tables, parameters_model.parts)
+#A composite supports new tables when every part does
+function supports_new_tables(parameters_model::CompositeParameters)
+    return all(supports_new_tables, parameters_model.parts)
 end
 
 #A session that any of the parts can't give parameters is left out
@@ -166,7 +166,7 @@ function prepare_parameters_model(
     )
 end
 
-#For the sessions of another table, each part is prepared with what it was prepared with before, and keeps its name
+#For the sessions of a new table, each part is prepared with what it was prepared with before, and keeps its name
 function prepare_parameters_model(
     parameters_model::CompositeParameters,
     sessions_info::MultipleSessionsInfo,

@@ -167,7 +167,7 @@ function family_with_measurement(
     return DistributionFamily(family_with_numbers, values_of_units)
 end
 
-#The values that a family samples are named after the number that the session of each has in the model, which a copy of the model for another table keeps, and after its timestep
+#The values that a family samples are named after the number that the session of each has in the model, which a copy of the model for a new table keeps, and after its timestep
 """
     numbers_of_units(units)
 

@@ -225,7 +225,7 @@ parameter in `parameters` under the name of the parameter, such as the designs o
 [`HierarchicalRegressionParameters`](@ref), by regression: that of every regression under
 its name, as [`flatten_regressions`](@ref) names them, which is what
 [`regroup_by_parameter`](@ref) makes it from. Used by [`prepare_parameters_model`](@ref) for
-the sessions of another table.
+the sessions of a new table.
 """
 function flatten_by_regression(parameters::NamedTuple, values_of_parameters::NamedTuple)
     names = Symbol[]

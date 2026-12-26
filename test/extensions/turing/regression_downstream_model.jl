@@ -307,7 +307,7 @@ end
             (20, 1)
     end
 
-    @testset "A copy for another table keeps the levels of the model, so its rows get what was estimated for their levels" begin
+    @testset "A copy for a new table keeps the levels of the model, so its rows get what was estimated for their levels" begin
         model = with_downstream(
             RegressionDownstreamModel(
                 Regression(

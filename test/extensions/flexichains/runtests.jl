@@ -599,44 +599,37 @@ end
         )
     end
 
-    @testset "The variables of the parameter model and of the downstream model are those under their names in the chain of a full model, without them" begin
+    @testset "The variables of the parameter model are those under its name among the values of each sample, and those of the downstream model those under its name in the chain of a full model, without the names" begin
         name_of(names...) = extension.entry_name(names...)
         #Values that differ in each of three iterations of two chains
         values_from(start) =
             [start + iteration + 10 * chain for iteration in 1:3, chain in 1:2]
-        full_chain = FlexiChains.FlexiChain{FlexiChains.VarName}(
-            3,
-            2,
-            Dict(
-                FlexiChains.Parameter(
-                    name_of(:parameters_model, :learning_rate, :sessions)
-                ) => values_from(100.0),
-                FlexiChains.Parameter(
-                    name_of(:parameters_model, :environment__reward_probability, :shared)
-                ) => values_from(200.0),
-                FlexiChains.Parameter(name_of(:sessions, :choice)) => values_from(300.0),
-                FlexiChains.Parameter(name_of(:downstream_model, :slope)) =>
-                    values_from(400.0),
-                FlexiChains.Extra(:logjoint) => values_from(-500.0),
-            );
-            iter_indices=11:13,
-            chain_indices=[4, 7],
-        )
+        #The values that the variables of a full model had in each sample, as a model that runs on every sample has them
+        starts_of_names = [
+            name_of(:parameters_model, :learning_rate, :sessions) => 100.0,
+            name_of(:parameters_model, :environment__reward_probability, :shared) => 200.0,
+            name_of(:sessions, :choice) => 300.0,
+            name_of(:downstream_model, :slope) => 400.0,
+        ]
+        values_of_samples = [
+            [name => start + iteration + 10 * chain for (name, start) in starts_of_names]
+            for iteration in 1:3, chain in 1:2
+        ]
+        #The values of one name in every sample
+        samples_of(name, value) =
+            [[name_of(name...) => value] for iteration in 1:3, chain in 1:2]
+        numbering = (; iter_indices=11:13, chain_indices=[4, 7])
         parameters_model_variables = CognitiveModeling.variables_of_parameters_model(
-            full_chain,
+            values_of_samples,
             CompositeParameters(
                 IndependentParameters((; learning_rate=1)),
                 IdenticalParameters((; environment__reward_probability=1)),
-            ),
+            );
+            numbering...,
         )
-        #The samples are those of the chain, numbered as it is, without its log densities, and the parameters of the environment keep their prefix. The variables keep the order of the chain, which the Dict it was made from leaves open
-        in_order_of_chain = [
-            chopprefix(name, "parameters_model.") for
-            name in entry_names(full_chain) if startswith(name, "parameters_model.")
-        ]
-        @test entry_names(parameters_model_variables) == in_order_of_chain
-        @test Set(in_order_of_chain) ==
-            Set(["learning_rate.sessions", "environment__reward_probability.shared"])
+        #The samples are numbered as they are given, the parameters of the environment keep their prefix, and the variables keep the order of the values
+        @test entry_names(parameters_model_variables) ==
+            ["learning_rate.sessions", "environment__reward_probability.shared"]
         @test vec(entry(parameters_model_variables, "learning_rate.sessions")) ==
             vec(values_from(100.0))
         @test vec(
@@ -645,6 +638,21 @@ end
         @test FlexiChains.iter_indices(parameters_model_variables) == 11:13 &&
             FlexiChains.chain_indices(parameters_model_variables) == [4, 7]
         @test isempty(FlexiChains.extras(parameters_model_variables))
+        #The downstream model's are read from the chain of a full model, numbered as it is, without its log densities
+        full_chain = FlexiChains.FlexiChain{FlexiChains.VarName}(
+            3,
+            2,
+            Dict(
+                FlexiChains.Parameter(
+                    name_of(:parameters_model, :learning_rate, :sessions)
+                ) => values_from(100.0),
+                FlexiChains.Parameter(name_of(:sessions, :choice)) => values_from(300.0),
+                FlexiChains.Parameter(name_of(:downstream_model, :slope)) =>
+                    values_from(400.0),
+                FlexiChains.Extra(:logjoint) => values_from(-500.0),
+            );
+            numbering...,
+        )
         downstream_variables = CognitiveModeling.variables_of_downstream_model(
             full_chain, RegressesMeasurements()
         )
@@ -652,14 +660,16 @@ end
         @test vec(entry(downstream_variables, "slope")) == vec(values_from(400.0))
         @test FlexiChains.iter_indices(downstream_variables) == 11:13 &&
             FlexiChains.chain_indices(downstream_variables) == [4, 7]
+        @test isempty(FlexiChains.extras(downstream_variables))
 
         #Parts without variables are errors, which name their types
-        only_sessions = full_chain[[FlexiChains.Parameter(name_of(:sessions, :choice))]]
+        only_sessions = samples_of((:sessions, :choice), 300.0)
         @test_throws "The parameter model of the full model, a FixedParameters, samples no variables, and nothing that it computed beside the parameters is read. sampled_session_parameters gives the parameters that it gave each session." CognitiveModeling.variables_of_parameters_model(
-            only_sessions, FixedParameters((; learning_rate=0.3))
+            only_sessions, FixedParameters((; learning_rate=0.3)); numbering...
         )
         @test_throws "The downstream model of the full model, a NoDownstreamModel, samples no variables." CognitiveModeling.variables_of_downstream_model(
-            only_sessions, NoDownstreamModel()
+            full_chain[[FlexiChains.Parameter(name_of(:sessions, :choice))]],
+            NoDownstreamModel(),
         )
 
         #What the parameter model computed beside the parameters, given for every sample, has its entries under
@@ -673,12 +683,13 @@ end
             for iteration in 1:3, chain in 1:2
         ]
         with_outputs = CognitiveModeling.variables_of_parameters_model(
-            full_chain, parameters_model, outputs
+            values_of_samples, parameters_model, outputs; numbering...
         )
         @test entry_names(with_outputs) == [
-            in_order_of_chain
-            "additional_output.mean_learning_rate"
-            "additional_output.predictions"
+            "learning_rate.sessions",
+            "environment__reward_probability.shared",
+            "additional_output.mean_learning_rate",
+            "additional_output.predictions",
         ]
         @test vec(entry(with_outputs, "additional_output.mean_learning_rate")) ==
             vec([0.1 * iteration + chain for iteration in 1:3, chain in 1:2])
@@ -689,44 +700,34 @@ end
         #Nothing adds nothing, and is the default
         @test entry_names(
             CognitiveModeling.variables_of_parameters_model(
-                full_chain, parameters_model, nothing
+                values_of_samples, parameters_model, nothing; numbering...
             ),
-        ) == in_order_of_chain
+        ) == ["learning_rate.sessions", "environment__reward_probability.shared"]
         #A parameter model that samples nothing has what it computed alone
         @test entry_names(
             CognitiveModeling.variables_of_parameters_model(
-                only_sessions, FixedParameters((; learning_rate=0.3)), outputs
+                only_sessions, FixedParameters((; learning_rate=0.3)), outputs; numbering...
             ),
         ) == ["additional_output.mean_learning_rate", "additional_output.predictions"]
         #A variable of the parameter model can't be under the name of the entries
-        named_as_output = FlexiChains.FlexiChain{FlexiChains.VarName}(
-            3,
-            2,
-            Dict(
-                FlexiChains.Parameter(
-                    name_of(:parameters_model, :additional_output, :shared)
-                ) => values_from(0.0),
-            ),
-        )
+        named_as_output = samples_of((:parameters_model, :additional_output, :shared), 0.0)
         @test_throws "The chain has what the parameter model computed beside the parameters under additional_output, but the parameter model has a variable under that name too. sampled_parameters_model(model, chain; with_additional_output = false) gives the variables alone." CognitiveModeling.variables_of_parameters_model(
-            named_as_output, IdenticalParameters((; additional_output=1)), outputs
+            named_as_output,
+            IdenticalParameters((; additional_output=1)),
+            outputs;
+            numbering...,
         )
         @test entry_names(
             CognitiveModeling.variables_of_parameters_model(
-                named_as_output, IdenticalParameters((; additional_output=1))
+                named_as_output, IdenticalParameters((; additional_output=1)); numbering...
             ),
         ) == ["additional_output.shared"]
 
         #A variable of the parameter model can be named environment
-        named_environment = FlexiChains.Parameter(
-            name_of(:parameters_model, :environment, :shared)
-        )
-        with_named_environment = FlexiChains.FlexiChain{FlexiChains.VarName}(
-            3, 2, Dict(named_environment => values_from(0.0))
-        )
+        named_environment = samples_of((:parameters_model, :environment, :shared), 0.0)
         @test entry_names(
             CognitiveModeling.variables_of_parameters_model(
-                with_named_environment, IdenticalParameters((; environment=1))
+                named_environment, IdenticalParameters((; environment=1)); numbering...
             ),
         ) == ["environment.shared"]
     end

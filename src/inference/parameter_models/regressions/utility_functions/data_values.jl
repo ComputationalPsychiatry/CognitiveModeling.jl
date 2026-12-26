@@ -52,7 +52,7 @@ end
 function transformation_with_data_values(
     sessions_info::MultipleSessionsInfo, family::DistributionFamily, parameter_name::Symbol
 )
-    #The values that the family samples for the sessions are named after the numbers of the sessions, which those of another table than the model was made with bring along
+    #The values that the family samples for the sessions are named after the numbers of the sessions, which those of a new table bring along
     family = with_session_numbers(family, sessions_info.session_numbers)
     family.data === nothing && return family
     return DistributionFamily(
@@ -70,8 +70,7 @@ Return `family`, a [`DistributionFamily`](@ref), with `session_numbers` as the n
 the values which it samples for the sessions are named after: the family itself for sessions
 numbered as they come, with [`OwnSessionNumbers`](@ref), which is what a family has until
 then, and a copy with the numbers of a [`PreviousModelSessionNumbers`](@ref) for sessions
-that were read from another table than their model was made with. Used by
-[`transformation_with_data_values`](@ref).
+that were read from a new table. Used by [`transformation_with_data_values`](@ref).
 """
 with_session_numbers(family::DistributionFamily, ::OwnSessionNumbers) = family
 function with_session_numbers(

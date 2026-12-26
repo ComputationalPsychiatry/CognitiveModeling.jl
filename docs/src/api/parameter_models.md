@@ -52,5 +52,5 @@ exported.
 CognitiveModeling.parameter_names
 CognitiveModeling.estimates_parameters
 CognitiveModeling.prepare_parameters_model
-CognitiveModeling.supports_other_tables
+CognitiveModeling.supports_new_tables
 ```

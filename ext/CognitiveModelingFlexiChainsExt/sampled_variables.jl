@@ -574,26 +574,38 @@ end
 
 ### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, FROM THE CHAIN OF A FULL MODEL ###
 
-#The variables of the parameter model, which a full model has under parameters_model, without that name, and after them what the parameter model computed beside the parameters, when it is given, under additional_output
+#The variables of the parameter model of a full model, which it had when it ran on each sample, under parameters_model among the values of each, without that name, and after them what the parameter model computed beside the parameters, when it is given
 function CognitiveModeling.variables_of_parameters_model(
-    chain::FlexiChain{<:VarName}, parameters_model, additional_outputs=nothing
+    values_of_samples::AbstractMatrix{<:AbstractVector{<:Pair}},
+    parameters_model,
+    additional_outputs=nothing;
+    iter_indices,
+    chain_indices,
 )
-    parameters_model_entries = entries_under(chain, :parameters_model)
-    if isempty(parameters_model_entries) && additional_outputs === nothing
+    prefix = VarName{:parameters_model}()
+    names = [name for (name, value) in first(values_of_samples) if is_under(name, prefix)]
+    if isempty(names) && additional_outputs === nothing
         throw(
             ArgumentError(
                 "The parameter model of the full model, a $(nameof(typeof(parameters_model))), samples no variables, and nothing that it computed beside the parameters is read. sampled_session_parameters gives the parameters that it gave each session.",
             ),
         )
     end
+    values_by_name = map(Dict, values_of_samples)
     entries = empty_entries()
-    for (name, values) in parameters_model_entries
-        add_entry!(entries, name, values)
+    for name in names
+        add_entry!(
+            entries,
+            without_prefix(name, prefix),
+            map(values -> values[name], values_by_name),
+        )
     end
     add_additional_output_entries!(
-        entries, additional_outputs, first.(parameters_model_entries)
+        entries, additional_outputs, map(name -> without_prefix(name, prefix), names)
     )
-    return chain_of_entries(entries, size(chain)...; numbering_of(chain)...)
+    return chain_of_entries(
+        entries, size(values_of_samples)...; iter_indices, chain_indices
+    )
 end
 
 """
@@ -654,8 +666,7 @@ end
 
 Return the entries of `chain`, a `FlexiChain` of a full model's variables, whose names are
 under `prefix_name`, as pairs of the name without it and the values of every sample, in the
-order of the chain. Used by [`variables_of_parameters_model`](@ref) and
-[`variables_of_downstream_model`](@ref).
+order of the chain. Used by [`variables_of_downstream_model`](@ref).
 """
 function entries_under(chain::FlexiChain{<:VarName}, prefix_name::Symbol)
     prefix = VarName{prefix_name}()
@@ -669,8 +680,9 @@ end
     is_under(name, prefix)
 
 Return whether `name`, the name of an entry, is under `prefix`, with the `VarName` of the
-installed FlexiChains.jl. Used by [`entries_under`](@ref) and
-[`add_additional_output_entries!`](@ref).
+installed FlexiChains.jl. Used by [`entries_under`](@ref),
+[`add_additional_output_entries!`](@ref) and
+[`CognitiveModeling.variables_of_parameters_model`](@ref).
 """
 is_under(name::VarName, prefix::VarName) = VarNameFunctions.subsumes(prefix, name)
 
@@ -678,7 +690,8 @@ is_under(name::VarName, prefix::VarName) = VarNameFunctions.subsumes(prefix, nam
     without_prefix(name, prefix)
 
 Return `name`, the name of an entry under `prefix`, without `prefix`, with the `VarName` of
-the installed FlexiChains.jl. Used by [`entries_under`](@ref).
+the installed FlexiChains.jl. Used by [`entries_under`](@ref) and
+[`CognitiveModeling.variables_of_parameters_model`](@ref).
 """
 without_prefix(name::VarName, prefix::VarName) = VarNameFunctions.unprefix(name, prefix)
 
@@ -687,8 +700,7 @@ without_prefix(name::VarName, prefix::VarName) = VarNameFunctions.unprefix(name,
 
 Return the numbers of the iterations and the chains of `chain`, a `FlexiChain`, as keyword
 arguments of [`chain_of_entries`](@ref), so that a chain made from it is numbered the same
-way. Used by [`variables_of_parameters_model`](@ref) and
-[`variables_of_downstream_model`](@ref).
+way. Used by [`variables_of_downstream_model`](@ref).
 """
 function numbering_of(chain::FlexiChain)
     return (;

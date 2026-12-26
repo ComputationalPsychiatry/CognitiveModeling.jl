@@ -1,11 +1,11 @@
-# # Predicting for other data
+# # Predicting for new data
 #
 # A fitted model can say what it expects for data that it wasn't fitted to: the same
-# sessions under another treatment, sessions that are yet to be run, or participants that
-# it has never seen. The steps are the same every time. The model is fitted to the table of
-# the data, [`condition_sessions`](@ref) gives a copy of the model for another table, and
-# the chain of the fit is read with the copy. This page fits a regression on the learning
-# rate of a model, and predicts with it in each of those ways.
+# sessions under another treatment, sessions that are yet to be run, or participants that it
+# has never seen. The steps are the same every time. The model is fitted to the table of the
+# data, [`condition_sessions`](@ref) gives a copy of the model for a new table, and the
+# chain of the fit is read with the copy. This page fits a regression on the learning rate
+# of a model, and predicts with it in each of those ways.
 
 using CognitiveModeling
 using CognitiveModeling: Regression
@@ -151,21 +151,21 @@ learning_rates_by_treatment = (;
 )
 
 # Each of these tables has one treatment only. The copy keeps the levels of the model's
-# categorical predictors with their reference levels, and the levels of its varying
-# effects, so a session gets the coefficients and the deviations that were estimated for
-# its levels, whichever of them the other table has and in whichever order.
+# categorical predictors with their reference levels, and the levels of its varying effects,
+# so a session gets the coefficients and the deviations that were estimated for its levels,
+# whichever of them the new table has and in whichever order.
 
 # ## Sessions that are yet to be run
 #
-# The sessions of another table are those of the model with the same data identifiers. A
-# table can have some of them only, in any order, and it can have sessions that the model
-# doesn't have. A session of the model keeps the names of its variables, so what the fit
-# sampled for it is read from the chain: its parameters, and a choice that the fit imputed
-# and that is missing in the other table too. A choice that the fit had as data and that is
-# missing in the other table is sampled, and a session that should have everything sampled
-# needs an identifier of its own. Here the first two participants come back for a third
-# session, after the drug again. The choices of a session that hasn't been run aren't known,
-# so the table has `missing` in their column, which the sessions read as choices to sample:
+# The sessions of a new table are those of the model with the same data identifiers. A table
+# can have some of them only, in any order, and it can have sessions that the model doesn't
+# have. A session of the model keeps the names of its variables, so what the fit sampled for
+# it is read from the chain: its parameters, and a choice that the fit imputed and that is
+# missing in the new table too. A choice that the fit had as data and that is missing in the
+# new table is sampled, and a session that should have everything sampled needs an
+# identifier of its own. Here the first two participants come back for a third session,
+# after the drug again. The choices of a session that hasn't been run aren't known, so the
+# table has `missing` in their column, which the sessions read as choices to sample:
 
 function rows_to_predict(session, participant, treatment, rng)
     return (;
@@ -249,7 +249,7 @@ intervals_of_learning_rates = (;
     ),
 )
 
-# ## What the copy keeps, and what it takes from the other table
+# ## What the copy keeps, and what it takes from the new table
 #
 # - The levels of categorical predictors, with their reference levels and their
 #   coefficients, are those of the model. A level that the model doesn't have is an error,
@@ -261,17 +261,17 @@ intervals_of_learning_rates = (;
 #   group that the model doesn't have is an error. A session that the model doesn't have is
 #   sampled from the distribution of its group, and with [`IndependentParameters`](@ref)
 #   from the priors.
-# - The values of the predictors are those of the other table, which must have every column
+# - The values of the predictors are those of the new table, which must have every column
 #   that the parameter model reads. A `preprocessing` of a whole column, such as one that
-#   standardizes the ages, is applied to the column of the other table, so it uses the mean
+#   standardizes the ages, is applied to the column of the new table, so it uses the mean
 #   and the standard deviation of the ages there.
-# - The sessions without a predictor are left out of the other table as they are left out of
-#   the data, unless `drop_missing_predictor_rows` is `false`, which makes them an error.
+# - With `drop_missing_predictor_rows = true` or `nothing`, the sessions without a predictor
+#   are left out of the new table as they are left out of the data.
 #
-# Every parameter model of the package takes the sessions of another table in this way,
-# except a regression with a [`RegressionSubmodel`](@ref), whose Turing.jl model samples
-# the values of the sessions in its own way. It takes the sessions that it was made with,
-# in their order, with other values of their predictors. A parameter model of one's own
-# does the same, unless it samples the values of its sessions with
-# [`CognitiveModeling.turing_session_values`](@ref) and says that it takes other sessions,
-# with a method of [`CognitiveModeling.supports_other_tables`](@ref).
+# Every parameter model of the package takes the sessions of a new table in this way, except
+# a regression with a [`RegressionSubmodel`](@ref), whose Turing.jl model samples the values
+# of the sessions in its own way. It takes the sessions that it was made with, in their
+# order, with other values of their predictors. A parameter model of one's own does the
+# same, unless it samples the values of its sessions with
+# [`CognitiveModeling.turing_variable_per_session`](@ref) and says that it supports new
+# tables, with a method of [`CognitiveModeling.supports_new_tables`](@ref).

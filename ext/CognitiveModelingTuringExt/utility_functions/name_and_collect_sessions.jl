@@ -7,12 +7,12 @@
 Return the prefix of the variables of session `i` of `sessions_info`, a
 `MultipleSessionsInfo`, which has the number of the session, from
 [`CognitiveModeling.session_number`](@ref): `i` itself for the sessions that a model was
-made with, and for the sessions of another table than the model was made with the number
-that the session has in the model, so that its variables have the names that a chain of the
-model has them under. The prefix is `simulated_sessions[3]` when the model simulates the
-data of the sessions, as [`simulates_values`](@ref) says, as for the sessions that
-`decondition_sessions` gives, and `sessions[3]` otherwise. Used by
-[`turing_multiple_behavioral_sessions`](@ref) and `condition_sessions`.
+made with, and for the sessions of a new table the number that the session has in the model,
+so that its variables have the names that a chain of the model has them under. The prefix is
+`simulated_sessions[3]` when the model simulates the data of the sessions, as
+[`simulates_values`](@ref) says, as for the sessions that `decondition_sessions` gives, and
+`sessions[3]` otherwise. Used by [`turing_multiple_behavioral_sessions`](@ref) and
+`condition_sessions`.
 """
 function name_of_session(sessions_info::MultipleSessionsInfo, i::Integer)
     return name_of_session(

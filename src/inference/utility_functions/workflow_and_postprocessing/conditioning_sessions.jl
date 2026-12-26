@@ -1,4 +1,4 @@
-### SESSIONS WITH OTHER DATA, FOR CONDITIONING AND DECONDITIONING THEM ###
+### SESSIONS WITH NEW DATA, FOR CONDITIONING AND DECONDITIONING THEM ###
 
 """
     with_data(session_info, observations, actions;
@@ -30,7 +30,7 @@ function with_data(
         timestep_sizes,
         missing_observation_values,
         missing_action_values,
-        #The session said how it treats missing values when it was made, so other data is given to it without the warning
+        #The session said how it treats missing values when it was made, so new data is given to it without the warning
         impute_missing_observations=true,
         impute_missing_actions=true,
     )
@@ -134,7 +134,7 @@ function with_common_element_types(
     end
 end
 
-### THE SESSIONS OF ANOTHER TABLE ###
+### THE SESSIONS OF A NEW TABLE ###
 
 """
     read_sessions_of_table(sessions_info, table)
@@ -150,7 +150,7 @@ function read_sessions_of_table(sessions_info::MultipleSessionsInfo, table)
     if column_settings === nothing
         throw(
             ArgumentError(
-                "The sessions were given already prepared, without the column settings that read them from a table, so another table can't be read in the same way. Make the sessions from a table with MultipleSessionsInfo(cognitive_model, table; observation_columns, action_columns, session_columns), or give MultipleSessionsInfo their column_settings.",
+                "The sessions were given already prepared, without the column settings that read them from a table, so a new table can't be read in the same way. Make the sessions from a table with MultipleSessionsInfo(cognitive_model, table; observation_columns, action_columns, session_columns), or give MultipleSessionsInfo their column_settings.",
             ),
         )
     end
@@ -241,18 +241,17 @@ function session_ids_of_previous_model(
     return session_numbers.session_ids_of_previous_model
 end
 
-#The sessions of another table are the sessions of the model with the same data identifiers, whichever of them the table has and in whichever order, so each keeps the number that its variables are named after in the model. A session that the model doesn't have gets a number of its own, which no chain of the model has variables under
+#The sessions of a new table are the sessions of the model with the same data identifiers, whichever of them the table has and in whichever order, so each keeps the number that its variables are named after in the model. A session that the model doesn't have gets a number of its own, which no chain of the model has variables under
 """
     with_numbers_of_previous_model(conditioned, sessions_info)
 
-Return `conditioned`, the sessions read from another table, with the numbers that they have
-in the model whose sessions are in `sessions_info`, as a
-[`PreviousModelSessionNumbers`](@ref): each has the number of the session of the model with
-its data identifier, and a session that the model doesn't have a number above those of the
-model, in the order of the table. The sessions of the model, all of them in their order, are
-numbered as they come, with [`OwnSessionNumbers`](@ref), as the model's own are. An info
-message names the sessions that the model doesn't have. Used by
-[`condition_sessions`](@ref).
+Return `conditioned`, the sessions read from a new table, with the numbers that they have in
+the model whose sessions are in `sessions_info`, as a [`PreviousModelSessionNumbers`](@ref):
+each has the number of the session of the model with its data identifier, and a session that
+the model doesn't have a number above those of the model, in the order of the table. The
+sessions of the model, all of them in their order, are numbered as they come, with
+[`OwnSessionNumbers`](@ref), as the model's own are. An info message names the sessions that
+the model doesn't have. Used by [`condition_sessions`](@ref).
 """
 function with_numbers_of_previous_model(
     conditioned::MultipleSessionsInfo, sessions_info::MultipleSessionsInfo

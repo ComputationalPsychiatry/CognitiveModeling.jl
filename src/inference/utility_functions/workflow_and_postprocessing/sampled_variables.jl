@@ -42,16 +42,19 @@ end
 ### THE VARIABLES OF THE PARTS OF A FULL MODEL, READ FROM A CHAIN OF FlexiChains.jl ###
 
 """
-    variables_of_parameters_model(chain, parameters_model, additional_outputs=nothing)
+    variables_of_parameters_model(values_of_samples, parameters_model,
+                                  additional_outputs=nothing; iter_indices, chain_indices)
 
-Return the variables under `parameters_model` in `chain`, a `FlexiChain` of a full model's
-variables, without that name, as [`sampled_parameters_model`](@ref) gives them, with the
-samples of `chain`. `additional_outputs` has what the parameter model computed beside the
-parameters for every sample, each a `NamedTuple`, as the full model returns it, whose
-entries are added under `additional_output`, or `nothing` to add none. The type of
-`parameters_model` is named in the error when it has no variables in `chain` and nothing is
-added. The package's extension for FlexiChains.jl has its method, and each inference backend
-calls it from its method of `sampled_parameters_model`.
+Return the variables under `parameters_model` among `values_of_samples`, without that name,
+as [`sampled_parameters_model`](@ref) gives them, in a `FlexiChain` with the iterations and
+the chains that `iter_indices` and `chain_indices` number. `values_of_samples` is a matrix
+with the values that the variables of a model had in each sample, as a vector of pairs of
+their names and values. `additional_outputs` has what the parameter model computed beside
+the parameters for every sample, each a `NamedTuple`, whose entries are added under
+`additional_output`, or `nothing` to add none. The type of `parameters_model` is named in
+the error when it has no variables and nothing is added. The package's extension for
+FlexiChains.jl has its method, and each inference backend calls it from its method of
+`sampled_parameters_model`.
 """
 function variables_of_parameters_model end
 

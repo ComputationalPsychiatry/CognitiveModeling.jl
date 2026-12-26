@@ -94,9 +94,8 @@ all, as the measurement of a downstream model can,
 [`turing_distribution_family_with_missing_data`](@ref) when its data has no value for some
 sessions, whose values in the data are then a [`CognitiveModeling.DataColumn`](@ref),
 [`turing_distribution_family_of_other_sessions`](@ref) for a family without data whose
-sessions are those of another table than the model was made with, and
-[`turing_distribution_family`](@ref) otherwise. Used by
-[`turing_regression_transformation`](@ref).
+sessions are those of a new table, and [`turing_distribution_family`](@ref) otherwise. Used
+by [`turing_regression_transformation`](@ref).
 """
 function model_of_distribution_family(distribution_family::DistributionFamily, outcomes)
 
@@ -115,7 +114,7 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
         )
     end
 
-    #The sessions of another table than the model was made with have the values that are sampled for them under their numbers, when the family has no data to give them
+    #The sessions of a new table have the values that are sampled for them under their numbers, when the family has no data to give them
     if distribution_family.session_numbers isa PreviousModelSessionNumbers &&
         distribution_family.data_values === nothing
         return turing_distribution_family_of_other_sessions(distribution_family, outcomes)
@@ -161,17 +160,16 @@ have. Used by [`model_of_distribution_family`](@ref).
 """
 function turing_distribution_family end
 
-#The same for the sessions of another table than the model was made with: the value of each session is a variable of its own under the number that the session has in the model
+#The same for the sessions of a new table: the value of each session is a variable of its own under the number that the session has in the model
 """
     turing_distribution_family_of_other_sessions(distribution_family, outcomes)
 
 Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref) without data, for
-the sessions of another table than the model was made with, as
-[`turing_distribution_family`](@ref) is for the sessions of the model: it samples the other
-parameters of its distribution as the variable `family`, and the value of each session as a
-variable of its own, under the number that the session has in the model, with
-[`turing_numbered_session_values`](@ref), and returns the value of each session. Used by
-[`model_of_distribution_family`](@ref).
+the sessions of a new table, as [`turing_distribution_family`](@ref) is for the sessions of
+the model: it samples the other parameters of its distribution as the variable `family`, and
+the value of each session as a variable of its own, under the number that the session has in
+the model, with [`turing_variable_per_numbered_session`](@ref), and returns the value of
+each session. Used by [`model_of_distribution_family`](@ref).
 """
 Turing.@model function turing_distribution_family_of_other_sessions(
     distribution_family::DistributionFamily, outcomes
@@ -184,7 +182,7 @@ Turing.@model function turing_distribution_family_of_other_sessions(
         distributions = family_distributions(distribution_family, outcomes, family)
     end
     session_values ~ to_submodel(
-        turing_numbered_session_values(
+        turing_variable_per_numbered_session(
             distributions, distribution_family.session_numbers.numbers
         ),
         false,
@@ -213,8 +211,8 @@ data has, for [`conditioned_on_values`](@ref) to condition it on, and each value
 data doesn't have is a variable of its own, named after the number of its session, like
 `learning_rate.sessions[3].imputed`, from [`turing_impute_value`](@ref), as a missing action
 of a session is, where the number is the one that the session has in the model for the
-sessions of another table. The measurements of a downstream model, which are of a timestep
-of a session each, are named after both, like `rating.sessions[3].timesteps[2].imputed`, as
+sessions of a new table. The measurements of a downstream model, which are of a timestep of
+a session each, are named after both, like `rating.sessions[3].timesteps[2].imputed`, as
 [`varname_of_sampled_value`](@ref) names them. It returns the value of each session, in the
 order of the sessions. Used by [`model_of_distribution_family`](@ref).
 """

@@ -1211,7 +1211,7 @@ end
             timesteps, Regression(ContinuousPredictor(:diagnosis, 2)), :rating
         )
 
-        #For another table, the levels of the model are kept, and a level that the model doesn't have comes after them
+        #For a new table, the levels of the model are kept, and a level that the model doesn't have comes after them
         other = merge(
             GROUPS_TABLE,
             (;
@@ -1275,24 +1275,33 @@ end
             ),
             :rating,
         )
-        #A column of the table is a vector of values, and what the sessions give is a column to fill, with its kind, its name and the preprocessing of its predictor
+        #A column of the table is a vector of values, and what the sessions give is a column to fill: the preprocessing of its predictor, or identity, of the column to read, with its kind and its name
         columns = design.design_columns
         @test columns.intercept == ones(6) && columns.wave == [1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
-        @test columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.StateKind(), :n_timesteps
+        read_column(kind, name) = CognitiveModeling.ColumnFromSessions(kind, name)
+        @test columns.n_timesteps === CognitiveModeling.FunctionOfColumns(
+            (read_column(CognitiveModeling.StateKind(), :n_timesteps),),
+            identity,
+            :n_timesteps,
         )
-        @test columns.probability === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ParameterKind(), :probability, doubled
+        @test columns.probability === CognitiveModeling.FunctionOfColumns(
+            (read_column(CognitiveModeling.ParameterKind(), :probability),),
+            doubled,
+            :probability,
         )
         #The table has a column choice too, which the sessions have their actions from: the predictor is the action of the sessions
-        @test columns.choice ===
-            CognitiveModeling.ColumnFromSessions(CognitiveModeling.ActionKind(), :choice)
-        @test columns.reward === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ObservationKind(), :reward
+        @test columns.choice === CognitiveModeling.FunctionOfColumns(
+            (read_column(CognitiveModeling.ActionKind(), :choice),), identity, :choice
         )
-        #An interaction with such a predictor is a product to fill, and a varying slope of one isn't asked to differ within the levels
-        @test columns.n_timesteps_by_wave ===
-            CognitiveModeling.ProductOfColumns((columns.n_timesteps, columns.wave))
+        @test columns.reward === CognitiveModeling.FunctionOfColumns(
+            (read_column(CognitiveModeling.ObservationKind(), :reward),), identity, :reward
+        )
+        #An interaction with such a predictor is the product of the columns to fill, and a varying slope of one isn't asked to differ within the levels
+        @test columns.n_timesteps_by_wave === CognitiveModeling.FunctionOfColumns(
+            (columns.n_timesteps, columns.wave),
+            CognitiveModeling.product_of_values,
+            :n_timesteps_by_wave,
+        )
         @test design.varying_effects.id.design_columns.n_timesteps === columns.n_timesteps
         @test design.coefficient_priors.n_timesteps_by_wave === 7
 
@@ -1380,6 +1389,22 @@ end
         @test filled.probability == [0.1, 0.2, 0.3, 0.4]
         @test filled.n_timesteps == [2.0, 2.5, 3.0, 4.0]
         @test filled.site == [1.0, 1.0, 2.0, 2.0]
+        #A predictor of several columns gets the values of each as they are, so its function can make a number of the vector of a state too
+        of_count_and_site = CognitiveModeling.build_regression_design(
+            sessions,
+            Regression(
+                ContinuousPredictor(
+                    (:n_timesteps, :site),
+                    1;
+                    name=:last_count_per_site,
+                    preprocessing=(counts, sites) -> last_of_each(counts) ./ sites,
+                ),
+            ),
+            :symptoms,
+        ).design_columns
+        @test CognitiveModeling.fill_design_columns(
+            of_count_and_site, output, saved, 1:4, nothing
+        ).last_count_per_site == [2.0, 2.5, 1.5, 2.0]
         #Without a preprocessing, the state of a session is a vector, which isn't a number
         without_preprocessing = CognitiveModeling.build_regression_design(
             sessions, Regression(ContinuousPredictor(:n_timesteps, 2)), :symptoms
@@ -2024,7 +2049,7 @@ end
         @test prepared.designs.probability.coefficient_priors === (; site_1=3)
         @test prepared.designs.probability.design_columns ==
             (; site_1=[1.0, 1.0, -1.0, -1.0])
-        #A session with a value that isn't among the levels is an error, and so is a level that no session has
+        #A session with a value that isn't among the levels is an error
         @test_throws "The categorical predictor diagnosis of probability was given the levels (\"control\", \"healthy\"), but the session \"S1\" has the value \"clinical\" in the column diagnosis, which isn't one of them. Give every level that the predictor has in its levels." design_of(
             CategoricalPredictor(:diagnosis, 2; levels=("control", "healthy"))
         )
@@ -2033,8 +2058,43 @@ end
                 :site, 2; preprocessing=site_names, levels=("first", "third")
             ),
         )
-        @test_throws "The categorical predictor diagnosis of probability was given the levels (\"control\", \"clinical\", \"healthy\"), but no session has the value \"healthy\" in the column diagnosis, so the data say nothing about it. Give only the levels that the sessions have." design_of(
+        #A level that no session has keeps its coefficient, which only its prior informs, with a warning that says so
+        with_healthy = @test_logs (
+            :warn,
+            "The categorical predictor diagnosis of probability was given the levels (\"control\", \"clinical\", \"healthy\"), but no session has \"healthy\" in the column diagnosis, so the data say nothing about the coefficient of \"healthy\", which only its prior informs.",
+        ) design_of(
             CategoricalPredictor(:diagnosis, 2; levels=("control", "clinical", "healthy"))
+        )
+        @test with_healthy.design_columns ==
+            (; diagnosis_clinical=[1.0, 0.0, 1.0, 0.0], diagnosis_healthy=zeros(4))
+        @test with_healthy.levels_of_predictors ==
+            (; diagnosis=["control", "clinical", "healthy"])
+        #When it is the reference level, the warning says that the data don't determine the intercept, and how to avoid that
+        healthy_first = @test_logs (
+            :warn,
+            "The categorical predictor diagnosis of probability was given the levels (\"healthy\", \"control\", \"clinical\"), but no session has \"healthy\" in the column diagnosis. \"healthy\" is the reference level, so the data don't determine the intercept: they inform it only together with each coefficient, the priors decide the rest, and the posterior is harder to sample. A reference level that the sessions have, given as reference_level, avoids that.",
+        ) design_of(
+            CategoricalPredictor(:diagnosis, 2; levels=("healthy", "control", "clinical"))
+        )
+        @test healthy_first.design_columns == (;
+            diagnosis_control=[0.0, 1.0, 0.0, 1.0], diagnosis_clinical=[1.0, 0.0, 1.0, 0.0]
+        )
+        #With the coding effects it says the same of the intercept, whichever level the sessions don't have, and names each level that they don't have
+        effects = @test_logs (
+            :warn,
+            "The categorical predictor diagnosis of probability was given the levels (\"control\", \"clinical\", \"healthy\", \"other\"), but no session has \"healthy\" or \"other\" in the column diagnosis, so the data say nothing about the coefficients of \"healthy\" and \"other\", which only their priors inform. With the coding :effects, the intercept is the mean of every level, so the data don't determine it: they inform it only together with the coefficients, the priors decide the rest, and the posterior is harder to sample.",
+        ) design_of(
+            CategoricalPredictor(
+                :diagnosis,
+                2;
+                coding=:effects,
+                levels=("control", "clinical", "healthy", "other"),
+            ),
+        )
+        @test effects.design_columns == (;
+            diagnosis_clinical=[1.0, -1.0, 1.0, -1.0],
+            diagnosis_healthy=[0.0, -1.0, 0.0, -1.0],
+            diagnosis_other=[0.0, -1.0, 0.0, -1.0],
         )
     end
 
@@ -2294,7 +2354,7 @@ end
         )
     end
 
-    @testset "A session without a predictor is left out of the full model, with a warning by default, without it with drop_missing_predictor_rows = true, and is an error with false" begin
+    @testset "A session without a predictor is an error by default, and is left out of the full model with drop_missing_predictor_rows = nothing, with a warning, and with true, without it" begin
         #S2 has no age and S4 no participant, in every one of their rows
         table = merge(
             REGRESSION_TABLE,
@@ -2343,22 +2403,24 @@ end
             two_regressions, sessions_info
         ) == [:age => [2], :participant => [4]]
 
-        #By default the flag is nothing, and a full model leaves the sessions without a predictor out, with a warning that names them
-        @test regressions_model().drop_missing_predictor_rows === nothing
-        warning = "HierarchicalRegressionParameters leaves 2 of the 4 sessions out of the full model, since they have no value of a column that its regressions read: age in the session \"S2\"; participant in the session \"S4\". Set drop_missing_predictor_rows = true to leave them out without this warning, or false to make a session without a predictor an error."
-        prepared_by_default = @test_logs (:warn, warning) CognitiveModeling.prepare_full_model(
+        #By default the flag is false, no session is left out, and preparing the model is an error that names the first column, how many sessions lack it and the first of them, as it is for the parameter model on its own
+        @test regressions_model().drop_missing_predictor_rows === false
+        @test CognitiveModeling.sessions_to_leave_out(regressions_model(), sessions_info) ==
+            Int[]
+        message = "HierarchicalRegressionParameters reads the column age, which is missing in 1 of the 4 sessions, the first of them \"S2\". A regression needs the value of every column that it reads in every session. With drop_missing_predictor_rows = true, a full model leaves the sessions without one out, and with nothing it leaves them out with a warning that names them."
+        @test_throws message CognitiveModeling.prepare_full_model(
             sessions_info, regressions_model()
         )
-        @test prepared_by_default.sessions_info.session_ids == ["S1", "S3"]
-
-        #With the flag false, no session is left out, and preparing the model is an error that names the first column, how many sessions lack it and the first of them, as it is for the parameter model on its own
-        strict = regressions_model(; drop_missing_predictor_rows=false)
-        @test CognitiveModeling.sessions_to_leave_out(strict, sessions_info) == Int[]
-        message = "HierarchicalRegressionParameters reads the column age, which is missing in 1 of the 4 sessions, the first of them \"S2\". A regression needs the value of every column that it reads in every session. A full model leaves the sessions without one out, unless drop_missing_predictor_rows is false."
-        @test_throws message CognitiveModeling.prepare_full_model(sessions_info, strict)
         @test_throws message CognitiveModeling.prepare_parameters_model(
             regressions_model(), sessions_info
         )
+
+        #With the flag nothing, a full model leaves the sessions without a predictor out, with a warning that names them
+        warning = "HierarchicalRegressionParameters leaves 2 of the 4 sessions out of the full model, since they have no value of a column that its regressions read: age in the session \"S2\"; participant in the session \"S4\". Set drop_missing_predictor_rows = true to leave them out without this warning, or false to make a session without a predictor an error."
+        prepared_with_warning = @test_logs (:warn, warning) CognitiveModeling.prepare_full_model(
+            sessions_info, regressions_model(; drop_missing_predictor_rows=nothing)
+        )
+        @test prepared_with_warning.sessions_info.session_ids == ["S1", "S3"]
 
         #With the flag true, the full model is prepared for the sessions that are left, without a message
         dropping = regressions_model(; drop_missing_predictor_rows=true)
@@ -2413,7 +2475,7 @@ end
             [:age => collect(1:7)], many
         ) == "age in the sessions \"A\", \"B\", \"C\", \"D\", \"E\" and 2 others"
 
-        #The same sessions are left out of another table that the full model is conditioned on, before its sessions are compared with the model's
+        #The same sessions are left out of a new table that the full model is conditioned on, before its sessions are compared with the model's
         other_choices = merge(table, (; choice=[false, true, true, true, true, false]))
         conditioned = @test_logs condition_sessions(prepared, other_choices)
         @test conditioned.sessions_info.session_ids == ["S1", "S3"]

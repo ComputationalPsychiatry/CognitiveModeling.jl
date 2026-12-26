@@ -3,55 +3,43 @@
 #The predictors of a regression of data in a downstream model can be what the sessions of the full model give it: a state, an observation or an action of a timestep, or a parameter of a session. Those values aren't in the table, and they differ between the evaluations of the model, so the design has, in the place of such a column, how to read it, and the model of an inference backend reads it on every evaluation
 #The name is in the type, so that the compiler knows the type of the values that are read from the NamedTuple of a timestep, which can have values of other types beside it
 """
-    ColumnFromSessions(kind, name, preprocessing=identity)
+    ColumnFromSessions(kind, name)
 
-A column of the design of a regression whose values are read from the sessions when the
-model runs, in the place of a vector of values from the table: the state, the observation,
-the action or the parameter `name`, as `kind` says, an [`AbstractAttributeKind`](@ref). For
-a regression with a row for each timestep, a unit has the value of its timestep, and for
-one with a row for each session, a parameter has the value of the session, and a state, an
-observation or an action a vector with the value of every timestep of the session.
-`preprocessing` is the function of the predictor, which takes the vector with the value of
-every unit and returns the values that the column has, a number for each unit. Made by
-[`column_from_sessions`](@ref), and read by [`fill_design_column`](@ref).
+A column that a regression reads from what the sessions give when the model runs, in the
+place of a vector of values from the table: the state, the observation, the action or the
+parameter `name`, as `kind` says, an [`AbstractAttributeKind`](@ref). For a regression with
+a row for each timestep, a unit has the value of its timestep, and for one with a row for
+each session, a parameter has the value of the session, and a state, an observation or an
+action a vector with the value of every timestep of the session. It is one of the columns
+that a [`FunctionOfColumns`](@ref) makes its column of. Made by
+[`column_from_sessions`](@ref), and read by [`values_of_each_unit`](@ref).
 """
-struct ColumnFromSessions{Tkind<:AbstractAttributeKind,name,Tpreprocessing}
+struct ColumnFromSessions{Tkind<:AbstractAttributeKind,name}
     kind::Tkind
-    preprocessing::Tpreprocessing
 
-    function ColumnFromSessions(
-        kind::AbstractAttributeKind, name::Symbol, preprocessing=identity
-    )
-        return new{typeof(kind),name,typeof(preprocessing)}(kind, preprocessing)
+    function ColumnFromSessions(kind::AbstractAttributeKind, name::Symbol)
+        return new{typeof(kind),name}(kind)
     end
 end
 
+#Every column that is made when the model runs is a function of other columns, whichever function makes it: the preprocessing of a predictor, the product of an interaction or the coding of a level
 """
-    ProductOfColumns(columns)
+    FunctionOfColumns(columns, function_of_values, name)
 
-A column of the design of a regression which is the product of `columns`, a tuple of columns
-of which at least one is read from the sessions when the model runs, a
-[`ColumnFromSessions`](@ref): the column of an interaction of a predictor that the sessions
-give. Made by [`product_of_columns`](@ref), and read by [`fill_design_column`](@ref).
+A column of the design of a regression which `function_of_values` makes of `columns` when
+the model runs, a tuple of columns of which at least one comes from the sessions. Each is a
+vector of values from the table, a [`ColumnFromSessions`](@ref), whose values are read as
+the sessions give them, or another `FunctionOfColumns`, whose column is made first, and
+`function_of_values` takes the values of each and returns a number for each unit: the
+preprocessing of a predictor, `identity` for a predictor without one,
+[`product_of_values`](@ref) for an interaction, or a [`CodingOfLevel`](@ref) for a
+coefficient of a categorical predictor. `name` is the name of the predictor or of the
+coefficient. Made by [`read_predictor_values`](@ref), [`product_of_columns`](@ref) and
+[`coding_columns_from_sessions`](@ref), and read by [`fill_design_column`](@ref).
 """
-struct ProductOfColumns{Tcolumns<:Tuple}
+struct FunctionOfColumns{Tcolumns<:Tuple,Tfunction}
     columns::Tcolumns
-end
-
-"""
-    FunctionOfColumns(columns, preprocessing, name)
-
-A column of the design of a regression which a function makes of several columns, of which
-at least one is read from the sessions when the model runs: the column of the continuous
-predictor `name` of several columns. `columns` is a tuple with a
-[`ColumnFromSessions`](@ref) for a column that the sessions give and a vector of values for
-one of the table, and `preprocessing` the function of the predictor, which takes a vector
-for each and returns the values of the column, a number for each unit. Made by
-[`read_predictor_values`](@ref), and read by [`fill_design_column`](@ref).
-"""
-struct FunctionOfColumns{Tcolumns<:Tuple,Tpreprocessing}
-    columns::Tcolumns
-    preprocessing::Tpreprocessing
+    function_of_values::Tfunction
     name::Symbol
 end
 
@@ -137,7 +125,7 @@ whose name a column of the table has too is an error, which starts with `reader`
 description of what reads it, such as `"RegressionDownstreamModel predicts rating from"`,
 and so is the state of one model of a selection whose selected model a fit sums out, as
 [`check_state_is_of_session`](@ref) describes. Used by [`read_predictor_values`](@ref),
-[`build_contrast_columns`](@ref) and [`check_is_column_of_table`](@ref).
+[`build_coding_columns`](@ref) and [`check_is_column_of_table`](@ref).
 """
 function column_from_sessions(units::RegressionUnits, column::Symbol, reader::String)
     names_from_sessions = units.names_from_sessions
@@ -227,42 +215,44 @@ function columns_of_session_data(sessions_info::MultipleSessionsInfo)
 end
 
 """
-    with_preprocessing(column, preprocessing)
+    product_of_columns(columns, name)
 
-Return `column`, a [`ColumnFromSessions`](@ref), with `preprocessing`, the function of its
-predictor, which is applied to its values when they are read. Used by
-[`read_predictor_values`](@ref) and [`contrast_columns_from_sessions`](@ref).
+Return the product of `columns`, a tuple with the columns that the coefficient `name` of an
+interaction multiplies: the vector of their products for every unit when all of them are
+vectors of values, and a [`FunctionOfColumns`](@ref) with [`product_of_values`](@ref) when
+one of them is made when the model runs, which is multiplied then. Used by
+[`build_interaction_columns`](@ref).
 """
-function with_preprocessing(
-    column::ColumnFromSessions{<:Any,name}, preprocessing
-) where {name}
-    return ColumnFromSessions(column.kind, name, preprocessing)
+function product_of_columns(columns::Tuple{Vararg{AbstractVector}}, name::Symbol)
+    return product_of_values(columns...)
+end
+function product_of_columns(columns::Tuple, name::Symbol)
+    return FunctionOfColumns(columns, product_of_values, name)
 end
 
 """
-    product_of_columns(columns)
+    product_of_values(values...)
 
-Return the product of `columns`, a tuple with the columns that an interaction multiplies:
-the vector of their products for every unit when all of them are vectors of values, and a
-[`ProductOfColumns`](@ref) when one of them is read from the sessions, which is multiplied
-when the model runs. Used by [`build_interaction_columns`](@ref).
+Return the product of `values`, vectors with a number for each unit, for every unit: the
+column of a coefficient of an interaction. Used by [`product_of_columns`](@ref), and as the
+function of the [`FunctionOfColumns`](@ref) of such a coefficient.
 """
-function product_of_columns(columns::Tuple{Vararg{AbstractVector}})
-    return reduce((first_column, second_column) -> first_column .* second_column, columns)
+function product_of_values(values::AbstractVector...)
+    return reduce((first_values, second_values) -> first_values .* second_values, values)
 end
-product_of_columns(columns::Tuple) = ProductOfColumns(columns)
 
 ### A CATEGORICAL PREDICTOR THAT THE SESSIONS GIVE ###
 
 #The levels of a categorical predictor are known when its design is built, where the values that the sessions give aren't. So its levels are those that it is given, or the possible values that the cognitive model says it can take, and each of its coefficients has a column that is made of its values when the model runs
 """
-    ContrastOfLevel(name, level, reference_level, value_of_reference_level, levels,
-                    checks_levels, levels_are_given, preprocessing)
+    CodingOfLevel(column_names, name, level, reference_level, value_of_reference_level,
+                  levels, checks_levels, levels_are_given, preprocessing)
 
-The function which makes the column of the coefficient of `level`, a level of the
-categorical predictor `name` with a column that the sessions give, of the values of its
-columns for every unit when the model runs, as the preprocessing of a
-[`ColumnFromSessions`](@ref) or in a [`ContrastOfColumns`](@ref). The values first go
+The function of the [`FunctionOfColumns`](@ref) of the coefficient of `level`, a level of
+the categorical predictor `name` with a column that the sessions give, which makes its
+column of the values of the predictor's columns for every unit when the model runs. With one
+column, `column_names` is `nothing`, and with several it has their names, and the level of a
+unit is the `NamedTuple` of its values of the columns under them. The levels first go
 through `preprocessing`, the preprocessing of the predictor, which must return a vector with
 the level of each unit, and the column has 1 for a unit with `level`,
 `value_of_reference_level` for one with `reference_level`, which is `nothing` when every
@@ -271,9 +261,9 @@ predictor was given when `levels_are_given` is `true`, and otherwise the possibl
 that the cognitive model gives it. With `checks_levels`, a level that isn't one of them is
 an error, with the message from [`describe_level_not_among_levels`](@ref), which the first
 coefficient of a predictor checks for all of them. Made by
-[`contrast_columns_from_sessions`](@ref).
+[`coding_columns_from_sessions`](@ref).
 """
-struct ContrastOfLevel{Tlevel,Treference_level,Tlevels<:Tuple,Tpreprocessing}
+struct CodingOfLevel{column_names,Tlevel,Treference_level,Tlevels<:Tuple,Tpreprocessing}
     name::Symbol
     level::Tlevel
     reference_level::Treference_level
@@ -282,74 +272,101 @@ struct ContrastOfLevel{Tlevel,Treference_level,Tlevels<:Tuple,Tpreprocessing}
     checks_levels::Bool
     levels_are_given::Bool
     preprocessing::Tpreprocessing
+
+    #The names of the columns are in the type, so that the NamedTuple of the values of a unit has a type that the compiler knows
+    function CodingOfLevel(
+        column_names::Union{Nothing,Tuple{Vararg{Symbol}}},
+        name::Symbol,
+        level,
+        reference_level,
+        value_of_reference_level::Real,
+        levels::Tuple,
+        checks_levels::Bool,
+        levels_are_given::Bool,
+        preprocessing,
+    )
+        return new{
+            column_names,
+            typeof(level),
+            typeof(reference_level),
+            typeof(levels),
+            typeof(preprocessing),
+        }(
+            name,
+            level,
+            reference_level,
+            value_of_reference_level,
+            levels,
+            checks_levels,
+            levels_are_given,
+            preprocessing,
+        )
+    end
 end
-function (contrast::ContrastOfLevel)(values::AbstractVector)
+#The values of one column are the levels of the units before the preprocessing
+function (coding::CodingOfLevel{nothing})(values::AbstractVector)
+    return column_of_level(coding, values)
+end
+#The level of a unit is the NamedTuple of its values of the columns
+function (coding::CodingOfLevel{column_names})(
+    values_of_columns::AbstractVector...
+) where {column_names}
+    level_of_each_unit = map(
+        (values...) -> NamedTuple{column_names}(values), values_of_columns...
+    )
+    return column_of_level(coding, level_of_each_unit)
+end
+
+"""
+    column_of_level(coding, values)
+
+Return the column of the coefficient of the level of `coding`, a [`CodingOfLevel`](@ref),
+for units whose levels before the preprocessing are in `values`, as `CodingOfLevel`
+describes. Used by `CodingOfLevel`.
+"""
+function column_of_level(coding::CodingOfLevel, values::AbstractVector)
 
     #The level of each unit is what the preprocessing makes of its values
-    level_of_each_unit = contrast.preprocessing(values)
+    level_of_each_unit = coding.preprocessing(values)
     if !(level_of_each_unit isa AbstractVector) ||
         length(level_of_each_unit) != length(values)
         throw(
             ArgumentError(
-                "The preprocessing of the categorical predictor $(contrast.name) of a regression takes a vector with the value of each of the $(length(values)) units of the regression when the model runs, and must return a vector with the level of each of them, but it returned $(summary(level_of_each_unit)).",
+                "The preprocessing of the categorical predictor $(coding.name) of a regression takes a vector with the value of each of the $(length(values)) units of the regression when the model runs, and must return a vector with the level of each of them, but it returned $(summary(level_of_each_unit)).",
             ),
         )
     end
     return map(level_of_each_unit) do level_of_unit
-        if contrast.checks_levels && !any(isequal(level_of_unit), contrast.levels)
-            throw(ArgumentError(describe_level_not_among_levels(contrast, level_of_unit)))
+        if coding.checks_levels && !any(isequal(level_of_unit), coding.levels)
+            throw(ArgumentError(describe_level_not_among_levels(coding, level_of_unit)))
         end
-        return contrast_value(
+        return coding_value(
             level_of_unit,
-            contrast.level,
-            contrast.reference_level,
-            contrast.value_of_reference_level,
+            coding.level,
+            coding.reference_level,
+            coding.value_of_reference_level,
         )
     end
 end
 
 """
-    describe_level_not_among_levels(contrast, level_of_unit)
+    describe_level_not_among_levels(coding, level_of_unit)
 
 Return the message of the error for `level_of_unit`, the level of a unit when the model
-runs, which isn't one of the levels of `contrast`, a [`ContrastOfLevel`](@ref): those that
-its predictor was given, or the possible values that the cognitive model gives it. Used by
-`ContrastOfLevel`.
+runs, which isn't one of the levels of `coding`, a [`CodingOfLevel`](@ref): those that its
+predictor was given, or the possible values that the cognitive model gives it. Used by
+`CodingOfLevel`.
 """
-function describe_level_not_among_levels(contrast::ContrastOfLevel, level_of_unit)
-    name = contrast.name
-    levels = contrast.levels
-    if !contrast.levels_are_given
+function describe_level_not_among_levels(coding::CodingOfLevel, level_of_unit)
+    name = coding.name
+    levels = coding.levels
+    if !coding.levels_are_given
         return "The categorical predictor $name of a regression got the value $(repr(level_of_unit)) from the sessions, which isn't one of the possible values that the cognitive model gives it, $levels. The levels of a categorical predictor that the sessions give are the possible values in its domain, so the domain must have every value that it takes."
     end
-    if contrast.preprocessing === identity
+    if coding.preprocessing === identity
         return "The categorical predictor $name of a regression has the value $(repr(level_of_unit)) when the model runs, which isn't one of the levels that it was given, $levels. Its levels must have every value that it takes."
     end
     return "The categorical predictor $name of a regression has the level $(repr(level_of_unit)) after its preprocessing when the model runs, which isn't one of the levels that it was given, $levels. Its levels must have every value that its preprocessing returns."
-end
-
-"""
-    ContrastOfColumns(names, columns, contrast)
-
-A column of the design of a regression which is the column of the coefficient of a level of
-a categorical predictor of several columns, named `names`, of which at least one is read
-from the sessions when the model runs. `columns` is a tuple with a
-[`ColumnFromSessions`](@ref) for a column that the sessions give and a vector of values for
-one of the table, and the level of a unit is the `NamedTuple` of its values of the columns
-under their names, which `contrast`, a [`ContrastOfLevel`](@ref), makes the values of the
-column of. Made by [`contrast_columns_from_sessions`](@ref), and read by
-[`fill_design_column`](@ref).
-"""
-struct ContrastOfColumns{names,Tcolumns<:Tuple,Tcontrast<:ContrastOfLevel}
-    columns::Tcolumns
-    contrast::Tcontrast
-
-    #The names of the columns are in the type, so that the NamedTuple of the values of a unit has a type that the compiler knows
-    function ContrastOfColumns(
-        names::Tuple{Vararg{Symbol}}, columns::Tuple, contrast::ContrastOfLevel
-    )
-        return new{names,typeof(columns),typeof(contrast)}(columns, contrast)
-    end
 end
 
 """
@@ -388,9 +405,9 @@ Return the levels of a categorical predictor without levels of its own that the 
 `units` give, the state, the observation, the action or the parameter `column`, as `kind`
 says: the possible values of the [`Domain`](@ref) that the cognitive model gives it, in a
 vector, in their order. A predictor without a domain, or with one that has no possible
-values, is an error, which starts with `reader`, a description of what reads it, and says
-to give the predictor its levels or which function gives them. Used by
-[`contrast_columns_from_sessions`](@ref).
+values, is an error, which starts with `reader`, a description of what reads it, and says to
+give the predictor its levels or which function gives them. Used by
+[`coding_columns_from_sessions`](@ref).
 """
 function levels_from_domain(units::RegressionUnits, kind, column::Symbol, reader::String)
     cognitive_model = first(units.sessions_info.sessions).cognitive_model
@@ -446,13 +463,9 @@ end
                        session_of_each_unit, timestep_of_each_unit)
 
 Return `column`, a column of the design of a regression, as a vector with a value for every
-unit: a vector of values from the table as it is, a [`ColumnFromSessions`](@ref) with the
-values that [`values_from_sessions`](@ref) reads, after its preprocessing, which must give a
-number for every unit, a [`FunctionOfColumns`](@ref) with what its function makes of its
-columns, a [`ContrastOfColumns`](@ref) with what its contrast makes of the levels of the
-units in its columns, read by [`values_of_each_unit`](@ref), and a
-[`ProductOfColumns`](@ref) with the product of its columns. Used by
-[`fill_design_columns`](@ref).
+unit: a vector of values from the table as it is, and for a [`FunctionOfColumns`](@ref) what
+its function makes of the values of its columns, read by [`values_of_each_unit`](@ref),
+which must be a number for every unit. Used by [`fill_design_columns`](@ref).
 """
 function fill_design_column(
     column::AbstractVector,
@@ -464,53 +477,12 @@ function fill_design_column(
     return column
 end
 function fill_design_column(
-    column::ColumnFromSessions{<:Any,name},
-    parameters_model_output::ParametersModelOutput,
-    saved_trajectories::AbstractVector,
-    session_of_each_unit::AbstractVector{Int},
-    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
-) where {name}
-    values = column.preprocessing(
-        values_from_sessions(
-            column.kind,
-            Val(name),
-            parameters_model_output,
-            saved_trajectories,
-            session_of_each_unit,
-            timestep_of_each_unit,
-        ),
-    )
-    check_is_column_of_numbers(values, column, length(session_of_each_unit))
-    return values
-end
-function fill_design_column(
     column::FunctionOfColumns,
     parameters_model_output::ParametersModelOutput,
     saved_trajectories::AbstractVector,
     session_of_each_unit::AbstractVector{Int},
     timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
 )
-    filled = map(
-        part -> fill_design_column(
-            part,
-            parameters_model_output,
-            saved_trajectories,
-            session_of_each_unit,
-            timestep_of_each_unit,
-        ),
-        column.columns,
-    )
-    values = column.preprocessing(filled...)
-    check_is_column_of_numbers(values, column, length(session_of_each_unit))
-    return values
-end
-function fill_design_column(
-    column::ContrastOfColumns{names},
-    parameters_model_output::ParametersModelOutput,
-    saved_trajectories::AbstractVector,
-    session_of_each_unit::AbstractVector{Int},
-    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
-) where {names}
     values_of_columns = map(
         part -> values_of_each_unit(
             part,
@@ -521,39 +493,20 @@ function fill_design_column(
         ),
         column.columns,
     )
-
-    #The level of a unit is the NamedTuple of its values of the columns
-    level_of_each_unit = map((values...) -> NamedTuple{names}(values), values_of_columns...)
-    return column.contrast(level_of_each_unit)
-end
-function fill_design_column(
-    column::ProductOfColumns,
-    parameters_model_output::ParametersModelOutput,
-    saved_trajectories::AbstractVector,
-    session_of_each_unit::AbstractVector{Int},
-    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
-)
-    filled = map(
-        part -> fill_design_column(
-            part,
-            parameters_model_output,
-            saved_trajectories,
-            session_of_each_unit,
-            timestep_of_each_unit,
-        ),
-        column.columns,
-    )
-    return reduce((first_column, second_column) -> first_column .* second_column, filled)
+    values = column.function_of_values(values_of_columns...)
+    check_is_column_of_numbers(values, column, length(session_of_each_unit))
+    return values
 end
 
 """
     values_of_each_unit(column, parameters_model_output, saved_trajectories,
                         session_of_each_unit, timestep_of_each_unit)
 
-Return the values of `column`, a column of a categorical predictor of several columns, for
-every unit, as they are: a vector of values from the table as it is, and for a
-[`ColumnFromSessions`](@ref) the values that [`values_from_sessions`](@ref) reads. Used by
-[`fill_design_column`](@ref) for a [`ContrastOfColumns`](@ref).
+Return the values of `column`, one of the columns that a [`FunctionOfColumns`](@ref) makes
+its column of, for every unit: a vector of values from the table as it is, for a
+[`ColumnFromSessions`](@ref) the values that [`values_from_sessions`](@ref) reads, as the
+sessions give them, and for a `FunctionOfColumns` the column that
+[`fill_design_column`](@ref) makes of it. Used by [`fill_design_column`](@ref).
 """
 function values_of_each_unit(
     column::AbstractVector,
@@ -580,31 +533,55 @@ function values_of_each_unit(
         timestep_of_each_unit,
     )
 end
+function values_of_each_unit(
+    column::FunctionOfColumns,
+    parameters_model_output::ParametersModelOutput,
+    saved_trajectories::AbstractVector,
+    session_of_each_unit::AbstractVector{Int},
+    timestep_of_each_unit::Union{Nothing,AbstractVector{Int}},
+)
+    return fill_design_column(
+        column,
+        parameters_model_output,
+        saved_trajectories,
+        session_of_each_unit,
+        timestep_of_each_unit,
+    )
+end
 
 """
     check_is_column_of_numbers(values, column, n_units)
 
-Throw an `ArgumentError` if `values`, what the preprocessing of `column`, a
-[`ColumnFromSessions`](@ref) or a [`FunctionOfColumns`](@ref), returned, isn't a vector
-with a number for each of `n_units` units. Used by [`fill_design_column`](@ref).
+Throw an `ArgumentError` if `values`, what the function of `column`, a
+[`FunctionOfColumns`](@ref), returned, isn't a vector with a number for each of `n_units`
+units, with the message from [`describe_column_not_of_numbers`](@ref). Used by
+[`fill_design_column`](@ref).
 """
 function check_is_column_of_numbers(values, column::FunctionOfColumns, n_units::Integer)
     values isa AbstractVector{<:Real} && length(values) == n_units && return nothing
-    return throw(
-        ArgumentError(
-            "The predictor $(column.name) of a regression is what its preprocessing makes of $(length(column.columns)) columns, of which the sessions give some when the model runs, and needs a number for each of the $n_units units of the regression, but its preprocessing returned $(summary(values)).",
-        ),
-    )
+    return throw(ArgumentError(describe_column_not_of_numbers(column, values, n_units)))
 end
-function check_is_column_of_numbers(
-    values, column::ColumnFromSessions{<:Any,name}, n_units::Integer
+
+"""
+    describe_column_not_of_numbers(column, values, n_units)
+
+Return the message of the error for `values`, what the function of `column`, a
+[`FunctionOfColumns`](@ref), returned when it isn't a number for each of `n_units` units:
+for a predictor of one column that the sessions give, what the column is and how a
+preprocessing makes a number of the vector of its values on every timestep, and for a
+predictor of several columns, how many it is made of. Used by
+[`check_is_column_of_numbers`](@ref).
+"""
+function describe_column_not_of_numbers(
+    column::FunctionOfColumns{<:Tuple{ColumnFromSessions{<:Any,name}}},
+    values,
+    n_units::Integer,
 ) where {name}
-    values isa AbstractVector{<:Real} && length(values) == n_units && return nothing
-    return throw(
-        ArgumentError(
-            "The predictor $name of a regression is $(describe_kind_with_article(column.kind)) of the cognitive model, and needs a number for each of the $n_units units of the regression, but after its preprocessing it is $(summary(values)). A state, an observation or an action has a vector with the value of every timestep for each session in a regression with a row for each session, which the preprocessing of the predictor makes a number of, as in preprocessing = trajectories -> last.(trajectories).",
-        ),
-    )
+    kind = only(column.columns).kind
+    return "The predictor $name of a regression is $(describe_kind_with_article(kind)) of the cognitive model, and needs a number for each of the $n_units units of the regression, but after its preprocessing it is $(summary(values)). A state, an observation or an action has a vector with the value of every timestep for each session in a regression with a row for each session, which the preprocessing of the predictor makes a number of, as in preprocessing = trajectories -> last.(trajectories)."
+end
+function describe_column_not_of_numbers(column::FunctionOfColumns, values, n_units::Integer)
+    return "The predictor $(column.name) of a regression is what its preprocessing makes of $(length(column.columns)) columns, of which the sessions give some when the model runs, and needs a number for each of the $n_units units of the regression, but its preprocessing returned $(summary(values))."
 end
 
 """

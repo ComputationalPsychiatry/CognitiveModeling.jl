@@ -57,6 +57,9 @@ end
 # blocks of Julia code
 literate_dir = joinpath(@__DIR__, "literate")
 generated_dir = joinpath(@__DIR__, "src", "generated")
+# Remove the pages of an earlier build first, so that a script that was renamed or removed
+# leaves no page behind
+rm(generated_dir; force=true, recursive=true)
 for file in readdir(literate_dir; join=true)
     run_in_build = how_scripts_are_run["tutorials"][basename(file)]["run_in_build"]
     if run_in_build == "always" || (run_in_build == "for_releases" && for_a_release)
@@ -93,7 +96,7 @@ makedocs(;
             "generated/custom_turing_models.md",
             "generated/predictive_checks_and_parameter_recovery.md",
             "generated/regressions_on_parameters.md",
-            "generated/predicting_for_other_data.md",
+            "generated/predicting_for_new_data.md",
             "generated/regressions_of_measurements.md",
             "generated/discrete_parameters.md",
             "generated/models_with_submodels.md",

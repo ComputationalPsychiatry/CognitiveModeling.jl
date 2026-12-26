@@ -102,18 +102,18 @@ function group_sessions(
     )
 end
 
-#For the sessions of another table than a model was made with, the groups and the levels of the fit are kept, so that what was estimated for each of them is what the sessions of that group or level get, whichever groups that table has and in whichever order
+#For the sessions of a new table, the groups and the levels of the fit are kept, so that what was estimated for each of them is what the sessions of that group or level get, whichever groups that table has and in whichever order
 """
     group_sessions(sessions_info, group_by, reader, groups_of_previous_model, description)
 
-Return the groups of the sessions in `sessions_info`, the sessions of another table than a
-model was made with, among `groups_of_previous_model`, the groups that the sessions of that
-table have by the columns in `group_by`, as the method above returns them: the group of
-every session among them, by its symbol name, with their number and their symbol names as
-they are. The sessions can be in fewer groups, in any order. A session in a group that isn't
-among them is an error, which names what is grouped as `description`, such as
+Return the groups of the sessions in `sessions_info`, the sessions of a new table, among
+`groups_of_previous_model`, the groups that the sessions of that table have by the columns
+in `group_by`, as the method above returns them: the group of every session among them, by
+its symbol name, with their number and their symbol names as they are. The sessions can be
+in fewer groups, in any order. A session in a group that isn't among them is an error, which
+names what is grouped as `description`, such as
 `"the varying effects participant of learning_rate"`. Used by
-[`prepare_parameters_model`](@ref) for the sessions of another table.
+[`prepare_parameters_model`](@ref) for the sessions of a new table.
 """
 function group_sessions(
     sessions_info::MultipleSessionsInfo,

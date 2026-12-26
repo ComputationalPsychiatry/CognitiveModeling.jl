@@ -4,7 +4,7 @@
     HierarchicalRegressionParameters(parameters; default_priors=DefaultRegressionPriors(),
                                      default_settings=DefaultRegressionSettings(),
                                      correlation_priors=(;),
-                                     drop_missing_predictor_rows=nothing)
+                                     drop_missing_predictor_rows=false)
     HierarchicalRegressionParameters(regressions...; <keyword arguments>)
 
 The parameter model of a full model which gives each parameter of every session by a
@@ -32,19 +32,18 @@ or the difference between groups, together with the parameters of the sessions.
   [`LKJCholeskyPrior`](@ref), a distribution that the inference backend takes, or `nothing`
   for independent deviations. Varying effects whose name it doesn't give have the default
   prior `correlation` of `default_priors`.
-- `drop_missing_predictor_rows=nothing`: whether a full model leaves out the sessions
+- `drop_missing_predictor_rows=false`: whether a full model leaves out the sessions
   without a value of a column that the regressions read, as described below.
 
 # Sessions without a predictor
 A regression needs the value of every column that it reads in every session: its predictors,
 and the columns of the levels and the groups of its varying effects. A session has no value
-of a column when the column is `missing` in every one of its rows. By default, a full model
-leaves those sessions out before anything is prepared for them, as a regression of data
-leaves out the rows with a missing predictor, with a warning that says how many it leaves
-out and names them, since a missing predictor can be meant or a mistake in the data. With
-`drop_missing_predictor_rows = true` it leaves them out without the warning, and with
-`false` such a session is an error, which names the column, how many sessions have no value
-of it, and the first of them. The sessions that are left are numbered in their own order,
+of a column when the column is `missing` in every one of its rows. By default such a session
+is an error, which names the column, how many sessions have no value of it, and the first of
+them. With `drop_missing_predictor_rows = true`, a full model leaves those sessions out
+before anything is prepared for them, as a regression of data leaves out the rows with a
+missing predictor, and with `nothing` it leaves them out with a warning that says how many
+it leaves out and names them. The sessions that are left are numbered in their own order,
 and keep their data identifiers. The data of a [`DistributionFamily`](@ref) isn't a
 predictor: a session without it has its value sampled.
 
@@ -85,22 +84,21 @@ for each parameter, the design of its regression, or those of the regressions of
   with the coding `:full_dummy`, and under the name of an interaction those of the
   categorical predictors it was given themselves, in a `NamedTuple`.
 - `levels_of_predictors`: the levels of each categorical predictor, in the order of their
-  first session, in the same places. A design for the sessions of another table keeps them,
+  first session, in the same places. A design for the sessions of a new table keeps them,
   with the reference levels, so that the coefficients stay those of the model.
 - `varying_effects`: for the varying effects of each column, the prior of the standard
   deviation of the deviations of each of their coefficients, `coefficient_sd_priors`, which
   is a `NamedTuple` with the prior under the symbol name of each group when the levels are
   grouped, the values that the deviations are multiplied by, `design_columns`, the
   `reference_levels` and the `levels_of_predictors` of their predictors, whether they are
-  `centered`, and `levels`. These
-  have the level of every session, `level_of_each_unit`, the number of levels,
-  `n_levels`, the symbol name of each level, `level_symbol_names`, and `groups`, which is
-  `nothing` without groups and otherwise has the group of every level,
+  `centered`, and `levels`. These have the level of every session, `level_of_each_unit`, the
+  number of levels, `n_levels`, the symbol name of each level, `level_symbol_names`, and
+  `groups`, which is `nothing` without groups and otherwise has the group of every level,
   `group_of_each_level`, the number of groups, `n_groups`, and the symbol name of each
-  group, `group_symbol_names`. `new_levels` is `nothing`, except for the sessions of
-  another table with levels that the model doesn't have, such as a new participant: it then
-  has their `n_levels`, their `level_symbol_names` and their `groups` in the same way, and
-  their sessions have the numbers after those of the model's levels. `correlated_rows` is
+  group, `group_symbol_names`. `new_levels` is `nothing`, except for the sessions of a new
+  table with levels that the model doesn't have, such as a new participant: it then has
+  their `n_levels`, their `level_symbol_names` and their `groups` in the same way, and their
+  sessions have the numbers after those of the model's levels. `correlated_rows` is
   `nothing` for independent varying effects, and otherwise has the rows of their
   coefficients among those of the correlated varying effects of their name.
 
@@ -180,7 +178,7 @@ struct HierarchicalRegressionParameters{
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
-        drop_missing_predictor_rows::Union{Nothing,Bool}=nothing,
+        drop_missing_predictor_rows::Union{Nothing,Bool}=false,
     )
         #The regression of each parameter, or the combination of several
         parameter_names = keys(parameters)
@@ -292,7 +290,7 @@ function parameter_names(parameters_model::HierarchicalRegressionParameters)
     return keys(parameters_model.parameters)
 end
 #A transformation that is a model of the inference backend samples the values of the sessions in its own way, by their place, so such a model only takes its own sessions in their order
-function supports_other_tables(parameters_model::HierarchicalRegressionParameters)
+function supports_new_tables(parameters_model::HierarchicalRegressionParameters)
     return !any(has_regression_submodel, values(parameters_model.parameters))
 end
 
@@ -301,7 +299,7 @@ end
 
 Return whether `regression`, the [`Regression`](@ref) or the [`CombinedRegressions`](@ref)
 of a parameter, has a [`RegressionSubmodel`](@ref) as a transformation, its own or that of
-one of the regressions of a combination. Used by [`supports_other_tables`](@ref).
+one of the regressions of a combination. Used by [`supports_new_tables`](@ref).
 """
 function has_regression_submodel(regression::Regression)
     return regression.transformation isa RegressionSubmodel
@@ -318,7 +316,7 @@ function prepare_parameters_model(
     return prepare_regressions(parameters_model, sessions_info, nothing)
 end
 
-#For the sessions of another table, the design of every regression keeps the levels that it has in the model, of its categorical predictors and of its varying effects, so that the sessions get the coefficients and the deviations that were estimated for their levels
+#For the sessions of a new table, the design of every regression keeps the levels that it has in the model, of its categorical predictors and of its varying effects, so that the sessions get the coefficients and the deviations that were estimated for their levels
 function prepare_parameters_model(
     parameters_model::HierarchicalRegressionParameters,
     sessions_info::MultipleSessionsInfo,
@@ -329,7 +327,7 @@ function prepare_parameters_model(
     if designs_of_previous_model === nothing
         throw(
             ArgumentError(
-                "A HierarchicalRegressionParameters is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs.",
+                "A HierarchicalRegressionParameters is prepared for the sessions of a new table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs.",
             ),
         )
     end
@@ -347,8 +345,8 @@ Return `parameters_model`, a [`HierarchicalRegressionParameters`](@ref), prepare
 sessions in `sessions_info`: with the design of every regression, from
 [`build_regression_design`](@ref), the correlated varying effects, and the values of the
 data of its distribution families. `designs_of_previous_model` is `nothing`, or, for the
-sessions of another table than the model was made with, a `NamedTuple` with the design that
-each regression has in the model under its name, whose levels the designs keep. Used by
+sessions of a new table, a `NamedTuple` with the design that each regression has in the
+model under its name, whose levels the designs keep. Used by
 [`prepare_parameters_model`](@ref).
 """
 function prepare_regressions(
@@ -377,7 +375,7 @@ function prepare_regressions(
         end,
     )
 
-    #For the sessions of another table, the levels that the model doesn't have are named
+    #For the sessions of a new table, the levels that the model doesn't have are named
     designs_of_previous_model === nothing || inform_of_new_levels(designs)
 
     #The varying effects that are correlated across the regressions, and the designs by parameter again, each with the rows of its coefficients among the correlated ones

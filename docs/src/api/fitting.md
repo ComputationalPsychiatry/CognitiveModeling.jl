@@ -61,7 +61,7 @@ sessions without it. They are public, but not exported.
 ```@autodocs
 Modules = [CognitiveModeling]
 Private = false
-Pages = ["inference/utility_functions/preparing_models/prepare_full_model.jl"]
+Pages = ["inference/preparing_models/prepare_full_model.jl"]
 ```
 
 ```@docs

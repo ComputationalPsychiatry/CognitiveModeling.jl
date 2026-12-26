@@ -6,35 +6,35 @@
 Marker in the field `table` of a [`MultipleSessionsInfo`](@ref) whose sessions were split
 from a table that isn't kept with them: the sessions of a [`PreparedFullModel`](@ref), which
 an inference backend's full model runs. They keep the settings that read the table, so that
-another table can be read in the same way, and reading a column of theirs with
+a new table can be read in the same way, and reading a column of theirs with
 [`CognitiveModeling.session_column_values`](@ref) is an error which says where a model reads
 its columns instead.
 """
 struct LeftOutTable end
 
-#The variables of a session are named after its number: its imputed values under sessions[3], and its value of a parameter in the third place of the variable with every session. The sessions of another table than a model was made with keep the numbers that they have in the model, so that a chain of the model has the values of each session under the names that the session has in the copy, whichever sessions that table has and in whichever order
+#The variables of a session are named after its number: its imputed values under sessions[3], and its value of a parameter in the third place of the variable with every session. The sessions of a new table keep the numbers that they have in the model, so that a chain of the model has the values of each session under the names that the session has in the copy, whichever sessions that table has and in whichever order
 """
     OwnSessionNumbers()
 
 The numbers of the sessions of a [`MultipleSessionsInfo`](@ref) that are numbered as they
-come, the first as 1, which they are unless they were read from another table than their
-model was made with. See [`PreviousModelSessionNumbers`](@ref).
+come, the first as 1, which they are unless they were read from a new table. See
+[`PreviousModelSessionNumbers`](@ref).
 """
 struct OwnSessionNumbers end
 
 """
     PreviousModelSessionNumbers(numbers, session_ids_of_previous_model)
 
-The numbers that the sessions of a [`MultipleSessionsInfo`](@ref) have in a model, when
-they were read from another table than the model was made with, by
-[`condition_sessions`](@ref). `numbers` has the number of each session: that of the session
-of the model with its data identifier, or a number above those of the model for a session
-that the model doesn't have. `session_ids_of_previous_model` has the data identifiers of the
-sessions of the model, in their order, which a session of yet another table is found among.
+The numbers that the sessions of a [`MultipleSessionsInfo`](@ref) have in a model, when they
+were read from a new table, by [`condition_sessions`](@ref). `numbers` has the number of
+each session: that of the session of the model with its data identifier, or a number above
+those of the model for a session that the model doesn't have.
+`session_ids_of_previous_model` has the data identifiers of the sessions of the model, in
+their order, which a session of another new table is found among.
 
-The variables of a session are named after its number, so a session keeps, in a copy of
-the model for another table, the names that a chain of the model has its values under, and
-a session that the model doesn't have has names that no chain of the model has.
+The variables of a session are named after its number, so a session keeps, in a copy of the
+model for a new table, the names that a chain of the model has its values under, and a
+session that the model doesn't have has names that no chain of the model has.
 """
 struct PreviousModelSessionNumbers{Tsession_ids<:AbstractVector}
     numbers::Vector{Int}
@@ -112,14 +112,13 @@ a [`HierarchicalRegressionParameters`](@ref). The keyword arguments that say how
 is read, `observation_columns`, `action_columns`, `session_columns`, `timestep_sizes`,
 `missing_observation_values`, `missing_action_values`, `impute_missing_observations` and
 `impute_missing_actions`, are kept in a `NamedTuple` in the field `column_settings`, so that
-[`condition_sessions`](@ref) reads another table in the same way. An
-inference backend's full model reads the table when its parts are prepared, and runs the
-sessions without it: the sessions of its [`PreparedFullModel`](@ref) have
-[`LeftOutTable`](@ref) in the field `table`, no `session_rows`, and the column settings.
-The field `session_numbers` has the numbers that the variables of the sessions are named
-after: [`OwnSessionNumbers`](@ref) for sessions numbered as they come, and a
-[`PreviousModelSessionNumbers`](@ref) for the sessions that `condition_sessions` read from
-another table than their model was made with, which keep their numbers of the model.
+[`condition_sessions`](@ref) reads a new table in the same way. An inference backend's full
+model reads the table when its parts are prepared, and runs the sessions without it: the
+sessions of its [`PreparedFullModel`](@ref) have [`LeftOutTable`](@ref) in the field
+`table`, no `session_rows`, and the column settings. The field `session_numbers` has the
+numbers that the variables of the sessions are named after: [`OwnSessionNumbers`](@ref) for
+sessions numbered as they come, and a [`PreviousModelSessionNumbers`](@ref) for the sessions
+that `condition_sessions` read from a new table, which keep their numbers of the model.
 
     MultipleSessionsInfo(sessions_info; save_cognitive_trajectories,
                          save_environment_trajectories)
@@ -390,7 +389,7 @@ function MultipleSessionsInfo(
         )
     end
 
-    #The table is kept with the rows of each session, so that a parameter model can read the columns it needs, and the settings which read it, so that another table can be read in the same way. Whether missing values are imputed is kept as what was done, so that another table is read in that way without the warning
+    #The table is kept with the rows of each session, so that a parameter model can read the columns it needs, and the settings which read it, so that a new table can be read in the same way. Whether missing values are imputed is kept as what was done, so that a new table is read in that way without the warning
     column_settings = (;
         observation_columns,
         action_columns,

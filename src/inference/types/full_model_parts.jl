@@ -156,7 +156,7 @@ argument is kept in a field of the same name:
   [`CognitiveModeling.prepare_downstream_model`](@ref), with what it reads from the table.
 - `unprepared_parameters_model` and `unprepared_downstream_model`: the two models as they
   were before they were prepared, which [`prepare_full_model_again`](@ref) prepares for the
-  sessions of another table.
+  sessions of a new table.
 
 The table is read once, when the two models are prepared, so a parameter model or a
 downstream model of one's own reads the columns it needs in its method of

@@ -41,10 +41,11 @@ by [`full_model`](@ref) and the `FlexiChain` that `sample` gives for it. The ful
 the variables of its parameter model under `parameters_model`, where those of the
 environment's parameters have their names with the prefix `environment__`, and those of its
 downstream model under `downstream_model`, and the two functions give them without these
-names. When the parameter model computes something beside the parameters, the
-`additional_output` of its [`ParametersModelOutput`](@ref), `sampled_parameters_model` adds
-a variable for each of its entries under `additional_output`, for which it runs the model
-again on every sample, unless it is given `with_additional_output = false`.
+names. `sampled_parameters_model` runs the parameter model alone on every sample, with
+the values of the sample. When the parameter model computes something beside the
+parameters, the `additional_output` of its [`ParametersModelOutput`](@ref),
+`sampled_parameters_model` adds a variable for each of its entries under
+`additional_output`, unless it is given `with_additional_output = false`.
 
 ```julia
 parameters_model_variables = sampled_parameters_model(model, chain)
@@ -191,24 +192,25 @@ recovery_model = condition_sessions(model, simulated_table)
 single_recovery_model = condition_sessions(single_session_model, (; reward = rewards), (; choice = choices))
 ```
 
-### Predicting for another table
+### Predicting for a new table
 
 [`condition_sessions`](@ref) with a table gives a copy of a full model for the sessions of
 that table, and the chain of the fit is read with the copy. Its sessions are those of the
 model with the same data identifiers, with the variables that they have in the model: the
 table can have some of them, in any order. With other values of the predictors,
 [`sampled_session_parameters`](@ref) and [`sampled_session_trajectories`](@ref) give what
-the fit says for them. A chain has no values for a session that the model doesn't have, for
-a level of varying effects that it doesn't have, such as a new participant, or for the
-actions that are missing in the table. With `sample_new_variables = true`, these functions
-sample those from the model, with the values of each sample for everything else. The
-tutorial [Predicting for other data](../generated/predicting_for_other_data.md) does each.
+the fit says for them, and [`sampled_parameters_model`](@ref) the variables of the copy's
+parameter model. A chain has no values for a session that the model doesn't have, for a
+level of varying effects that it doesn't have, such as a new participant, or for the actions
+that are missing in the table. With `sample_new_variables = true`, these functions sample
+those from the model, with the values of each sample for everything else. The tutorial
+[Predicting for new data](../generated/predicting_for_new_data.md) does each.
 
 ```julia
 chain = sample(model, NUTS(), 1000)
-model_of_other_table = condition_sessions(model, other_table)
-parameters = sampled_session_parameters(model_of_other_table, chain; sample_new_variables=true)
-simulated = sampled_session_trajectories(decondition_sessions(model_of_other_table), chain; sample_new_variables=true, save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
+model_of_new_table = condition_sessions(model, new_table)
+parameters = sampled_session_parameters(model_of_new_table, chain; sample_new_variables=true)
+simulated = sampled_session_trajectories(decondition_sessions(model_of_new_table), chain; sample_new_variables=true, save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
 ```
 
 The variables of a session of the copy are named after the number that the session has in
@@ -221,9 +223,9 @@ its own, at the place that the session has in the model's variable, such as
 variable with every session. The deviations of the levels of varying effects that the model
 doesn't have are variables of their own, after those of the model's levels, such as
 `parameters_model.learning_rate.participant.intercept.deviation_z_of_new_levels`. A
-parameter model of one's own takes other sessions when it samples the values of its
-sessions with [`CognitiveModeling.turing_session_values`](@ref) and has a method of
-[`CognitiveModeling.supports_other_tables`](@ref) which returns `true`. A model made by
+parameter model of one's own supports new tables when it samples the values of its sessions
+with [`CognitiveModeling.turing_variable_per_session`](@ref) and has a method of
+[`CognitiveModeling.supports_new_tables`](@ref) which returns `true`. A model made by
 [`multiple_sessions_model`](@ref) takes the sessions that it was made with, in their order.
 
 The measurements of a [`RegressionDownstreamModel`](@ref) with `impute_missing_data = true`

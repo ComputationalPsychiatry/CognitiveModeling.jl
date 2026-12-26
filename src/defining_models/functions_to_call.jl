@@ -1,6 +1,69 @@
 ### FUNCTIONS THAT USERS CALL TO READ A MODEL ###
 
 """
+    get_attribute_names(model; with_default_parameters=true)::ModelAttributes
+
+Return the names of the attributes of `model` together with those of its submodels, in a
+[`ModelAttributes`](@ref): the parameters of the model and of every submodel, under the flat
+names that they are given with, which start with the submodel's name and `__` when the model
+uses prefixes, as [`CognitiveModeling.uses_submodel_prefixes`](@ref) says, the model's own
+states and the name of each submodel that has a state, under which that state is kept, and
+the model's own inputs and outputs. For a model without submodels, these are the names that
+[`attribute_names`](@ref) gives.
+
+These are the names that a model is given its parameters and its state with, so they are
+the ones to give priors and fixed values for. With `with_default_parameters = false`, the
+parameters with a default value in [`default_parameters`](@ref) of the model or of its
+submodel are left out, which leaves those that a fit needs priors or fixed values for.
+Before the names are collected, the submodels are checked, as [`check_submodels`](@ref)
+describes.
+
+# Examples
+```jldoctest
+julia> struct Perception <: AbstractSubmodel end
+
+julia> CognitiveModeling.attribute_names(::Perception) = ModelAttributes(;
+           parameters = :learning_rate, states = :expected_reward, inputs = (), outputs = ());
+
+julia> struct Response <: AbstractSubmodel end
+
+julia> CognitiveModeling.attribute_names(::Response) = ModelAttributes(;
+           parameters = :inverse_temperature, states = (), inputs = (), outputs = ());
+
+julia> CognitiveModeling.default_parameters(::Response) = (; inverse_temperature = 1.0);
+
+julia> struct PerceptionAndResponse <: AbstractCognitiveModel
+           perception::Perception
+           response::Response
+       end
+
+julia> CognitiveModeling.submodel_fields(::PerceptionAndResponse) = (:perception, :response);
+
+julia> CognitiveModeling.attribute_names(::PerceptionAndResponse) = ModelAttributes(;
+           parameters = :lapse_rate, states = (), inputs = :reward, outputs = :choice);
+
+julia> model = PerceptionAndResponse(Perception(), Response());
+
+julia> CognitiveModeling.get_attribute_names(model)
+ModelAttributes
+Parameters: lapse_rate, learning_rate, inverse_temperature
+States: perception
+Inputs: reward
+Outputs: choice
+
+julia> CognitiveModeling.get_attribute_names(model; with_default_parameters = false)
+ModelAttributes
+Parameters: lapse_rate, learning_rate
+States: perception
+Inputs: reward
+Outputs: choice
+```
+"""
+function get_attribute_names(model::AbstractSubmodel; with_default_parameters::Bool=true)
+    return checked_attribute_names(model, Val(with_default_parameters))
+end
+
+"""
     get_parameter_names(model; with_default_parameters=true)
 
 Return the names of the parameters of `model` and of its submodels, as a tuple, in the
@@ -257,4 +320,68 @@ function check_model(model::AbstractSubmodel)
     check_domain_names(model)
     check_default_parameter_names(model)
     return nothing
+end
+
+### FUNCTIONS THAT USERS CALL TO BUNDLE AND FLATTEN THE PARAMETERS OF A MODEL ###
+
+"""
+    bundle_parameters(model::AbstractSubmodel, parameters::NamedTuple)
+
+Return the parameters of `model` as the model itself reads them, in `context.parameters` of
+[`timestep_model`](@ref) and of [`initialize_state`](@ref): its own parameters under their
+names, and those of each submodel bundled in a `NamedTuple` under the submodel's name, in
+the same way down through its submodels. `parameters` has every parameter of the model and
+of its submodels in one flat `NamedTuple`, under the names that
+[`CognitiveModeling.get_parameter_names`](@ref) gives, which is how a model is given its
+parameters everywhere else. A model without submodels gets its parameters as they are given,
+and a parameter that isn't given is an informative error.
+[`CognitiveModeling.flatten_parameters`](@ref) turns them back.
+
+Useful for calling a model's own functions by hand, such as `initialize_state` with an
+[`InitializationContext`](@ref), with the parameters of an [`InstantiatedModel`](@ref) or of
+a fit.
+
+# Examples
+```jldoctest
+julia> struct Perception <: AbstractSubmodel end
+
+julia> CognitiveModeling.attribute_names(::Perception) = ModelAttributes(;
+           parameters = :learning_rate, states = (), inputs = (), outputs = ());
+
+julia> struct PerceivesAndLapses <: AbstractCognitiveModel
+           perception::Perception
+       end
+
+julia> CognitiveModeling.submodel_fields(::PerceivesAndLapses) = (:perception,);
+
+julia> CognitiveModeling.attribute_names(::PerceivesAndLapses) = ModelAttributes(;
+           parameters = :lapse_rate, states = (), inputs = (), outputs = ());
+
+julia> model = PerceivesAndLapses(Perception());
+
+julia> bundled = CognitiveModeling.bundle_parameters(
+           model, (; lapse_rate = 0.1, learning_rate = 0.3)
+       )
+(lapse_rate = 0.1, perception = (learning_rate = 0.3,))
+
+julia> CognitiveModeling.flatten_parameters(model, bundled)
+(lapse_rate = 0.1, learning_rate = 0.3)
+```
+"""
+function bundle_parameters(model::AbstractSubmodel, parameters::NamedTuple)
+    return bundle_parameters(model_layout(model), parameters)
+end
+
+"""
+    flatten_parameters(model::AbstractSubmodel, bundled::NamedTuple)
+
+Return the parameters of `model` and of its submodels in one flat `NamedTuple`, under the
+names that [`CognitiveModeling.get_parameter_names`](@ref) gives and in their order, from
+`bundled`, the parameters as the model itself reads them, with those of each submodel in a
+`NamedTuple` under the submodel's name, as [`CognitiveModeling.bundle_parameters`](@ref)
+gives them. The two undo each other. Useful for giving parameters that were written in the
+bundled form to a simulation or a fit, which take them flat.
+"""
+function flatten_parameters(model::AbstractSubmodel, bundled::NamedTuple)
+    return flatten_parameters(model_layout(model), bundled)
 end
