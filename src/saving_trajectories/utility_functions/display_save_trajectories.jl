@@ -1,4 +1,4 @@
-## Displaying SaveTrajectories ##
+### DISPLAYING SaveTrajectories ###
 
 """
     selected_names_to_show(selection::Tuple)

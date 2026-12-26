@@ -2,6 +2,6 @@
 @testset "Workflow and postprocessing" begin
     include("decondition_sessions.jl")
     include("condition_sessions.jl")
-    include("get_sampled_variables.jl")
+    include("sampled_variables.jl")
     include("model_selection_posterior.jl")
 end

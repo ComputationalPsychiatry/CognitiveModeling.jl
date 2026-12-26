@@ -48,13 +48,13 @@ end
 @testset "Checking the names a SaveTrajectories selects" begin
     @testset "A SaveTrajectories can select the names in the model's attributes, or everything" begin
         model = ModelForSelections()
-        @test CognitiveModeling.check_savetrajectories_selection_names(
+        @test CognitiveModeling.check_save_trajectories_selection_names(
             SaveTrajectories(), model
         ) === nothing
-        @test CognitiveModeling.check_savetrajectories_selection_names(
+        @test CognitiveModeling.check_save_trajectories_selection_names(
             SaveTrajectories(SaveEverything()), model
         ) === nothing
-        @test CognitiveModeling.check_savetrajectories_selection_names(
+        @test CognitiveModeling.check_save_trajectories_selection_names(
             SaveTrajectories(;
                 states=:surprise,
                 inputs=:reward,
@@ -67,21 +67,21 @@ end
 
     @testset "A name that isn't in the model's attributes is an error which names the kind" begin
         model = ModelForSelections()
-        @test_throws "The SaveTrajectories selects the states (:value,), but the states in the attributes of a cognitive model of type ModelForSelections are (:expected_reward, :surprise). A SaveTrajectories can only select names in the model's attributes." CognitiveModeling.check_savetrajectories_selection_names(
+        @test_throws "The SaveTrajectories selects the states (:value,), but the states in the attributes of a cognitive model of type ModelForSelections are (:expected_reward, :surprise). A SaveTrajectories can only select names in the model's attributes." CognitiveModeling.check_save_trajectories_selection_names(
             SaveTrajectories(; states=:value), model
         )
-        @test_throws "The SaveTrajectories selects the inputs (:cue,)" CognitiveModeling.check_savetrajectories_selection_names(
+        @test_throws "The SaveTrajectories selects the inputs (:cue,)" CognitiveModeling.check_save_trajectories_selection_names(
             SaveTrajectories(; inputs=:cue), model
         )
         #The output distributions are named like the outputs
-        @test_throws "The SaveTrajectories selects the output distributions (:bet,), but the outputs in the attributes of a cognitive model of type ModelForSelections are (:choice,)." CognitiveModeling.check_savetrajectories_selection_names(
+        @test_throws "The SaveTrajectories selects the output distributions (:bet,), but the outputs in the attributes of a cognitive model of type ModelForSelections are (:choice,)." CognitiveModeling.check_save_trajectories_selection_names(
             SaveTrajectories(; output_distributions=:bet), model
         )
         @test CognitiveModeling.check_selection_names(
             SaveEverything(), (:choice,), "outputs", model
         ) === nothing
         #A state that is selected twice
-        @test_throws "The SaveTrajectories selects the states (:surprise, :surprise), some of them twice." CognitiveModeling.check_savetrajectories_selection_names(
+        @test_throws "The SaveTrajectories selects the states (:surprise, :surprise), some of them twice." CognitiveModeling.check_save_trajectories_selection_names(
             SaveTrajectories(; states=(:surprise, :surprise)), model
         )
     end
@@ -89,7 +89,7 @@ end
     model_with_submodels = ModelWithSubmodelsForSelections(
         PerceptionForSelections(LearningForSelections()), ResponseForSelections()
     )
-    check_states(states) = CognitiveModeling.check_savetrajectories_selection_names(
+    check_states(states) = CognitiveModeling.check_save_trajectories_selection_names(
         SaveTrajectories(; states), model_with_submodels
     )
 

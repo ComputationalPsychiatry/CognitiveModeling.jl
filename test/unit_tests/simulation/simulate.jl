@@ -1,7 +1,7 @@
 using JET: JET
 using Random: AbstractRNG, Xoshiro
 
-## Models and environments for the tests ##
+### MODELS AND ENVIRONMENTS FOR THE TESTS ###
 #The tests use the example models that the test suites share. The models below are for what no example model should
 #have, such as errors in how a model is defined, or for a feature that no example model has
 
@@ -1457,7 +1457,7 @@ end
         )
         for who_starts in (EnvironmentStarts(), AgentStarts())
 
-            #A flag gives the same simulation as NoValue() in place of the distributions, with the same draws
+            #A flag gives the same simulation as NoValue() in place of the distributions, with the same samples
             for (form, with_no_value) in (
                 :one_flag => :both_no_value,
                 :one_flag_with_stand_ins => :both_no_value,
@@ -4711,7 +4711,7 @@ end
     end
 end
 
-#Draws where its expected reward starts from the random number generator of its context
+#Samples where its expected reward starts from the random number generator of its context
 struct DrawsItsStart <: AbstractCognitiveModel end
 CognitiveModeling.is_stochastic_at_initialization(model::DrawsItsStart) = true
 function CognitiveModeling.attribute_names(model::DrawsItsStart)
@@ -4729,7 +4729,7 @@ function CognitiveModeling.timestep_model(model::DrawsItsStart, context::ModelCo
     return ModelOutput((; choice=Deterministic(expected_reward > 0.5)), (; expected_reward))
 end
 
-@testset "A model which draws the state it starts from draws it from the generator of the simulation" begin
+@testset "A model which samples the state it starts from samples it from the generator of the simulation" begin
     @testset "A simulation is the same with the same generator, and starts elsewhere with another" begin
         starting_state(rng) = first(
             simulate_session(
@@ -4751,7 +4751,7 @@ end
         @test starting_state(Xoshiro(1)) === (; expected_reward=rand(Xoshiro(1)))
     end
 
-    @testset "An instantiated model draws it when it is created and when it is reset, from the generator it is given" begin
+    @testset "An instantiated model samples it when it is created and when it is reset, from the generator it is given" begin
         agent = InstantiatedModel(DrawsItsStart(), (;); rng=Xoshiro(1))
         @test agent.state === (; expected_reward=rand(Xoshiro(1)))
         reset!(agent; rng=Xoshiro(2))

@@ -1,4 +1,4 @@
-## Several parameter models, each giving some of the parameters ##
+### SEVERAL PARAMETER MODELS, EACH GIVING SOME OF THE PARAMETERS ###
 
 """
     CompositeParameters(parts...; named_parts...)
@@ -140,8 +140,8 @@ function estimates_parameters(parameters_model::CompositeParameters)
 end
 
 #A composite takes other sessions when every part does
-function takes_other_sessions(parameters_model::CompositeParameters)
-    return all(takes_other_sessions, parameters_model.parts)
+function supports_other_tables(parameters_model::CompositeParameters)
+    return all(supports_other_tables, parameters_model.parts)
 end
 
 #A session that any of the parts can't give parameters is left out
@@ -170,12 +170,13 @@ end
 function prepare_parameters_model(
     parameters_model::CompositeParameters,
     sessions_info::MultipleSessionsInfo,
-    prepared_before::CompositeParameters,
+    previous_model::CompositeParameters,
 )
     prepared_parts = map(
-        (part, part_before) -> prepare_parameters_model(part, sessions_info, part_before),
+        (part, part_of_previous_model) ->
+            prepare_parameters_model(part, sessions_info, part_of_previous_model),
         parameters_model.parts,
-        prepared_before.parts,
+        previous_model.parts,
     )
     return CompositeParameters{typeof(prepared_parts),part_names(parameters_model)}(
         prepared_parts

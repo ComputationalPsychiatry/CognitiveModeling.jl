@@ -1,4 +1,4 @@
-## Tables of other types than a NamedTuple, read through the Tables.jl extension ##
+### TABLES OF OTHER TYPES THAN A NamedTuple, READ THROUGH THE Tables.jl EXTENSION ###
 
 """
     column_table(table)

@@ -1,4 +1,4 @@
-## Comparing names ##
+### COMPARING NAMES ###
 """
     has_name(name, names)
     has_every_name(names, other_names)

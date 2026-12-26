@@ -146,7 +146,7 @@ const SHRINKING_SELECTION_CASES = [
     ),
 ]
 
-#Whether every variable of a model is continuous, from values drawn from it: a floating-point number, or an array, a
+#Whether every variable of a model is continuous, from values sampled from it: a floating-point number, or an array, a
 #tuple or a NamedTuple of them, such as the coefficients of a regression, or the Cholesky factor of a correlation matrix
 all_continuous(values) = all(name -> is_continuous(values[name]), keys(values))
 is_continuous(value::AbstractFloat) = true
@@ -155,9 +155,9 @@ is_continuous(value::Cholesky) = is_continuous(value.factors)
 is_continuous(value) = false
 
 #A case of the log density of a model as a function of the vector of its variables, at the point given by an
-#initialization strategy, on the unconstrained values. The point holds the parameters of the case, or values drawn from
-#the priors of a full model, and latent values drawn from their distributions. Whether every variable is continuous is
-#read from values drawn from `model_with_values`, the model itself or, for one with flat priors, which can't be drawn
+#initialization strategy, on the unconstrained values. The point holds the parameters of the case, or values sampled from
+#the priors of a full model, and latent values sampled from their distributions. Whether every variable is continuous is
+#read from values sampled from `model_with_values`, the model itself or, for one with flat priors, which can't be sampled
 #from, the model of its sessions with the case's parameters. The LogDensityFunction is made from the same point. The
 #case belongs to a part, sessions or full_models, which the runner can select
 function log_density_case(name, part, model, initialization, model_with_values=model)

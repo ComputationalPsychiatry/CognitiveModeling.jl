@@ -15,8 +15,8 @@
     @test default_parameters == (; selection_probabilities=[0.5, 0.5])
 end
 
-@testset "A simulation draws a model for each session, and one per timestep for each trial" begin
-    @test drawn_models == [1, 1, 2, 2]
+@testset "A simulation samples a model for each session, and one per timestep for each trial" begin
+    @test sampled_models == [1, 1, 2, 2]
     @test same_model_throughout
     @test length(models_of_first_trials) == 10
     @test Set(models_of_first_trials) == Set([1, 2])

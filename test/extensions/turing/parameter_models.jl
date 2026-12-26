@@ -1,34 +1,10 @@
-## The parameter models on their own, with the three sessions of FULL_TABLE, S1, S2 and S3 ##
+### THE PARAMETER MODELS ON THEIR OWN, WITH THE THREE SESSIONS OF FULL_TABLE, S1, S2 AND S3 ###
 
 #The Turing.jl model of a parameter model prepared for the sessions, as the full model prepares it
 function prepared_turing_model(parameters_model, sessions_info)
     return CognitiveModeling.turing_parameters_model(
         CognitiveModeling.prepare_parameters_model(parameters_model, sessions_info),
         sessions_info,
-    )
-end
-
-#Parameter models of their own for the parts of a composite, each giving one parameter and something beside it: the
-#learning rate of every session with its logit, and the inverse temperatures with their sum
-struct LearningRateWithItsLogit <: AbstractParametersModel end
-Turing.@model function CognitiveModeling.turing_parameters_model(
-    parameters_model::LearningRateWithItsLogit, sessions_info::MultipleSessionsInfo
-)
-    learning_rate ~ Beta(2, 2)
-    return ParametersModelOutput(
-        (; learning_rate=fill(learning_rate, CognitiveModeling.n_sessions(sessions_info)));
-        additional_output=(; logit_learning_rate=log(learning_rate / (1 - learning_rate))),
-    )
-end
-struct InverseTemperaturesWithTheirSum <: AbstractParametersModel end
-Turing.@model function CognitiveModeling.turing_parameters_model(
-    parameters_model::InverseTemperaturesWithTheirSum, sessions_info::MultipleSessionsInfo
-)
-    inverse_temperature ~
-    filldist(LogNormal(0, 0.5), CognitiveModeling.n_sessions(sessions_info))
-    return ParametersModelOutput(
-        (; inverse_temperature);
-        additional_output=(; sum_of_inverse_temperatures=sum(inverse_temperature)),
     )
 end
 
@@ -143,7 +119,7 @@ end
     end
 end
 
-## The parameter models which sample from the distributions of groups, or combine others ##
+### THE PARAMETER MODELS WHICH SAMPLE FROM THE DISTRIBUTIONS OF GROUPS, OR COMBINE OTHERS ###
 
 @testset "HierarchicalGroupedParameters and CompositeParameters" begin
     sessions_info = sessions_for_test(
@@ -419,44 +395,7 @@ end
     end
 end
 
-## The parameter model which gives each parameter by a regression on columns of the table ##
-
-#The three sessions of GROUPED_FULL_TABLE with the age and the participant of each: S1 and S3 are of P1, in group a, and S2 is of P2, in group b
-const REGRESSION_FULL_TABLE = merge(
-    GROUPED_FULL_TABLE,
-    (;
-        age=[20, 20, 20, 30, 30, 40, 40, 40, 40],
-        participant=["P1", "P1", "P1", "P2", "P2", "P1", "P1", "P1", "P1"],
-    ),
-)
-
-#A Rescorla-Wagner model which only learns from its rewards when uses_rewards is true, a discrete parameter, with an inverse temperature of 5
-struct LearnsOrNot <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(
-    model::LearnsOrNot, context::InitializationContext
-)
-    return (; expected_reward=0.5)
-end
-function CognitiveModeling.timestep_model(model::LearnsOrNot, context::ModelContext)
-    V₋₁ = context.previous_state.expected_reward
-    Vₜ = if context.parameters.uses_rewards
-        V₋₁ + context.parameters.learning_rate * (context.input.reward - V₋₁)
-    else
-        V₋₁
-    end
-    return ModelOutput((; choice=BernoulliLogit(5 * (Vₜ - 0.5))), (; expected_reward=Vₜ))
-end
-function CognitiveModeling.attribute_names(model::LearnsOrNot)
-    return ModelAttributes(;
-        parameters=(:learning_rate, :uses_rewards),
-        states=:expected_reward,
-        inputs=:reward,
-        outputs=:choice,
-    )
-end
-function CognitiveModeling.parameter_domains(model::LearnsOrNot)
-    return (; learning_rate=Domain(; lower=0, upper=1), uses_rewards=Domain(; type=Bool))
-end
+### THE PARAMETER MODEL WHICH GIVES EACH PARAMETER BY A REGRESSION ON COLUMNS OF THE TABLE ###
 
 #Turing.jl models for a RegressionSubmodel: the values of the sessions from a normal distribution around their outcomes, sampled non-centered, and the difference of each outcome from the mean of them all, which samples nothing
 Turing.@model function normal_around_outcomes(outcomes)
@@ -1036,37 +975,7 @@ end
     end
 end
 
-## Correlated varying effects ##
-
-#The regressions of the learning rate, with a varying intercept and a varying slope of the age of the participants, and
-#of the inverse temperature, with a varying intercept of the participants, grouped by group or not, with the keywords of
-#the parameter model
-function regressions_of_participants(; group_by=nothing, keywords...)
-    return HierarchicalRegressionParameters(
-        (;
-            learning_rate=Regression(
-                Intercept(Normal(0, 1)),
-                VaryingEffects(
-                    :participant,
-                    Intercept(Exponential(1)),
-                    ContinuousPredictor(:age, Exponential(0.02));
-                    group_by,
-                );
-                transformation=to_unit_interval,
-            ),
-            inverse_temperature=Regression(
-                Intercept(Normal(0, 1)),
-                VaryingEffects(:participant, Intercept(Exponential(0.5)); group_by);
-                transformation=exp,
-            ),
-        );
-        keywords...,
-    )
-end
-
-#A correlation matrix of three coefficients and its Cholesky factor, as LKJCholesky gives it
-const CORRELATION_OF_THREE = [1.0 0.5 0.3; 0.5 1.0 -0.2; 0.3 -0.2 1.0]
-cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
+### CORRELATED VARYING EFFECTS ###
 
 @testset "Correlated varying effects" begin
     sessions_info = sessions_for_test(
@@ -1387,14 +1296,14 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
             @varname(parameters_model.varying_effects.participant.correlation),
             @varname(parameters_model.varying_effects.session.correlation),
         ]
-        draw = rand(Xoshiro(1), independent)
+        one_sample = rand(Xoshiro(1), independent)
         @test Set(keys(rand(Xoshiro(1), correlated))) ==
-            Set([keys(draw)..., correlation_names...])
+            Set([keys(one_sample)..., correlation_names...])
 
         #With both correlation matrices the identity, the log density is the independent model's, with the prior of each matrix
         identity_factor = cholesky_factor([1.0 0.0; 0.0 1.0])
         values = Dict{Turing.DynamicPPL.VarName,Any}(
-            name => draw[name] for name in keys(draw)
+            name => one_sample[name] for name in keys(one_sample)
         )
         with_identities = merge(
             values, Dict(name => identity_factor for name in correlation_names)
@@ -1405,7 +1314,7 @@ cholesky_factor(correlation) = Cholesky(cholesky(correlation).L)
     end
 end
 
-## Several regressions combined into one parameter ##
+### SEVERAL REGRESSIONS COMBINED INTO ONE PARAMETER ###
 
 #A Turing.jl model for a RegressionSubmodel of two regressions: the values of each session from a multivariate normal distribution around their outcomes, sampled non-centered
 Turing.@model function correlated_around_outcomes(outcomes)
@@ -1414,12 +1323,6 @@ Turing.@model function correlated_around_outcomes(outcomes)
     deviation_z ~ filldist(Normal(), 2, length(outcomes))
     deviations = (sd .* correlation.L) * deviation_z
     return [outcomes[session] .+ deviations[:, session] for session in eachindex(outcomes)]
-end
-
-#The probabilities of options, from the outcomes of a regression for each but the first, whose outcome is zero
-function probabilities_with_reference(outcomes)
-    weights = exp.([0.0; outcomes])
-    return weights ./ sum(weights)
 end
 
 @testset "Combined regressions" begin
@@ -1773,7 +1676,7 @@ end
     end
 end
 
-## The compiler follows the Turing.jl model of each kind of parameter model ##
+### THE COMPILER FOLLOWS THE Turing.jl MODEL OF EACH KIND OF PARAMETER MODEL ###
 
 #What JET.jl reports along one evaluation of the log density of a Turing.jl model, in the package and its extension: the calls whose method the compiler can't tell beforehand, and the variables whose type it doesn't know
 function reports_along_log_density(model)
@@ -2111,7 +2014,7 @@ end
               sessions_by_hand(FULL_TABLE, fill(0.5, 3), [1.5, 2.0, 2.5])
         chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
         @test Set(Turing.FlexiChains.parameters(chain)) == Set(keys(given))
-        #Every draw gives each session its measured inverse temperature
+        #Every sample gives each session its measured inverse temperature
         parameters = sampled_session_parameters(model, chain)
         @test all(==(1.5), parameters[@varname(S1.inverse_temperature)])
         @test all(==(2.0), parameters[@varname(S2.inverse_temperature)])

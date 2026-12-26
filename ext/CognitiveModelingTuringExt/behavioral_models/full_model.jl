@@ -36,7 +36,7 @@ Turing.@model function CognitiveModeling.turing_full_model(
     #The sessions return the parameters they were given too, which are those above
     saved_trajectories = sessions_result.saved_trajectories
 
-    #A draw whose parameters turned invalid in a session, or whose stopping criterion ended a session while its data continues, has a log density of -Inf already, so the downstream model doesn't run on the trajectories that ended early. Its variables then don't exist for that draw, and a sampler takes the variables of the model from one draw from the prior, so sampling can fail to start when the downstream model has variables of its own, as the docstring describes
+    #A sample whose parameters turned invalid in a session, or whose stopping criterion ended a session while its data continues, has a log density of -Inf already, so the downstream model doesn't run on the trajectories that ended early. Its variables then don't exist for that sample, and a sampler takes the variables of the model from one sample from the prior, so sampling can fail to start when the downstream model has variables of its own, as the docstring describes
     if !parameters_valid_in_every_session(saved_trajectories)
         return (; parameters_model_output, saved_trajectories, downstream_values=nothing)
     end
@@ -56,4 +56,22 @@ Turing.@model function CognitiveModeling.turing_full_model(
     )
 
     return (; parameters_model_output, saved_trajectories, downstream_values)
+end
+
+#Creates the Turing model for fitting a cognitive model to several sessions, after preparing its parts once, which warns when the sessions save trajectories that no downstream model uses
+#The preparation is done here, when the model is made, and not in the model, whose body is differentiated and runs on every evaluation: a warning holds a try block, which Mooncake can't differentiate
+function CognitiveModeling.full_model(
+    ::TuringBackend,
+    sessions_info::MultipleSessionsInfo,
+    parameters_model;
+    downstream_model=NoDownstreamModel(),
+    fixed_parameters::NamedTuple=(;),
+    parallelization=SerialSessions(),
+)
+
+    #Prepare the parts once, as every inference backend does: the parameter model and the downstream model for the sessions, with the values that are fixed and what they read from the table, and the sessions with their environment running when its parameters are sampled
+    prepared_full_model = prepare_full_model(
+        sessions_info, parameters_model; downstream_model, fixed_parameters
+    )
+    return CognitiveModeling.turing_full_model(prepared_full_model; parallelization)
 end

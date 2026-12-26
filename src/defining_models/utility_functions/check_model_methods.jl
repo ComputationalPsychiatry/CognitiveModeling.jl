@@ -1,4 +1,4 @@
-## Checking a model's own methods ##
+### CHECKING A MODEL'S OWN METHODS ###
 """
     check_type_attribute_names(attributes, model)
 

@@ -57,6 +57,7 @@
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
+            impute_missing_actions=true,
             observation_columns=:outcome,
             action_columns=:choice,
             session_columns=:id,

@@ -1,4 +1,4 @@
-## Whether a stopping criterion is met ##
+### WHETHER A STOPPING CRITERION IS MET ###
 
 """
     stopping_criterion_is_met(criterion)

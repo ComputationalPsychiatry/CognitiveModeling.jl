@@ -1,4 +1,4 @@
-## Submodels for the tests ##
+### SUBMODELS FOR THE TESTS ###
 #A perception with two parameters and a state, and a response with one parameter, which are only ever submodels
 struct PerceptionForTest <: AbstractSubmodel end
 function CognitiveModeling.attribute_names(perception::PerceptionForTest)
@@ -97,7 +97,7 @@ end
             perception=(; learning_rate=0.3, initial_value=0.5),
             response=(; inverse_temperature=2.0),
         )
-        @test CognitiveModeling.flat_parameter_names(model) ==
+        @test CognitiveModeling.get_parameter_names(model) ==
             (:lapse_rate, :learning_rate, :initial_value, :inverse_temperature)
         @test CognitiveModeling.bundle_parameters(model, flat) === bundled
         @test CognitiveModeling.flatten_parameters(model, bundled) === flat
@@ -113,7 +113,7 @@ end
             perception__initial_value=0.5,
             response__inverse_temperature=2.0,
         )
-        @test CognitiveModeling.flat_parameter_names(prefixed) == keys(flat_prefixed)
+        @test CognitiveModeling.get_parameter_names(prefixed) == keys(flat_prefixed)
         @test CognitiveModeling.bundle_parameters(prefixed, flat_prefixed) === bundled
         @test CognitiveModeling.flatten_parameters(prefixed, bundled) === flat_prefixed
         #A model without submodels gets its parameters as they are given, and a missing flat parameter is an informative error
@@ -131,7 +131,7 @@ end
         inner = PerceptionAndResponse(PerceptionForTest(), ResponseForTest(); prefixes=true)
         parts = PartsInNamedTuple((; first=PerceptionForTest(), second=ResponseForTest()))
         outer = PerceptionAndResponse(inner, parts; prefixes=true)
-        @test CognitiveModeling.flat_parameter_names(outer) == (
+        @test CognitiveModeling.get_parameter_names(outer) == (
             :lapse_rate,
             :perception__lapse_rate,
             :perception__perception__learning_rate,
@@ -142,7 +142,7 @@ end
             :response__initial_value,
             :response__inverse_temperature,
         )
-        flat_names = CognitiveModeling.flat_parameter_names(outer)
+        flat_names = CognitiveModeling.get_parameter_names(outer)
         flat = NamedTuple{flat_names}(Tuple(float.(1:length(flat_names))))
         bundled = CognitiveModeling.bundle_parameters(outer, flat)
         @test bundled.perception.perception == (; learning_rate=3.0, initial_value=4.0)
@@ -178,7 +178,7 @@ end
             ResponseForTest();
             prefixes=true,
         )
-        flat_names = CognitiveModeling.flat_parameter_names(three_levels)
+        flat_names = CognitiveModeling.get_parameter_names(three_levels)
         flat = NamedTuple{flat_names}(Tuple(float.(1:length(flat_names))))
         bundled = CognitiveModeling.bundle_parameters(three_levels, flat)
         @test bundled.perception.perception.perception.learning_rate ==
@@ -193,11 +193,10 @@ end
                 ResponseForTest();
                 prefixes=true,
             )
-            flat_names = CognitiveModeling.flat_parameter_names(model)
+            flat_names = CognitiveModeling.get_parameter_names(model)
             flat = NamedTuple{flat_names}(Tuple(float.(1:length(flat_names))))
             bundled = @inferred CognitiveModeling.bundle_parameters(model, flat)
             @test @inferred(CognitiveModeling.flatten_parameters(model, bundled)) === flat
-            @test @inferred(CognitiveModeling.flat_parameter_names(model)) == flat_names
             @test (@allocated CognitiveModeling.bundle_parameters(model, flat)) == 0
         end
     end

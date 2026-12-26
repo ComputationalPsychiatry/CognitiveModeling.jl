@@ -16,8 +16,8 @@ end
         (:Ti, @varname(parameters_model.Ti.sessions), 0.3),
         (:Td, @varname(parameters_model.Td.sessions), 0.05),
     )
-        draws = vec(chain[variable])
-        estimates = [mean(draw[session] for draw in draws) for session in 1:3]
+        samples = vec(chain[variable])
+        estimates = [mean(one_sample[session] for one_sample in samples) for session in 1:3]
         truths = [getproperty(parameters, name) for parameters in true_parameters]
         @test all(abs.(estimates .- truths) .< tolerance .* max.(truths, 1))
     end

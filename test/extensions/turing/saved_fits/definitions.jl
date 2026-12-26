@@ -100,9 +100,9 @@ function parameters_of_resumed_sampling(model, chain)
     return sampled_session_parameters(model, resumed)
 end
 
-#The values of the last draw of a chain, to start a sampler from. This reads the chain with FlexiChains.jl's own
+#The values of the last sample of a chain, to start a sampler from. This reads the chain with FlexiChains.jl's own
 #function, where everything else here uses those of Turing.jl and of the package
-function last_draw_of(chain)
+function last_sample_of(chain)
     return InitFromParams(
         Turing.FlexiChains.parameters_at(chain; iter=first(size(chain)), chain=1)
     )

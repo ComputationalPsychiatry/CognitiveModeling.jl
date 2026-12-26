@@ -1,6 +1,6 @@
 ### FROM THE OUTCOME OF A REGRESSION TO THE PARAMETER ###
 
-## A function ##
+### A FUNCTION ###
 
 """
     turing_regression_transformation(transformation, outcomes)
@@ -49,7 +49,7 @@ function check_transformed_outcomes(models::AbstractVector{<:DynamicPPL.Model})
     )
 end
 
-## A RegressionSubmodel ##
+### A RegressionSubmodel ###
 
 #A submodel is the model that its function makes of the outcomes, with its variables under submodel
 function turing_regression_transformation(regression_submodel::RegressionSubmodel, outcomes)
@@ -74,7 +74,7 @@ function check_is_turing_model(returned)
     )
 end
 
-## A DistributionFamily ##
+### A DistributionFamily ###
 
 #A family is its model, which is conditioned on the values of the sessions that have one when the family has data
 function turing_regression_transformation(distribution_family::DistributionFamily, outcomes)
@@ -114,7 +114,7 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
     end
 
     #The sessions of another table than the model was made with have the values that are sampled for them under their numbers, when the family has no data to give them
-    if distribution_family.session_numbers isa SessionNumbersOfModel &&
+    if distribution_family.session_numbers isa PreviousModelSessionNumbers &&
         distribution_family.data_values === nothing
         return turing_distribution_family_of_other_sessions(distribution_family, outcomes)
     end
@@ -336,7 +336,7 @@ number that [`CognitiveModeling.session_number`](@ref) gives the session, and
 [`turing_distribution_family_without_values_in_data`](@ref).
 """
 function varname_of_sampled_value(
-    session_numbers::Union{OwnSessionNumbers,SessionNumbersOfModel}, index::Integer
+    session_numbers::Union{OwnSessionNumbers,PreviousModelSessionNumbers}, index::Integer
 )
     number = session_number(session_numbers, index)
     return @varname(sessions[number])

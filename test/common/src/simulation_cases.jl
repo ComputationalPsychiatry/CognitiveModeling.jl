@@ -6,7 +6,7 @@
 #in the main suite, where a case samples with a random number generator of its own, seeded on every run
 using Random: Xoshiro
 
-## The real numbers of the parameters ##
+### THE REAL NUMBERS OF THE PARAMETERS ###
 #The real numbers among the values of a NamedTuple of parameters, in order, which a case is differentiated by: numbers
 #that aren't whole numbers or Bools, and the elements of vectors of them. Symbols, Bools and whole numbers are kept as
 #they are
@@ -43,7 +43,7 @@ function both_with_real_numbers(cognitive_parameters, environment_parameters, x)
     return cognitive_values, environment_values
 end
 
-## The sum that is differentiated ##
+### THE SUM THAT IS DIFFERENTIATED ###
 #The sum of every number in what a case returned, which the AD and Reactant suites differentiate, a number of an
 #automatic differentiation package and a traced number of Reactant included. Markers and Symbols add nothing, a
 #Deterministic adds its value, and other distributions add nothing. The elements of a tuple are added one by one, those
@@ -108,7 +108,7 @@ function sum_of_kept_elements(vector::AbstractVector, n_kept)
     return total
 end
 
-## The kinds of cases ##
+### THE KINDS OF CASES ###
 #Every case is a NamedTuple with its name, the function that runs it at x, x itself, whether Reactant compiles it,
 #whether the type of what it returns is inferred, whether a second run gives the same, and whether it has a gradient to
 #compare, which it doesn't when x is empty or nothing that the case saves depends on x
@@ -121,7 +121,7 @@ function with_random_number_generator(keywords, distributions)
     rng = random_number_generator(distributions)
     return rng === nothing ? keywords : merge(keywords, (; rng))
 end
-#A selection of models draws its model with the generator, also with the means, so such a case is seeded on every run
+#A selection of models samples its model with the generator, also with the means, so such a case is seeded on every run
 #with every kind of distributions. A Xoshiro can't run in a function that Reactant compiles, so Reactant compiles such a
 #case with a generator of its own instead, which simulate_with_generator takes. Whether it is seeded is a type, so that
 #the function of each case knows the type of its keywords
@@ -133,7 +133,7 @@ function with_seeded_random_number_generator(keywords, distributions, ::Val{true
 end
 
 #A random number generator which gives the uniform numbers that it was given, in turn, starting again from the first
-#after the last, so that a simulation in Julia draws the models that a compiled simulation drew with Reactant's generator
+#after the last, so that a simulation in Julia samples the models that a compiled simulation drew with Reactant's generator
 mutable struct GivenUniformNumbers{T} <: AbstractRNG
     numbers::T
     next::Int
@@ -189,8 +189,8 @@ function simulate_case(
     )
     seeded || return case
 
-    #A case whose selection draws its model also runs with a generator that is given, which Reactant compiles with a
-    #generator of its own, with the sum of what it returns, the probabilities that the selection draws with, and the seed
+    #A case whose selection samples its model also runs with a generator that is given, which Reactant compiles with a
+    #generator of its own, with the sum of what it returns, the probabilities that the selection samples with, and the seed
     #of Reactant's generator
     function simulate_with_generator(x, rng)
         cognitive_values, environment_values = both_with_real_numbers(
@@ -404,7 +404,7 @@ function timestep_sizes_case(
     )
 end
 
-## The cases ##
+### THE CASES ###
 #Saving everything of both models
 const SAVE_BOTH = (;
     save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
@@ -908,17 +908,17 @@ function simulation_cases(distributions)
             ],
         )
     end
-    #Selections of the baseline and another model, with the baseline's environment. A selection draws its model with
-    #the random number generator, so the cases whose selections draw are seeded, also with the means. Reactant compiles
-    #them with a generator of its own, which it traces, so that a selection keeps what its drawn model gave without
+    #Selections of the baseline and another model, with the baseline's environment. A selection samples its model with
+    #the random number generator, so the cases whose selections sample are seeded, also with the means. Reactant compiles
+    #them with a generator of its own, which it traces, so that a selection keeps what its sampled model gave without
     #branching. The simulation of the selection per timestep with WithInvalidParameters is masked from its first
     #timestep, since the flag of WithInvalidParameters is traced from there. With the seed of the other cases, Reactant's
-    #generator draws WithInvalidParameters on the first timestep, so that no timestep is kept, and the case has a seed of
-    #its own, with which it is first drawn on the seventh. A selection per session that starts from a
-    #state with its selected model in it draws nothing, and is compiled: with a model whose parameters turn invalid or
+    #generator samples WithInvalidParameters on the first timestep, so that no timestep is kept, and the case has a seed of
+    #its own, with which it is first sampled on the seventh. A selection per session that starts from a
+    #state with its selected model in it samples nothing, and is compiled: with a model whose parameters turn invalid or
     #whose stopping criterion is met, which the selection rules out on a flag that Reactant traces, and which ends the
     #session when it is the selected model, which Reactant masks. The selection probabilities are rational numbers,
-    #which aren't among the real numbers of x, so that the models drawn don't depend on x. WithInvalidParameters starts
+    #which aren't among the real numbers of x, so that the models sampled don't depend on x. WithInvalidParameters starts
     #from an expected reward above the highest valid one, which its small learning rate keeps it above, so that its
     #parameters are invalid from the first timestep, as in its case above, and WithStoppingCriterion's learning rate of
     #0.9 and rewards of 1 take its expected reward above its criterion after a few timesteps
@@ -961,7 +961,7 @@ function simulation_cases(distributions)
     append!(
         cases,
         [
-            #Selections that draw their models
+            #Selections that sample their models
             simulate_case(
                 "ModelSelection of the baseline and WithoutStates, environment starts",
                 distributions;

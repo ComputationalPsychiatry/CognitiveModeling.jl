@@ -1,4 +1,4 @@
-## Columns of data with a status for each timestep ##
+### COLUMNS OF DATA WITH A STATUS FOR EACH TIMESTEP ###
 
 """
     status_of_value(value)

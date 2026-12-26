@@ -1,22 +1,3 @@
-#The expected rewards of a session by hand, from timestep 0, when the environment starts
-function expected_rewards_by_hand(rewards, learning_rate)
-    expected_rewards = [0.5]
-    for reward in rewards
-        push!(
-            expected_rewards,
-            expected_rewards[end] + learning_rate * (reward - expected_rewards[end]),
-        )
-    end
-    return expected_rewards
-end
-
-#Three sessions of one, two and five timesteps, where the choices on the last timestep of S2 and of S3 are missing and imputed, so that the variables of a session sit at timesteps which the sessions before it don't have
-const DIFFERENT_LENGTHS_TABLE = (;
-    id=["S1", "S2", "S2", "S3", "S3", "S3", "S3", "S3"],
-    reward=[1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0],
-    choice=Union{Missing,Bool}[true, false, missing, true, true, false, true, missing],
-)
-
 #A parameter model of one's own which samples a variable named environment, a name that the parameter model of a full
 #model can give a variable, as any other
 struct SamplesVariableNamedEnvironment <: AbstractParametersModel end
@@ -55,21 +36,6 @@ Turing.@model function CognitiveModeling.turing_parameters_model(
             inverse_temperature=fill(2.0, n_sessions),
         );
         additional_output=(; doubled=2 * additional_output),
-    )
-end
-
-#A full model of the sessions of TWO_MISSING_REWARDS_TABLE, where S1 and S3 run their environment, whose mean is fixed, to impute a reward each, and S2 doesn't run it
-function some_sessions_running_environment()
-    return full_model(
-        TuringBackend(),
-        sessions_for_test(
-            WithDefaultParameters(DistributionsJl()),
-            TWO_MISSING_REWARDS_TABLE;
-            environment=RewardsAroundMean(),
-            impute_missing_actions=false,
-        ),
-        IndependentParameters(FULL_PRIORS);
-        fixed_parameters=(; environment__mean_reward=0.6),
     )
 end
 

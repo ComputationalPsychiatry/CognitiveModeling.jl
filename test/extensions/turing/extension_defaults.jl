@@ -1,4 +1,4 @@
-## Models for the tests ##
+### MODELS FOR THE TESTS ###
 #Only has the normal functions, so it gets the defaults in Turing
 struct OnlyNormalFunction <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(

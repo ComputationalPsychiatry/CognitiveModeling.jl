@@ -28,7 +28,13 @@ writes a distribution which scores a response by the part of it that is there.
 ```@autodocs
 Modules = [CognitiveModeling]
 Private = false
-Pages = ["inference/types.jl"]
+Pages = [
+    "inference/types/missing_value_markers.jl",
+    "inference/types/columns_with_markers.jl",
+    "inference/types/session_info.jl",
+    "inference/types/multiple_sessions_info.jl",
+    "inference/types/full_model_parts.jl",
+]
 Filter = t -> t !== AbstractParametersModel && t !== ParametersModelOutput && t !== CognitiveModeling.PreparedFullModel
 ```
 
@@ -91,7 +97,7 @@ page describes which models they take.
 Modules = [CognitiveModeling]
 Private = false
 Pages = [
-    "inference/workflow_and_postprocessing/get_sampled_variables.jl",
+    "inference/workflow_and_postprocessing/sampled_variables.jl",
     "inference/workflow_and_postprocessing/predict_session_trajectories.jl",
     "inference/workflow_and_postprocessing/model_selection_posterior.jl",
     "inference/workflow_and_postprocessing/conditioning_sessions.jl",

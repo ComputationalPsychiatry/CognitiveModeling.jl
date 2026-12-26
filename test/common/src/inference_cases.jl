@@ -6,7 +6,7 @@
 #Turing.jl suites, which also gives the priors of the full models
 using Random: Xoshiro
 
-## The data of the sessions ##
+### THE DATA OF THE SESSIONS ###
 #The data of a simulation of a pair with the distributions written by hand, as the columns of a session, with the number
 #of timesteps that ran
 function simulated_data(pair, who_starts; n_steps=10, seed=1)
@@ -34,7 +34,7 @@ function first_given_timestep(column)
     return findfirst(t -> t >= 2 && !(column[t] isa AbstractNoValue), eachindex(column))
 end
 
-## The names of each model ##
+### THE NAMES OF EACH MODEL ###
 #The names that a map of names passes on, from the names of one model to those of the other, or the same names
 names_passed_on(map::NameMap{from,to}, names) where {from,to} = (from, to)
 names_passed_on(map::Nothing, names) = (names, names)
@@ -47,7 +47,7 @@ end
 #A NamedTuple of NoInitialValue() for each name
 before_first_timestep(names) = NamedTuple{names}(map(_ -> NoInitialValue(), names))
 
-## The log density of a session by hand ##
+### THE LOG DENSITY OF A SESSION BY HAND ###
 #The values of a row of the data, with the value of the variable of each missing value that is imputed, named by
 #`imputed_name`, and UnimputedMissingValue() for each that isn't
 function filled_row(
@@ -182,7 +182,7 @@ function environment_name((environment_names, cognitive_names), name)
     return environment_names[findfirst(==(name), cognitive_names)]
 end
 
-## Sessions ##
+### SESSIONS ###
 #A case of one session of a pair, with data from a simulation, where the values on the timesteps given are missing, and
 #the keywords of SessionInfo
 function session_case(
@@ -384,7 +384,7 @@ function session_cases(distributions)
     return [case for case in cases]
 end
 
-## Several sessions ##
+### SEVERAL SESSIONS ###
 #The real numbers of parameters made different for each of several sessions, so that a session run with another
 #session's parameters has another log density
 for_session(value::AbstractFloat, i) = value * (1 + (i - 1) / 10)
@@ -572,7 +572,7 @@ function sessions_cases(distributions)
     return [case for case in cases]
 end
 
-## Full models ##
+### FULL MODELS ###
 #The columns of a regression and of the groups of the sessions, one value for each of three sessions: an age, a group that
 #puts the first and the third together, a participant with two of them, a measured inverse temperature, and one that
 #wasn't measured in the second session

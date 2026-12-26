@@ -6,7 +6,7 @@ using CommonTestFunctionality
 using Distributions: Bernoulli, BernoulliLogit, logpdf
 using Random: Xoshiro
 
-## The Rescorla-Wagner model of the docstrings of the simulation functions, with distributions of Distributions.jl ##
+### THE RESCORLA-WAGNER MODEL OF THE DOCSTRINGS OF THE SIMULATION FUNCTIONS, WITH DISTRIBUTIONS OF Distributions.jl ###
 #A cognitive model which learns the expected reward
 struct RescorlaWagner <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(
@@ -113,7 +113,7 @@ function rescorla_wagner_log_likelihood()
     return total
 end
 
-## A selection of models that is made within the run ##
+### A SELECTION OF MODELS THAT IS MADE WITHIN THE RUN ###
 #A ModelSelection of two of the shared models, made where it is simulated, so that its constructor runs in the
 #executable, where the shared cases make their selections before the executable is built. Returns the sum of every
 #number that was saved

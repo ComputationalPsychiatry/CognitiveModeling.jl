@@ -13,7 +13,7 @@ Pages = ["simulation.md"]
 ```@autodocs
 Modules = [CognitiveModeling]
 Private = false
-Pages = ["simulation/simulate.jl"]
+Pages = ["simulation/functions_to_call.jl"]
 ```
 
 ## Instantiated models

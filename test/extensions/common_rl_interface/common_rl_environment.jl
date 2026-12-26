@@ -1,4 +1,4 @@
-## Environments and models for the tests ##
+### ENVIRONMENTS AND MODELS FOR THE TESTS ###
 #A two-armed bandit where the first arm pays, in episodes of three pulls, which counts how often it is cloned
 mutable struct CountingBandit <: CommonRLInterface.AbstractEnv
     pulls::Int

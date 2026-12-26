@@ -41,7 +41,7 @@ using CognitiveModeling:
     n_sessions,
     session_number,
     OwnSessionNumbers,
-    SessionNumbersOfModel,
+    PreviousModelSessionNumbers,
     SessionAndTimestepNumbers,
     has_environment,
     remake_session_without_environment,
@@ -93,12 +93,12 @@ using CognitiveModeling:
     AbstractSelectionTiming,
     n_models,
     context_of_model,
-    outputs_in_combined_names,
+    outputs_in_names_of_selection,
     named_state,
     select_by_index,
     model_index,
     check_probability_for_each_model,
-    draw_model_index,
+    sample_model_index,
     map_of_model,
     map_names_back,
     no_model_invalid,
@@ -106,7 +106,7 @@ using CognitiveModeling:
     models_ruled_out_before_timestep,
     models_invalid_after_timestep,
     parameters_valid_of_selected_model,
-    no_output_in_combined_names,
+    no_output_in_names_of_selection,
     no_output_of_selected_model,
     combine_no_output,
     valid_unless_ruled_out,
@@ -139,17 +139,27 @@ include("extension_defaults.jl")
 #The distribution of an output that isn't random, which the selections of models and the scoring of the recorded values use
 include("utility_functions/point_mass.jl")
 #The Turing.jl models of the selections of models, and the distributions of their outputs
-include("defining_models/model_selection.jl")
+include("defining_models/model_selection/initial_state_of_selection.jl")
+include("defining_models/model_selection/timesteps_of_each_model.jl")
+include("defining_models/model_selection/weights_of_valid_models.jl")
+include("defining_models/model_selection/timestep_of_selection.jl")
+include("defining_models/model_selection/combine_outputs_of_models.jl")
+include("defining_models/model_selection/output_distributions.jl")
+include("defining_models/model_selection/score_and_sample_outputs.jl")
+include("defining_models/model_selection/jointly_mixed_outputs.jl")
+include("defining_models/model_selection/posterior_of_models.jl")
 include("defining_models/initial_state.jl")
-#The full model, made from its parts, the Turing.jl models of the full model, the sessions, a session and a timestep, each in a file named after it, and the helpers they use, in files named after the models they serve
-include("full_model.jl")
+#The Turing.jl models of the full model, the sessions, a session and a timestep, each in a file named after it, and the
+#helpers they use: the names of the sessions with what sessions that run in parallel saved, the scoring of the values to
+#condition on, and the scoring of the outputs of a selection of models that are mixed together
 include("behavioral_models/full_model.jl")
 include("behavioral_models/multiple_behavioral_sessions.jl")
 include("behavioral_models/behavioral_session.jl")
 include("behavioral_models/behavioral_timestep.jl")
 include("behavioral_models/impute_missing_values.jl")
-include("utility_functions/multiple_behavioral_sessions.jl")
-include("utility_functions/behavioral_session.jl")
+include("utility_functions/name_and_collect_sessions.jl")
+include("utility_functions/score_values_to_condition_on.jl")
+include("utility_functions/score_jointly_mixed_outputs.jl")
 
 #The Turing.jl models of the parameter models, which give or sample the parameters of every session, each
 #in a file named as the file of its type in the package. The same kinds serve the parameters of the cognitive model and
@@ -174,7 +184,7 @@ include("parameter_models/composite_parameters.jl")
 include("downstream_models/regression_downstream_model.jl")
 
 #Reading the trajectories and the parameters of fitted sessions from a chain, simulating the sessions again, and taking their data out of them and putting it back
-include("workflow_and_postprocessing/get_sampled_variables.jl")
+include("workflow_and_postprocessing/sampled_variables.jl")
 include("workflow_and_postprocessing/predict_session_trajectories.jl")
 include("workflow_and_postprocessing/conditioning_sessions.jl")
 

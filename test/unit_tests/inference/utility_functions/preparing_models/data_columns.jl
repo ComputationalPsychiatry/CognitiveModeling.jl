@@ -206,6 +206,8 @@
             Baseline(ByHand()),
             (; reward=[true, missing, false, true]),
             (; choice=[true, false, missing, true]);
+            impute_missing_actions=true,
+            impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
             environment=BaselineEnvironment(ByHand()),
         )
@@ -246,6 +248,8 @@
         sessions_info = MultipleSessionsInfo(
             Baseline(ByHand()),
             table;
+            impute_missing_actions=true,
+            impute_missing_observations=true,
             observation_columns=:reward,
             action_columns=:choice,
             session_columns=:id,

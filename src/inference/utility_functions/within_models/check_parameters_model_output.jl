@@ -1,4 +1,4 @@
-## Checks of what a parameter model returns ##
+### CHECKS OF WHAT A PARAMETER MODEL RETURNS ###
 
 """
     check_parameters_are_vectors(parameters::NamedTuple)

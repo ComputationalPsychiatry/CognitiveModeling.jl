@@ -258,9 +258,7 @@ than one output, it is the distribution of the output given the values of the ti
 are known: the [`MixtureOfOutputs`](@ref) of the distributions that the models gave for it,
 with the weights of the models given those values, from `log_weights`, as
 [`log_weights_given_values`](@ref) gives them, or with the weights of the mixture when no
-value is known, which `nothing` says. It is what [`conditional_distribution`](@ref) gives
-for the output of the [`JointMixtureOfOutputs`](@ref) of the timestep, with the outputs
-whose values aren't known marginalized. Otherwise it is `output` as it is. Used by
+value is known, which `nothing` says. Otherwise it is `output` as it is. Used by
 [`turing_impute_missing_values`](@ref) and [`turing_impute_values_in_turn`](@ref), which
 give it to [`turing_impute_value`](@ref).
 """

@@ -1,4 +1,4 @@
-## Functions that a cognitive model or an environment model can implement ##
+### FUNCTIONS THAT A COGNITIVE MODEL OR AN ENVIRONMENT MODEL CAN IMPLEMENT ###
 
 """
     turing_timestep_model(model::AbstractTimestepModel, context::ModelContext)
@@ -9,18 +9,17 @@ needs Turing.jl to be loaded.
 
 # Implementation
 A model can add a method of this function. The default calls [`timestep_model`](@ref). A
-model which samples within a timestep needs to add a method, however; or if any other
-changes are desired within Turing. It must sample with `~` instead of from `context.rng`.
-Otherwise the model has a different log density each time it is evaluated. Such a model
-says that it samples with a method of [`CognitiveModeling.is_stochastic`](@ref), and the
-default then throws an error instead of running it.
-The same holds for an environment model, which fitting uses to fill in observations that are
-[`ImputedMissingValue`](@ref) in the data: what it samples itself, such as a change of its
-state, must be sampled with `~`, while fitting samples the observations from what it
-returns. A variable that is sampled on some timesteps only must be chosen by the timestep or
-the data, and not by the parameters or the state, since samples with different variables
-keep a sampler of Turing.jl from starting, or give a wrong posterior, as the page
-[Fitting with Turing.jl](@ref) describes.
+model which samples within a timestep must add one, and so must a model that does anything
+else differently in a Turing.jl model. It samples with `~` instead of from `context.rng`,
+since the model otherwise has a different log density each time it is evaluated. Such a
+model says that it samples with a method of [`CognitiveModeling.is_stochastic`](@ref), and
+the default then throws an error instead of running it. The same holds for an environment
+model, which fitting uses to fill in observations that are [`ImputedMissingValue`](@ref) in
+the data: what it samples itself, such as a change of its state, must be sampled with `~`,
+while fitting samples the observations from what it returns. A variable that is sampled on
+some timesteps only must be chosen by the timestep or the data, and not by the parameters or
+the state, since samples with different variables keep a sampler of Turing.jl from starting,
+or give a wrong posterior, as the page [Fitting with Turing.jl](@ref) describes.
 
 # Examples
 ```julia
@@ -108,7 +107,7 @@ struct UncertainStart <: AbstractCognitiveModel end
 
 CognitiveModeling.is_stochastic_at_initialization(model::UncertainStart) = true
 
-#Where the expected reward starts, drawn around the parameter for it in a simulation
+#Where the expected reward starts, sampled around the parameter for it in a simulation
 function CognitiveModeling.initialize_state(
         model::UncertainStart,
         context::InitializationContext,
@@ -131,7 +130,7 @@ end
 """
 function turing_initialize_state end
 
-## Functions that a parameter model implements ##
+### FUNCTIONS THAT A PARAMETER MODEL IMPLEMENTS ###
 
 """
     turing_parameters_model(parameters_model, sessions_info::MultipleSessionsInfo)
@@ -163,7 +162,7 @@ environment of every session, so that the observations in the data inform them.
 """
 function turing_parameters_model end
 
-## Functions that a downstream model implements ##
+### FUNCTIONS THAT A DOWNSTREAM MODEL IMPLEMENTS ###
 
 """
     turing_downstream_model(downstream_model, sessions_info::MultipleSessionsInfo,

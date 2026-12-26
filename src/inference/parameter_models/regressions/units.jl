@@ -1,4 +1,4 @@
-## The units of a regression: what each row of its design stands for ##
+### THE UNITS OF A REGRESSION: WHAT EACH ROW OF ITS DESIGN STANDS FOR ###
 
 #The regression of a parameter has a value of each predictor for every session, and a regression of data, in a downstream model, for every timestep of every session. The functions that build the design of a regression take its units, and read one value of each column for every unit, so that the same functions build the designs of both
 """

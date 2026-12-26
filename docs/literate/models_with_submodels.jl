@@ -92,8 +92,8 @@ end
 # that name too. A submodel starts from an [`InitializationContext`](@ref) with its own
 # parameters, and the model's random number generator and who starts, which
 # `InitializationContext(context, :perception)` makes from the model's context. Passing on
-# the generator keeps a simulation reproducible when a submodel draws its initial state,
-# which it otherwise draws from the default random number generator, and passing on who
+# the generator keeps a simulation reproducible when a submodel samples its initial state,
+# which it otherwise samples from the default random number generator, and passing on who
 # starts tells the submodel who moves first on each timestep:
 
 function CognitiveModeling.initialize_state(

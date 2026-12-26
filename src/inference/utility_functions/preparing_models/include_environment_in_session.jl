@@ -1,4 +1,4 @@
-## Including the environment in a session, or leaving it out ##
+### INCLUDING THE ENVIRONMENT IN A SESSION, OR LEAVING IT OUT ###
 
 """
     has_entries_to_sample(columns)

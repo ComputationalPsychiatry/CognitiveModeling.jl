@@ -11,7 +11,7 @@
 end
 
 @testset "Every other regression of the page gives a value for each session, within the domain of its parameter" begin
-    #The parameters of every session at one draw from the priors, with the regressions given for the parameters
+    #The parameters of every session at one sample from the priors, with the regressions given for the parameters
     default_priors = DefaultRegressionPriors(;
         intercept=Normal(0, 1),
         continuous_predictor=Normal(0, 1),
@@ -19,7 +19,7 @@ end
         varying_intercept=Exponential(1),
         correlation=LKJCholeskyPrior(2.0),
     )
-    function drawn_parameters(regressions...)
+    function sampled_parameters(regressions...)
         prepared = CognitiveModeling.prepare_parameters_model(
             HierarchicalRegressionParameters(regressions...; default_priors), sessions_info
         )
@@ -27,7 +27,7 @@ end
         return turing_model().cognitive_parameters
     end
 
-    parameters = drawn_parameters(
+    parameters = sampled_parameters(
         learning_rate_from_beta,
         memory_span,
         starting_rewards,
@@ -45,12 +45,12 @@ end
         parameters.transition_probabilities,
     )
 
-    parameters = drawn_parameters(learning_rate_from_submodel, correlated_rewards)
+    parameters = sampled_parameters(learning_rate_from_submodel, correlated_rewards)
     @test all(value -> 0 <= value <= 1, parameters.learning_rate)
     @test length(parameters.learning_rate) == 80
     @test all(value -> length(value) == 2, parameters.starting_rewards)
 
-    parameters = drawn_parameters(both_parameters)
+    parameters = sampled_parameters(both_parameters)
     @test keys(parameters) === (:learning_rate, :inverse_temperature)
     @test all(>(0), parameters.inverse_temperature)
     @test sum(difference_from_mean([1.0, 2.0, 6.0])()) ≈ 0 atol = 1e-12

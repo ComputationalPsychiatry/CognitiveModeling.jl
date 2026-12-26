@@ -1,22 +1,3 @@
-#Gives the reward of NoisyRewards under another name, with a cue which is random and which the map doesn't pass on,
-#so that the cue is a latent variable on every timestep
-struct NoisyPayoffsAndCues <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(
-    environment::NoisyPayoffsAndCues, context::InitializationContext
-)
-    return (;)
-end
-function CognitiveModeling.timestep_model(
-    environment::NoisyPayoffsAndCues, context::ModelContext
-)
-    return ModelOutput((; payoff=Normal(0.5, 1.0), cue=Normal(0.0, 1.0)))
-end
-function CognitiveModeling.attribute_names(environment::NoisyPayoffsAndCues)
-    return ModelAttributes(;
-        parameters=(), states=(), inputs=:pull, outputs=(:payoff, :cue)
-    )
-end
-
 @testset "decondition_sessions on a Turing.jl model" begin
     #A full model of sessions of one, two and five timesteps, whose fit imputes a choice at timestep 2 of S2 and at timestep 5 of S3
     sessions_info = sessions_for_test(
@@ -165,19 +146,19 @@ end
         fitted = session_model(
             TuringBackend(), session_info, (; learning_rate=0.3, inverse_temperature=2.0)
         )
-        fit_draws = sample(Xoshiro(8), fitted, Prior(), 2; progress=false)
+        fit_samples = sample(Xoshiro(8), fitted, Prior(), 2; progress=false)
         @test issetequal(
-            Turing.FlexiChains.parameters(fit_draws),
+            Turing.FlexiChains.parameters(fit_samples),
             [
                 @varname(timesteps[2].environment.payoff.imputed)
                 [@varname(timesteps[t].environment.cue.imputed) for t in 1:3]
             ],
         )
-        simulated_draws = sample(
+        simulated_samples = sample(
             Xoshiro(9), decondition_sessions(fitted), Prior(), 2; progress=false
         )
         @test issetequal(
-            Turing.FlexiChains.parameters(simulated_draws),
+            Turing.FlexiChains.parameters(simulated_samples),
             [
                 [
                     @varname(simulated_session.timesteps[t].environment.payoff.simulated)
@@ -203,7 +184,7 @@ end
         )
     end
 
-    @testset "Turing.jl's predict draws again what a model samples itself, at its start and within a timestep" begin
+    @testset "Turing.jl's predict samples again what a model samples itself, at its start and within a timestep" begin
         #SampledInitialState samples an offset of its start, and SamplingWithinTimestep a noise on every timestep
         for (model_name, variable_of_fit, variable_of_prediction) in (
             (

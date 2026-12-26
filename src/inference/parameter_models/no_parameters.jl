@@ -1,4 +1,4 @@
-## No parameters ##
+### NO PARAMETERS ###
 
 """
     NoParameters()
@@ -11,4 +11,4 @@ struct NoParameters <: AbstractParametersModel end
 #It gives no parameters, and estimates nothing
 parameter_names(::NoParameters) = ()
 estimates_parameters(::NoParameters) = false
-takes_other_sessions(::NoParameters) = true
+supports_other_tables(::NoParameters) = true

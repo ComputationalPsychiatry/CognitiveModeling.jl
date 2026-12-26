@@ -1,4 +1,4 @@
-## From the outcome of a regression to the parameter: distribution families and submodels ##
+### FROM THE OUTCOME OF A REGRESSION TO THE PARAMETER: DISTRIBUTION FAMILIES AND SUBMODELS ###
 
 """
     RegressionOutcome()
@@ -86,7 +86,7 @@ struct DistributionFamily{
     Tvalues_in_data<:Union{Nothing,AbstractVector},
     Tsessions<:Union{Nothing,Vector{Int}},
     Tsession_numbers<:Union{
-        OwnSessionNumbers,SessionNumbersOfModel,SessionAndTimestepNumbers
+        OwnSessionNumbers,PreviousModelSessionNumbers,SessionAndTimestepNumbers
     },
 }
     distribution::Tdistribution
@@ -262,7 +262,7 @@ struct DistributionFamily{
         Tdata_values,
         Tvalues_in_data,
         Tsessions,
-        Tsession_numbers<:Union{SessionNumbersOfModel,SessionAndTimestepNumbers},
+        Tsession_numbers<:Union{PreviousModelSessionNumbers,SessionAndTimestepNumbers},
     }
         return new{
             Tdistribution,

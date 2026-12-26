@@ -1,4 +1,4 @@
-## Masking the timesteps of a fitted session, for flags that a compiler traces ##
+### MASKING THE TIMESTEPS OF A FITTED SESSION, FOR FLAGS THAT A COMPILER TRACES ###
 #An inference backend which a compiler like Reactant.jl compiles can't stop a session where a traced flag says, so the
 #session runs every timestep, as the masked simulation does, and these carry where it ended. No inference backend of the
 #package calls them yet: the Turing.jl extension ends a session with branches. The sessions that the Reactant.jl tests run

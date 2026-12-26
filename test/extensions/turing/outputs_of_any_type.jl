@@ -1,6 +1,6 @@
 using Random: AbstractRNG, randexp
 
-## Models for the tests ##
+### MODELS FOR THE TESTS ###
 #A stand-in for the distributions of SequentialSamplingModels.jl, whose values are NamedTuples of a choice and a response time: the choice is 1 with a probability and 2 otherwise, and the time is exponential with a rate, independent of the choice
 struct ChoiceAndTime{T} <: Turing.Distributions.Distribution{
     Turing.Distributions.Multivariate,Turing.Distributions.ValueSupport
@@ -170,7 +170,7 @@ const RATES = [2.0, 3.0, 1.5]
         chain = sample(Xoshiro(1), model, NUTS(), 50; progress=false)
         @test all(isfinite, vec(chain[:logjoint]))
         @test all(
-            draw -> all(0 .< draw .< 1),
+            one_sample -> all(0 .< one_sample .< 1),
             vec(chain[@varname(parameters_model.choice_probability.sessions)]),
         )
     end
@@ -210,14 +210,14 @@ const RATES = [2.0, 3.0, 1.5]
         chain = sample(Xoshiro(1), model, Prior(), 3; progress=false)
         pointwise = pointwise_loglikelihoods(model, chain; factorize=true)
         whole = pointwise_loglikelihoods(model, chain)
-        for (session, id) in enumerate(unique(RESPONSES_TABLE.id)), draw in 1:3
+        for (session, id) in enumerate(unique(RESPONSES_TABLE.id)), iteration in 1:3
             name = @varname(sessions[session].session_info.actions_to_condition_on)
             probability = chain[@varname(parameters_model.choice_probability.sessions)][
-                draw, 1
+                iteration, 1
             ][session]
-            rate = chain[@varname(parameters_model.rate.sessions)][draw, 1][session]
+            rate = chain[@varname(parameters_model.rate.sessions)][iteration, 1][session]
             rows = findall(==(id), RESPONSES_TABLE.id)
-            each_value = pointwise[name][draw, 1]
+            each_value = pointwise[name][iteration, 1]
             #A value for each row of the session, in the order of its timesteps
             @test each_value.response ≈ [
                 logpdf(
@@ -231,7 +231,7 @@ const RATES = [2.0, 3.0, 1.5]
             ]
             #Together they are the log-likelihood of the session
             @test sum(each_value.response) + sum(each_value.confidence) ≈
-                whole[name][draw, 1]
+                whole[name][iteration, 1]
         end
     end
 
@@ -241,21 +241,23 @@ const RATES = [2.0, 3.0, 1.5]
         )
         chain = sample(Xoshiro(1), model, NUTS(), 100; progress=false)
         pointwise = pointwise_loglikelihoods(model, chain; factorize=true)
-        #An array of draws by chains by values, with the responses and then the confidences of each session in turn
+        #An array of samples by chains by values, with the responses and then the confidences of each session in turn
         names = [
             @varname(sessions[session].session_info.actions_to_condition_on) for
             session in 1:3
         ]
         log_likelihood = stack(
-            [getproperty(pointwise[name][draw, 1], output)[i] for draw in 1:100, _ in 1:1]
-            for name in names for output in (:response, :confidence) for
+            [
+                getproperty(pointwise[name][iteration, 1], output)[i] for
+                iteration in 1:100, _ in 1:1
+            ] for name in names for output in (:response, :confidence) for
             i in eachindex(getproperty(pointwise[name][1, 1], output))
         )
         @test size(log_likelihood) == (100, 1, 2 * length(RESPONSES_TABLE.id))
-        #Together they are the log-likelihood of the sessions in each draw
+        #Together they are the log-likelihood of the sessions in each iteration
         whole = pointwise_loglikelihoods(model, chain)
         @test vec(sum(log_likelihood; dims=3)) ≈
-            [sum(whole[name][draw, 1] for name in names) for draw in 1:100]
+            [sum(whole[name][iteration, 1] for name in names) for iteration in 1:100]
         #An estimate of the expected log predictive density of each value, which is finite, and of all of them
         result = PosteriorStats.loo(log_likelihood)
         @test length(result.pointwise.elpd) == 2 * length(RESPONSES_TABLE.id)
@@ -295,7 +297,7 @@ const RATES = [2.0, 3.0, 1.5]
             [logpdf(MvNormal(fill(means[2], 2), IDENTITY_2), [-0.2, 0.0])]
     end
 
-    @testset "The product of the outputs of a session scores each output, and draws a value for each" begin
+    @testset "The product of the outputs of a session scores each output, and samples a value for each" begin
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
         product = extension.ProductOfOutputs((;
             choice=product_distribution([Bernoulli(0.3), Bernoulli(0.6)]),
@@ -307,10 +309,10 @@ const RATES = [2.0, 3.0, 1.5]
               logpdf(Bernoulli(0.6), false) +
               logpdf(ChoiceAndTime(0.6, 2.0), (; choice=1, rt=0.4))
         @test loglikelihood(product, values) == logpdf(product, values)
-        draw = rand(Xoshiro(1), product)
-        @test keys(draw) == (:choice, :response) &&
-            length(draw.choice) == 2 &&
-            only(draw.response) isa NamedTuple
+        one_sample = rand(Xoshiro(1), product)
+        @test keys(one_sample) == (:choice, :response) &&
+            length(one_sample.choice) == 2 &&
+            only(one_sample.response) isa NamedTuple
     end
 
     @testset "An action that is a vector or a NamedTuple without randomness is scored as a point mass" begin

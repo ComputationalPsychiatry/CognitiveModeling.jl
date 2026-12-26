@@ -26,7 +26,7 @@ end
     @test all(share -> 0 < share.share_of_choices < 1, shares_of_choices)
 end
 
-@testset "A participant that the model doesn't have is drawn, and is more uncertain than one that it has" begin
+@testset "A participant that the model doesn't have is sampled, and is more uncertain than one that it has" begin
     width(interval) = interval[2] - interval[1]
     @test width(intervals_of_learning_rates.new_participant) >
         width(intervals_of_learning_rates.participant_of_the_model)

@@ -1,4 +1,4 @@
-## Functions that a parameter model can implement ##
+### FUNCTIONS THAT A PARAMETER MODEL CAN IMPLEMENT ###
 
 """
     parameter_names(parameters_model)
@@ -49,7 +49,7 @@ estimates_parameters(parameters_model) = true
 
 #A model that samples a value for each of its sessions has those values in a chain under names that say which session each belongs to. When the names are the numbers of the sessions, a copy of the model for another table finds the values of each of its sessions in a chain of the model, whichever sessions the table has. A model that takes the values by their place can only be given its own sessions in their order, so that is what a model of one's own is taken to do, unless it says otherwise
 """
-    takes_other_sessions(model)
+    supports_other_tables(model)
 
 Return whether `model`, a parameter model or a downstream model, can be given the sessions
 of another table than it was made with which aren't its own sessions in their order: fewer
@@ -68,11 +68,11 @@ the function that the backend has for it, such as
 
 # Examples
 ```jldoctest
-julia> CognitiveModeling.takes_other_sessions(FixedParameters((; scale = 2.0)))
+julia> CognitiveModeling.supports_other_tables(FixedParameters((; scale = 2.0)))
 true
 ```
 """
-takes_other_sessions(model) = false
+supports_other_tables(model) = false
 
 """
     prepare_parameters_model(parameters_model, sessions_info)
@@ -88,11 +88,11 @@ Used by [`prepare_full_model`](@ref), and when the sessions of a full model get 
 table, by [`prepare_parameters_model_again`](@ref).
 
 With a third argument,
-`prepare_parameters_model(parameters_model, sessions_info, prepared_before)` prepares the
-model for the sessions of another table than it was made with, where `prepared_before` is
+`prepare_parameters_model(parameters_model, sessions_info, previous_model)` prepares the
+model for the sessions of another table than it was made with, where `previous_model` is
 the model as it was prepared for the sessions that it was made with. A
 [`HierarchicalRegressionParameters`](@ref) and a [`HierarchicalGroupedParameters`](@ref)
-then keep the levels and the groups of `prepared_before`, so that the sessions get what was
+then keep the levels and the groups of `previous_model`, so that the sessions get what was
 estimated for their levels and groups, whichever of them the other table has and in
 whichever order, and a [`CompositeParameters`](@ref) prepares each of its parts in this way.
 
@@ -112,7 +112,7 @@ end
 
 #A parameter model without a method for the sessions of another table is prepared for them as for any sessions
 function prepare_parameters_model(
-    parameters_model, sessions_info::MultipleSessionsInfo, prepared_before
+    parameters_model, sessions_info::MultipleSessionsInfo, previous_model
 )
     return prepare_parameters_model(parameters_model, sessions_info)
 end

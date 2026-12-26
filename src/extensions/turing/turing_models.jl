@@ -1,4 +1,4 @@
-## Turing.jl models which users call, defined in the Turing extension ##
+### Turing.jl MODELS WHICH USERS CALL, DEFINED IN THE TURING EXTENSION ###
 
 """
     TuringBackend()
@@ -312,8 +312,8 @@ already before the first timestep of a session is an error instead, which stops 
 Such a sample doesn't have the variables that come after that timestep: the values that the
 later timesteps impute, simulate or sample, and the variables of the downstream model. A fit
 of a model with such variables can then fail when it starts, since Turing.jl takes the
-variables of a model from one draw from the prior, whatever `initial_params` it is given. A
-chain sampled from the prior, and the predictions of `predict`, have `missing` for those
+variables of a model from one sample from the prior, whatever `initial_params` it is given.
+A chain sampled from the prior, and the predictions of `predict`, have `missing` for those
 variables in such samples. A model that samples a variable within a timestep on some
 timesteps only, chosen by its parameters or its state, can fail in the same way, or give a
 wrong posterior without an error. The page [Fitting with Turing.jl](@ref) describes when
@@ -407,12 +407,12 @@ value of each session along its last dimension. For the sessions of another tabl
 model was made with, which [`condition_sessions`](@ref) gives the numbers that they have in
 the model, each value is a variable of its own at the place that the session has in that
 variable, such as `sessions[3]`, so that a chain of the model has the value of every one of
-its sessions, and a session that the model doesn't have is drawn from its distribution
+its sessions, and a session that the model doesn't have is sampled from its distribution
 when the chain's values are used for the rest. This needs Turing.jl to be loaded.
 
 Useful for the Turing.jl model of a parameter model of one's own, which samples the values
 of its sessions with it as a submodel, `values ~ to_submodel(
 CognitiveModeling.turing_session_values(distributions, sessions_info), false)`, and then
-has [`CognitiveModeling.takes_other_sessions`](@ref) return `true`.
+has [`CognitiveModeling.supports_other_tables`](@ref) return `true`.
 """
 function turing_session_values end

@@ -1,9 +1,9 @@
 #What holds for every inference case that the suites share, with the distributions of Distributions.jl. The log density of
-#the Turing.jl model of each case, at values drawn from it, is the log density by hand: that of a session, the sum of
+#the Turing.jl model of each case, at values sampled from it, is the log density by hand: that of a session, the sum of
 #those of several sessions, and for a full model, that of its parameter model on its own plus those of the sessions,
-#with the parameters that the full model gives them. Each full model is then drawn from with Prior(), which needs no
-#gradients, and the functions that read a fit read the draws. It is also conditioned on all of its variables but one, whose
-#draws it then gives. NUTS fits two of them shortly, since it adds variables of its own to a chain: the baseline without
+#with the parameters that the full model gives them. Each full model is then sampled from with Prior(), which needs no
+#gradients, and the functions that read a fit read the samples. It is also conditioned on all of its variables but one, whose
+#samples it then gives. NUTS fits two of them shortly, since it adds variables of its own to a chain: the baseline without
 #missing values, and every feature with a regression, whose missing values are continuous, as NUTS needs
 
 #The log density of the parameter model of a full model on its own, at the values of the full model's variables, with its
@@ -45,7 +45,7 @@ function chain_variable(chain, name)
 end
 
 #Checks the chains that the functions which read a fit make from a chain of a full model: the parameters of each session
-#on each draw are those the model gave it, and the saved trajectories of each session have its timesteps, with the
+#on each sample are those the model gave it, and the saved trajectories of each session have its timesteps, with the
 #actions in its data where they are recorded
 function test_reading_the_fit(case, model, chain)
     returned_values = returned(model, chain)
@@ -135,7 +135,7 @@ end
             sessions_info=model.args.prepared_full_model.sessions_info,
         )
 
-        #Draws from the prior, read as a fit is
+        #Samples from the prior, read as a fit is
         check_model = !(case.name in CASES_WITH_SYMBOL_ACTIONS)
         if !check_model
             @test_broken try
@@ -150,16 +150,17 @@ end
             case, model, sample(Xoshiro(3), model, Prior(), 10; progress=false, check_model)
         )
 
-        #Conditioned on the values of every variable but the first, by their names in the chain, the model has the same log density, and draws the first
-        drawn, conditioned_on... = keys(values)
+        #Conditioned on the values of every variable but the first, by their names in the chain, the model has the same log density, and samples the first
+        sampled, conditioned_on... = keys(values)
         conditioned = @test_logs match_mode = :any condition(
             model, (variable => values[variable] for variable in conditioned_on)...
         )
-        @test logjoint(conditioned, Dict(drawn => values[drawn])) ≈ logjoint(model, values)
+        @test logjoint(conditioned, Dict(sampled => values[sampled])) ≈
+            logjoint(model, values)
         chain = sample(Xoshiro(3), conditioned, Prior(), 2; progress=false, check_model)
-        @test Turing.FlexiChains.parameters(chain) == [drawn]
+        @test Turing.FlexiChains.parameters(chain) == [sampled]
 
-        #A short fit with NUTS, of 20 draws after 20 steps of adaptation
+        #A short fit with NUTS, of 20 samples after 20 steps of adaptation
         if case.name in CASES_FITTED_WITH_NUTS
             chain = sample(
                 Xoshiro(4), model, NUTS(20, 0.65), 20; progress=false, check_model

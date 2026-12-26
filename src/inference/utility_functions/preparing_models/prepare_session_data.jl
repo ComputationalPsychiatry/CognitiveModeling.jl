@@ -1,4 +1,4 @@
-## Preparing the data of a session ##
+### PREPARING THE DATA OF A SESSION ###
 
 """
     collect_values_to_condition_on(columns)
@@ -198,7 +198,7 @@ end
 
 mark_missing_values(x, missing_values::Tuple, impute::Bool) = x
 
-## The warning for values that are imputed by default ##
+### THE WARNING FOR VALUES THAT ARE IMPUTED BY DEFAULT ###
 
 #Imputing a missing value is the default, and adds a variable that a fit samples, a discrete one for a choice, which a sampler that uses gradients can't sample. So data that wasn't given with a choice of whether to impute says how many values it imputes, and the variables don't come as a surprise
 """
@@ -458,7 +458,7 @@ function value_passed_on(
     return index === nothing ? value_if_not_passed_on : values[Treceived[index]]
 end
 
-## Checking the data against the domains of the cognitive model ##
+### CHECKING THE DATA AGAINST THE DOMAINS OF THE COGNITIVE MODEL ###
 """
     check_data_in_domains(cognitive_model, observations, actions, in_table)
 

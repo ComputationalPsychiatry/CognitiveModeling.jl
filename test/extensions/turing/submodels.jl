@@ -1,4 +1,4 @@
-## The baseline as a model with submodels: a perception, which learns the expected reward, and a response ##
+### THE BASELINE AS A MODEL WITH SUBMODELS: A PERCEPTION, WHICH LEARNS THE EXPECTED REWARD, AND A RESPONSE ###
 #The perception keeps the expected reward as its state
 struct PerceivesRewards <: AbstractSubmodel end
 function CognitiveModeling.attribute_names(perception::PerceivesRewards)
@@ -190,7 +190,7 @@ function CognitiveModeling.timestep_model(
     )
 end
 
-## Models whose initialize_state leaves the state of a submodel out ##
+### MODELS WHOSE initialize_state LEAVES THE STATE OF A SUBMODEL OUT ###
 #The baseline with the two submodels, which leaves the state of the perception out, so that it starts as the perception's own initialize_state gives it
 struct BaselineLeavingOutPerception{Tperception} <: AbstractCognitiveModel
     perception::Tperception
@@ -224,7 +224,7 @@ function CognitiveModeling.timestep_model(
     )
 end
 
-#A perception whose expected reward starts drawn around 0.5, with a noise that is a parameter, and which a fit samples as V₀
+#A perception whose expected reward starts sampled around 0.5, with a noise that is a parameter, and which a fit samples as V₀
 struct PerceivesFromADrawnStart <: AbstractSubmodel end
 function CognitiveModeling.attribute_names(perception::PerceivesFromADrawnStart)
     return ModelAttributes(;
@@ -456,7 +456,7 @@ end
     )
     @test logjoint(leaving_out, values) ≈ logjoint(giving, values)
 
-    #A perception whose start is drawn has its start as a variable of each session, under the name of the perception
+    #A perception whose start is sampled has its start as a variable of each session, under the name of the perception
     session_info = SessionInfo(
         BaselineLeavingOutPerception(PerceivesFromADrawnStart(), RespondsToRewards()),
         (; reward=[1.0, 0.0, 1.0]),

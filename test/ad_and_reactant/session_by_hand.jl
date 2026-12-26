@@ -67,7 +67,7 @@ using CognitiveModeling:
     store_value!
 using Random: default_rng
 
-## Distributions with their log densities written out, since Distributions.jl can't be compiled with Reactant ##
+### DISTRIBUTIONS WITH THEIR LOG DENSITIES WRITTEN OUT, SINCE Distributions.jl CAN'T BE COMPILED WITH REACTANT ###
 
 # A Rescorla-Wagner model which gives its action as a Taction of its probability. Its state starts as a Float64, whatever
 # number type the parameters have
@@ -117,7 +117,7 @@ function log_density(distribution::AroundMean, value)
     return -(2 * (value - distribution.mean))^2 / 2 - log(0.5) - log(2π) / 2
 end
 
-## Models whose outputs are those distributions ##
+### MODELS WHOSE OUTPUTS ARE THOSE DISTRIBUTIONS ###
 
 # An environment whose reward is around the size of the action, and which counts the timesteps in its state
 struct NoisyRewardsFollowActions <: AbstractEnvironmentModel end
@@ -203,7 +203,7 @@ function CognitiveModeling.attribute_names(model::ActsAfterFirstReward)
     return CognitiveModeling.attribute_names(LearnsRewards{ChoiceByHand}())
 end
 
-## Models whose parameters can turn invalid, or whose stopping criterion depends on their state ##
+### MODELS WHOSE PARAMETERS CAN TURN INVALID, OR WHOSE STOPPING CRITERION DEPENDS ON THEIR STATE ###
 
 # A Rescorla-Wagner model which sets parameters_valid to false once its expected reward is above 0.95, which a compiler
 # traces when the parameters are traced
@@ -280,7 +280,7 @@ function CognitiveModeling.stopping_criterion(
     return MasksByHand(state.expected_reward > 0.8)
 end
 
-## What an inference backend keeps while it evaluates a model ##
+### WHAT AN INFERENCE BACKEND KEEPS WHILE IT EVALUATES A MODEL ###
 
 # The imputed values, which a backend samples as latent variables and which are taken from a vector here, in the order
 # that the session imputes them, and the log density, which every imputed value and every value in the data adds to
@@ -294,7 +294,7 @@ function take_latent!(evaluation::EvaluationByHand)
     return evaluation.latents[evaluation.n_latents_taken]
 end
 
-## A session ##
+### A SESSION ###
 
 # A session without an environment: every observation comes from the data
 function session_by_hand(
@@ -451,7 +451,7 @@ function sessions_by_hand(
     return saved_of_sessions
 end
 
-## The timesteps of a session ##
+### THE TIMESTEPS OF A SESSION ###
 
 # Runs the timesteps of a session from where it starts, saves what its SaveTrajectories select, and scores the values in
 # the data against the distributions of their timesteps at the end. Returns the trajectories the session saved. A session
@@ -750,7 +750,7 @@ function finish_session_by_hand(
     )
 end
 
-## Scoring the values in the data ##
+### SCORING THE VALUES IN THE DATA ###
 
 # The distributions that the values to condition on are scored against: the cognitive model's for the actions, and the
 # environment's for the observations when it runs, as a vector for each name
@@ -826,7 +826,7 @@ function score_each_by_hand(distributions_of_name, values_of_name, evaluation)
     return nothing
 end
 
-## A single timestep ##
+### A SINGLE TIMESTEP ###
 
 # Without an environment, the observation comes from the data: the model acts on this timestep's observation when the
 # environment starts, and on the previous one when the agent starts
@@ -1004,7 +1004,7 @@ function run_timestep_one_model_by_hand(
     )
 end
 
-## Imputing the values that are missing in the data ##
+### IMPUTING THE VALUES THAT ARE MISSING IN THE DATA ###
 
 function impute_by_hand(statuses, data, distributions, no_output, evaluation)
     has_value_to_sample(statuses, data) || return data
@@ -1061,7 +1061,7 @@ function latent_value_by_hand(distribution, evaluation)
     return value
 end
 
-## The cases ##
+### THE CASES ###
 
 # The log density of a session, or of several, run by hand, with what it saved of the states of the cognitive model
 # added, so that saving is part of what is compiled and differentiated. zero_log_density has the number type of the

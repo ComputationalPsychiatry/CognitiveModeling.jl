@@ -1,4 +1,4 @@
-## The same given values for every session ##
+### THE SAME GIVEN VALUES FOR EVERY SESSION ###
 
 """
     FixedParameters(parameters)
@@ -15,4 +15,4 @@ function parameter_names(parameters_model::FixedParameters)
     return keys(parameters_model.parameters)
 end
 estimates_parameters(::FixedParameters) = false
-takes_other_sessions(::FixedParameters) = true
+supports_other_tables(::FixedParameters) = true

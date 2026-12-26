@@ -1,4 +1,4 @@
-## Displaying the trajectories of a session ##
+### DISPLAYING THE TRAJECTORIES OF A SESSION ###
 
 """
     saved_names_to_show(saved::NamedTuple, submodel_states::NamedTuple)

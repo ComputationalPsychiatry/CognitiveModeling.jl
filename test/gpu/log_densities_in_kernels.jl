@@ -1,4 +1,4 @@
-## The log density of the actions of sessions, computed in a kernel ##
+### THE LOG DENSITY OF THE ACTIONS OF SESSIONS, COMPUTED IN A KERNEL ###
 #What a fit does with a cognitive model, as a session written by hand: on each timestep the model receives the
 #observation in the data, and the action in the data is scored under the distribution that the model gives. A kernel
 #does it for one session per work item, with the data in arrays on the device

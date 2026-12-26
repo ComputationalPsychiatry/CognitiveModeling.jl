@@ -9,7 +9,7 @@ using CommonTestFunctionality
 const EXTRA_RUNS_FILE = joinpath(@__DIR__, "extra_runs.jl")
 include(EXTRA_RUNS_FILE)
 
-## What an executable holds ##
+### WHAT AN EXECUTABLE HOLDS ###
 #The suite builds executables with juliac, trimmed with --trim=safe: the code that the entry point can't reach is left
 #out, and the build fails when a call can't be resolved before the code runs. Each executable is built from an entry
 #file that the suite writes, which holds runs. A run is a simulation, or another use of the package, that gives one
@@ -62,7 +62,7 @@ const RUNS = [
     run_of_function("A ModelSelection made within the run", selection_made_within_the_run)
 ]
 
-## Known failures ##
+### KNOWN FAILURES ###
 #A name of a shared case in both orders of who starts
 function in_both_orders(names...)
     return [
@@ -137,7 +137,7 @@ const KNOWN_FAILURES = [
 runs_named(names) = filter(run -> run.name in names, RUNS)
 is_known_failure(run) = any(failure -> run.name in failure.runs, KNOWN_FAILURES)
 
-## Building an executable ##
+### BUILDING AN EXECUTABLE ###
 #Writes the entry file of an executable of the runs: what every run needs and the definitions of each at the top
 #level, and an entry point that prints the number of each run on a line of its own. Returns the line of the call of
 #the first run, after which the calls of the others follow in order
@@ -201,7 +201,7 @@ function build_executable(runs)
     )
 end
 
-## Reading the errors of the verifier ##
+### READING THE ERRORS OF THE VERIFIER ###
 #The errors that the verifier of the trimming printed, each with the statement whose call it couldn't resolve, the
 #innermost place in the package or its tests that the call is reached from, and the run whose call in the entry point
 #leads to it, when its line is among the frames

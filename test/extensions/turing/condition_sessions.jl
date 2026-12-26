@@ -43,8 +43,8 @@ Turing.@model function CognitiveModeling.turing_downstream_model(
 end
 
 @testset "condition_sessions on a Turing.jl model" begin
-    #The deconditioned full model of sessions of one, two and five timesteps, and a draw from its prior, whose choices
-    #are simulated with the draw's parameters
+    #The deconditioned full model of sessions of one, two and five timesteps, and a sample from its prior, whose choices
+    #are simulated with the sample's parameters
     sessions_info = sessions_for_test(
         WithDefaultParameters(DistributionsJl()), DIFFERENT_LENGTHS_TABLE
     )
@@ -52,8 +52,8 @@ end
         TuringBackend(), sessions_info, IndependentParameters(FULL_PRIORS)
     )
     deconditioned = decondition_sessions(imputing)
-    draw = @test_logs match_mode = :any rand(Xoshiro(1), deconditioned)
-    simulated_choices = Turing.DynamicPPL.subset(draw, [@varname(simulated_sessions)])
+    one_sample = @test_logs match_mode = :any rand(Xoshiro(1), deconditioned)
+    simulated_choices = Turing.DynamicPPL.subset(one_sample, [@varname(simulated_sessions)])
     parameter_names = [
         @varname(parameters_model.learning_rate.sessions),
         @varname(parameters_model.inverse_temperature.sessions),
@@ -74,14 +74,14 @@ end
         for (i, n_timesteps) in enumerate((1, 2, 5))
             @test conditioned.args.prepared_full_model.sessions_info.sessions[i].actions.choice ==
                 [
-                draw[@varname(simulated_sessions[i].timesteps[t].choice.simulated)] for
-                t in 1:n_timesteps
+                one_sample[@varname(simulated_sessions[i].timesteps[t].choice.simulated)]
+                for t in 1:n_timesteps
             ]
         end
-        draws = @test_logs match_mode = :any sample(
+        samples = @test_logs match_mode = :any sample(
             Xoshiro(2), conditioned, Prior(), 3; progress=false
         )
-        @test issetequal(Turing.FlexiChains.parameters(draws), parameter_names)
+        @test issetequal(Turing.FlexiChains.parameters(samples), parameter_names)
         #Their data isn't simulated any more, so the sessions are named as those of a fit again
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
         @test extension.name_of_session(
@@ -99,9 +99,9 @@ end
     end
 
     @testset "A value that has no place in the data is an error, which names it" begin
-        #The draw's parameters aren't data
+        #The sample's parameters aren't data
         @test_throws "the sessions have none for parameters_model.inverse_temperature.sessions, parameters_model.learning_rate.sessions. Such variables are named as in simulated_sessions[1].timesteps[1].choice.simulated" condition_sessions(
-            deconditioned, draw
+            deconditioned, one_sample
         )
         #Nor is a choice at a timestep that the session doesn't have, or one that is data already
         @test_throws "none for simulated_sessions[1].timesteps[2].choice.simulated" condition_sessions(
@@ -128,26 +128,27 @@ end
     @testset "Choices without a value stay simulated, and the sessions keep one type" begin
         values_of_second_session = Dict(
             @varname(simulated_sessions[2].timesteps[t].choice.simulated) =>
-                draw[@varname(simulated_sessions[2].timesteps[t].choice.simulated)] for
-            t in 1:2
+                one_sample[@varname(simulated_sessions[2].timesteps[t].choice.simulated)]
+            for t in 1:2
         )
         conditioned = condition_sessions(deconditioned, values_of_second_session)
         sessions = conditioned.args.prepared_full_model.sessions_info.sessions
         @test all(==(SimulatedMissingValue()), sessions[1].actions.choice)
         @test all(==(SimulatedMissingValue()), sessions[3].actions.choice)
         @test sessions[2].actions.choice == [
-            draw[@varname(simulated_sessions[2].timesteps[t].choice.simulated)] for t in 1:2
+            one_sample[@varname(simulated_sessions[2].timesteps[t].choice.simulated)] for
+            t in 1:2
         ]
         @test all(
             session -> eltype(session.actions.choice) == Union{SimulatedMissingValue,Bool},
             sessions,
         )
-        draws = @test_logs match_mode = :any sample(
+        samples = @test_logs match_mode = :any sample(
             Xoshiro(3), conditioned, Prior(), 3; progress=false
         )
         #Their data is still simulated, so the sessions keep their names
         @test issetequal(
-            Turing.FlexiChains.parameters(draws),
+            Turing.FlexiChains.parameters(samples),
             [
                 parameter_names
                 @varname(simulated_sessions[1].timesteps[1].choice.simulated)
@@ -173,16 +174,16 @@ end
         deconditioned_with_environment = decondition_sessions(
             some_sessions_running_environment()
         )
-        draw_with_environment = @test_logs match_mode = :any rand(
+        sample_with_environment = @test_logs match_mode = :any rand(
             Xoshiro(4), deconditioned_with_environment
         )
         simulated_data = Turing.DynamicPPL.subset(
-            draw_with_environment, [@varname(simulated_sessions)]
+            sample_with_environment, [@varname(simulated_sessions)]
         )
         conditioned = condition_sessions(deconditioned_with_environment, simulated_data)
         sessions = conditioned.args.prepared_full_model.sessions_info.sessions
         @test sessions[3].observations.reward == [
-            draw_with_environment[@varname(
+            sample_with_environment[@varname(
                 simulated_sessions[3].timesteps[t].environment.reward.simulated
             )] for t in 1:4
         ]
@@ -202,12 +203,12 @@ end
         deconditioned_with_environment = decondition_sessions(
             some_sessions_running_environment()
         )
-        draw_with_environment = @test_logs match_mode = :any rand(
+        sample_with_environment = @test_logs match_mode = :any rand(
             Xoshiro(4), deconditioned_with_environment
         )
-        #The values of a draw in which S3 stopped after two of its four timesteps
+        #The values of a sample in which S3 stopped after two of its four timesteps
         simulated_data = Turing.DynamicPPL.subset(
-            draw_with_environment, [@varname(simulated_sessions)]
+            sample_with_environment, [@varname(simulated_sessions)]
         )
         stopped_early = Dict(
             name => simulated_data[name] for name in keys(simulated_data) if
@@ -218,12 +219,12 @@ end
         #S3 has the two timesteps with values, and the others every timestep
         @test map(session -> session.n_timesteps, cut_sessions.sessions) == [3, 2, 2]
         @test cut_sessions.sessions[3].actions.choice == [
-            draw_with_environment[@varname(
+            sample_with_environment[@varname(
                 simulated_sessions[3].timesteps[t].choice.simulated
             )] for t in 1:2
         ]
         @test cut_sessions.sessions[3].observations.reward == [
-            draw_with_environment[@varname(
+            sample_with_environment[@varname(
                 simulated_sessions[3].timesteps[t].environment.reward.simulated
             )] for t in 1:2
         ]
@@ -246,9 +247,9 @@ end
                 (; mean_reward=fill(0.6, 3)),
             ),
         )
-        draw_of_several = @test_logs match_mode = :any rand(Xoshiro(4), several)
+        sample_of_several = @test_logs match_mode = :any rand(Xoshiro(4), several)
         several_stopped_early = Dict(
-            name => draw_of_several[name] for name in keys(draw_of_several) if
+            name => sample_of_several[name] for name in keys(sample_of_several) if
             !any(t -> startswith(string(name), "simulated_sessions[3].timesteps[$t]."), 3:4)
         )
         cut_several = condition_sessions(several, several_stopped_early).args.sessions_info
@@ -264,7 +265,7 @@ end
         #A value on a later timestep keeps the timesteps before it, whose other values stay simulated
         only_a_late_choice = Dict(
             @varname(simulated_sessions[3].timesteps[3].choice.simulated) =>
-                draw_with_environment[@varname(
+                sample_with_environment[@varname(
                     simulated_sessions[3].timesteps[3].choice.simulated
                 )],
         )
@@ -318,18 +319,20 @@ end
                 (; learning_rate=0.3, inverse_temperature=2.0),
             ),
         )
-        session_draw = @test_logs match_mode = :any rand(Xoshiro(5), deconditioned_session)
+        session_sample = @test_logs match_mode = :any rand(
+            Xoshiro(5), deconditioned_session
+        )
         @test_throws "none for simulated_session.timesteps[1].environment.cue.simulated, simulated_session.timesteps[2].environment.cue.simulated. Such variables are named as in simulated_session.timesteps[1].choice.simulated" condition_sessions(
-            deconditioned_session, session_draw
+            deconditioned_session, session_sample
         )
         #Without the cues, the payoffs are the rewards in the data, and the session then leaves out its environment
         without_cues = Dict(
-            name => session_draw[name] for
-            name in keys(session_draw) if !occursin("cue", string(name))
+            name => session_sample[name] for
+            name in keys(session_sample) if !occursin("cue", string(name))
         )
         conditioned = condition_sessions(deconditioned_session, without_cues)
         @test conditioned.args.session_info.observations.reward == [
-            session_draw[@varname(
+            session_sample[@varname(
                 simulated_session.timesteps[t].environment.payoff.simulated
             )] for t in 1:2
         ]
@@ -344,10 +347,10 @@ end
                 (; learning_rate=0.3, inverse_temperature=2.0),
             ),
         )
-        single_draw = @test_logs match_mode = :any rand(Xoshiro(6), single)
-        conditioned_single = condition_sessions(single, single_draw)
+        single_sample = @test_logs match_mode = :any rand(Xoshiro(6), single)
+        conditioned_single = condition_sessions(single, single_sample)
         @test conditioned_single.args.session_info.actions.choice == [
-            single_draw[@varname(simulated_session.timesteps[t].choice.simulated)] for
+            single_sample[@varname(simulated_session.timesteps[t].choice.simulated)] for
             t in 1:5
         ]
         @test isempty(keys(rand(Xoshiro(7), conditioned_single)))
@@ -356,7 +359,9 @@ end
             single,
             Dict(
                 @varname(simulated_session.timesteps[1].choice.simulated) =>
-                    single_draw[@varname(simulated_session.timesteps[1].choice.simulated)],
+                    single_sample[@varname(
+                        simulated_session.timesteps[1].choice.simulated
+                    )],
             ),
         )
         @test issetequal(
@@ -391,8 +396,8 @@ end
         simulated_table = (;
             DIFFERENT_LENGTHS_TABLE...,
             choice=[
-                draw[@varname(simulated_sessions[i].timesteps[t].choice.simulated)] for
-                (i, n_timesteps) in enumerate((1, 2, 5)) for t in 1:n_timesteps
+                one_sample[@varname(simulated_sessions[i].timesteps[t].choice.simulated)]
+                for (i, n_timesteps) in enumerate((1, 2, 5)) for t in 1:n_timesteps
             ],
         )
         from_table = condition_sessions(deconditioned, simulated_table)
@@ -471,8 +476,8 @@ end
         @test regression_of(conditioned).designs.learning_rate.design_columns.age ==
             [25.0, 50.0, 35.0]
         @test groups_of(conditioned).inverse_temperature.group_of_each_session == [1, 2, 2]
-        draw = rand(Xoshiro(1), from_other_table)
-        @test logjoint(conditioned, draw) ≈ logjoint(from_other_table, draw)
+        one_sample = rand(Xoshiro(1), from_other_table)
+        @test logjoint(conditioned, one_sample) ≈ logjoint(from_other_table, one_sample)
         #The other table was read when the two models were prepared again, and isn't kept with the sessions either
         @test conditioned.args.prepared_full_model.sessions_info.table ===
             CognitiveModeling.LeftOutTable()
@@ -486,8 +491,8 @@ end
         @test conditioned.args.prepared_full_model.unprepared_parameters_model ===
             model.args.prepared_full_model.unprepared_parameters_model
         back_again = condition_sessions(conditioned, REGRESSION_FULL_TABLE)
-        own_draw = rand(Xoshiro(2), model)
-        @test logjoint(back_again, own_draw) ≈ logjoint(model, own_draw)
+        own_sample = rand(Xoshiro(2), model)
+        @test logjoint(back_again, own_sample) ≈ logjoint(model, own_sample)
 
         #A table whose groups come in another order keeps the groups of the model, so that every session has the group whose variables were estimated for it
         swapped_groups = merge(
@@ -500,17 +505,17 @@ end
             [2, 1, 2]
         #With the values of the two groups exchanged, the copy has the log density of the model, since every session has changed group and the groups have the same priors
         exchanged = Dict{Turing.VarName,Any}(
-            name => own_draw[name] for name in keys(own_draw)
+            name => own_sample[name] for name in keys(own_sample)
         )
         for parameter in (
             @varname(parameters_model.inverse_temperature.mean.group),
             @varname(parameters_model.inverse_temperature.sd.group),
         )
-            (; a, b) = own_draw[parameter]
+            (; a, b) = own_sample[parameter]
             exchanged[parameter] = (; a=b, b=a)
         end
-        @test logjoint(with_swapped_groups, exchanged) ≈ logjoint(model, own_draw)
-        @test !(logjoint(with_swapped_groups, own_draw) ≈ logjoint(model, own_draw))
+        @test logjoint(with_swapped_groups, exchanged) ≈ logjoint(model, own_sample)
+        @test !(logjoint(with_swapped_groups, own_sample) ≈ logjoint(model, own_sample))
         #A group that the model doesn't have is an error
         other_group = merge(
             REGRESSION_FULL_TABLE, (; group=["a", "a", "a", "c", "c", "a", "a", "a", "a"])
@@ -600,7 +605,7 @@ end
         )
     end
 
-    @testset "A level of varying effects that the model doesn't have has deviations of its own, which are drawn with the standard deviations of each sample" begin
+    @testset "A level of varying effects that the model doesn't have has deviations of its own, which are sampled with the standard deviations of each sample" begin
         sessions_info = sessions_for_test(
             WithDefaultParameters(DistributionsJl()),
             REGRESSION_FULL_TABLE;
@@ -825,7 +830,7 @@ end
             ]
         end
 
-        @testset "With a chain of the model, the deviations of a new level are drawn with the standard deviation of each sample" begin
+        @testset "With a chain of the model, the deviations of a new level are sampled with the standard deviation of each sample" begin
             #The inverse temperature of each session with a deviation for its participant
             parameters_model = HierarchicalRegressionParameters((;
                 learning_rate=Regression(
@@ -842,10 +847,10 @@ end
             own = sampled_session_parameters(model, chain)
             copy = @test_logs (
                 :info,
-                "The table has 1 level of the varying effects participant that the model doesn't have: P9. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
+                "The table has 1 level of the varying effects participant that the model doesn't have: P9. Nothing was estimated for a level that the model doesn't have, so its deviations are sampled for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
             ) condition_sessions(model, with_new_participant)
 
-            #The chain has no deviation for the new participant, so reading what was sampled is an error, and predicting draws it
+            #The chain has no deviation for the new participant, so reading what was sampled is an error, and predicting samples it
             @test_throws Exception sampled_session_parameters(copy, chain)
             predicted = predict_session_parameters(Xoshiro(7), copy, chain)
             #The sessions of P1 have what was sampled for them
@@ -949,7 +954,7 @@ end
                 CognitiveModeling.OwnSessionNumbers()
         end
 
-        @testset "A session that the model doesn't have is drawn from the model, with the values of each sample for the rest" begin
+        @testset "A session that the model doesn't have is sampled from the model, with the values of each sample for the rest" begin
             model = full_model(TuringBackend(), sessions_info, parameter_models.grouped)
             chain = sample(Xoshiro(6), model, Prior(), 200; progress=false)
             own = sampled_session_parameters(model, chain)
@@ -962,11 +967,11 @@ end
             )
             copy = @test_logs (
                 :info,
-                "The table has 1 session that the model doesn't have: \"S9\". Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session.",
+                "The table has 1 session that the model doesn't have: \"S9\". Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is sampled from the model for it, with the values of each sample for everything else, as for a new session.",
             ) condition_sessions(model, with_new)
             @test sessions_of(copy).session_numbers.numbers == [1, 4]
 
-            #The chain has no values for the new session, so reading what was sampled is an error, and predicting draws them
+            #The chain has no values for the new session, so reading what was sampled is an error, and predicting samples them
             @test_throws Exception sampled_session_parameters(copy, chain)
             predicted = predict_session_parameters(Xoshiro(7), copy, chain)
             @test parameter_of(predicted, :S1, :learning_rate) ==
@@ -974,7 +979,7 @@ end
             @test parameter_of(predicted, :S1, :inverse_temperature) ==
                 parameter_of(own, :S1, :inverse_temperature)
 
-            #The inverse temperature of the new session is drawn from the distribution that each sample has for its sessions: on the scale it is sampled on, its distance from the sample's mean in the sample's standard deviations is a standard normal value
+            #The inverse temperature of the new session is sampled from the distribution that each sample has for its sessions: on the scale it is sampled on, its distance from the sample's mean in the sample's standard deviations is a standard normal value
             means = vec(chain[@varname(parameters_model.inverse_temperature.mean.group)])
             standard_deviations = vec(
                 chain[@varname(parameters_model.inverse_temperature.sd.group)]
@@ -1025,7 +1030,7 @@ end
             imputed_choices = vec(chain[@varname(sessions[3].timesteps[5].choice.imputed)])
             @test [choices[5] for choices in vec(trajectories[@varname(S3.choice)])] == imputed_choices
 
-            #With a session that the model doesn't have, whose parameters and whose missing choice are drawn
+            #With a session that the model doesn't have, whose parameters and whose missing choice are sampled
             with_new = merge(only_third, (; id=["S3", "S3", "S9", "S9", "S9"]))
             copy = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
                 condition_sessions(model, with_new)
@@ -1065,7 +1070,7 @@ end
         @testset "A model which takes its sessions by their place only takes its own sessions, in their order" begin
             #A parameter model of one's own which samples a vector with the value of every session
             own_model = full_model(TuringBackend(), sessions_info, SharedLearningRate())
-            @test !CognitiveModeling.takes_other_sessions(SharedLearningRate())
+            @test !CognitiveModeling.supports_other_tables(SharedLearningRate())
             @test_throws "The table doesn't have the sessions of the model in their order, but the parameter model, a SharedLearningRate, takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order." condition_sessions(
                 own_model, table_of_two
             )
@@ -1078,16 +1083,16 @@ end
                 ["S1", "S2", "S3"]
 
             #The parameter models of the package take other sessions, a composite when its parts do, and a regression unless it has a model of the inference backend as a transformation
-            @test all(CognitiveModeling.takes_other_sessions, values(parameter_models))
-            @test CognitiveModeling.takes_other_sessions(
+            @test all(CognitiveModeling.supports_other_tables, values(parameter_models))
+            @test CognitiveModeling.supports_other_tables(
                 CompositeParameters(
                     parameter_models.independent, FixedParameters((; bias=0.0))
                 ),
             )
-            @test !CognitiveModeling.takes_other_sessions(
+            @test !CognitiveModeling.supports_other_tables(
                 CompositeParameters(SharedLearningRate(), FixedParameters((; bias=0.0)))
             )
-            @test !CognitiveModeling.takes_other_sessions(
+            @test !CognitiveModeling.supports_other_tables(
                 HierarchicalRegressionParameters((;
                     learning_rate=Regression(
                         Intercept(Normal(0, 1)); transformation=RegressionSubmodel(identity)
@@ -1146,8 +1151,8 @@ end
         @test model.args.prepared_full_model.downstream_model.ages == [20.0, 30.0, 40.0]
         @test model.args.prepared_full_model.unprepared_downstream_model ===
             downstream_model
-        draw = rand(Xoshiro(1), model)
-        @test isfinite(logjoint(model, draw))
+        one_sample = rand(Xoshiro(1), model)
+        @test isfinite(logjoint(model, one_sample))
 
         #Another table of the same sessions gives the downstream model the ages of that table, as a model made from it has them
         other_table = merge(
@@ -1160,8 +1165,8 @@ end
         from_other_table = @test_logs (:warn, r"^The downstream model") made_with(
             other_table
         )
-        @test logjoint(conditioned, draw) ≈ logjoint(from_other_table, draw)
-        @test !(logjoint(conditioned, draw) ≈ logjoint(model, draw))
+        @test logjoint(conditioned, one_sample) ≈ logjoint(from_other_table, one_sample)
+        @test !(logjoint(conditioned, one_sample) ≈ logjoint(model, one_sample))
 
         #The functions that read a fit leave the downstream model out, as it was before it was prepared too
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)

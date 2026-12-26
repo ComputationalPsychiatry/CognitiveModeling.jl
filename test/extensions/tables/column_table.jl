@@ -21,6 +21,7 @@ function sessions_of_table(table)
         action_columns=:choice,
         session_columns=:id,
         who_starts=EnvironmentStarts(),
+        impute_missing_actions=true,
     )
 end
 

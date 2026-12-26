@@ -541,7 +541,7 @@ end
         )
         again = @test_logs (
             :info,
-            "The table has 1 level of the varying effects participant that the model doesn't have: P3. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
+            "The table has 1 level of the varying effects participant that the model doesn't have: P3. Nothing was estimated for a level that the model doesn't have, so its deviations are sampled for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
         ) prepare_again(regression, prepared_regression, grouped_sessions(new_participant))
         levels = again.designs.probability.varying_effects.participant.levels
         #The model's levels stay as they are, and the session of the new one has the number after them
@@ -637,7 +637,7 @@ end
             ),
         )
         @test_throws ArgumentError(
-            "HierarchicalRegressionParameters groups the varying effects participant of probability by (:diagnosis,), and the table has P3, which the model doesn't have, in the group other, which isn't among the groups of the model: clinical, control, those of the table that the model was made with. The deviations of a level that the model doesn't have are drawn with the standard deviation of its group, and the model has none for another group.",
+            "HierarchicalRegressionParameters groups the varying effects participant of probability by (:diagnosis,), and the table has P3, which the model doesn't have, in the group other, which isn't among the groups of the model: clinical, control, those of the table that the model was made with. The deviations of a level that the model doesn't have are sampled with the standard deviation of its group, and the model has none for another group.",
         ) prepare_again(grouped_effects, prepared, grouped_sessions(in_new_group))
 
         #The message names the first few levels, once for the same levels of varying effects of one name
@@ -650,7 +650,7 @@ end
         )
         @test_logs (
             :info,
-            "The table has 7 levels of the varying effects participant that the model doesn't have: P3, P4, P5, P6, P7 and 2 others. Nothing was estimated for a level that the model doesn't have, so its deviations are drawn for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
+            "The table has 7 levels of the varying effects participant that the model doesn't have: P3, P4, P5, P6, P7 and 2 others. Nothing was estimated for a level that the model doesn't have, so its deviations are sampled for it from the distribution of the deviations of the levels, with the standard deviations that each sample has, as for a new level.",
         ) CognitiveModeling.inform_of_new_levels((;
             first=design_with(many), second=design_with(many), third=design_with(nothing)
         ))

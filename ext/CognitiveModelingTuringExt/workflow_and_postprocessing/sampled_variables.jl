@@ -228,8 +228,8 @@ Return a matrix with what `model` returns for every sample of `chain`, iteration
 chains across, with the values of the sample for the variables of the model, also for a
 variable that is a part of one of the chain, such as the value of one session in the
 variable with every session. Without `rng`, a variable that the chain has no value for is
-an error. With `rng`, it is drawn from the model, with the values of the sample for the
-others, as Turing.jl's `predict` draws it. Used by the functions that read a fit, such as
+an error. With `rng`, it is sampled from the model, with the values of the sample for the
+others, as Turing.jl's `predict` samples it. Used by the functions that read a fit, such as
 `sampled_session_parameters`, and by those that predict from it, such as
 `predict_session_trajectories`.
 """

@@ -1,4 +1,4 @@
-## Each parameter sampled once, for every session ##
+### EACH PARAMETER SAMPLED ONCE, FOR EVERY SESSION ###
 
 """
     IdenticalParameters(priors)
@@ -16,4 +16,4 @@ end
 function parameter_names(parameters_model::IdenticalParameters)
     return keys(parameters_model.priors)
 end
-takes_other_sessions(::IdenticalParameters) = true
+supports_other_tables(::IdenticalParameters) = true

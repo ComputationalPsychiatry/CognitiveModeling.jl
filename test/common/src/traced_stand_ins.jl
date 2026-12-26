@@ -1,4 +1,4 @@
-## Stand-ins for the values that a compiler traces ##
+### STAND-INS FOR THE VALUES THAT A COMPILER TRACES ###
 #A stand-in for the traced Bool of a compiler like Reactant.jl: ifelse takes it as a condition, and !, & and | combine it
 #with others and with Bools, but nothing branches on it, so a simulation that gets one is masked
 struct TracedBoolStandIn
@@ -20,7 +20,7 @@ Base.:|(first::TracedBoolStandIn, second::Bool) = TracedBoolStandIn(first.value 
 Base.:|(first::Bool, second::TracedBoolStandIn) = TracedBoolStandIn(first | second.value)
 
 #A stand-in for the traced number of the model that a ModelSelection selects, as when Reactant.jl compiles a simulation
-#that draws it: a number that isn't a real number, so nothing checks it, and which compared with a number gives a
+#that samples it: a number that isn't a real number, so nothing checks it, and which compared with a number gives a
 #TracedBoolStandIn, so that a selection keeps what the selected model gave with ifelse
 struct TracedIndexStandIn <: Number
     value::Int

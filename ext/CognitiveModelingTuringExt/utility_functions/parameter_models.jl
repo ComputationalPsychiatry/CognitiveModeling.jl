@@ -42,7 +42,7 @@ end
 
 ### THE VALUES OF THE SESSIONS OF ANOTHER TABLE ###
 
-#A model has the values that it samples for its sessions in one variable, sessions, with the value of each along its last dimension. In a copy of the model for another table, each session has its value in a variable of its own, at the place that the session has in that variable: sessions[3] for the third session of the model. A chain of the model has the variable sessions, and its values are looked up at that place, so a session keeps what was sampled for it, whichever sessions the table has and in whichever order. A session that the model doesn't have has a number above those of the model, where the chain has nothing, so its value is drawn from its distribution when the chain's values are the rest, as for a new session
+#A model has the values that it samples for its sessions in one variable, sessions, with the value of each along its last dimension. In a copy of the model for another table, each session has its value in a variable of its own, at the place that the session has in that variable: sessions[3] for the third session of the model. A chain of the model has the variable sessions, and its values are looked up at that place, so a session keeps what was sampled for it, whichever sessions the table has and in whichever order. A session that the model doesn't have has a number above those of the model, where the chain has nothing, so its value is sampled from its distribution when the chain's values are the rest, as for a new session
 """
     turing_numbered_session_values(distributions, numbers)
 
@@ -54,8 +54,8 @@ for a matrix, which is where the variable `sessions` of the model has the value 
 session. It returns the value of each session in a vector. Used by the models of
 [`IndependentParameters`](@ref), [`HierarchicalGroupedParameters`](@ref) and
 [`DistributionFamily`](@ref) for sessions with a
-[`CognitiveModeling.SessionNumbersOfModel`](@ref), and by
-[`CognitiveModeling.turing_session_values`](@ref).
+[`CognitiveModeling.PreviousModelSessionNumbers`](@ref), and by
+[`turing_session_values_by_numbering`](@ref).
 """
 function turing_numbered_session_values(distributions::AbstractVector, numbers::Vector{Int})
     return turing_numbered_session_values(
@@ -94,18 +94,34 @@ Turing.@model function turing_numbered_session_values(
     return map(number -> map(identity, sessions[:, :, number]), numbers)
 end
 
-#A model of one's own samples the values of its sessions with this, and then takes the sessions of another table
-Turing.@model function CognitiveModeling.turing_session_values(
+#A model of one's own samples the values of its sessions with this, and then takes the sessions of another table. The model is chosen by the numbering of the sessions, and is no layer of its own
+function CognitiveModeling.turing_session_values(
     distributions::AbstractVector, sessions_info::MultipleSessionsInfo
 )
-    session_numbers = sessions_info.session_numbers
-    if session_numbers isa OwnSessionNumbers
-        sessions ~ arraydist(distributions)
-        return values_of_sessions(sessions)
-    else
-        values ~ to_submodel(
-            turing_numbered_session_values(distributions, session_numbers.numbers), false
-        )
-        return values
-    end
+    return turing_session_values_by_numbering(distributions, sessions_info.session_numbers)
+end
+
+"""
+    turing_session_values_by_numbering(distributions, session_numbers)
+
+Return the Turing.jl model which samples the value of each session from its distribution in
+`distributions`, a vector with the distribution of each session, and returns the values in a
+vector: one variable `sessions` for sessions numbered as they come, with
+[`CognitiveModeling.OwnSessionNumbers`](@ref), and for the sessions of another table than
+the model was made with, whose `session_numbers` are a
+[`CognitiveModeling.PreviousModelSessionNumbers`](@ref), a variable of its own for each
+session, under the number that the session has in the model, from
+[`turing_numbered_session_values`](@ref). Used by
+[`CognitiveModeling.turing_session_values`](@ref).
+"""
+Turing.@model function turing_session_values_by_numbering(
+    distributions::AbstractVector, ::OwnSessionNumbers
+)
+    sessions ~ arraydist(distributions)
+    return values_of_sessions(sessions)
+end
+function turing_session_values_by_numbering(
+    distributions::AbstractVector, session_numbers::PreviousModelSessionNumbers
+)
+    return turing_numbered_session_values(distributions, session_numbers.numbers)
 end

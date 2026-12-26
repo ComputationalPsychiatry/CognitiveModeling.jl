@@ -1,4 +1,4 @@
-## Functions that a downstream model can extend ##
+### FUNCTIONS THAT A DOWNSTREAM MODEL CAN EXTEND ###
 
 """
     prepare_downstream_model(downstream_model, sessions_info)
@@ -12,11 +12,11 @@ has the measurement of every regression read and its design built. Used by
 [`prepare_downstream_model_again`](@ref).
 
 With a third argument,
-`prepare_downstream_model(downstream_model, sessions_info, prepared_before)` prepares the
-model for the sessions of another table than it was made with, where `prepared_before` is
+`prepare_downstream_model(downstream_model, sessions_info, previous_model)` prepares the
+model for the sessions of another table than it was made with, where `previous_model` is
 the model as it was prepared for the sessions that it was made with. A
 [`RegressionDownstreamModel`](@ref) then keeps the levels and the groups of
-`prepared_before`, so that the rows get what was estimated for their levels, whichever of
+`previous_model`, so that the rows get what was estimated for their levels, whichever of
 them the other table has and in whichever order.
 
 # Implementation
@@ -35,7 +35,7 @@ end
 
 #A downstream model without a method for the sessions of another table is prepared for them as for any sessions
 function prepare_downstream_model(
-    downstream_model, sessions_info::MultipleSessionsInfo, prepared_before
+    downstream_model, sessions_info::MultipleSessionsInfo, previous_model
 )
     return prepare_downstream_model(downstream_model, sessions_info)
 end
@@ -75,5 +75,5 @@ function trajectories_to_save(
     )
 end
 
-#A downstream model of one's own can add a method of takes_other_sessions too, whose docstring is with the functions of a parameter model. Without a downstream model, nothing takes the values of the sessions by their place
-takes_other_sessions(::NoDownstreamModel) = true
+#A downstream model of one's own can add a method of supports_other_tables too, whose docstring is with the functions of a parameter model. Without a downstream model, nothing takes the values of the sessions by their place
+supports_other_tables(::NoDownstreamModel) = true

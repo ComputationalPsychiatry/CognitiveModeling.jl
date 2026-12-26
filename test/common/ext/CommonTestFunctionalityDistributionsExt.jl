@@ -10,7 +10,7 @@ using CommonTestFunctionality:
 using Distributions
 using Random: Random
 
-## The distributions of Distributions.jl, and three of the same form, for values that aren't numbers ##
+### THE DISTRIBUTIONS OF Distributions.jl, AND THREE OF THE SAME FORM, FOR VALUES THAT AREN'T NUMBERS ###
 CommonTestFunctionality.bernoulli(::DistributionsJl, probability) = Bernoulli(probability)
 CommonTestFunctionality.bernoulli_logit(::DistributionsJl, logit) = BernoulliLogit(logit)
 function CommonTestFunctionality.normal(::DistributionsJl, mean, standard_deviation)
@@ -96,7 +96,7 @@ function CommonTestFunctionality.reward_and_cue(
     return RewardAndCueDistribution(promote(probability, cue_mean, cue_noise)...)
 end
 
-## The priors of the inference cases ##
+### THE PRIORS OF THE INFERENCE CASES ###
 function CommonTestFunctionality.beta(::DistributionsJl, first_shape, second_shape)
     return Beta(first_shape, second_shape)
 end

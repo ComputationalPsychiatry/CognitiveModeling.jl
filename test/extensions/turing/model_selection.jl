@@ -1,7 +1,11 @@
 #Uses the models of CommonTestFunctionality with the distributions of Distributions.jl: Baseline, WithoutStates,
 #WithoutParameters, ContinuousOutput, SamplingWithinTimestep and SampledInitialState
 
-## The data of a session, and the likelihoods of its choices under each model by hand ##
+#The distribution of several outputs of a timestep together, which the scoring and the imputation of fitted sessions are
+#compared with
+include("joint_mixture_of_outputs.jl")
+
+### THE DATA OF A SESSION, AND THE LIKELIHOODS OF ITS CHOICES UNDER EACH MODEL BY HAND ###
 const REWARDS_OF_COMBINED_MODELS = [1.0, 0.0, 1.0, 1.0, 0.0, 1.0]
 const CHOICES_OF_COMBINED_MODELS = [true, false, true, true, true, false]
 
@@ -71,7 +75,7 @@ function turing_session_of_combined_model(model, parameters; keywords...)
     )
 end
 
-## Models with outputs of other kinds ##
+### MODELS WITH OUTPUTS OF OTHER KINDS ###
 #Gives a choice and a rating on every timestep, which belong together: both from the value of the model
 struct ChoiceAndRatingFromValue <: AbstractCognitiveModel
     value::Float64
@@ -366,7 +370,7 @@ end
         model = turing_session_of_combined_model(mixture, with_weights([0.7, 0.3]))
         @test logjoint(model, (;)) ≈ sum(log.(0.7 .* learner .+ 0.3 .* reactive))
 
-        #It samples nothing of its own, where a simulation draws the model of each timestep
+        #It samples nothing of its own, where a simulation samples the model of each timestep
         @test isempty(keys(rand(Xoshiro(1), model)))
 
         #With all the weight on one model, it is that model's
@@ -427,7 +431,7 @@ end
         @test logjoint(model, (;)) ≈ whole
         @test !(whole ≈ sum(log.(0.3 .* learner .+ 0.7 .* reactive)))
 
-        #It samples nothing of its own, where a simulation draws the model of the session
+        #It samples nothing of its own, where a simulation samples the model of the session
         @test isempty(keys(rand(Xoshiro(1), model)))
 
         #With all the probability on one model, it is that model's, also with probabilities that are integers
@@ -631,7 +635,7 @@ end
         end
         @test sum(log.(learner)) != sum(log.(reactive))
 
-        #A model with a probability of zero is never drawn, and has a log density of -Inf
+        #A model with a probability of zero is never sampled, and has a log density of -Inf
         certain = turing_session_of_combined_model(
             selection, merge((; selection_probabilities=[0, 1]), parameters_of_models)
         )
@@ -1022,7 +1026,7 @@ end
     end
 
     @testset "A selection per timestep that is a model of another selection per timestep is ruled out only when every one of its models is, so that the fit which samples the selected models of both, summed over every sequence of them, gives the log density of the fit which sums them out" begin
-        #The inner selection's second model has valid parameters only on a timestep with a reward, so it is ruled out from the second of the five timesteps on, and the inner selection then draws it on some timesteps where the outer one selects the other model
+        #The inner selection's second model has valid parameters only on a timestep with a reward, so it is ruled out from the second of the five timesteps on, and the inner selection then samples it on some timesteps where the outer one selects the other model
         nested(fitting) = ModelSelection(
             (;
                 inner=ModelSelection(
@@ -1466,7 +1470,7 @@ end
             )
         @test !(together ≈ each_on_its_own)
 
-        #It samples nothing of its own, where a simulation draws the model of each timestep
+        #It samples nothing of its own, where a simulation samples the model of each timestep
         @test isempty(keys(rand(Xoshiro(1), model)))
 
         #With all the weight on one model, it is that model's
@@ -1815,8 +1819,8 @@ end
             names_in_data = Tuple(
                 name for (index, name) in enumerate(names) if !is_missing_output(index)
             )
-            joint = extension.JointMixtureOfOutputs(log.(weights), distributions_of_models)
-            of_those_in_data = extension.marginal_distribution(joint, Val(names_in_data))
+            joint = JointMixtureOfOutputs(log.(weights), distributions_of_models)
+            of_those_in_data = marginal_distribution(joint, Val(names_in_data))
             @test logjoint(model, given) ≈
                 logpdf(joint, completed) -
                   logpdf(of_those_in_data, NamedTuple{names_in_data}(completed))
@@ -1850,11 +1854,11 @@ end
         pointwise = pointwise_loglikelihoods(model, chain; factorize=true)
         whole = pointwise_loglikelihoods(model, chain)
         recorded(value) = value === missing ? nothing : value
-        for (session, id) in enumerate(unique(table.id)), draw in 1:3
+        for (session, id) in enumerate(unique(table.id)), iteration in 1:3
             name = @varname(sessions[session].session_info.actions_to_condition_on)
-            weights = returned(model, chain)[draw, 1].parameters_model_output.cognitive_parameters.selection_probabilities[session]
+            weights = returned(model, chain)[iteration, 1].parameters_model_output.cognitive_parameters.selection_probabilities[session]
             rows = findall(==(id), table.id)
-            each_value = pointwise[name][draw, 1]
+            each_value = pointwise[name][iteration, 1]
 
             #A value for each recorded choice, under the mixture of the choices, and for each recorded rating, given the choice of its timestep when that is recorded
             @test each_value.choice ≈ [
@@ -1874,7 +1878,8 @@ end
             ]
 
             #Together they are the log-likelihood of the session
-            @test sum(each_value.choice) + sum(each_value.rating) ≈ whole[name][draw, 1]
+            @test sum(each_value.choice) + sum(each_value.rating) ≈
+                whole[name][iteration, 1]
         end
     end
 
@@ -2132,13 +2137,13 @@ end
         @test logpdf(mixture, false) ≈
             log(0.7 * pdf(BernoulliLogit(0.2), false) + 0.3 * 0.1)
 
-        #A sample is from the distribution that a uniform number draws with the weights, as by hand with the same generator
+        #A sample is from the distribution that a uniform number chooses with the weights, as by hand with the same generator
         rng = Xoshiro(7)
         sampled = [rand(rng, mixture) for _ in 1:200]
         by_hand = Xoshiro(7)
         expected = map(1:200) do _
-            drawn = rand(by_hand) < 0.7 ? BernoulliLogit(0.2) : Bernoulli(0.9)
-            return rand(by_hand, drawn)
+            chosen_distribution = rand(by_hand) < 0.7 ? BernoulliLogit(0.2) : Bernoulli(0.9)
+            return rand(by_hand, chosen_distribution)
         end
         @test sampled == expected
 
@@ -2291,7 +2296,7 @@ end
             rating=(Normal(-0.5, 1.0), Normal(1.0, 1.0)),
             time=(Exponential(1.0), Exponential(2.0)),
         )
-        joint = extension.JointMixtureOfOutputs(log.(weights), distributions_of_models)
+        joint = JointMixtureOfOutputs(log.(weights), distributions_of_models)
         @test joint isa Distribution{
             Turing.Distributions.NamedTupleVariate{(:choice, :rating, :time)}
         }
@@ -2306,7 +2311,7 @@ end
         values = (; choice=true, rating=0.4, time=1.2)
         @test @inferred(logpdf(joint, values)) ≈ log(density(values))
 
-        #A sample has every output from the distributions of the model that a uniform number draws with the weights, as by hand with the same generator
+        #A sample has every output from the distributions of the model that a uniform number chooses with the weights, as by hand with the same generator
         rng = Xoshiro(7)
         sampled = [rand(rng, joint) for _ in 1:200]
         by_hand = Xoshiro(7)
@@ -2320,14 +2325,14 @@ end
         @test sampled == expected
 
         #Some of the outputs together, with the others marginalized
-        marginal = @inferred extension.marginal_distribution(joint, Val((:time, :choice)))
-        @test marginal isa extension.JointMixtureOfOutputs
+        marginal = @inferred marginal_distribution(joint, Val((:time, :choice)))
+        @test marginal isa JointMixtureOfOutputs
         @test logpdf(marginal, (; time=1.2, choice=true)) ≈
             log(density((; time=1.2, choice=true)))
         @test keys(rand(Xoshiro(1), marginal)) === (:time, :choice)
 
         #One output given the values of others: the mixture of the distributions that the models gave for it, with the probability of each model given the values as its weight
-        conditional = @inferred extension.conditional_distribution(
+        conditional = @inferred conditional_distribution(
             joint, Val(:rating), (; choice=true)
         )
         @test conditional isa extension.MixtureOfOutputs
@@ -2340,43 +2345,39 @@ end
             log(density((; choice=true, rating=0.4))) - log(density((; choice=true)))
 
         #The density of all the values is that of the first, times that of each of the others given those before it
-        @test logpdf(
-                  extension.marginal_distribution(joint, Val((:choice,))), (; choice=true)
-              ) +
+        @test logpdf(marginal_distribution(joint, Val((:choice,))), (; choice=true)) +
               logpdf(conditional, 0.4) +
               logpdf(
-                  extension.conditional_distribution(
-                      joint, Val(:time), (; choice=true, rating=0.4)
-                  ),
+                  conditional_distribution(joint, Val(:time), (; choice=true, rating=0.4)),
                   1.2,
               ) ≈ logpdf(joint, values)
 
         #Given no values, an output has the weights of the mixture
-        @test extension.conditional_distribution(joint, Val(:time), (;)) ===
+        @test conditional_distribution(joint, Val(:time), (;)) ===
             extension.MixtureOfOutputs(log.(weights), distributions_of_models.time)
 
         #A value that only one model gives leaves all the weight on that model, and one that no model gives leaves the weights as they are, where its log density is -Inf
-        points = extension.JointMixtureOfOutputs(
+        points = JointMixtureOfOutputs(
             log.(weights),
             (; side=(Dirac(1.0), Dirac(2.0)), rating=(Normal(-0.5, 1.0), Normal(1.0, 1.0))),
         )
-        @test extension.conditional_distribution(points, Val(:rating), (; side=2.0)).log_weights ==
+        @test conditional_distribution(points, Val(:rating), (; side=2.0)).log_weights ==
             (-Inf, 0.0)
-        @test extension.conditional_distribution(points, Val(:rating), (; side=3.0)).log_weights ===
+        @test conditional_distribution(points, Val(:rating), (; side=3.0)).log_weights ===
             log.(weights)
         @test logpdf(points, (; side=3.0, rating=0.4)) == -Inf
 
         #Names that aren't outputs, a name that isn't in a tuple, and an output given itself are errors
-        @test_throws "The outputs (:choice, :speed) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time). Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple." extension.marginal_distribution(
+        @test_throws "The outputs (:choice, :speed) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time). Name them in a Val: several in a tuple, as in Val((:choice, :rating)), for marginal_distribution, and one for conditional_distribution, as in Val(:rating), with the known ones in a NamedTuple." marginal_distribution(
             joint, Val((:choice, :speed))
         )
-        @test_throws "The outputs :choice of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." extension.marginal_distribution(
+        @test_throws "The outputs :choice of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." marginal_distribution(
             joint, Val(:choice)
         )
-        @test_throws "The outputs (:speed, :choice) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." extension.conditional_distribution(
+        @test_throws "The outputs (:speed, :choice) of a JointMixtureOfOutputs were asked for, but its outputs are (:choice, :rating, :time)." conditional_distribution(
             joint, Val(:speed), (; choice=true)
         )
-        @test_throws "The distribution of the output choice of a JointMixtureOfOutputs was asked for given the outputs (:choice,), which it is among: an output is given others than itself." extension.conditional_distribution(
+        @test_throws "The distribution of the output choice of a JointMixtureOfOutputs was asked for given the outputs (:choice,), which it is among: an output is given others than itself." conditional_distribution(
             joint, Val(:choice), (; choice=true)
         )
     end
@@ -2442,7 +2443,7 @@ end
             [log(of_timesteps[1]) - log(of_first_choice), log(of_timesteps[2])]
         @test sum(pointwise.choice) + sum(pointwise.rating) ≈ logpdf(product, values)
 
-        #A sample: a model for each timestep that was kept, drawn with the weights, and then the values of each output from the distributions of the models of its timesteps, as by hand with the same generator
+        #A sample: a model for each timestep that was kept, sampled with the weights, and then the values of each output from the distributions of the models of its timesteps, as by hand with the same generator
         by_hand = Xoshiro(7)
         models = [rand(by_hand) < 0.3 ? 1 : 2 for _ in 1:3]
         values_of_models = ((-0.5, 1.0), (-0.4, 0.9), (-0.2, 0.7))
@@ -2559,7 +2560,7 @@ end
         @test sum(pointwise[name][1, 1].choice) ≈ whole[name][1, 1]
     end
 
-    #The likelihood of the choices of each session of FULL_TABLE under each model, with the parameters of the models, and the probability of each model given them, when each session draws one model with the probabilities
+    #The likelihood of the choices of each session of FULL_TABLE under each model, with the parameters of the models, and the probability of each model given them, when each session samples one model with the probabilities
     table = (; FULL_TABLE..., choice=coalesce.(FULL_TABLE.choice, true))
     function log_likelihoods_of_sessions(parameters; table=table)
         return map(unique(table.id)) do id

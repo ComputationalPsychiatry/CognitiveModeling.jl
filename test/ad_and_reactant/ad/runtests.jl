@@ -90,7 +90,7 @@ isempty(SELECTED_BACKENDS) && throw(
 # differentiation lists the same bugs, so update both together.
 const KNOWN_FAILURES = [
     (;
-        bug="Enzyme reverse gives wrong gradients, with no error, through a loop that draws from a Xoshiro",
+        bug="Enzyme reverse gives wrong gradients, with no error, through a loop that samples from a Xoshiro",
         backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=["Choices and rewards sampled from a Xoshiro for 30 timesteps, agent starts"],
     ),
@@ -211,7 +211,7 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on simulations of a ModelSelection of the baseline and WithStoppingCriterion that start from a given state, and of a ModelSelection per timestep that draws its model, of the baseline and WithStoppingCriterion or WithInvalidParameters, at the store of the selection's state into the vector of saved states, whose flags of invalid_models, combined with | with those of the timestep before, Enzyme can't deduce the type of. The error asks for runtime activity, with which they are right. Not reported yet",
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on simulations of a ModelSelection of the baseline and WithStoppingCriterion that start from a given state, and of a ModelSelection per timestep that samples its model, of the baseline and WithStoppingCriterion or WithInvalidParameters, at the store of the selection's state into the vector of saved states, whose flags of invalid_models, combined with | with those of the timestep before, Enzyme can't deduce the type of. The error asks for runtime activity, with which they are right. Not reported yet",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "ModelSelection of the baseline and WithStoppingCriterion from a state that selects the baseline, environment starts",

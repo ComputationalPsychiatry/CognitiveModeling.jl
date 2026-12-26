@@ -1,4 +1,4 @@
-## Scripts run in a Julia process of their own ##
+### SCRIPTS RUN IN A JULIA PROCESS OF THEIR OWN ###
 #Within one Julia process, anything that was saved reads back, also what a new process can't read, such as a function
 #that only the first process defined. So what a suite tests of saved files, it tests with scripts that run in processes
 #of their own: one that saves, and one that reads what the first saved

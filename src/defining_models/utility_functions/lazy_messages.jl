@@ -1,4 +1,4 @@
-## Parts of error messages that are made when the message is shown ##
+### PARTS OF ERROR MESSAGES THAT ARE MADE WHEN THE MESSAGE IS SHOWN ###
 #The message of an error that is thrown while a model runs is a lazy string, as in ArgumentError(lazy"..."), which keeps its parts and makes the text when the error is shown. The code that throws it then has no calls that make strings, so that it also compiles for a GPU and for a trimmed executable, and takes no time when nothing is thrown
 """
     LazilyMade(f, arguments::Tuple)

@@ -1,4 +1,4 @@
-## What the models sampled in a session of an inference backend ##
+### WHAT THE MODELS SAMPLED IN A SESSION OF AN INFERENCE BACKEND ###
 #What a model sampled of its own in a session, read with `variable`, which gives the value of a variable of the session by
 #its name within the session, in the form that log_likelihood_by_hand and log_density_of_latents_by_hand take it. Most
 #models sample nothing of their own
@@ -43,7 +43,7 @@ function latents_from_variables(
     return (; drift=[variable("timesteps[$t].environment.drift") for t in 1:n_timesteps])
 end
 
-#A function which gives the value of a variable of a model by the name of the variable, from values drawn from the model,
+#A function which gives the value of a variable of a model by the name of the variable, from values sampled from the model,
 #with a prefix, such as "sessions[2].", for the variables of a session among several
 function variables_of(values; prefix="")
     by_name = Dict(string(name) => values[name] for name in keys(values))

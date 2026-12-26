@@ -1,4 +1,4 @@
-## Sessions that save other trajectories, for reading or simulating a fit again ##
+### SESSIONS THAT SAVE OTHER TRAJECTORIES, FOR READING OR SIMULATING A FIT AGAIN ###
 
 """
     with_save_trajectories(info, save_cognitive_trajectories, save_environment_trajectories)

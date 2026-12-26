@@ -1,4 +1,4 @@
-## The trajectories that its regressions read ##
+### THE TRAJECTORIES THAT ITS REGRESSIONS READ ###
 
 #The sessions save what the predictors of the regressions read of them, so that the model has it when it runs
 function trajectories_to_save(
@@ -21,10 +21,10 @@ function trajectories_to_save(
     )
 end
 
-## Preparing it for the sessions ##
+### PREPARING IT FOR THE SESSIONS ###
 
 #Its variables are the coefficients of its regressions, which aren't those of a session, and the measurements that it samples, which are named after the number of their session, so it takes the sessions of another table than it was made with
-takes_other_sessions(::RegressionDownstreamModel) = true
+supports_other_tables(::RegressionDownstreamModel) = true
 
 #The design of every regression is built once, when the full model is prepared, for the timesteps that have its measurement, which the family of the regression is given as its data
 function prepare_downstream_model(
@@ -37,11 +37,11 @@ end
 function prepare_downstream_model(
     downstream_model::RegressionDownstreamModel,
     sessions_info::MultipleSessionsInfo,
-    prepared_before::RegressionDownstreamModel,
+    previous_model::RegressionDownstreamModel,
 )
     #The levels to keep are in the designs that the model was prepared with
-    designs_before = prepared_before.regressions.designs
-    if designs_before === nothing
+    designs_of_previous_model = previous_model.regressions.designs
+    if designs_of_previous_model === nothing
         throw(
             ArgumentError(
                 "A RegressionDownstreamModel is prepared for the sessions of another table with the model as it was prepared for the sessions of the first, whose levels it keeps, but it was given one that wasn't prepared, which has no designs.",
@@ -49,27 +49,28 @@ function prepare_downstream_model(
         )
     end
     return prepare_regressions_of_measurements(
-        downstream_model, sessions_info, designs_before
+        downstream_model, sessions_info, designs_of_previous_model
     )
 end
 
 """
-    prepare_regressions_of_measurements(downstream_model, sessions_info, designs_of_fit)
+    prepare_regressions_of_measurements(downstream_model, sessions_info,
+                                        designs_of_previous_model)
 
 Return `downstream_model`, a [`RegressionDownstreamModel`](@ref), prepared for the sessions
 in `sessions_info`: with the measurement of every regression in its family and the units
 that it has a row for, from [`units_and_family_of_regression`](@ref), the design of every
 regression for those units, from [`build_regression_design`](@ref), the correlated varying
 effects, and the session and the timestep of each row of each regression, where a regression
-with a row for each session has `nothing` for the timesteps. `designs_of_fit` is `nothing`,
-or, for the sessions of another table than the model was made with, a `NamedTuple` with the
-design that each regression has in the model under its name, whose levels the designs keep.
-Used by [`prepare_downstream_model`](@ref).
+with a row for each session has `nothing` for the timesteps. `designs_of_previous_model` is
+`nothing`, or, for the sessions of another table than the model was made with, a
+`NamedTuple` with the design that each regression has in the model under its name, whose
+levels the designs keep. Used by [`prepare_downstream_model`](@ref).
 """
 function prepare_regressions_of_measurements(
     downstream_model::RegressionDownstreamModel,
     sessions_info::MultipleSessionsInfo,
-    designs_of_fit::Union{Nothing,NamedTuple},
+    designs_of_previous_model::Union{Nothing,NamedTuple},
 )
     kept_regressions = downstream_model.regressions
     names_from_sessions = names_given_by_sessions(sessions_info)
@@ -89,15 +90,17 @@ function prepare_regressions_of_measurements(
         map(
             units_of_regressions, values(regressions), regression_names
         ) do units, regression, name
-            design_of_fit = if designs_of_fit === nothing
+            design_of_previous_model = if designs_of_previous_model === nothing
                 nothing
             else
-                getproperty(designs_of_fit, name)
+                getproperty(designs_of_previous_model, name)
             end
-            return build_regression_design(units, regression, name, design_of_fit)
+            return build_regression_design(
+                units, regression, name, design_of_previous_model
+            )
         end,
     )
-    designs_of_fit === nothing || inform_of_new_levels(designs)
+    designs_of_previous_model === nothing || inform_of_new_levels(designs)
     correlations = build_correlated_varying_effects(
         kept_regressions, designs, NAME_OF_REGRESSION_DOWNSTREAM_MODEL
     )

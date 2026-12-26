@@ -1,4 +1,4 @@
-## The parameters of a model with submodels ##
+### THE PARAMETERS OF A MODEL WITH SUBMODELS ###
 
 #The names of the fields are in the type of the Val, and ntuple with a Val unrolls, so that each field is read with a
 #constant name and the NamedTuple is inferred
@@ -23,9 +23,9 @@ const SUBMODEL_PREFIX_SEPARATOR = "__"
 How a model and its submodels are arranged: `Tattributes`, the type of the
 [`ModelAttributes`](@ref) with the names of the model's own attributes, `prefixes`, whether
 the flat names of its submodels' parameters start with the submodel's name, and in its field
-`submodels` the layout of each submodel under its name. [`model_layout`](@ref) makes it,
-and [`bundle_parameters`](@ref), [`flat_parameter_names`](@ref) and
-[`flatten_parameters`](@ref) read it.
+`submodels` the layout of each submodel under its name. [`model_layout`](@ref) makes it, and
+[`bundle_parameters`](@ref), [`flatten_parameters`](@ref) and the names that
+[`collected_attribute_names`](@ref) collects read it.
 """
 struct ModelLayout{Tattributes<:ModelAttributes,prefixes,Tsubmodels<:NamedTuple}
     submodels::Tsubmodels
@@ -94,15 +94,15 @@ function layout_with(
     return ModelLayout{typeof(attributes),prefixes}(layouts)
 end
 
-## Reading a layout's type, while code is generated ##
+### READING A LAYOUT'S TYPE, WHILE CODE IS GENERATED ###
 #The generated functions read these from the type of a layout, see the comment above ModelLayout
 """
     parameter_paths(::Type{<:ModelLayout})
 
 Return every parameter of a layout type as a pair of its flat name and its path in the
 bundled parameters: the names to go through from the top, ending with the parameter's own
-name. Used while the code of [`flat_parameter_names`](@ref) and
-[`flatten_parameters`](@ref) is generated.
+name. Used while the code of [`flatten_parameters`](@ref),
+[`collected_attribute_names`](@ref) and the checks of submodels is generated.
 """
 function parameter_paths(
     ::Type{ModelLayout{Tattributes,prefixes,Tsubmodels}}
@@ -150,7 +150,7 @@ function bundling_expression(
     return Expr(:tuple, Expr(:parameters, entries...))
 end
 
-## Flat parameters to bundled parameters, and back ##
+### FLAT PARAMETERS TO BUNDLED PARAMETERS, AND BACK ###
 
 """
     bundle_parameters(model::AbstractSubmodel, parameters::NamedTuple)
@@ -222,23 +222,6 @@ function read_flat_parameter(flat::NamedTuple, ::Val{name}) where {name}
             "The parameters of a model with submodels are given flat, under the names that CognitiveModeling.get_attribute_names gives, but $(repr(name)) isn't among them, which are $(keys(flat)).",
         ),
     )
-end
-
-"""
-    flat_parameter_names(model::AbstractSubmodel)
-    flat_parameter_names(layout::ModelLayout)
-
-Return the names of the parameters of `model` and of its submodels, as they are given to it
-flat, in a tuple: its own parameters first, and then those of each submodel in the order of
-its submodels, each with the submodel's name and `__` before it when `model` uses prefixes,
-as [`CognitiveModeling.uses_submodel_prefixes`](@ref) says. These are the names that
-[`get_parameter_names`](@ref) gives, which checks the submodels first.
-"""
-function flat_parameter_names(model::AbstractSubmodel)
-    return flat_parameter_names(model_layout(model))
-end
-@generated function flat_parameter_names(layout::ModelLayout)
-    return Tuple(first.(parameter_paths(layout)))
 end
 
 """

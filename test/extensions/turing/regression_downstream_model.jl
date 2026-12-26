@@ -1,4 +1,4 @@
-## The downstream model that regresses a measurement of each timestep on what the sessions did ##
+### THE DOWNSTREAM MODEL THAT REGRESSES A MEASUREMENT OF EACH TIMESTEP ON WHAT THE SESSIONS DID ###
 
 #The three sessions of FULL_TABLE with every choice recorded, a rating on every timestep but the third, the age of each session, and its participant: S1 and S3 are of P1
 const RATING_TABLE = merge(
@@ -440,11 +440,11 @@ end
             @test size(predictions) == (200, 1)
             @test all(prediction -> length(prediction.rating) == 9, predictions)
 
-            #The rating that the fit sampled has the value of each sample, and the others are drawn
+            #The rating that the fit sampled has the value of each sample, and the others are sampled
             @test [prediction.rating[3] for prediction in vec(predictions)] == vec(chain[imputed_rating])
 
-            #Each drawn rating is from the regression of its sample: with the mean and the standard deviation of its
-            #sample taken out, the drawn ratings are standard normal
+            #Each sampled rating is from the regression of its sample: with the mean and the standard deviation of its
+            #sample taken out, the sampled ratings are standard normal
             coefficients = vec(chain[@varname(downstream_model.rating.coef)])
             sds = vec(chain[@varname(downstream_model.rating.family)])
             sampled_learning_rates = vec(

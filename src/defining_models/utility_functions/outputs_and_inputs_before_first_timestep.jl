@@ -1,4 +1,4 @@
-## Outputs and inputs before the first timestep ##
+### OUTPUTS AND INPUTS BEFORE THE FIRST TIMESTEP ###
 """
     output_before_first_timestep(model)
     input_before_first_timestep(model)

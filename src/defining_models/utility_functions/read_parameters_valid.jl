@@ -1,4 +1,4 @@
-## Whether the parameters of a model are valid ##
+### WHETHER THE PARAMETERS OF A MODEL ARE VALID ###
 
 """
     parameters_are_valid(parameters_valid)
@@ -26,7 +26,7 @@ function combine_parameters_valid(first_parameters_valid, second_parameters_vali
     return first_parameters_valid & second_parameters_valid
 end
 
-## Whether a flag or a criterion must be masked ##
+### WHETHER A FLAG OR A CRITERION MUST BE MASKED ###
 
 #A compiler like Reactant.jl gives a traced Bool, whose value isn't known when the code is compiled, so nothing can branch on it. The package defines no such type, and recognizes one by whether ifelse takes it as a condition
 """

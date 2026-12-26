@@ -2,7 +2,7 @@
 #the baseline
 using Random: Xoshiro
 
-## Models that are selected among ##
+### MODELS THAT ARE SELECTED AMONG ###
 #Gives the same choice on every timestep, and counts its timesteps. Its bonus has a default
 struct GivesTheSame{T} <: AbstractCognitiveModel
     choice::T
@@ -221,7 +221,7 @@ end
 CognitiveModeling.input_domains(model::HasDomainsOfData) = model.input_domains
 CognitiveModeling.output_domains(model::HasDomainsOfData) = model.output_domains
 
-#A context of the first timestep of a selection, with a reward and a generator, which also draws the model of a selection
+#A context of the first timestep of a selection, with a reward and a generator, which also samples the model of a selection
 #per session
 function first_context(model, parameters; reward=1.0, rng=Xoshiro(1))
     bundled = CognitiveModeling.bundle_parameters(model, parameters)
@@ -236,7 +236,7 @@ function first_context(model, parameters; reward=1.0, rng=Xoshiro(1))
     )
 end
 
-#A simulation of a model on rewards that don't depend on its choices, saving everything, with the initial timestep in front of each vector, so that element t + 1 is timestep t. With the means of the distributions of the models, nothing in it is random but the models that a selection draws
+#A simulation of a model on rewards that don't depend on its choices, saving everything, with the initial timestep in front of each vector, so that element t + 1 is timestep t. With the means of the distributions of the models, nothing in it is random but the models that a selection samples
 function simulate_on_fixed_rewards(
     model, cognitive_parameters; rewards=[1.0, 0.0, 1.0, 1.0, 0.0, 1.0], rng=Xoshiro(1)
 )
@@ -566,7 +566,7 @@ end
                 selection, with_probabilities(probabilities)
             )
         end
-        #Without the check of the domains, the probabilities still need one for each model, when a selection per session draws its model and when a selection per timestep does
+        #Without the check of the domains, the probabilities still need one for each model, when a selection per session samples its model and when a selection per timestep does
         @test_throws "The parameter selection_probabilities of a ModelSelection has 3 probabilities, but it has a probability for each of its 2 models, in their order." CognitiveModeling.timestep_model(
             selection, first_context(selection, with_probabilities([0.2, 0.3, 0.5]))
         )
@@ -595,7 +595,7 @@ end
             )
             @test simulation.actions == alone.actions
 
-            #Every model runs on every timestep, so the learner learns also when its choices aren't used, and the state has the number of the drawn model, and no posterior, which only a fit has
+            #Every model runs on every timestep, so the learner learns also when its choices aren't used, and the state has the number of the sampled model, and no posterior, which only a fit has
             @test [state.learner for state in simulation.states[2:end]] == learner_alone.states[2:end]
             @test all(state -> state.selected_model === index, simulation.states[2:end])
             @test all(
@@ -607,7 +607,7 @@ end
             (; learner=(;))
     end
 
-    @testset "A ModelSelection per session draws its model when it initializes, from the generator of its context" begin
+    @testset "A ModelSelection per session samples its model when it initializes, from the generator of its context" begin
         selection = ModelSelection(learner_and_reactive)
         @test CognitiveModeling.is_stochastic_at_initialization(selection)
         @test CognitiveModeling.is_stochastic_at_initialization(
@@ -622,21 +622,21 @@ end
         bundled = CognitiveModeling.bundle_parameters(
             selection, with_probabilities([0.3, 0.7])
         )
-        draw(rng) = CognitiveModeling.initialize_state(
+        one_sample(rng) = CognitiveModeling.initialize_state(
             selection, InitializationContext(bundled, rng)
         )
-        @test draw(Xoshiro(1)) === merge(
+        @test one_sample(Xoshiro(1)) === merge(
             (;
-                selected_model=draw(Xoshiro(1)).selected_model,
+                selected_model=one_sample(Xoshiro(1)).selected_model,
                 log_model_selection_posterior=NoValue(),
                 invalid_models=(; learner=0, reactive=0),
             ),
             (; learner=(; expected_reward=0.5)),
         )
-        #The same draws by hand: the first model when a uniform number is below its probability
-        drawn = [draw(Xoshiro(seed)).selected_model for seed in 1:200]
-        @test drawn == [rand(Xoshiro(seed)) < 0.3 ? 1 : 2 for seed in 1:200]
-        @test 40 < count(==(1), drawn) < 80
+        #The same samples by hand: the first model when a uniform number is below its probability
+        sampled = [one_sample(Xoshiro(seed)).selected_model for seed in 1:200]
+        @test sampled == [rand(Xoshiro(seed)) < 0.3 ? 1 : 2 for seed in 1:200]
+        @test 40 < count(==(1), sampled) < 80
         #A simulation is the same with the same generator, and keeps the model for the whole session
         simulation(seed) = simulate_on_fixed_rewards(
             selection, with_probabilities([0.5, 0.5]); rng=Xoshiro(seed)
@@ -646,7 +646,7 @@ end
         @test length(
             unique(first(simulation(seed).states).selected_model for seed in 1:20)
         ) == 2
-        #An instantiated selection draws it from the generator it is given, and from its default probabilities when it isn't given them
+        #An instantiated selection samples it from the generator it is given, and from its default probabilities when it isn't given them
         agent(seed) = InstantiatedModel(selection, parameters_of_models; rng=Xoshiro(seed))
         with_equal_probabilities = CognitiveModeling.bundle_parameters(
             selection, with_probabilities([0.5, 0.5])
@@ -658,7 +658,7 @@ end
         end
     end
 
-    @testset "A simulated ModelSelection per timestep draws the model of each timestep with the probabilities, and gives every output of the timestep from it" begin
+    @testset "A simulated ModelSelection per timestep samples the model of each timestep with the probabilities, and gives every output of the timestep from it" begin
         selection = ModelSelection(
             (; first=GivesTwoOutputs(1), second=GivesTwoOutputs(2)), SelectedPerTimestep()
         )
@@ -685,12 +685,12 @@ end
                 selected_model=output.new_state.selected_model,
             )
         end
-        #The same draws by hand: the first model when a uniform number is below its probability
+        #The same samples by hand: the first model when a uniform number is below its probability
         by_hand = Xoshiro(3)
-        drawn = [rand(by_hand) < 0.3 ? 1 : 2 for _ in 1:200]
-        @test [output.values.choice for output in outputs] == drawn
-        @test [output.selected_model for output in outputs] == drawn
-        @test 40 < count(==(1), drawn) < 80
+        sampled = [rand(by_hand) < 0.3 ? 1 : 2 for _ in 1:200]
+        @test [output.values.choice for output in outputs] == sampled
+        @test [output.selected_model for output in outputs] == sampled
+        @test 40 < count(==(1), sampled) < 80
         #The choice and the confidence of a timestep are those of the same model
         @test all(output -> output.values.confidence == output.values.choice / 10, outputs)
         #A simulation runs it with several outputs, and no model is selected before the first timestep
@@ -823,7 +823,7 @@ end
         @test CognitiveModeling.timestep_model(three_models, with_state(2.0)).output_distribution ===
             (; choice=Deterministic(2))
         for selected_model in (4, 1.5, :first, NoValue())
-            @test_throws "The state selected_model of a ModelSelection is $(repr(selected_model)), but it must be the number of one of its 3 models, in their order, from 1 to 3. A simulation draws it when the session starts, and the state of a fit which sums the selected model out has none." CognitiveModeling.timestep_model(
+            @test_throws "The state selected_model of a ModelSelection is $(repr(selected_model)), but it must be the number of one of its 3 models, in their order, from 1 to 3. A simulation samples it when the session starts, and the state of a fit which sums the selected model out has none." CognitiveModeling.timestep_model(
                 three_models, with_state(selected_model)
             )
         end
@@ -890,10 +890,10 @@ end
             input_maps=(; other=NameMap(:reward => :outcome)),
             output_maps=(; other=NameMap(:response => :choice)),
         )
-        @test CognitiveModeling.outputs_in_combined_names(
+        @test CognitiveModeling.outputs_in_names_of_selection(
             selection, Val(:other), (; response=Deterministic(5))
         ) === (; choice=Deterministic(5))
-        @test_throws "The model same of a ModelSelection of the models same and other gave the outputs (:choice, :extra) on a timestep, which aren't the outputs in its attributes." CognitiveModeling.outputs_in_combined_names(
+        @test_throws "The model same of a ModelSelection of the models same and other gave the outputs (:choice, :extra) on a timestep, which aren't the outputs in its attributes." CognitiveModeling.outputs_in_names_of_selection(
             selection, Val(:same), (; choice=Deterministic(7), extra=Deterministic(1))
         )
     end
@@ -968,12 +968,12 @@ end
             fill((; same=0, invalid=1), 4)
         ]
 
-        #Per timestep, the simulation stops on the first timestep after the third where the model is drawn, although its parameters are valid on that timestep on their own. The draws by hand: the first model when a uniform number is below its probability
+        #Per timestep, the simulation stops on the first timestep after the third where the model is sampled, although its parameters are valid on that timestep on their own. The samples by hand: the first model when a uniform number is below its probability
         per_timestep = ModelSelection(models, SelectedPerTimestep())
-        draws = let rng = Xoshiro(5)
+        samples = let rng = Xoshiro(5)
             [rand(rng) < 0.5 ? 1 : 2 for _ in 1:4]
         end
-        @test draws == [2, 2, 1, 2]
+        @test samples == [2, 2, 1, 2]
         simulation = @test_logs (
             :warn, r"on timestep 4, so the simulation stopped after timestep 3"
         ) simulate_on_fixed_rewards(
@@ -983,7 +983,7 @@ end
             rng=Xoshiro(5),
         )
         @test simulation.n_timesteps == 3
-        @test [state.selected_model for state in simulation.states[2:end]] == draws[1:3]
+        @test [state.selected_model for state in simulation.states[2:end]] == samples[1:3]
         @test last(simulation.states).invalid_models === (; same=0, invalid=1)
         @test last(simulation.states).invalid === (; n_timesteps=2)
 
@@ -1063,7 +1063,7 @@ end
         end
     end
 
-    @testset "A selection per timestep that is a model of another is ruled out only when every one of its models is, so that its draw of a model that is ruled out, on a timestep where the other selection doesn't select it, leaves it to be selected later" begin
+    @testset "A selection per timestep that is a model of another is ruled out only when every one of its models is, so that its sample of a model that is ruled out, on a timestep where the other selection doesn't select it, leaves it to be selected later" begin
         #The inner selection's second model has valid parameters only on a timestep with a reward, so it is ruled out from the second timestep on
         inner = ModelSelection(
             (; valid=GivesTheSame(1), without_reward=InvalidWithoutReward()),
@@ -1077,11 +1077,11 @@ end
             other__bonus=0.0,
         )
 
-        #The draws by hand, the inner selection's and then the outer one's on each timestep, each the first model when a uniform number is below its probability: on the third timestep the inner selection draws the model that is ruled out while the outer one selects the other model, and on the fourth the outer one selects the inner one, which draws the valid model
-        draws = let rng = Xoshiro(26)
+        #The samples by hand, the inner selection's and then the outer one's on each timestep, each the first model when a uniform number is below its probability: on the third timestep the inner selection samples the model that is ruled out while the outer one selects the other model, and on the fourth the outer one selects the inner one, which samples the valid model
+        samples = let rng = Xoshiro(26)
             [(rand(rng) < 0.5 ? 1 : 2, rand(rng) < 0.5 ? 1 : 2) for _ in 1:8]
         end
-        @test draws == [(2, 2), (1, 2), (2, 2), (1, 1), (1, 2), (2, 2), (1, 2), (1, 2)]
+        @test samples == [(2, 2), (1, 2), (2, 2), (1, 1), (1, 2), (2, 2), (1, 2), (1, 2)]
         simulation = @test_nowarn simulate_on_fixed_rewards(
             outer,
             parameters;
@@ -1089,8 +1089,8 @@ end
             rng=Xoshiro(26),
         )
         @test simulation.n_timesteps == 8
-        @test [state.selected_model for state in simulation.states[2:end]] == last.(draws)
-        @test [state.inner.selected_model for state in simulation.states[2:end]] == first.(draws)
+        @test [state.selected_model for state in simulation.states[2:end]] == last.(samples)
+        @test [state.inner.selected_model for state in simulation.states[2:end]] == first.(samples)
         #The actions start with timestep 0, so the fourth timestep's is the fifth
         @test simulation.actions[5].choice == 1
         @test all(state -> state.invalid_models.inner == 0, simulation.states)
@@ -1293,12 +1293,12 @@ end
             fill((; stops=1, same=0), 3)
         ]
 
-        #Per timestep, drawing the model after it stopped ends the simulation before that timestep, as when a stopping criterion is met, without a warning. The draws by hand: the first model when a uniform number is below its probability
+        #Per timestep, sampling the model after it stopped ends the simulation before that timestep, as when a stopping criterion is met, without a warning. The samples by hand: the first model when a uniform number is below its probability
         per_timestep = selection_that_warns(models, SelectedPerTimestep())
-        draws = let rng = Xoshiro(5)
+        samples = let rng = Xoshiro(5)
             [rand(rng) < 0.5 ? 1 : 2 for _ in 1:3]
         end
-        @test draws == [2, 2, 1]
+        @test samples == [2, 2, 1]
         simulation = @test_nowarn simulate_on_fixed_rewards(
             per_timestep,
             merge(
@@ -1309,7 +1309,7 @@ end
         )
         @test simulation.n_timesteps == 2
         @test simulation.parameters_valid
-        @test [state.selected_model for state in simulation.states[2:end]] == draws[1:2]
+        @test [state.selected_model for state in simulation.states[2:end]] == samples[1:2]
         @test last(simulation.states).invalid_models === (; stops=1, same=0)
         @test last(simulation.states).stops === (; n_timesteps=1)
 
@@ -1330,7 +1330,7 @@ end
         @test simulation.parameters_valid
         @test [state.early.n_timesteps for state in simulation.states] == [0, 1, 2, 2, 2]
 
-        #A model whose criterion is met before the first timestep is ruled out from the first timestep on, and a simulation which draws it then has no timesteps. When the criterion of every model is met, no timestep can run
+        #A model whose criterion is met before the first timestep is ruled out from the first timestep on, and a simulation which samples it then has no timesteps. When the criterion of every model is met, no timestep can run
         stopped_at_start = merge(parameters_of_both, (; early__n_until_stopping=0))
         simulation = @test_nowarn simulate_on_fixed_rewards(both_stop, stopped_at_start)
         @test simulation.n_timesteps == 4
@@ -1345,7 +1345,7 @@ end
             both_stop, merge(stopped_at_start, (; late__n_until_stopping=0))
         )
 
-        #A selection per timestep that is a model of another, and draws a model that had stopped, ends the simulation the same way
+        #A selection per timestep that is a model of another, and samples a model that had stopped, ends the simulation the same way
         nested = ModelSelection(
             (; inner=both_stop, same=GivesTheSame(2)), SelectedPerTimestep()
         )
@@ -1361,7 +1361,7 @@ end
         simulation = @test_nowarn simulate_on_fixed_rewards(nested, parameters_of_nested)
         @test simulation.n_timesteps == 2
         @test simulation.parameters_valid
-        #The model that the inner selection draws has stopped after the second timestep, not after the first
+        #The model that the inner selection samples has stopped after the second timestep, not after the first
         bundled_nested = CognitiveModeling.bundle_parameters(nested, parameters_of_nested)
         had_stopped(state) = CognitiveModeling.selected_model_had_stopped(
             nested, state, state, bundled_nested

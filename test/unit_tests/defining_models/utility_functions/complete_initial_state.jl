@@ -1,4 +1,4 @@
-## Models whose initialize_state leaves states out ##
+### MODELS WHOSE initialize_state LEAVES STATES OUT ###
 #A learner whose prediction error has no value before the first timestep, which its initialize_state leaves out
 struct LeavesOutPredictionError <: AbstractCognitiveModel end
 function CognitiveModeling.attribute_names(model::LeavesOutPredictionError)
@@ -28,7 +28,7 @@ function CognitiveModeling.timestep_model(
 end
 
 #A submodel which counts from a start that is a parameter, and keeps the last step it took, which has no value before
-#the first timestep, and one whose start is drawn
+#the first timestep, and one whose start is sampled
 struct StartsCounting <: AbstractSubmodel end
 function CognitiveModeling.attribute_names(model::StartsCounting)
     return ModelAttributes(;
@@ -149,7 +149,7 @@ end
         )
     end
 
-    @testset "A submodel whose start is drawn draws it from the generator of the model's context" begin
+    @testset "A submodel whose start is sampled samples it from the generator of the model's context" begin
         model = HoldsTwoCounters((; total=0), DrawsItsCount(), StartsCounting())
         parameters = (; second__start=10)
         context(seed) = InitializationContext(

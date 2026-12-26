@@ -1,4 +1,4 @@
-## Selections of models ##
+### SELECTIONS OF MODELS ###
 
 """
     AbstractSelectionTiming
@@ -12,7 +12,7 @@ abstract type AbstractSelectionTiming end
     SelectedPerSession()
 
 Marker for a [`ModelSelection`](@ref) which selects one of its models for a whole session,
-drawn when the session starts. It is the default.
+sampled when the session starts. It is the default.
 """
 struct SelectedPerSession <: AbstractSelectionTiming end
 
@@ -20,7 +20,7 @@ struct SelectedPerSession <: AbstractSelectionTiming end
     SelectedPerTimestep()
 
 Marker for a [`ModelSelection`](@ref) which selects one of its models on each timestep,
-drawn anew every time, so that its outputs are a mixture of those of its models.
+sampled anew every time, so that its outputs are a mixture of those of its models.
 """
 struct SelectedPerTimestep <: AbstractSelectionTiming end
 
@@ -86,31 +86,34 @@ wherever they give one, which are those of the selection.
   other names than the selection's, from every output in the model's attributes to the names
   of the selection, such as `(; guesser = NameMap(:response => :choice))`.
 
+The models are kept in the field `models`, the maps in `input_maps` and `output_maps`, and
+the markers in `timing` and `fitting`.
+
 The selection's own parameter, `selection_probabilities`, is a vector with the probability
 of each model before the data, in the order of `models`, which sum to 1. By default every
 model has the same probability. A probability can be 0, as in `[1, 0]`, which always selects
 the first model.
 
-In a simulation, a selection per session draws its model when the session starts, with the
+In a simulation, a selection per session samples its model when the session starts, with the
 random number generator of its [`InitializationContext`](@ref), and a selection per timestep
-draws one on each timestep, with that of its [`ModelContext`](@ref). The state
-`selected_model` is the number of the drawn model, in the order of `models`, and every
+samples one on each timestep, with that of its [`ModelContext`](@ref). The state
+`selected_model` is the number of the sampled model, in the order of `models`, and every
 output of a timestep is that model's. Before its first timestep, a selection per timestep
-has drawn no model, so its `selected_model` is [`NoInitialValue`](@ref), not a number,
+has sampled no model, so its `selected_model` is [`NoInitialValue`](@ref), not a number,
 which the initial timestep of its trajectories has when it is saved, apart from the selected
 models of the timesteps. So a selection per session is
 [`CognitiveModeling.is_stochastic_at_initialization`](@ref), and a selection per timestep
 [`CognitiveModeling.is_stochastic`](@ref).
 
-Under a compiler like Reactant.jl, the number that a selection draws its model with is
+Under a compiler like Reactant.jl, the number that a selection samples its model with is
 traced when it comes from a generator that the compiler traces, such as a
 `Reactant.ReactantRNG`, and so is `selected_model`. Nothing can branch on it, so a
-simulation samples the outputs of every model, and keeps those of the drawn model, number by
-number. The samples that the models give for an output must then have one layout: numbers,
-or `NamedTuple`s, tuples and arrays of numbers of one size, and the models must leave an
-output out on the same timesteps. A saved output distribution is then a
-[`CognitiveModeling.SelectedModelOutput`](@ref), which holds what each model gave, with
-the number of the drawn model.
+simulation samples the outputs of every model, and keeps those of the sampled model, number
+by number. The samples that the models give for an output must then have one layout:
+numbers, or `NamedTuple`s, tuples and arrays of numbers of one size, and the models must
+leave an output out on the same timesteps. A saved output distribution is then a
+[`CognitiveModeling.SelectedModelOutput`](@ref), which holds what each model gave, with the
+number of the sampled model.
 
 A fit doesn't know which model was selected. With `MarginalizedFitting()`, an inference
 backend sums the selected model out: the outputs of each timestep are scored under the
@@ -144,29 +147,31 @@ A model can't give the outputs of a timestep on which its parameters are invalid
 after it in the session, nor of a timestep after its
 [`CognitiveModeling.stopping_criterion`](@ref) is met: it is ruled out. The state
 `invalid_models` has 1 under the name of each model that is ruled out on a timestep, and 0
-under the others. A model that is ruled out keeps the state it had before the
-first timestep on which it is ruled out, and gives what
-[`CognitiveModeling.invalid_timestep`](@ref) gives from it on every timestep after, which by
-default runs the model from that state. A selection that is a model of another keeps the
-state it gives when it is ruled out, in which it keeps the states of its own models. A
-selection per timestep that is a model of another is ruled out only when every one of its
-own models is, and a timestep on which it draws a model that is ruled out is one whose
-outputs it can't give. In a simulation, and in a fit which samples the selected model, the
-parameters of the selection are valid on a timestep when the selected model isn't ruled out,
-and a simulation whose selected model had stopped ends there, as when a stopping criterion
-is met, without a warning. In a fit which sums the selected model out, an inference backend
-gives a model that is ruled out a weight of zero, and the parameters of the selection are
-invalid when every model is ruled out that has a weight above zero. So the posterior
-probability of a model is the same in both fits, and includes the probability, under its
-prior, that its parameters are valid and that it doesn't stop before the session ends. The
-stopping criterion of a selection per session is met when that of the selected model is, or
-that of every one of its models when no model is selected, as in a fit which sums the
+under the others. A model that is ruled out keeps the state it had before the first timestep
+on which it is ruled out, and gives what [`CognitiveModeling.invalid_timestep`](@ref) gives
+from it on every timestep after, which by default runs the model from that state. A
+selection that is a model of another keeps the state it gives when it is ruled out, in which
+it keeps the states of its own models. A selection per timestep that is a model of another
+is ruled out only when every one of its own models is, and a timestep on which it samples a
+model that is ruled out is one whose outputs it can't give.
+
+In a simulation, and in a fit which samples the selected model, the parameters of the
+selection are valid on a timestep when the selected model isn't ruled out, and a simulation
+whose selected model had stopped ends there, as when a stopping criterion is met, without a
+warning. In a fit which sums the selected model out, an inference backend gives a model that
+is ruled out a weight of zero, and the parameters of the selection are invalid when every
+model is ruled out that has a weight above zero. So the posterior probability of a model is
+the same in both fits, and includes the probability, under its prior, that its parameters
+are valid and that it doesn't stop before the session ends.
+
+The stopping criterion of a selection per session is met when that of the selected model is,
+or that of every one of its models when no model is selected, as in a fit which sums the
 selected model out, and that of a selection per timestep when that of every one of its
 models is. It is [`NoStoppingCriterion`](@ref) when none of its models has a criterion, and
-also when one of them has none and no model is selected for the session. A model that gives
-[`ValidByDefault`](@ref) and has no stopping criterion is never ruled out, and a selection
-of only such models gives `ValidByDefault()` too. The models are kept in the field `models`,
-the maps in `input_maps` and `output_maps`, and the markers in `timing` and `fitting`.
+also when one of them has none and no model is selected for the session.
+
+A model that gives [`ValidByDefault`](@ref) and has no stopping criterion is never ruled
+out, and a selection of only such models gives `ValidByDefault()` too.
 
 # Examples
 ```jldoctest
@@ -225,9 +230,7 @@ struct ModelSelection{
         output_maps::NamedTuple=(;),
     )
         timing, fitting = selection_markers(markers)
-        inputs, outputs = check_models_to_combine(
-            models, input_maps, output_maps, "ModelSelection"
-        )
+        inputs, outputs = check_models_of_selection(models, input_maps, output_maps)
         selection = new{
             typeof(models),
             typeof(input_maps),
@@ -289,12 +292,12 @@ models.
 """
 n_models(::ModelSelection{Tmodels}) where {Tmodels} = fieldcount(Tmodels)
 
-## The models as submodels ##
+### THE MODELS AS SUBMODELS ###
 #The models are the submodels, and the flat names of their parameters always start with the name of their model, since models of the same kind have parameters of the same names
 submodels(model::ModelSelection) = model.models
 uses_submodel_prefixes(model::ModelSelection) = true
 
-## The names, the defaults and the domains ##
+### THE NAMES, THE DEFAULTS AND THE DOMAINS ###
 #The selection's own parameter is the probability of each model, and its own states are the selected model, the posterior probability of each model and whether each is ruled out. Its inputs and outputs are those that its models share
 function attribute_names(
     ::ModelSelection{<:Any,<:Any,<:Any,Tinputs,Toutputs}
@@ -331,21 +334,21 @@ end
 
 #The domains of the inputs and of the outputs are those that the models give, under the names of the selection
 function input_domains(model::ModelSelection)
-    return domains_of_combined_model(
-        model, input_domains, model.input_maps, combined_input_name, "input"
+    return domains_of_selection(
+        model, input_domains, model.input_maps, input_name_in_selection, "input"
     )
 end
 function output_domains(model::ModelSelection)
-    return domains_of_combined_model(
-        model, output_domains, model.output_maps, combined_output_name, "output"
+    return domains_of_selection(
+        model, output_domains, model.output_maps, output_name_in_selection, "output"
     )
 end
 
 #The domains of the inputs and the outputs of a selection are worked out from those of its models, under names that come from its maps, and checked when the selection is made, with check_domains_of_models_agree. Working them out again is more than the compiler follows, so the check of a model that is first used leaves them out for the selection itself, and checks those of its models, each against its own names
 check_input_and_output_domain_names(::ModelSelection) = nothing
 
-## Running the models in a simulation ##
-#A selection per session draws its model before the first timestep, and its state has the state of each model that has one, under the model's name. No model is ruled out yet
+### RUNNING THE MODELS IN A SIMULATION ###
+#A selection per session samples its model before the first timestep, and its state has the state of each model that has one, under the model's name. No model is ruled out yet
 function initialize_state(
     model::SelectionWith{SelectedPerSession}, context::InitializationContext
 )
@@ -354,7 +357,7 @@ function initialize_state(
     )
     return merge(
         (;
-            selected_model=draw_model_index(context.rng, probabilities),
+            selected_model=sample_model_index(context.rng, probabilities),
             log_model_selection_posterior=NoValue(),
             invalid_models=no_model_invalid(model),
         ),
@@ -362,7 +365,7 @@ function initialize_state(
     )
 end
 
-#A selection per timestep draws its model on each timestep, so none is selected before the first, which NoInitialValue marks, as it marks the outputs before the first timestep
+#A selection per timestep samples its model on each timestep, so none is selected before the first, which NoInitialValue marks, as it marks the outputs before the first timestep
 function initialize_state(
     model::SelectionWith{SelectedPerTimestep}, context::InitializationContext
 )
@@ -376,13 +379,13 @@ function initialize_state(
     )
 end
 
-#A selection per session draws its model when it initializes, and a selection per timestep when one of its models does
+#A selection per session samples its model when it initializes, so it is stochastic then. A selection per timestep is when one of its models is
 is_stochastic_at_initialization(model::SelectionWith{SelectedPerSession}) = true
 function is_stochastic_at_initialization(model::SelectionWith{SelectedPerTimestep})
     return any(is_stochastic_at_initialization, values(model.models))
 end
 
-#A selection per timestep draws the model of each timestep, so it samples within its timesteps. A selection per session does when one of its models does. An inference backend has methods of its own, which sum the selected model out or sample it
+#A selection per timestep samples the model of each timestep, so it is stochastic within its timesteps. A selection per session is when one of its models is. An inference backend has its own methods of the timestep of a selection, which sum the selected model out or sample it
 is_stochastic(model::SelectionWith{SelectedPerTimestep}) = true
 function is_stochastic(model::SelectionWith{SelectedPerSession})
     return any(is_stochastic, values(model.models))
@@ -457,13 +460,13 @@ function timestep_model(model::SelectionWith{SelectedPerTimestep}, context::Mode
         model, ruled_out, each_model.parameters_valid, each_model.new_state
     )
 
-    #Draw the model of the timestep with the probabilities
+    #Sample the model of the timestep with the probabilities
     probabilities = check_probability_for_each_model(
         context.parameters.selection_probabilities, Val(n_models(model))
     )
-    index = draw_model_index(context.rng, probabilities)
+    index = sample_model_index(context.rng, probabilities)
 
-    #The outputs are those of the model that was drawn, whose parameters must be valid on this timestep and which mustn't be ruled out before it, and the state has the state of every model
+    #The outputs are those of the model that was sampled, whose parameters must be valid on this timestep and which mustn't be ruled out before it, and the state has the state of every model
     return ModelOutput(
         outputs_of_selected_model(each_model.outputs, index),
         merge(
@@ -507,7 +510,7 @@ function stopping_criterion(model::SelectionWith{SelectedPerTimestep}, state, pa
     )
 end
 
-## Displaying and describing them ##
+### DISPLAYING AND DESCRIBING THEM ###
 #What a display and an error message call a selection, with the names of its models
 model_kind(::ModelSelection) = "selection of models"
 function describe_model(model::ModelSelection)

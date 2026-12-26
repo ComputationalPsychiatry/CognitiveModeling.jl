@@ -20,7 +20,16 @@ include("defining_models/utility_functions/compare_names.jl")
 include("defining_models/utility_functions/lazy_messages.jl")
 include("defining_models/utility_functions/leave_out_outputs.jl")
 include("defining_models/utility_functions/map_names.jl")
-include("defining_models/utility_functions/selecting_models.jl")
+include("defining_models/utility_functions/selecting_models/check_models_of_selection.jl")
+include("defining_models/utility_functions/selecting_models/domains_of_selection.jl")
+include(
+    "defining_models/utility_functions/selecting_models/markers_and_parameters_of_selection.jl",
+)
+include("defining_models/utility_functions/selecting_models/run_models_of_selection.jl")
+include("defining_models/utility_functions/selecting_models/ruled_out_models.jl")
+include(
+    "defining_models/utility_functions/selecting_models/stopping_criteria_of_selection.jl"
+)
 include("defining_models/utility_functions/check_attributes_against_names.jl")
 include("defining_models/utility_functions/check_parameters_in_domains.jl")
 include("defining_models/utility_functions/check_domains_against_names.jl")
@@ -40,11 +49,21 @@ include("saving_trajectories/utility_functions/display_session_trajectories.jl")
 include("saving_trajectories/utility_functions/initial_timestep_in_front.jl")
 include("saving_trajectories/functions_to_call.jl")
 include("simulation/types.jl")
-include("simulation/simulate.jl")
+include("simulation/utility_functions/sample_outputs.jl")
+include("simulation/utility_functions/start_simulation.jl")
+include("simulation/utility_functions/collect_timestep_values.jl")
+include("simulation/utility_functions/simulate_one_timestep.jl")
+include("simulation/utility_functions/simulate_all_timesteps.jl")
+include("simulation/functions_to_call.jl")
+include("simulation/utility_functions/simulate_timestep_of_one_model.jl")
 include("simulation/mask_timesteps.jl")
 include("simulation/fixed_observations_environment.jl")
 include("simulation/display_name_maps_and_instantiated_models.jl")
-include("inference/types.jl")
+include("inference/types/missing_value_markers.jl")
+include("inference/types/columns_with_markers.jl")
+include("inference/types/session_info.jl")
+include("inference/types/multiple_sessions_info.jl")
+include("inference/types/full_model_parts.jl")
 include("inference/parameter_models/no_parameters.jl")
 include("inference/parameter_models/fixed_parameters.jl")
 include("inference/parameter_models/sessionwise_fixed_parameters.jl")
@@ -95,12 +114,12 @@ include("inference/utility_functions/within_models/mask_fitted_timesteps.jl")
 include("inference/utility_functions/within_models/split_parameters_of_models.jl")
 include("inference/utility_functions/within_models/check_parameters_model_output.jl")
 include("inference/utility_functions/workflow_and_postprocessing/with_save_trajectories.jl")
-include(
-    "inference/utility_functions/workflow_and_postprocessing/sessions_with_other_data.jl"
-)
+include("inference/utility_functions/workflow_and_postprocessing/conditioning_sessions.jl")
 include("inference/utility_functions/workflow_and_postprocessing/sampled_variables.jl")
-include("inference/utility_functions/workflow_and_postprocessing/selected_models.jl")
-include("inference/workflow_and_postprocessing/get_sampled_variables.jl")
+include(
+    "inference/utility_functions/workflow_and_postprocessing/model_selection_posterior.jl"
+)
+include("inference/workflow_and_postprocessing/sampled_variables.jl")
 include("inference/workflow_and_postprocessing/predict_session_trajectories.jl")
 include("inference/workflow_and_postprocessing/model_selection_posterior.jl")
 include("inference/workflow_and_postprocessing/conditioning_sessions.jl")
@@ -183,8 +202,8 @@ public TrajectoryHistory,
     n_sessions, session_index, session_id_to_symbol, session_column_values
 public DataColumn
 public parameter_names, estimates_parameters, prepare_parameters_model, prepare_full_model
-public takes_other_sessions, turing_session_values, session_number
-public OwnSessionNumbers, SessionNumbersOfModel
+public supports_other_tables, turing_session_values, session_number
+public OwnSessionNumbers, PreviousModelSessionNumbers
 public PreparedFullModel
 public prepare_downstream_model, trajectories_to_save
 #The regression of one parameter, whose name other packages may well have too, so it is brought in by name

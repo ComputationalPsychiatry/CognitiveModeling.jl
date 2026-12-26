@@ -305,7 +305,7 @@ end
             table=other_sessions.table,
             session_rows=other_sessions.session_rows,
             column_settings=other_sessions.column_settings,
-            session_numbers=CognitiveModeling.SessionNumbersOfModel(
+            session_numbers=CognitiveModeling.PreviousModelSessionNumbers(
                 [4, 2], sessions_info.session_ids
             ),
         )
@@ -872,8 +872,8 @@ end
             ),
         )
         prepared = CognitiveModeling.prepare_downstream_model(with_varying, sessions_info)
-        design_of_model = prepared.regressions.designs.rating
-        @test CognitiveModeling.takes_other_sessions(with_varying)
+        design_of_previous_model = prepared.regressions.designs.rating
+        @test CognitiveModeling.supports_other_tables(with_varying)
 
         #Two of the control sessions in the other order, and a session that the model doesn't have
         other_table = (;
@@ -894,13 +894,13 @@ end
 
         #The levels of the diagnosis are those of the model, so every row has the coefficient of the controls
         @test design.design_columns.diagnosis_control == ones(4)
-        @test design.levels_of_predictors == design_of_model.levels_of_predictors
-        @test design.reference_levels == design_of_model.reference_levels
+        @test design.levels_of_predictors == design_of_previous_model.levels_of_predictors
+        @test design.reference_levels == design_of_previous_model.reference_levels
 
         #The levels of the varying effects keep their numbers of the model, and the new one comes after them
         levels = design.varying_effects.id.levels
         @test levels.level_symbol_names ==
-            design_of_model.varying_effects.id.levels.level_symbol_names
+            design_of_previous_model.varying_effects.id.levels.level_symbol_names
         @test levels.level_of_each_unit == [4, 2, 2, 5]
         @test levels.new_levels.level_symbol_names == [:S9]
         @test CognitiveModeling.names_from_table(prepared_again) ==
@@ -908,10 +908,11 @@ end
         @test prepared_again.regressions.parameters.rating.transformation.data_values ==
             [0.7, 0.4, 0.6, 0.5]
 
-        #Prepared as for any sessions, it takes its levels from the table, which are others than those of the model
-        prepared_anew = CognitiveModeling.prepare_downstream_model(
-            with_varying, other_sessions
-        )
+        #Prepared as for any sessions, it takes its levels from the table, which are others than those of the model, and has one level of the diagnosis
+        prepared_anew = @test_logs (
+            :warn,
+            r"^RegressionDownstreamModel predicts rating from the column diagnosis as a categorical predictor, but every",
+        ) CognitiveModeling.prepare_downstream_model(with_varying, other_sessions)
         @test CognitiveModeling.names_from_table(prepared_anew) !=
             CognitiveModeling.names_from_table(prepared)
         @test prepared_anew.regressions.designs.rating.varying_effects.id.levels.level_symbol_names ==

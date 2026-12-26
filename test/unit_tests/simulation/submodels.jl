@@ -1,6 +1,6 @@
 #Uses ChooseWithProbability, ZeroOrOne and simulate_for_test from simulate.jl
 
-## A Rescorla-Wagner model in one, and as a perception and a response ##
+### A RESCORLA-WAGNER MODEL IN ONE, AND AS A PERCEPTION AND A RESPONSE ###
 #The model in one, whose state is the expected reward
 struct LearnerInOne <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(

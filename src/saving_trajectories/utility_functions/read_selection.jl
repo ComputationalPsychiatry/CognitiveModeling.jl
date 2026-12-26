@@ -1,4 +1,4 @@
-## Reading the selection of a SaveTrajectories ##
+### READING THE SELECTION OF A SaveTrajectories ###
 
 """
     state_selection(save_trajectories)

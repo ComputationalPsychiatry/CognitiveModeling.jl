@@ -13,7 +13,7 @@ function CognitiveModeling.decondition_sessions(model::DynamicPPL.Model)
     return with_sessions_simulated(model, decondition_sessions, "decondition_sessions")
 end
 
-#Several sessions are named after whether their data is simulated, with name_of_session, while a single session has no name of its own in the model. It is given one with DynamicPPL.jl's prefix, so that Turing.jl's predict draws every variable within it again, whatever a chain of a fit to it holds
+#Several sessions are named after whether their data is simulated, with name_of_session, while a single session has no name of its own in the model. It is given one with DynamicPPL.jl's prefix, so that Turing.jl's predict samples every variable within it again, whatever a chain of a fit to it holds
 """
     with_sessions_simulated(model, change, function_name)
 
@@ -82,7 +82,7 @@ function CognitiveModeling.condition_sessions(model::DynamicPPL.Model, table)
     conditioned = with_session_info(
         model, info -> condition_sessions(info, table), "condition_sessions"
     )
-    if info_of(conditioned).session_numbers isa SessionNumbersOfModel
+    if info_of(conditioned).session_numbers isa PreviousModelSessionNumbers
         throw(
             ArgumentError(
                 "The table doesn't have the sessions of the model in their order, and a model of several sessions without a parameter model, made by multiple_sessions_model, is given the parameters of each session by its place, so it only takes the data of its own sessions, in their order. For other sessions, make the model again with their parameters.",

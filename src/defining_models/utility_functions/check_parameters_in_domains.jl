@@ -1,4 +1,4 @@
-## Checking the parameters of a model against their domains ##
+### CHECKING THE PARAMETERS OF A MODEL AGAINST THEIR DOMAINS ###
 """
     check_parameters_in_domains(model, parameters)
 
@@ -90,7 +90,7 @@ function check_values_in_domains(
     )
 end
 
-## What is checked against a domain ##
+### WHAT IS CHECKED AGAINST A DOMAIN ###
 """
     DataValue(kind, index, in_table)
 
@@ -139,7 +139,7 @@ function domain_error(::AbstractSubmodel, message::AbstractString)
 end
 domain_error(::DataValue, message::AbstractString) = ArgumentError(message)
 
-## Checking a value against a domain ##
+### CHECKING A VALUE AGAINST A DOMAIN ###
 
 """
     check_value_in_domain(checked, name, value, domain)
@@ -437,7 +437,7 @@ takes_value(::Type{T}, value::Real) where {T} = value isa T
 takes_value(::Type{T}, value::Real) where {T<:Integer} = value isa T || isinteger(value)
 takes_value(::Type{Bool}, value::Real) = value isa Bool || iszero(value) || isone(value)
 
-## The errors of a value outside its domain ##
+### THE ERRORS OF A VALUE OUTSIDE ITS DOMAIN ###
 
 #Functions of their own, which aren't inlined, and whose messages are made by functions of their own when the error is shown, so that the code that throws them holds no calls that make strings
 """

@@ -1,4 +1,4 @@
-## Putting the initial timestep in front of the vectors of trajectories ##
+### PUTTING THE INITIAL TIMESTEP IN FRONT OF THE VECTORS OF TRAJECTORIES ###
 
 """
     throw_no_initial_timestep()

@@ -1,4 +1,4 @@
-## The regression of one parameter ##
+### A REGRESSION: ITS TERMS, ITS TRANSFORMATION AND ITS NAMES ###
 
 """
     Regression(terms...; transformation=identity,
@@ -243,38 +243,36 @@ struct Regression{
     end
 
     #The same regression with another transformation, its DistributionFamily with the values that it is conditioned on
-    function Regression(
-        parameter_regression::Regression, transformation::DistributionFamily
-    )
+    function Regression(regression::Regression, transformation::DistributionFamily)
         return new{
-            typeof(parameter_regression.terms),
+            typeof(regression.terms),
             typeof(transformation),
-            typeof(parameter_regression.name),
-            typeof(parameter_regression.default_priors),
-            typeof(parameter_regression.default_settings),
+            typeof(regression.name),
+            typeof(regression.default_priors),
+            typeof(regression.default_settings),
         }(
-            parameter_regression.terms,
+            regression.terms,
             transformation,
-            parameter_regression.name,
-            parameter_regression.default_priors,
-            parameter_regression.default_settings,
+            regression.name,
+            regression.default_priors,
+            regression.default_settings,
         )
     end
 
     #The same regression with other terms, those that the HierarchicalRegressionParameters gave their default priors and settings
-    function Regression(parameter_regression::Regression, terms::NamedTuple)
+    function Regression(regression::Regression, terms::NamedTuple)
         return new{
             typeof(terms),
-            typeof(parameter_regression.transformation),
-            typeof(parameter_regression.name),
-            typeof(parameter_regression.default_priors),
-            typeof(parameter_regression.default_settings),
+            typeof(regression.transformation),
+            typeof(regression.name),
+            typeof(regression.default_priors),
+            typeof(regression.default_settings),
         }(
             terms,
-            parameter_regression.transformation,
-            parameter_regression.name,
-            parameter_regression.default_priors,
-            parameter_regression.default_settings,
+            regression.transformation,
+            regression.name,
+            regression.default_priors,
+            regression.default_settings,
         )
     end
 end
@@ -354,17 +352,17 @@ function check_names_of_regression(names::Tuple{Vararg{Symbol}}, transformation)
 end
 
 """
-    split_by_name(parameter_regression)
+    split_by_name(regression)
 
-Return the regressions that `parameter_regression`, a [`Regression`](@ref) with several
+Return the regressions that `regression`, a [`Regression`](@ref) with several
 names, stands for, in a `NamedTuple` with each under its name: the same regression with one
 name, and with its transformation, or the one under its name in a `NamedTuple` of
 transformations. Used by the constructor of [`CombinedRegressions`](@ref) and by
 [`collect_regressions_by_name`](@ref).
 """
-function split_by_name(parameter_regression::Regression)
-    (; terms, transformation, default_priors, default_settings) = parameter_regression
-    names = parameter_regression.name
+function split_by_name(regression::Regression)
+    (; terms, transformation, default_priors, default_settings) = regression
+    names = regression.name
 
     #The transformation of each name, its own or the same for all
     transformations = if transformation isa NamedTuple

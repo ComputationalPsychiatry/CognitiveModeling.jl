@@ -401,7 +401,7 @@ Turing.@model function turing_standard_normals(levels)
         return deviation_z
     end
 
-    #A chain of the model has no values for the levels that the model doesn't have, so theirs are a variable of their own, which is drawn
+    #A chain of the model has no values for the levels that the model doesn't have, so theirs are a variable of their own, which is sampled
     deviation_z_of_new_levels ~ filldist(Normal(), new_levels.n_levels)
     return vcat(deviation_z, deviation_z_of_new_levels)
 end

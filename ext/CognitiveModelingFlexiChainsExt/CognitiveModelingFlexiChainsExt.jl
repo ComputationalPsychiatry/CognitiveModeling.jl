@@ -12,6 +12,6 @@ else
     include("entry_names_abstractppl.jl")
 end
 
-include("get_sampled_variables.jl")
+include("sampled_variables.jl")
 
 end

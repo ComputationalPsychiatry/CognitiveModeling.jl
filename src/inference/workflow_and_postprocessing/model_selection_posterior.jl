@@ -1,4 +1,4 @@
-## The probability of each model of a selection, read from a fit ##
+### THE PROBABILITY OF EACH MODEL OF A SELECTION, READ FROM A FIT ###
 
 """
     model_selection_posterior(returned_values, sessions_info::MultipleSessionsInfo)

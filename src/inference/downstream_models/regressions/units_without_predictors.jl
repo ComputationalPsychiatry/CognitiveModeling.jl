@@ -1,4 +1,4 @@
-## The units of a regression that have no value of a predictor ##
+### THE UNITS OF A REGRESSION THAT HAVE NO VALUE OF A PREDICTOR ###
 
 #A regression needs a value of every predictor in every row. A row without one is an error, or is left out of the regression when the model says so, with a message that says how many are, as a regression of data leaves out the rows with a missing predictor
 """

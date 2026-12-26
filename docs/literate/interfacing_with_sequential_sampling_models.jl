@@ -286,7 +286,7 @@ comparison = compare((;
 # ## Missing responses
 #
 # A trial without a response, or with only one of its two columns, has a missing response.
-# A missing response can't be imputed: a DDM can't be a variable that a sampler draws, since
+# A missing response can't be imputed: a DDM can't be a variable that a sampler samples, since
 # its choice is discrete and its response time continuous. So such trials are left out of
 # the fit, with `impute_missing_actions = false`:
 
@@ -312,7 +312,7 @@ first(sessions_info_with_missing.sessions).actions.response[4:6]
 # still says something. A distribution of one's own can split the DDM's distribution of a
 # response into its parts, and score only the part that is known: the probability of the
 # choice when the time is missing, and the density of the time, summed over both choices,
-# when the choice is missing. Its draws are those of the DDM, so the model simulates as
+# when the choice is missing. Its samples are those of the DDM, so the model simulates as
 # before. The part that is missing isn't imputed: the inference backends can't sample a
 # part of one value, so missing parts of a value can't be imputed at present.
 

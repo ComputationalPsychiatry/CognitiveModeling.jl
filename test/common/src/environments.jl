@@ -1,17 +1,17 @@
-## Environments ##
+### ENVIRONMENTS ###
 #Every environment gives rewards for choices, and differs from the baseline in the feature it is named after, or in the
 #inputs and outputs that a cognitive model needs from it. Each is followed by the log likelihood of its outputs, the
 #observations, by hand, as for the cognitive models, from a vector of timesteps with the input that the environment
 #received, which is an action, and the output it gave
 
-## Helpers ##
+### HELPERS ###
 #The probability of a reward for a choice: the reward probability for true, half of it for false, and a half before the
 #first choice. A choice which is a probability, from the means of the distributions, gives the expected one, so that the
 #expected reward of a model which starts at a half moves
 reward_probability(choice, probability) = probability * (1 + choice) / 2
 reward_probability(choice::AbstractNoValue, probability) = 0.5
 
-## The baseline ##
+### THE BASELINE ###
 #Rewards a choice of true with a probability, and a choice of false with half of it, and counts its timesteps
 struct BaselineEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
@@ -57,7 +57,7 @@ function log_likelihood_by_hand(
     return log_likelihood
 end
 
-## Submodels ##
+### SUBMODELS ###
 #The schedule of the baseline's rewards as a submodel: it has the probability of a reward as its parameter, and counts
 #the timesteps as its state
 struct RewardSchedule <: AbstractSubmodel end
@@ -111,7 +111,7 @@ function log_likelihood_by_hand(
     return log_likelihood_by_hand(BaselineEnvironment(ByHand()), parameters, timesteps)
 end
 
-## Without one kind of attribute ##
+### WITHOUT ONE KIND OF ATTRIBUTE ###
 #The baseline without its count of timesteps
 struct WithoutStatesEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
@@ -236,7 +236,7 @@ function log_likelihood_by_hand(
     return 0.0
 end
 
-## How it runs ##
+### HOW IT RUNS ###
 #The baseline, which gives a reward on every second timestep only, and nothing on the others
 struct OutputNotEveryTimestepEnvironment{Tdistributions} <: AbstractEnvironmentModel
     distributions::Tdistributions
@@ -567,7 +567,7 @@ function log_likelihood_by_hand(
     return log_likelihood
 end
 
-## For the cognitive models with other inputs and outputs ##
+### FOR THE COGNITIVE MODELS WITH OTHER INPUTS AND OUTPUTS ###
 #The partner of ManyAttributes, with three of each attribute: it rewards the choice as the baseline does, gives a cue
 #around the confidence, and a bonus around the report times its size, both with noise. It remembers the last choice and
 #the last confidence, and counts its timesteps. The last choice is kept as a number, so that the state keeps its type
@@ -826,7 +826,7 @@ function log_likelihood_by_hand(
     )
 end
 
-## Every feature ##
+### EVERY FEATURE ###
 #The partner of the models with every feature, with features of its own: it rewards the choice as the baseline does,
 #except on every fourth timestep, gives the reward of each of three options around its payoff with a bonus for the chosen
 #option, as VectorAttributesEnvironment does, and a reward and a cue together, as NamedTupleAttributesEnvironment does,

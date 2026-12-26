@@ -1,4 +1,4 @@
-## The names of a model with submodels ##
+### THE NAMES OF A MODEL WITH SUBMODELS ###
 
 """
     get_attribute_names(model; with_default_parameters=true)::ModelAttributes
@@ -149,7 +149,7 @@ Return the names that [`get_attribute_names`](@ref) gives for a model of the
     return :(ModelAttributes{$parameters,$states,$(own.inputs),$(own.outputs)}())
 end
 
-## The states of the submodels of a model ##
+### THE STATES OF THE SUBMODELS OF A MODEL ###
 
 #Generated, so that the names are known when the code is compiled, and the trajectories that hold them have one type
 """
@@ -201,7 +201,7 @@ function submodel_states_of(cognitive_model, environment)
     )
 end
 
-## Checking the submodels of a model ##
+### CHECKING THE SUBMODELS OF A MODEL ###
 
 """
     check_submodels(model::AbstractSubmodel)

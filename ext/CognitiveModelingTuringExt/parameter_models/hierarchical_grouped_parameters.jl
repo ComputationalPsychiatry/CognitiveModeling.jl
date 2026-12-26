@@ -40,10 +40,10 @@ Return a tuple with the submodel of each parameter in `parameters`, the
 [`turing_hierarchical_grouped_parameter`](@ref) with the groups that the sessions have for
 the parameter in `groups`, with its variables under the parameter's name. For the sessions
 of another table than the model was made with, whose `session_numbers` are a
-[`CognitiveModeling.SessionNumbersOfModel`](@ref), it is the method of that model which has
-the value of each session in a variable of its own. Used by `turing_parameters_model` of a
-`HierarchicalGroupedParameters`, whose [`turing_hierarchical_grouped_parameters`](@ref) runs
-them.
+[`CognitiveModeling.PreviousModelSessionNumbers`](@ref), it is the method of that model
+which has the value of each session in a variable of its own. Used by
+`turing_parameters_model` of a `HierarchicalGroupedParameters`, whose
+[`turing_hierarchical_grouped_parameters`](@ref) runs them.
 """
 function hierarchical_grouped_parameter_submodels(
     parameters::NamedTuple, groups::NamedTuple, session_numbers
@@ -79,7 +79,9 @@ function hierarchical_grouped_parameter_model(
     )
 end
 function hierarchical_grouped_parameter_model(
-    hierarchical_parameter, groups_of_parameter, session_numbers::SessionNumbersOfModel
+    hierarchical_parameter,
+    groups_of_parameter,
+    session_numbers::PreviousModelSessionNumbers,
 )
     return turing_hierarchical_grouped_parameter(
         hierarchical_parameter, groups_of_parameter, session_numbers
@@ -180,7 +182,9 @@ end
 
 #The same for the sessions of another table than the model was made with: the value of each session, or its standard normal value, is a variable of its own under the number that the session has in the model, at its place in the variable sessions or session_z of the model
 Turing.@model function turing_hierarchical_grouped_parameter(
-    hierarchical_parameter, groups_of_parameter, session_numbers::SessionNumbersOfModel
+    hierarchical_parameter,
+    groups_of_parameter,
+    session_numbers::PreviousModelSessionNumbers,
 )
 
     #Sample the parameters of the group-level distribution, as for the sessions of the model

@@ -1,4 +1,4 @@
-## Single timesteps with simulate_timestep, in a kernel and broadcast over sessions ##
+### SINGLE TIMESTEPS WITH simulate_timestep, IN A KERNEL AND BROADCAST OVER SESSIONS ###
 
 #A session of a cognitive model and an environment with simulate_timestep, the environment first on each timestep, with
 #the checks of the names and of the domains of the parameters, and the sum of what the two models sampled. The models
@@ -93,7 +93,7 @@ function single_timesteps_in_julia(arguments, n_sessions)
     ]
 end
 
-#A generator that gives one number from 0 to 1, drawn beforehand, for a timestep that draws once
+#A generator that gives one number from 0 to 1, sampled beforehand, for a timestep that samples once
 struct GivenUniformNumber <: AbstractRNG
     number::Float64
 end
@@ -104,7 +104,7 @@ function Random.rand(
 end
 
 #The first timestep of the baseline model on a reward, and a later timestep from what the one before returned, each
-#with the number it draws its choice with. Functions of positional arguments, to broadcast over sessions
+#with the number it samples its choice with. Functions of positional arguments, to broadcast over sessions
 function first_timestep(model, parameters, reward, uniform_number)
     return simulate_timestep(
         model,

@@ -1,4 +1,4 @@
-## Masking the timesteps of a simulation, for flags that a compiler traces ##
+### MASKING THE TIMESTEPS OF A SIMULATION, FOR FLAGS THAT A COMPILER TRACES ###
 
 #Types with a single value, such as markers, can't be given to ifelse with a traced condition, and are the same either way. A whole number that is the same in both, such as the model that a selection per session selected, is kept as it is too, so that it doesn't become traced, which code that reads it as a number can't take
 """

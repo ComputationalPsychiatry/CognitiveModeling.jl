@@ -1,4 +1,4 @@
-## Supertypes of models ##
+### SUPERTYPES OF MODELS ###
 
 """
     AbstractSubmodel
@@ -19,12 +19,12 @@ Its state keeps the state of each submodel that has one in the same way, under t
 submodel's name, and the model's own `timestep_model` builds it. Before the first timestep,
 the model's `initialize_state` can leave the state of a submodel out, which then starts as
 the submodel's own `initialize_state` gives it. The defaults and the domains of the
-submodels' parameters are read from the submodels. A
-submodel has [`attribute_names`](@ref), with the names of its own attributes only,
-[`initialize_state`](@ref), [`default_parameters`](@ref), [`parameter_domains`](@ref) and
-[`prepare_state_for_saving`](@ref), as a model has them. What else it has, such as a
-function that updates it, and what that returns, is up to the model that holds it. In the
-REPL, a submodel shows as a model does.
+submodels' parameters are read from the submodels. A submodel has [`attribute_names`](@ref),
+with the names of its own attributes only, [`initialize_state`](@ref),
+[`default_parameters`](@ref), [`parameter_domains`](@ref), [`state_domains`](@ref),
+[`prepare_state_for_saving`](@ref) and [`is_stochastic_at_initialization`](@ref), as a model
+has them. What else it has, such as a function that updates it, and what that returns, is up
+to the model that holds it. In the REPL, a submodel shows as a model does.
 
 A submodel starts from a context with its own parameters, and the model's random number
 generator and who starts, which [`InitializationContext`](@ref) makes from the model's
@@ -36,8 +36,8 @@ perception_state = initialize_state(
 )
 ```
 Passing on the model's random number generator keeps a simulation reproducible when a
-submodel draws its initial state, which it otherwise draws from the default random number
-generator, and who starts tells the submodel who moves first on each timestep.
+submodel samples its initial state, which it otherwise samples from the default random
+number generator, and who starts tells the submodel who moves first on each timestep.
 """
 abstract type AbstractSubmodel end
 
@@ -74,9 +74,11 @@ its type and its kind.
 # Implementation
 Create a subtype and add methods of [`timestep_model`](@ref), [`initialize_state`](@ref) and
 [`attribute_names`](@ref) for it. A model can also add methods of
-[`prepare_state_for_saving`](@ref), [`default_parameters`](@ref) and
-[`stopping_criterion`](@ref). Fitting with a PPL can need methods of its own, which the
-documentation for that PPL describes.
+[`prepare_state_for_saving`](@ref), [`default_parameters`](@ref),
+[`parameter_domains`](@ref), [`state_domains`](@ref), [`input_domains`](@ref),
+[`output_domains`](@ref), [`stopping_criterion`](@ref), [`invalid_timestep`](@ref),
+[`is_stochastic`](@ref) and [`is_stochastic_at_initialization`](@ref). An inference backend
+can need methods of its own, which the documentation of that backend describes.
 
 # Examples
 ```jldoctest
@@ -117,9 +119,11 @@ own kind.
 # Implementation
 Create a subtype and add the same methods as for an [`AbstractCognitiveModel`](@ref):
 [`timestep_model`](@ref), [`initialize_state`](@ref) and [`attribute_names`](@ref), and
-optionally [`prepare_state_for_saving`](@ref), [`default_parameters`](@ref) and
-[`stopping_criterion`](@ref). Fitting with a PPL can need methods of its own, which the
-documentation for that PPL describes.
+optionally [`prepare_state_for_saving`](@ref), [`default_parameters`](@ref),
+[`parameter_domains`](@ref), [`state_domains`](@ref), [`input_domains`](@ref),
+[`output_domains`](@ref), [`stopping_criterion`](@ref), [`invalid_timestep`](@ref),
+[`is_stochastic`](@ref) and [`is_stochastic_at_initialization`](@ref). An inference backend
+can need methods of its own, which the documentation of that backend describes.
 
 See also [`simulate_session`](@ref), which has an example.
 
@@ -147,7 +151,7 @@ Outputs: reward
 """
 abstract type AbstractEnvironmentModel <: AbstractTimestepModel end
 
-## Markers for a value that isn't there ##
+### MARKERS FOR A VALUE THAT ISN'T THERE ###
 
 """
     AbstractNoValue
@@ -197,7 +201,7 @@ Its observation and action are this marker unless others are given, and so is it
 """
 struct NoInitialValue <: AbstractNoValue end
 
-## Type for an action or an observation that isn't random ##
+### TYPE FOR AN ACTION OR AN OBSERVATION THAT ISN'T RANDOM ###
 
 """
     Deterministic(value)
@@ -232,7 +236,7 @@ function Base.rand(::AbstractRNG, deterministic::Deterministic)
     return deterministic.value
 end
 
-## Types for who moves first on a timestep ##
+### TYPES FOR WHO MOVES FIRST ON A TIMESTEP ###
 
 """
     AgentStarts()
@@ -275,7 +279,7 @@ the other two, which a simulation or a fitted session passes on from its own `wh
 """
 struct UnknownWhoStarts end
 
-## What a model receives and returns ##
+### WHAT A MODEL RECEIVES AND RETURNS ###
 
 """
     ModelContext(; input, previous_state, previous_output, parameters, timestep_size=1,
@@ -592,7 +596,7 @@ struct ModelOutput{Toutput,Tstate,Tparameters_valid,Tno_output}
     end
 end
 
-## The names of a model's attributes ##
+### THE NAMES OF A MODEL'S ATTRIBUTES ###
 
 """
     ModelAttributes(; parameters, states, inputs, outputs)
@@ -739,7 +743,7 @@ end
 
 Base.propertynames(::ModelAttributes) = (:parameters, :states, :inputs, :outputs)
 
-## Kinds of attributes ##
+### KINDS OF ATTRIBUTES ###
 
 """
     AbstractAttributeKind
@@ -793,7 +797,7 @@ The kind of attribute that the states of a model are, see [`AbstractAttributeKin
 """
 struct StateKind <: AbstractAttributeKind end
 
-## Passing names between models ##
+### PASSING NAMES BETWEEN MODELS ###
 
 """
     NameMap(names...)
@@ -855,10 +859,10 @@ given_name(names::Pair{Symbol,Symbol}) = first(names)
 received_name(name::Symbol) = name
 received_name(names::Pair{Symbol,Symbol}) = last(names)
 
-## The values a parameter, a state, an input or an output can take ##
+### THE VALUES A PARAMETER, A STATE, AN INPUT OR AN OUTPUT CAN TAKE ###
 
 """
-    Domain(; type, lower=-Inf, upper=Inf, possible_values=nothing, constraint=nothing)
+    Domain(; type=Real, lower=-Inf, upper=Inf, possible_values=nothing, constraint=nothing)
 
 The values that a parameter, a state, an input or an output of a cognitive model or an
 environment model can take, which the model gives for it in [`parameter_domains`](@ref),
@@ -867,17 +871,17 @@ environment model can take, which the model gives for it in [`parameter_domains`
 which satisfy `constraint`.
 
 # Keyword arguments
-- `type`: the type of the values, `Real` unless it is given, or the type of the possible
-  values when there are some. An abstract type takes every type of its kind, so with `Real`
-  a value can be a `Float32`, a `Float64` or a number of an automatic differentiation
-  package alike, and no value is converted. A type of whole numbers, such as
+- `type=Real`: the type of the values, `Real` unless it is given, or the type of the
+  possible values when there are some. An abstract type takes every type of its kind, so
+  with `Real` a value can be a `Float32`, a `Float64` or a number of an automatic
+  differentiation package alike, and no value is converted. A type of whole numbers, such as
   `Integer`, takes every whole number, also in another number type, such as `3.0`, and
   `Bool` takes `true`, `false`, 0 and 1. A type that isn't a type of numbers, such as
   `AbstractString` or `Symbol`, is for a parameter such as the name of a strategy. An array
   type, such as `AbstractVector{Real}` or `AbstractMatrix{Integer}`, takes every array with
   as many dimensions, and a tuple type, such as `NTuple{3,Real}` or `Tuple{Vararg{Real}}`,
-  takes tuples of its length, with each element a value of the type of the elements, so
-  that `AbstractVector{Real}` takes a `Vector{Float64}` and a vector of numbers of automatic
+  takes tuples of its length, with each element a value of the type of the elements, so that
+  `AbstractVector{Real}` takes a `Vector{Float64}` and a vector of numbers of automatic
   differentiation alike. An array type or a tuple type that leaves the type of its elements
   open, such as `AbstractVector{<:Real}` or `NTuple{3}`, is an error: give the type of the
   elements, as `AbstractVector{Real}` does. A type of floating-point numbers, such as
@@ -889,9 +893,9 @@ which satisfy `constraint`.
 - `possible_values=nothing`: the values that a value, or each element of an array or a
   tuple, can take, in a tuple, such as `(:greedy, :random)` or `(2, 4, 8)`, or in a range,
   such as `1:4`. A number is compared by its value, so `4.0` is among `(2, 4, 8)`. Without
-  `type`, the type is that of the possible values: `Symbol` for symbols, `Integer` for whole
-  numbers, `Real` for other numbers and `AbstractString` for strings. A domain with possible
-  values has no bounds.
+  `type`, the type is that of the possible values: `Symbol` for symbols, `Bool` for `true`
+  and `false`, `Integer` for whole numbers, `Real` for other numbers and `AbstractString`
+  for strings. A domain with possible values has no bounds.
 - `constraint=nothing`: a function of the whole value which returns `true` when the value is
   in the domain, such as `sums_to_one(values) = sum(values) ≈ 1` for the
   probabilities of the options of a choice. It is called after the type, the bounds and the
@@ -1149,18 +1153,20 @@ function name_of_constraint(constraint::Function)
 end
 name_of_constraint(constraint) = repr(constraint)
 
-## Errors ##
+### ERRORS ###
 
 """
     ParameterDomainError(message)
 
 The error that is thrown when a parameter of a cognitive model or an environment model has a
 value outside its domain in [`parameter_domains`](@ref): of another type than the domain's,
-or below its lower bound or above its upper bound.
+below its lower bound or above its upper bound, not one of its possible values, or not
+satisfying its constraint.
 
 A simulation and a fit stop with it. Give the parameters priors or transformations that stay
 within the domains, or leave the check out with `check_parameter_domains = false` in
-[`simulate_session`](@ref), [`InstantiatedModel`](@ref) or [`SessionInfo`](@ref).
+[`simulate_session`](@ref), [`simulate_timestep`](@ref), [`InstantiatedModel`](@ref) or
+[`SessionInfo`](@ref).
 
 # Examples
 ```jldoctest

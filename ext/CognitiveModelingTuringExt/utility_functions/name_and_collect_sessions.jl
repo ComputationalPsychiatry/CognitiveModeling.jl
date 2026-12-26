@@ -1,6 +1,6 @@
 ### NAMING THE SESSIONS ###
 
-#Chosen by the types of the sessions' data, so that the name has one type. Sessions whose data is simulated are named apart from fitted ones, so that Turing.jl's predict draws every variable within them again, whatever a chain of a fit to the sessions holds
+#Chosen by the types of the sessions' data, so that the name has one type. Sessions whose data is simulated are named apart from fitted ones, so that Turing.jl's predict samples every variable within them again, whatever a chain of a fit to the sessions holds
 """
     name_of_session(sessions_info, i)
 
