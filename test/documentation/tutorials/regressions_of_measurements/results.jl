@@ -21,19 +21,23 @@ end
 
 @testset "The ratings of a table without them are predicted for every timestep, and follow the data" begin
     @test size(predictions) == (300, 1)
-    @test all(prediction -> length(prediction.rating) == 480, predictions)
+    #An entry for the ratings of each session, with a rating for each of its timesteps
+    @test length(rating_entries) == 12
+    @test all(
+        name -> all(ratings -> length(ratings) == n_timesteps, vec(predictions[name])),
+        rating_entries,
+    )
     @test correlation_with_data > 0.6
     #The symptom scores are in the table, so the copy has them as data, one for each session
-    @test first(predictions).symptoms == unique(table.symptoms)
+    @test [
+        predictions[@varname(P1.symptoms)][1, 1], predictions[@varname(P12.symptoms)][1, 1]
+    ] == unique(table.symptoms)[[1, 12]]
     #A rating that the fit sampled keeps the value of each sample in the copy
     first_sampled = first(names_of_sampled_ratings)
     session, timestep = parse.(
         Int, match(r"sessions\[(\d+)\]\.timesteps\[(\d+)\]", string(first_sampled)).captures
     )
-    @test [
-        prediction.rating[(session - 1) * n_timesteps + timestep] for
-        prediction in vec(predictions)
-    ] == vec(regression_variables[first_sampled])
+    @test [ratings[timestep] for ratings in vec(predictions[rating_entries[session]])] == vec(regression_variables[first_sampled])
 end
 
 @testset "The sessions were made to save what the regressions read, so the full model has no warning for them" begin

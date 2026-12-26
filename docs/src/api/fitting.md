@@ -90,15 +90,14 @@ What is done with the sessions and with an inference backend's model around a fi
 methods for its own models to it and to [`condition_sessions`](@ref),
 [`sampled_session_trajectories`](@ref), [`sampled_session_parameters`](@ref),
 [`sampled_parameters_model`](@ref), [`sampled_downstream_model`](@ref),
-[`predict_session_trajectories`](@ref) and [`model_selection_posterior`](@ref), and its
-page describes which models they take.
+[`sampled_downstream_values`](@ref) and [`model_selection_posterior`](@ref), and its page
+describes which models they take.
 
 ```@autodocs
 Modules = [CognitiveModeling]
 Private = false
 Pages = [
     "inference/workflow_and_postprocessing/sampled_variables.jl",
-    "inference/workflow_and_postprocessing/predict_session_trajectories.jl",
     "inference/workflow_and_postprocessing/model_selection_posterior.jl",
     "inference/workflow_and_postprocessing/conditioning_sessions.jl",
 ]

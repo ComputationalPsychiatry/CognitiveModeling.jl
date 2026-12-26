@@ -83,10 +83,11 @@ function results_of_saved_fit(model, chain)
             ),
         ),
         parameters=sampled_session_parameters(model, chain),
-        predictions=predict_session_trajectories(
-            Xoshiro(6),
-            model,
+        predictions=sampled_session_trajectories(
+            decondition_sessions(model),
             chain;
+            sample_new_variables=true,
+            rng=Xoshiro(6),
             save_cognitive_trajectories=SaveTrajectories(;
                 outputs=:choice, save_initial_timestep=false
             ),

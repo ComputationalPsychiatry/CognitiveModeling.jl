@@ -12,7 +12,8 @@
     sampled_session_trajectories(model, chain;
                                  save_cognitive_trajectories=SaveTrajectories(),
                                  save_environment_trajectories=SaveTrajectories(),
-                                 with_initial_timestep=true)
+                                 with_initial_timestep=true, sample_new_variables=false,
+                                 rng=default_rng())
 
 Return the trajectories that fitted sessions saved, for every sample, as a `FlexiChain` from
 FlexiChains.jl with the same samples as the fit, so that they can be summarized and plotted
@@ -73,11 +74,32 @@ trajectories are then read afterwards in this way. Selecting anything in
 [`SessionInfo`](@ref). Each inference backend has a method of this form for its own models,
 which needs its package to be loaded, and its documentation says which models it takes.
 
+With `sample_new_variables = true`, a variable of the model that `chain` has no value for, a
+new variable, is sampled from the model with `rng`, given the values of the sample for the
+others. Without it, a new variable is an error that names it. The sessions of a new table
+from [`condition_sessions`](@ref) have new variables: those of a session that the model
+doesn't have, the deviations of a level of varying effects that it doesn't have, and a value
+missing in the table that the fit didn't impute. So do the sessions of
+[`decondition_sessions`](@ref), whose actions are all simulated, and whose observations are
+too when they have an environment, under names apart from those of the fit. With them,
+`sample_new_variables = true` simulates the sessions again with the parameters of every
+sample, for a prior or a posterior predictive check: everything within the sessions is
+sampled again, as data is in a predictive check, so an action imputed in the fit is
+simulated like the others, and so is what a model samples of its own, at its start or
+within a timestep. The sessions have at most the number of timesteps of their data, and
+fewer when a [`stopping_criterion`](@ref) of a model is met, since no timestep of a
+predictive session has data, or when the parameters of a model turn invalid on the simulated
+data, which ends the trajectories before that timestep. For a prior predictive check, give a
+chain sampled from the prior.
+
 # Examples
 ```julia
 #The expected values of participant P2 over the timesteps, for every sample of a fit
 session_trajectories = sampled_session_trajectories(model, chain; save_cognitive_trajectories = SaveTrajectories(; states = :expected_value))
 session_trajectories[@varname(P2.expected_value)]
+
+#A posterior predictive check: the choices of every session simulated again with the parameters of each sample
+simulated = sampled_session_trajectories(decondition_sessions(model), chain; sample_new_variables = true, save_cognitive_trajectories = SaveTrajectories(; outputs = :choice))
 
 #The parameters of the sessions, in the same chain
 everything = merge(session_trajectories, sampled_session_parameters(model, chain))
@@ -91,7 +113,7 @@ function sampled_session_trajectories end
                                chain_indices=1:size(returned_values, 2))
     sampled_session_parameters(returned_values; iter_indices=1:size(returned_values, 1),
                                chain_indices=1:size(returned_values, 2))
-    sampled_session_parameters(model, chain)
+    sampled_session_parameters(model, chain; sample_new_variables=false, rng=default_rng())
 
 Return the parameters of every fitted session, for every sample, as a `FlexiChain` with the
 same samples as the fit, named after the session: `P1.learning_rate` for a parameter of the
@@ -115,6 +137,15 @@ one of the three models and a chain sampled from it, a `FlexiChain`, runs the mo
 sample, without the downstream model of a full model, and numbers the samples as the chain
 does, with a method of each inference backend for its own models. It merges with the chain
 of [`sampled_session_trajectories`](@ref), which has the same samples, with `merge`.
+
+With `sample_new_variables = true`, a variable that the chain has no value for is sampled
+from the model with `rng`, given the values of the sample for the others, as for
+`sampled_session_trajectories`, and without it, such a variable is an error. For the
+sessions of a new table from [`condition_sessions`](@ref), a session that the model has gets
+the parameters that were sampled for it, and a session that the model doesn't have, such as
+a new participant, gets parameters sampled from what each sample has for the population, as
+a prediction for a new session. The deviations of a level of varying effects that the model
+doesn't have are sampled in the same way.
 
 # Examples
 ```julia
@@ -181,6 +212,47 @@ downstream_variables[@varname(slope)]
 """
 function sampled_downstream_model end
 
+"""
+    sampled_downstream_values(downstream_values, downstream_model, sessions_info;
+                              iter_indices=1:size(downstream_values, 1),
+                              chain_indices=1:size(downstream_values, 2))
+    sampled_downstream_values(model, chain; sample_new_variables=false,
+                              rng=default_rng())
+
+Return what the downstream model of a full model returned, for every sample, as a
+`FlexiChain` from FlexiChains.jl with the same samples as the fit. The measurements of a
+[`RegressionDownstreamModel`](@ref) are an entry for each measurement of each session, named
+after the session, such as `P1.rating`, which holds for every sample the values of the
+session's rows: a vector over the timesteps with a value of the measurement for a regression
+with a row for each timestep, and the value of the session for a regression with a row for
+each session. What another downstream model returns is one entry, `downstream_values`. A
+sample whose parameters turned invalid in a session has `nothing`, since the downstream
+model doesn't run for it. This needs FlexiChains.jl to be loaded.
+
+`downstream_values` is a matrix with what the downstream model returned for each sample,
+iterations down and chains across, `downstream_model` the downstream model as it was
+prepared for the sessions, and `sessions_info` the `MultipleSessionsInfo` of the full model.
+The second form runs `model`, an inference backend's full model, on every sample of `chain`,
+with its downstream model, and numbers the samples as the chain does, with a method of each
+inference backend for its own full models, which needs its package to be loaded.
+`sample_new_variables` and `rng` are as for [`sampled_session_trajectories`](@ref). Given a
+copy of the model for a new table in which the measurement is missing, from
+[`condition_sessions`](@ref), a [`RegressionDownstreamModel`](@ref) with
+`impute_missing_data = true` has a row for every timestep, and `sample_new_variables = true`
+samples the measurement of every row from its regression, with the coefficients of each
+sample: for the sessions of the fit, as in a posterior predictive check, and for the
+sessions that the model doesn't have, whose parameters are sampled too, as
+[`sampled_session_parameters`](@ref) samples them.
+
+# Examples
+```julia
+#The ratings of participant P2, predicted for a table without them, for every sample of a fit
+predicted = sampled_downstream_values(condition_sessions(model, without_ratings), chain; sample_new_variables = true)
+predicted[@varname(P2.rating)]
+```
+"""
+function sampled_downstream_values end
+
 #Without a method for the arguments, FlexiChains.jl isn't loaded, or the inference backend has no method for them
 function sampled_session_trajectories(arguments...; keywords...)
     return throw_no_sampled_method("sampled_session_trajectories", arguments)
@@ -193,4 +265,7 @@ function sampled_parameters_model(arguments...; keywords...)
 end
 function sampled_downstream_model(arguments...; keywords...)
     return throw_no_sampled_method("sampled_downstream_model", arguments)
+end
+function sampled_downstream_values(arguments...; keywords...)
+    return throw_no_sampled_method("sampled_downstream_values", arguments)
 end

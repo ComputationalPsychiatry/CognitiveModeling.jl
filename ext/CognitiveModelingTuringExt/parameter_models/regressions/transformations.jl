@@ -110,7 +110,9 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
 
     #Data without a value for some sessions has its values in a DataColumn
     if distribution_family.data_values isa DataColumn
-        return turing_distribution_family_with_missing_data(distribution_family, outcomes)
+        return turing_distribution_family_with_missing_data(
+            distribution_family, outcomes, distribution_family.session_numbers
+        )
     end
 
     #The sessions of another table than the model was made with have the values that are sampled for them under their numbers, when the family has no data to give them
@@ -118,7 +120,9 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
         distribution_family.data_values === nothing
         return turing_distribution_family_of_other_sessions(distribution_family, outcomes)
     end
-    return turing_distribution_family(distribution_family, outcomes)
+    return turing_distribution_family(
+        distribution_family, outcomes, distribution_family.session_numbers
+    )
 end
 
 #A function of its own, since a function written inside the model which used family, a variable that a ~ statement gives its value, would hide the type of the variable from the compiler in the whole model
@@ -142,30 +146,20 @@ function family_distributions(distribution_family, outcomes, other_parameters)
 end
 
 """
-    turing_distribution_family(distribution_family, outcomes)
+    turing_distribution_family(distribution_family, outcomes, session_numbers)
 
 Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref): it samples the
 other parameters of its distribution once as one variable `family`, named like
-`learning_rate.family.sd` under the parameter's name, and the values of the sessions as the
-variable `sessions`, named like `learning_rate.sessions`, from the distributions that
-[`family_distributions`](@ref) makes of `outcomes`, the outcome of the regression for each
-session, and returns the value of each session. Used by
-[`model_of_distribution_family`](@ref).
+`learning_rate.family.sd` under the parameter's name, and the values as one variable, from
+the distributions that [`family_distributions`](@ref) makes of `outcomes`, the outcome of the
+regression for each value, and returns the values. The variable is named after what its
+elements are, as [`name_of_family_values`](@ref) gives it from `session_numbers`, the
+numbering of the values: `sessions`, named like `learning_rate.sessions`, for a value of
+each session, and `timesteps`, named like `rating.timesteps`, for a value of each timestep
+of each session, as the measurements of a downstream model with a row for each timestep
+have. Used by [`model_of_distribution_family`](@ref).
 """
-Turing.@model function turing_distribution_family(
-    distribution_family::DistributionFamily, outcomes
-)
-    family_priors = distribution_family.priors
-    if isempty(family_priors)
-        sessions ~ arraydist(family_distributions(distribution_family, outcomes, ()))
-    else
-        family ~ product_distribution(family_priors)
-        sessions ~ arraydist(family_distributions(distribution_family, outcomes, family))
-    end
-
-    #A value that is a vector or a matrix is a vector or a matrix of its own for each session
-    return values_of_sessions(sessions)
-end
+function turing_distribution_family end
 
 #The same for the sessions of another table than the model was made with: the value of each session is a variable of its own under the number that the session has in the model
 """
@@ -206,72 +200,126 @@ The [`CognitiveModeling.RowValueStatus`](@ref) of a value that is missing in the
 """
 const STATUS_OF_MISSING_DATA_VALUE = RowValueStatus{ImputedMissingValue}(VALUE_TO_IMPUTE)
 
-#The sessions with a value in the data are one variable, as when every session has one, so that the model is conditioned on them in the same way, and the others are sampled one by one under their numbers, as the missing actions of a session are under their timesteps
+#The values with data are one variable, as when every value has one, so that the model is conditioned on them in the same way, and the others are sampled one by one under their numbers, as the missing actions of a session are under their timesteps
 """
-    turing_distribution_family_with_missing_data(distribution_family, outcomes)
+    turing_distribution_family_with_missing_data(distribution_family, outcomes,
+                                                 session_numbers)
 
 Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref) whose data has no
 value for some sessions, as [`turing_distribution_family`](@ref) is of any other: its
-variable `sessions` has the values of the sessions that have one, for
-[`conditioned_on_values`](@ref) to condition it on, and each session without one has its
-value in a variable of its own, named after the number of the session, like
+variable `sessions`, or `timesteps` for a value of each timestep, as
+[`name_of_family_values`](@ref) gives it from `session_numbers`, has the values that the
+data has, for [`conditioned_on_values`](@ref) to condition it on, and each value that the
+data doesn't have is a variable of its own, named after the number of its session, like
 `learning_rate.sessions[3].imputed`, from [`turing_impute_value`](@ref), as a missing action
-of a session has, where the number is the one that the session has in the model for the
+of a session is, where the number is the one that the session has in the model for the
 sessions of another table. The measurements of a downstream model, which are of a timestep
-of a session each, are named after both, like `rating.sessions[3].timesteps[2].imputed`,
-as [`varname_of_sampled_value`](@ref) names them. It returns the value of each session, in
-the order of the sessions. Used by [`model_of_distribution_family`](@ref).
+of a session each, are named after both, like `rating.sessions[3].timesteps[2].imputed`, as
+[`varname_of_sampled_value`](@ref) names them. It returns the value of each session, in the
+order of the sessions. Used by [`model_of_distribution_family`](@ref).
 """
-Turing.@model function turing_distribution_family_with_missing_data(
-    distribution_family::DistributionFamily, outcomes
+function turing_distribution_family_with_missing_data end
+
+"""
+    NAMES_OF_FAMILY_VALUES
+
+The numberings of the values of a [`DistributionFamily`](@ref), each with the name of the
+variable that has the values its data has: `sessions` for a value of each session, and
+`timesteps` for a value of each timestep of each session, as the measurements of a
+downstream model with a row for each timestep have.
+"""
+const NAMES_OF_FAMILY_VALUES = (
+    (:(Union{OwnSessionNumbers,PreviousModelSessionNumbers}), :sessions),
+    (:SessionAndTimestepNumbers, :timesteps),
 )
-    family_priors = distribution_family.priors
-    if isempty(family_priors)
-        distributions = family_distributions(distribution_family, outcomes, ())
-    else
-        family ~ product_distribution(family_priors)
-        distributions = family_distributions(distribution_family, outcomes, family)
+
+"""
+    name_of_family_values(session_numbers)
+
+Return the name of the variable that has the values that the data of a
+[`DistributionFamily`](@ref) has, from `session_numbers`, the numbering of its values:
+`:sessions` for a value of each session and `:timesteps` for a value of each timestep of
+each session, as [`NAMES_OF_FAMILY_VALUES`](@ref) has them. Used by
+[`conditioned_on_values`](@ref).
+"""
+function name_of_family_values end
+
+#The variable of the values that the data has is named after what its elements are, sessions or timesteps, and a ~ statement takes the name of its variable as it is written, so each model has a method for each numbering, made here from the same code, as name_of_family_values has
+for (numbering, name) in NAMES_OF_FAMILY_VALUES
+    @eval name_of_family_values(::$numbering) = $(QuoteNode(name))
+
+    @eval Turing.@model function turing_distribution_family(
+        distribution_family::DistributionFamily, outcomes, ::$numbering
+    )
+        family_priors = distribution_family.priors
+        if isempty(family_priors)
+            $name ~ arraydist(family_distributions(distribution_family, outcomes, ()))
+        else
+            family ~ product_distribution(family_priors)
+            $name ~ arraydist(family_distributions(distribution_family, outcomes, family))
+        end
+
+        #A value that is a vector or a matrix is a vector or a matrix of its own for each session
+        return values_of_sessions($name)
     end
 
-    #The sessions that have a value in the data, which a family with missing data has in a vector
-    sessions_with_data = distribution_family.sessions_with_data::Vector{Int}
-    sessions ~ arraydist(distributions[sessions_with_data])
-    values_with_data = values_of_sessions(sessions)
-
-    #The first session without one, whose value says which type the values of the sessions have together
-    sessions_without_data = distribution_family.sessions_without_data::Vector{Int}
-    first_session = first(sessions_without_data)
-    session_numbers = distribution_family.session_numbers
-    first_value ~ to_submodel(
-        prefix(
-            turing_impute_value(STATUS_OF_MISSING_DATA_VALUE, distributions[first_session]),
-            varname_of_sampled_value(session_numbers, first_session),
-        ),
-        false,
+    @eval Turing.@model function turing_distribution_family_with_missing_data(
+        distribution_family::DistributionFamily, outcomes, ::$numbering
     )
-    values = Vector{type_of_session_values(eltype(values_with_data), typeof(first_value))}(
-        undef, length(outcomes)
-    )
-    values[first_session] = first_value
+        family_priors = distribution_family.priors
+        if isempty(family_priors)
+            distributions = family_distributions(distribution_family, outcomes, ())
+        else
+            family ~ product_distribution(family_priors)
+            distributions = family_distributions(distribution_family, outcomes, family)
+        end
 
-    #The other sessions without one
-    for index in 2:length(sessions_without_data)
-        session = sessions_without_data[index]
-        value ~ to_submodel(
+        #The sessions that have a value in the data, which a family with missing data has in a vector
+        sessions_with_data = distribution_family.sessions_with_data::Vector{Int}
+        $name ~ arraydist(distributions[sessions_with_data])
+        values_with_data = values_of_sessions($name)
+
+        #The first session without one, whose value says which type the values of the sessions have together
+        sessions_without_data = distribution_family.sessions_without_data::Vector{Int}
+        first_session = first(sessions_without_data)
+        session_numbers = distribution_family.session_numbers
+        first_value ~ to_submodel(
             prefix(
-                turing_impute_value(STATUS_OF_MISSING_DATA_VALUE, distributions[session]),
-                varname_of_sampled_value(session_numbers, session),
+                turing_impute_value(
+                    STATUS_OF_MISSING_DATA_VALUE, distributions[first_session]
+                ),
+                varname_of_sampled_value(session_numbers, first_session),
             ),
             false,
         )
-        values[session] = value
-    end
+        values = Vector{
+            type_of_session_values(eltype(values_with_data), typeof(first_value))
+        }(
+            undef, length(outcomes)
+        )
+        values[first_session] = first_value
 
-    #The value of each session, in the order of the sessions
-    for (index, session) in enumerate(sessions_with_data)
-        values[session] = values_with_data[index]
+        #The other sessions without one
+        for index in 2:length(sessions_without_data)
+            session = sessions_without_data[index]
+            value ~ to_submodel(
+                prefix(
+                    turing_impute_value(
+                        STATUS_OF_MISSING_DATA_VALUE, distributions[session]
+                    ),
+                    varname_of_sampled_value(session_numbers, session),
+                ),
+                false,
+            )
+            values[session] = value
+        end
+
+        #The value of each session, in the order of the sessions
+        for (index, session) in enumerate(sessions_with_data)
+            values[session] = values_with_data[index]
+        end
+        return values
     end
-    return values
 end
 
 #Nothing is conditioned on when the data has no value at all, as the measurement of a downstream model in a table that it is predicted for, so every value is sampled, under the name that it has when only some are
@@ -369,17 +417,18 @@ function type_of_session_values(type_in_data::Type, type_of_imputed::Type)
     return Union{type_in_data,type_of_imputed}
 end
 
-#The values are in the place of the variable sessions, so that Turing.jl adds their log density to that of the model, and nothing is sampled for them
+#The values are in the place of the variable of the values that the data has, sessions or timesteps, so that Turing.jl adds their log density to that of the model, and nothing is sampled for them
 """
     conditioned_on_values(model, distribution_family)
 
-Return `model`, the Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref),
-as [`model_of_distribution_family`](@ref) chooses it, conditioned on the values of the
-sessions that have one in the data, in the family's field `values_in_data`: its variable
-`sessions` has those values, as [`sessions_as_sampled`](@ref) arranges them, and isn't
-sampled. A family without data leaves the model as it is, and so does one whose data has no
-value at all. One with data whose values weren't read for the sessions is an error. Used by
-[`turing_regression_transformation`](@ref).
+Return `model`, the Turing.jl model of `distribution_family`, a
+[`DistributionFamily`](@ref), as [`model_of_distribution_family`](@ref) chooses it,
+conditioned on the values of the sessions that have one in the data, in the family's field
+`values_in_data`: its variable of those values, `sessions` or `timesteps` as
+[`name_of_family_values`](@ref) names it, has them, as [`sessions_as_sampled`](@ref)
+arranges them, and isn't sampled. A family without data leaves the model as it is, and so
+does one whose data has no value at all. One with data whose values weren't read for the
+sessions is an error. Used by [`turing_regression_transformation`](@ref).
 """
 function conditioned_on_values(model, distribution_family::DistributionFamily)
 
@@ -397,7 +446,9 @@ function conditioned_on_values(model, distribution_family::DistributionFamily)
 
     #Data without a value at all leaves the model as it is too, with every value sampled
     distribution_family.values_in_data === nothing && return model
-    return model | (; sessions=sessions_as_sampled(distribution_family.values_in_data))
+    name = name_of_family_values(distribution_family.session_numbers)
+    return model |
+           NamedTuple{(name,)}((sessions_as_sampled(distribution_family.values_in_data),))
 end
 
 """
@@ -413,10 +464,11 @@ describe_data(::AbstractVector) = "a vector of values"
 """
     sessions_as_sampled(values)
 
-Return `values`, a vector with the value of each session, as the variable `sessions` of
-[`turing_distribution_family`](@ref) has them: the vector itself, and for values that are
-vectors or matrices one array with the sessions along its last dimension, which
-[`values_of_sessions`](@ref) takes apart again. Used by [`conditioned_on_values`](@ref).
+Return `values`, a vector with the value of each session, as the variable of the values of
+[`turing_distribution_family`](@ref), `sessions` or `timesteps`, has them: the vector
+itself, and for values that are vectors or matrices one array with the sessions along its
+last dimension, which [`values_of_sessions`](@ref) takes apart again. Used by
+[`conditioned_on_values`](@ref).
 """
 sessions_as_sampled(values::AbstractVector) = values
 sessions_as_sampled(values::AbstractVector{<:AbstractArray}) = stack(values)

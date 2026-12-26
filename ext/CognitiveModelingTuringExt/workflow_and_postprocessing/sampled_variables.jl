@@ -7,6 +7,8 @@ function CognitiveModeling.sampled_session_trajectories(
     save_cognitive_trajectories::SaveTrajectories=SaveTrajectories(),
     save_environment_trajectories::SaveTrajectories=SaveTrajectories(),
     with_initial_timestep::Bool=true,
+    sample_new_variables::Bool=false,
+    rng::AbstractRNG=default_rng(),
 )
     saving_model = without_downstream_model(
         with_session_info(
@@ -17,7 +19,7 @@ function CognitiveModeling.sampled_session_trajectories(
             "sampled_session_trajectories",
         ),
     )
-    returned_values = returned_for_samples(saving_model, chain)
+    returned_values = returned_for_samples(saving_model, chain; sample_new_variables, rng)
     numbering = sample_numbering(chain)
     info = info_of(saving_model)
     if info isa SessionInfo
@@ -33,7 +35,10 @@ end
 
 #Reruns a full model without its downstream model, several sessions or a single session on every sample of the chain, and makes a chain of the parameters each session was given
 function CognitiveModeling.sampled_session_parameters(
-    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+    model::DynamicPPL.Model,
+    chain::Turing.FlexiChains.FlexiChain;
+    sample_new_variables::Bool=false,
+    rng::AbstractRNG=default_rng(),
 )
     #A model of one's own has no session info to name the parameters by, so what it returns is given instead
     if !is_session_model(model)
@@ -43,7 +48,9 @@ function CognitiveModeling.sampled_session_parameters(
             ),
         )
     end
-    returned_values = returned_for_samples(without_downstream_model(model), chain)
+    returned_values = returned_for_samples(
+        without_downstream_model(model), chain; sample_new_variables, rng
+    )
     numbering = sample_numbering(chain)
     info = info_of(model)
     if info isa SessionInfo
@@ -55,7 +62,10 @@ end
 
 #Makes a copy of the model whose sessions save the state that the posterior of each selection of models is read from, without its downstream model, reruns it on every sample of the chain, and reads the posterior from what the sessions saved
 function CognitiveModeling.model_selection_posterior(
-    model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+    model::DynamicPPL.Model,
+    chain::Turing.FlexiChains.FlexiChain;
+    sample_new_variables::Bool=false,
+    rng::AbstractRNG=default_rng(),
 )
     #A model of one's own has no session info to read the selection from, so what it returns is given instead
     if !is_session_model(model)
@@ -69,7 +79,8 @@ function CognitiveModeling.model_selection_posterior(
         with_session_info(model, with_selection_states_saved, "model_selection_posterior")
     )
     return model_selection_posterior(
-        returned_for_samples(saving_model, chain), info_of(saving_model)
+        returned_for_samples(saving_model, chain; sample_new_variables, rng),
+        info_of(saving_model),
     )
 end
 
@@ -79,10 +90,14 @@ function CognitiveModeling.sampled_session_trajectories(
 )
     return throw_not_flexichain("sampled_session_trajectories(model, chain)", chain)
 end
-function CognitiveModeling.sampled_session_parameters(model::DynamicPPL.Model, chain)
+function CognitiveModeling.sampled_session_parameters(
+    model::DynamicPPL.Model, chain; keywords...
+)
     return throw_not_flexichain("sampled_session_parameters(model, chain)", chain)
 end
-function CognitiveModeling.model_selection_posterior(model::DynamicPPL.Model, chain)
+function CognitiveModeling.model_selection_posterior(
+    model::DynamicPPL.Model, chain; keywords...
+)
     return throw_not_flexichain("model_selection_posterior(model, chain)", chain)
 end
 
@@ -91,8 +106,7 @@ end
 
 Throw an `ArgumentError` which says that `call`, a function of a model and a chain, takes a
 `FlexiChain`, and the type of `chain`, which isn't one. Used by the functions that read a
-fit, such as `sampled_session_trajectories`, and by those that predict from it, such as
-`predict_session_trajectories`.
+fit, such as `sampled_session_trajectories`.
 """
 function throw_not_flexichain(call::AbstractString, chain)
     return throw(
@@ -128,7 +142,7 @@ what `change` makes of its own: a `SessionInfo` for a single session, and a
 it is marked thread-safe stay as they are. Any other model is an error, which names
 `function_name`, the function that was called. Used by `sampled_session_trajectories`,
 `model_selection_posterior`, `condition_sessions` and `with_sessions_simulated`, which
-`decondition_sessions` and `predict_session_trajectories` call.
+`decondition_sessions` calls.
 """
 function with_session_info(
     model::DynamicPPL.Model{F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded},
@@ -173,8 +187,7 @@ before, as [`CognitiveModeling.without_downstream_model`](@ref) leaves it out of
 prepared parts, and everything else the same, also whether it is marked thread-safe, or
 `model` itself when it is made by `turing_multiple_behavioral_sessions` or
 `turing_behavioral_session`, which have none. Used by the functions that read a fit, such as
-`sampled_session_trajectories`, and by those that predict from it, such as
-`predict_session_trajectories`.
+`sampled_session_trajectories`.
 """
 function without_downstream_model(model::DynamicPPL.Model)
     model.f === CognitiveModeling.turing_full_model || return model
@@ -220,26 +233,27 @@ function info_of(model::DynamicPPL.Model)
     end
 end
 
-#A chain has what a model sampled under the names that the model gave it: one variable with every session, for a parameter with a value for each session. A copy of the model for another table asks for a part of such a variable, such as the value of its third session. FlexiChains.jl finds a part of a variable by rebuilding the whole sample, which fails for a sample with imputed values at different timesteps of different sessions (DynamicPPL 0.42, fixed on its main branch). So each sample is given to the model as a dictionary from the names of the chain to their values, in which DynamicPPL.jl finds a part of a variable without rebuilding anything
+#A chain has what a model sampled under the names that the model gave it: one variable with every session, for a parameter with a value for each session. A copy of the model for another table asks for a part of such a variable, such as the value of its third session. FlexiChains.jl finds a part of a variable by rebuilding the whole sample, which fails for a sample with imputed values at different timesteps of different sessions (DynamicPPL 0.42, fixed on its main branch). So each sample is given to the model as a dictionary from the names of the chain to their values, in which DynamicPPL.jl finds a part of a variable without rebuilding anything. DynamicPPL.jl 0.43 has the fix, and makes returned with InitFromParams public, which this can then call in place of the internal functions
 """
-    returned_for_samples([rng,] model, chain)
+    returned_for_samples(model, chain; sample_new_variables=false, rng=default_rng())
 
 Return a matrix with what `model` returns for every sample of `chain`, iterations down and
 chains across, with the values of the sample for the variables of the model, also for a
 variable that is a part of one of the chain, such as the value of one session in the
-variable with every session. Without `rng`, a variable that the chain has no value for is
-an error. With `rng`, it is sampled from the model, with the values of the sample for the
-others, as Turing.jl's `predict` samples it. Used by the functions that read a fit, such as
-`sampled_session_parameters`, and by those that predict from it, such as
-`predict_session_trajectories`.
+variable with every session. A variable that the chain has no value for is an error, and
+with `sample_new_variables = true` it is sampled from the model with `rng`, given the values
+of the sample for the others, as Turing.jl's `predict` samples it. Used by the functions
+that read a fit, such as `sampled_session_parameters`.
 """
-function returned_for_samples(model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain)
-    return returned_for_samples(default_rng(), model, chain, nothing)
-end
 function returned_for_samples(
-    rng::AbstractRNG, model::DynamicPPL.Model, chain::Turing.FlexiChains.FlexiChain
+    model::DynamicPPL.Model,
+    chain::Turing.FlexiChains.FlexiChain;
+    sample_new_variables::Bool=false,
+    rng::AbstractRNG=default_rng(),
 )
-    return returned_for_samples(rng, model, chain, DynamicPPL.InitFromPrior())
+    #A variable that the chain has no value for is an error, or is sampled from its prior given the rest, in a method for each, so that the model runs with one type of initialization
+    when_chain_has_no_value = sample_new_variables ? DynamicPPL.InitFromPrior() : nothing
+    return returned_for_samples(rng, model, chain, when_chain_has_no_value)
 end
 function returned_for_samples(
     rng::AbstractRNG,
@@ -275,7 +289,7 @@ end
 Return the numbers of the iterations and the chains of `chain`, a `FlexiChain`, as keyword
 arguments, so that the chain of the trajectories or the parameters is numbered the same way.
 Used by the functions that return a chain of what the sessions gave, such as
-`sampled_session_trajectories` and `predict_session_trajectories`.
+`sampled_session_trajectories` and `sampled_downstream_values`.
 """
 function sample_numbering(chain::Turing.FlexiChains.FlexiChain)
     return (;
@@ -347,7 +361,30 @@ function CognitiveModeling.sampled_downstream_model(
     )
 end
 
+#Runs a full model with its downstream model on every sample of the chain, and makes a chain of what the downstream model returned, with the measurements of each session apart for a RegressionDownstreamModel
+function CognitiveModeling.sampled_downstream_values(
+    model::DynamicPPL.Model,
+    chain::Turing.FlexiChains.FlexiChain;
+    sample_new_variables::Bool=false,
+    rng::AbstractRNG=default_rng(),
+)
+    check_is_full_model(model, "sampled_downstream_values")
+    returned_values = returned_for_samples(model, chain; sample_new_variables, rng)
+    prepared_full_model = model.args.prepared_full_model::PreparedFullModel
+    return sampled_downstream_values(
+        map(returned_value -> returned_value.downstream_values, returned_values),
+        prepared_full_model.downstream_model,
+        prepared_full_model.sessions_info;
+        sample_numbering(chain)...,
+    )
+end
+
 #A chain of another kind is an error, which says what the functions take
+function CognitiveModeling.sampled_downstream_values(
+    model::DynamicPPL.Model, chain; keywords...
+)
+    return throw_not_flexichain("sampled_downstream_values(model, chain)", chain)
+end
 function CognitiveModeling.sampled_parameters_model(
     model::DynamicPPL.Model, chain; keywords...
 )
@@ -362,7 +399,7 @@ end
 
 Throw an informative error if `model` isn't a Turing.jl model made by `turing_full_model`,
 the only model that `function_name` takes. Used by `sampled_parameters_model`,
-`sampled_downstream_model` and `predict_downstream_values`.
+`sampled_downstream_model` and `sampled_downstream_values`.
 """
 function check_is_full_model(model::DynamicPPL.Model, function_name::AbstractString)
     if model.f !== CognitiveModeling.turing_full_model

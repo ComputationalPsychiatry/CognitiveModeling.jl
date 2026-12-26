@@ -2078,7 +2078,7 @@ end
     end
 end
 
-@testset "Sessions without a predictor are left out of a full model with drop_missing_predictor_rows" begin
+@testset "Sessions without a predictor are left out of a full model, with a warning by default and without it with drop_missing_predictor_rows = true" begin
     #The three sessions, of age 20, 30 and 40, where the second has no age in the table
     table = merge(
         REGRESSION_FULL_TABLE, (; age=[20, 20, 20, missing, missing, 40, 40, 40, 40])
@@ -2102,17 +2102,21 @@ end
         )
     end
 
-    #Without the flag, the full model can't be made
+    #With the flag false, the full model can't be made
     @test_throws "HierarchicalRegressionParameters reads the column age, which is missing in 1 of the 3 sessions, the first of them \"S2\"." full_model(
-        TuringBackend(), sessions_info, regressions_on_age()
+        TuringBackend(),
+        sessions_info,
+        regressions_on_age(; drop_missing_predictor_rows=false),
     )
 
-    #With it, the full model has the first and the third session, and says which one it leaves out
-    info = (
-        :info,
-        "HierarchicalRegressionParameters leaves 1 of the 3 sessions out of the full model, since drop_missing_predictor_rows is true and they have no value of a column that its regressions read: age in the session \"S2\".",
-    )
-    model = @test_logs info full_model(
+    #By default, the full model has the first and the third session, and a warning says which one it leaves out
+    @test_logs (
+        :warn,
+        r"^HierarchicalRegressionParameters leaves 1 of the 3 sessions out of the full model, since they have no value of a column that its regressions read: age in the session \"S2\"\.",
+    ) full_model(TuringBackend(), sessions_info, regressions_on_age())
+
+    #With the flag true, it leaves the session out without a message
+    model = @test_logs full_model(
         TuringBackend(),
         sessions_info,
         regressions_on_age(; drop_missing_predictor_rows=true),
@@ -2144,7 +2148,7 @@ end
     other_table = merge(
         table, (; choice=[false, true, true, false, true, true, false, missing, true])
     )
-    conditioned = @test_logs info condition_sessions(model, other_table)
+    conditioned = @test_logs condition_sessions(model, other_table)
     sessions_of_conditioned = conditioned.args.prepared_full_model.sessions_info
     @test sessions_of_conditioned.session_ids == ["S1", "S3"]
     @test sessions_of_conditioned.sessions[1].actions.choice == [false, true, true]

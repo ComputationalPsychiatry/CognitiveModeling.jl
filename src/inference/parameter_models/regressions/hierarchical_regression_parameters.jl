@@ -4,7 +4,7 @@
     HierarchicalRegressionParameters(parameters; default_priors=DefaultRegressionPriors(),
                                      default_settings=DefaultRegressionSettings(),
                                      correlation_priors=(;),
-                                     drop_missing_predictor_rows=false)
+                                     drop_missing_predictor_rows=nothing)
     HierarchicalRegressionParameters(regressions...; <keyword arguments>)
 
 The parameter model of a full model which gives each parameter of every session by a
@@ -32,19 +32,21 @@ or the difference between groups, together with the parameters of the sessions.
   [`LKJCholeskyPrior`](@ref), a distribution that the inference backend takes, or `nothing`
   for independent deviations. Varying effects whose name it doesn't give have the default
   prior `correlation` of `default_priors`.
-- `drop_missing_predictor_rows::Bool=false`: whether a full model leaves out the sessions
+- `drop_missing_predictor_rows=nothing`: whether a full model leaves out the sessions
   without a value of a column that the regressions read, as described below.
 
 # Sessions without a predictor
 A regression needs the value of every column that it reads in every session: its predictors,
 and the columns of the levels and the groups of its varying effects. A session has no value
-of a column when the column is `missing` in every one of its rows. By default that is an
-error, which names the column, how many sessions have no value of it, and the first of them.
-With `drop_missing_predictor_rows = true`, a full model leaves those sessions out before
-anything is prepared for them, as a regression of data leaves out the rows with a missing
-predictor, and says which with an info message. The sessions that are left are numbered in
-their own order, and keep their data identifiers. The data of a
-[`DistributionFamily`](@ref) isn't a predictor: a session without it has its value sampled.
+of a column when the column is `missing` in every one of its rows. By default, a full model
+leaves those sessions out before anything is prepared for them, as a regression of data
+leaves out the rows with a missing predictor, with a warning that says how many it leaves
+out and names them, since a missing predictor can be meant or a mistake in the data. With
+`drop_missing_predictor_rows = true` it leaves them out without the warning, and with
+`false` such a session is an error, which names the column, how many sessions have no value
+of it, and the first of them. The sessions that are left are numbered in their own order,
+and keep their data identifiers. The data of a [`DistributionFamily`](@ref) isn't a
+predictor: a session without it has its value sampled.
 
 # Correlated varying effects
 The deviations of the coefficients of [`VaryingEffects`](@ref) of one name, such as
@@ -169,7 +171,7 @@ struct HierarchicalRegressionParameters{
     default_settings::Tdefault_settings
     correlation_priors::Tcorrelation_priors
     correlations::Tcorrelations
-    drop_missing_predictor_rows::Bool
+    drop_missing_predictor_rows::Union{Nothing,Bool}
 
     #Takes a regression for each parameter, or several which are combined, and gives the terms of each regression their default priors and settings, and the priors of the correlations of varying effects by their names. The designs of the regressions and the correlated varying effects aren't built yet. model_name is what the errors call the model that has the regressions, which another model that keeps its regressions in this one gives as its own name
     function HierarchicalRegressionParameters(
@@ -178,7 +180,7 @@ struct HierarchicalRegressionParameters{
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
-        drop_missing_predictor_rows::Bool=false,
+        drop_missing_predictor_rows::Union{Nothing,Bool}=nothing,
     )
         #The regression of each parameter, or the combination of several
         parameter_names = keys(parameters)

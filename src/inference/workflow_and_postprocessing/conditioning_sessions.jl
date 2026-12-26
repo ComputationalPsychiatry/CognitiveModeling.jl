@@ -108,14 +108,15 @@ parameters, its imputed actions and the measurements that a downstream model sam
 is read from a chain of the model, and only a variable that the chain doesn't have is
 sampled. A session with a data identifier of its own has everything sampled for it. A
 session that the model doesn't have, such as a new participant, gets a number above those of
-the model, and an info message names it: no chain of the model has values for it, so
-[`predict_session_parameters`](@ref) and [`predict_session_trajectories`](@ref) sample what
-was sampled for each session of the model from the model for it, with the values of each
-sample for everything else, which is a prediction for a new session. This needs a parameter
-model that names the variables of its sessions after their numbers, as those of the package
-do and as [`CognitiveModeling.supports_other_tables`](@ref) says. A parameter model of one's
-own which doesn't, and a model of several sessions without a parameter model, take the
-sessions they were made with, in their order.
+the model, and an info message names it: no chain of the model has values for it, so the
+functions that read a fit, such as [`sampled_session_parameters`](@ref), sample what was
+sampled for each session of the model from the model for it with
+`sample_new_variables = true`, given the values of each sample for everything else, which is
+a prediction for a new session. This needs a parameter model that names the variables of its
+sessions after their numbers, as those of the package do and as
+[`CognitiveModeling.supports_other_tables`](@ref) says. A parameter model of one's own which
+doesn't, and a model of several sessions without a parameter model, take the sessions they
+were made with, in their order.
 
 The sessions that the parameter model of a full model leaves out, such as those without a
 predictor of a [`HierarchicalRegressionParameters`](@ref) whose

@@ -1,11 +1,11 @@
 # # Predictive checks and parameter recovery
 #
 # A model that is fitted to the data of some sessions can also simulate that data. With
-# parameters sampled from their priors, the simulated data shows what the model expects before
-# it is fitted, a prior predictive check, and with the parameters of a fit, how well the
-# fitted model describes the data, a posterior predictive check. Data simulated with known
-# parameters can also be fitted again, to see whether the fit finds the parameters that
-# simulated it: a parameter recovery. This page does all three with Turing.jl.
+# parameters sampled from their priors, the simulated data shows what the model expects
+# before it is fitted, a prior predictive check, and with the parameters of a fit, how well
+# the fitted model describes the data, a posterior predictive check. Data simulated with
+# known parameters can also be fitted again, to see whether the fit finds the parameters
+# that simulated it: a parameter recovery. This page does all three with Turing.jl.
 #
 # The package's models of the sessions take their data as arguments, and Turing.jl's
 # `decondition` and `condition` work on the variables of a model, so they leave that data as
@@ -161,15 +161,17 @@ prior_shares = [
     (i, participant) in enumerate(participants)
 ]
 
-# [`predict_session_trajectories`](@ref) does the same from a chain of the parameters'
-# priors, and returns the trajectories that the sessions save, named after the
-# participants, as [`sampled_session_trajectories`](@ref) names them, here the choices:
+# [`sampled_session_trajectories`](@ref) of the deconditioned sessions, with
+# `sample_new_variables = true`, does the same from a chain of the parameters' priors, and
+# returns the trajectories that the sessions save, named after the participants, here the
+# choices:
 
 prior_chain = sample(Xoshiro(2), model, Prior(), 200; progress=false)
-prior_trajectories = predict_session_trajectories(
-    Xoshiro(3),
-    model,
+prior_trajectories = sampled_session_trajectories(
+    decondition_sessions(model),
     prior_chain;
+    sample_new_variables=true,
+    rng=Xoshiro(3),
     save_cognitive_trajectories=SaveTrajectories(;
         outputs=:choice, save_initial_timestep=false
     ),
@@ -182,15 +184,16 @@ prior_trajectories = predict_session_trajectories(
 # ## Posterior predictive checks
 #
 # A posterior predictive check simulates the data with the parameters of each sample of a
-# fit. Turing.jl's `predict` does it with the deconditioned model, and
-# [`predict_session_trajectories`](@ref) with the model itself:
+# fit. Turing.jl's `predict` does it with the deconditioned model, and so does
+# [`sampled_session_trajectories`](@ref) with `sample_new_variables = true`:
 
 chain = sample(Xoshiro(4), model, NUTS(), 300; progress=false)
 posterior_predictions = predict(Xoshiro(5), deconditioned_model, chain)
-posterior_trajectories = predict_session_trajectories(
-    Xoshiro(6),
-    model,
+posterior_trajectories = sampled_session_trajectories(
+    decondition_sessions(model),
     chain;
+    sample_new_variables=true,
+    rng=Xoshiro(6),
     save_cognitive_trajectories=SaveTrajectories(;
         outputs=:choice, save_initial_timestep=false
     ),
@@ -206,7 +209,7 @@ posterior_trajectories = predict_session_trajectories(
                 )],
             ) for t in 1:40
         ),
-        with_predict_session_trajectories=mean(
+        with_sampled_session_trajectories=mean(
             mean.(posterior_trajectories[@varname($participant.choice)])
         ),
     ) for (i, participant) in enumerate(participants)
@@ -389,8 +392,8 @@ log_bayes_factor = log_evidences.rescorla_wagner - log_evidences.fixed_preferenc
 #
 # | | Turing.jl's functions | The package's functions |
 # |:-- |:-- |:-- |
-# | Prior predictive check | `sample(decondition_sessions(model), Prior(), n)` | `predict_session_trajectories(model, sample(model, Prior(), n))` |
-# | Posterior predictive check | `predict(decondition_sessions(model), chain)` | `predict_session_trajectories(model, chain)` |
+# | Prior predictive check | `sample(decondition_sessions(model), Prior(), n)` | `sampled_session_trajectories(decondition_sessions(model), sample(model, Prior(), n); sample_new_variables=true)` |
+# | Posterior predictive check | `predict(decondition_sessions(model), chain)` | `sampled_session_trajectories(decondition_sessions(model), chain; sample_new_variables=true)` |
 # | Parameter recovery | `condition(decondition_sessions(model), values)` | `condition_sessions(decondition_sessions(model), values)` |
 #
 # They give the same results in most cases:
@@ -402,8 +405,8 @@ log_bayes_factor = log_evidences.rescorla_wagner - log_evidences.fixed_preferenc
 #
 # They differ in what they return, and in a few cases:
 # - Turing.jl's functions return the simulated actions and observations as variables of a
-#   chain, and [`predict_session_trajectories`](@ref) returns what the sessions save, such
-#   as the states of the models, as [`sampled_session_trajectories`](@ref) does.
+#   chain, and [`sampled_session_trajectories`](@ref) returns what the sessions save, such
+#   as the states of the models.
 # - A session with an environment whose parameters are fixed scores the conditioned
 #   observations against the environment's distributions with Turing.jl's `condition`, and
 #   leaves its environment out with [`condition_sessions`](@ref), since nothing in it is
@@ -429,8 +432,8 @@ log_bayes_factor = log_evidences.rescorla_wagner - log_evidences.fixed_preferenc
 #   whose observations it conditioned on too, each evaluation took about 10 times as long,
 #   and each gradient about 1.5 to 20 times.
 # - Simulating: `sample` with `Prior()` on the deconditioned model took about 50 times as
-#   long per sample as [`predict_session_trajectories`](@ref), and its chain has a variable
-#   for every simulated choice. `predict` took about one and a half times as long as
-#   [`predict_session_trajectories`](@ref). [`simulate_session`](@ref) took about a
+#   long per sample as [`sampled_session_trajectories`](@ref) with
+#   `sample_new_variables = true`, and its chain has a variable for every simulated choice.
+#   `predict` took about one and a half times as long. [`simulate_session`](@ref) took about a
 #   hundredth of that, with the parameters given for each session instead of read from a
 #   chain.

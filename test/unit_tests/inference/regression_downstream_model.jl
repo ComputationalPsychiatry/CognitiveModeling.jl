@@ -70,19 +70,23 @@ end
 
     @testset "Its errors name it and its measurements" begin
         #A regression with a name of its own is given under that name
-        @test_throws "RegressionDownstreamModel was given the regression of rating for the measurement confidence. The name of a Regression, which the left-hand side of a formula gives, must be the name it is given under." RegressionDownstreamModel((;
-            confidence=rating,
-        ))
+        @test_throws "RegressionDownstreamModel was given the regression of rating for the measurement confidence. The name of a Regression, which the left-hand side of a formula gives, must be the name it is given under." RegressionDownstreamModel(
+            (; confidence=rating,); impute_missing_data=false
+        )
         #Without the names of the measurements, each regression has a name, and each measurement one regression
         @test_throws "RegressionDownstreamModel was given a Regression without a name. Give it under the name of its measurement in a NamedTuple, as in (; rating = Regression(Intercept(Normal(0, 1)); transformation = DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))))), or give it the name itself, as in name = :rating, or by the left-hand side of a formula." RegressionDownstreamModel(
-            rating, Regression(Intercept(1); transformation=family)
+            rating,
+            Regression(Intercept(1); transformation=family);
+            impute_missing_data=false,
         )
         @test_throws "RegressionDownstreamModel was given more than one regression of rating. Each measurement has one regression." RegressionDownstreamModel(
-            rating, rating
+            rating, rating; impute_missing_data=false
         )
         @test_throws "RegressionDownstreamModel was given more than one regression of rating. Each measurement has one regression." RegressionDownstreamModel(
             rating,
             Regression(Intercept(1); name=(:confidence, :rating), transformation=family),
+            ;
+            impute_missing_data=false,
         )
 
         #A regression with several names stands for one of each measurement, with the same terms
@@ -93,13 +97,16 @@ end
                 name=(:rating, :confidence),
                 transformation=family,
             ),
+            ;
+            impute_missing_data=false,
         )
         @test keys(of_two.regressions.parameters) === (:rating, :confidence)
         @test of_two.regressions.parameters.confidence.terms.wave.prior === 2
 
         #The priors and their defaults are those of the downstream model
         @test_throws "The term wave of the regression of rating has no prior. Give it one, as in ContinuousPredictor(:age, Normal(0, 1)), or give default_priors = DefaultRegressionPriors(; continuous_predictor = Normal(0, 1)) to the RegressionDownstreamModel, or to the Regression, for every term of its kind without one." RegressionDownstreamModel(
-            Regression(ContinuousPredictor(:wave); name=:rating, transformation=family)
+            Regression(ContinuousPredictor(:wave); name=:rating, transformation=family);
+            impute_missing_data=false,
         )
         @test_throws "The term intercept of the varying effects id of the regression of rating has no prior. Give it the prior of the standard deviation of its deviations, as in Intercept(Exponential(1)), or give default_priors = DefaultRegressionPriors(; varying_intercept = Exponential(1)) to the RegressionDownstreamModel, or to the Regression, for every term of its kind without one." RegressionDownstreamModel(
             Regression(
@@ -108,6 +115,8 @@ end
                 name=:rating,
                 transformation=family,
             ),
+            ;
+            impute_missing_data=false,
         )
         @test_throws "so their default prior is given to the RegressionDownstreamModel, as in default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0))" RegressionDownstreamModel(
             Regression(
@@ -116,6 +125,8 @@ end
                 transformation=family,
                 default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(1.0)),
             ),
+            ;
+            impute_missing_data=false,
         )
 
         #Varying effects with several coefficients need the prior of their correlations when the model is prepared
@@ -126,6 +137,8 @@ end
                 name=:rating,
                 transformation=family,
             ),
+            ;
+            impute_missing_data=false,
         )
         @test_throws "The varying effects id have the coefficients rating.intercept, rating.n_timesteps, whose deviations can be correlated, but no prior of their correlations is given. Give the RegressionDownstreamModel default_priors = DefaultRegressionPriors(; correlation = LKJCholeskyPrior(1.0)) for all varying effects, or correlation_priors = (; id = LKJCholeskyPrior(1.0)) for these, or nothing in either for independent deviations." CognitiveModeling.prepare_downstream_model(
             uncorrelated, sessions_info
@@ -160,8 +173,13 @@ end
     end
 
     @testset "It is prepared with a row for each timestep that has the measurement, whose values its family has as data" begin
-        prepared = CognitiveModeling.prepare_downstream_model(
+        #By default a warning says how many timesteps have no rating, and with impute_missing_data = false nothing is said
+        warning = "RegressionDownstreamModel has no value of the measurement rating, from the column rating, for 1 of the 6 timesteps, which are left out of its regression. Set impute_missing_data = false to leave them out without this warning, or true to sample the measurement of each of them."
+        prepared = @test_logs (:warn, warning) CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(rating), sessions_info
+        )
+        @test_logs CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(rating; impute_missing_data=false), sessions_info
         )
         #The second timestep of the first session has no rating, so the regression has the five others
         @test prepared.units.rating == (;
@@ -193,6 +211,8 @@ end
                         missing_data_values=-1.0,
                     ),
                 ),
+                ;
+                impute_missing_data=false,
             ),
             sessions_info,
         )
@@ -210,6 +230,8 @@ end
                         data=[missing, 2.0, missing, 4.0, 5.0, missing],
                     ),
                 ),
+                ;
+                impute_missing_data=false,
             ),
             sessions_info,
         )
@@ -220,7 +242,7 @@ end
 
         #A measurement without any value, a vector of another length than the timesteps, and a column that the table doesn't have
         @test_throws "RegressionDownstreamModel reads the measurement rating from the column rating, which has no value for any timestep." CognitiveModeling.prepare_downstream_model(
-            RegressionDownstreamModel(rating),
+            RegressionDownstreamModel(rating; impute_missing_data=false),
             grouped_sessions(merge(table, (; rating=fill(missing, 6)))),
         )
         @test_throws "RegressionDownstreamModel was given the measurement rating as a vector of 2 values, but there are 6 timesteps." CognitiveModeling.prepare_downstream_model(
@@ -232,12 +254,15 @@ end
                         Pair, (; first=RegressionOutcome(), second=5); data=[1.0, 2.0]
                     ),
                 ),
+                ;
+                impute_missing_data=false,
             ),
             sessions_info,
         )
         @test_throws "RegressionDownstreamModel reads the measurement symptoms from the column symptoms, which the table that the sessions were split from doesn't have: its columns are (:id, :diagnosis, :site, :wave, :outcome, :choice, :rating, :confidence). A table that the measurement is predicted for has the column with a value that stands for a missing one in every row, one of (missing,), and a model with impute_missing_data = true samples the measurement of every timestep." CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(
-                Regression(Intercept(1); name=:symptoms, transformation=family)
+                Regression(Intercept(1); name=:symptoms, transformation=family);
+                impute_missing_data=false,
             ),
             sessions_info,
         )
@@ -246,7 +271,7 @@ end
     @testset "With impute_missing_data, every timestep has a row, and a missing measurement is sampled" begin
         imputing = RegressionDownstreamModel(rating; impute_missing_data=true)
         @test imputing.impute_missing_data
-        @test !RegressionDownstreamModel(rating).impute_missing_data
+        @test RegressionDownstreamModel(rating).impute_missing_data === nothing
         prepared = CognitiveModeling.prepare_downstream_model(imputing, sessions_info)
         @test prepared.impute_missing_data
         @test prepared.units.rating == (;
@@ -318,21 +343,34 @@ end
         @test numbers_of_other_table.timesteps == [1, 1, 2]
     end
 
-    @testset "A row without a value of a predictor is an error, or is left out with drop_missing_predictor_rows" begin
-        #The wave is missing in the first timestep of the second session
+    @testset "A row without a value of a predictor is left out, with a warning by default, without it with drop_missing_predictor_rows = true, and is an error with false" begin
+        #The wave is missing in the first timestep of the second session. The models leave the timestep without a rating out, which they are told to do, so that only what is said of the predictors shows
         without_a_wave = grouped_sessions(merge(table, (; wave=[1, 2, missing, 1, 1, 1])))
-        @test_throws "RegressionDownstreamModel predicts rating from the column wave, which is missing in 1 of the 5 timesteps that the regression has a row for, the first of them timestep 1 of the session \"S2\". A regression needs a value of every predictor in every row. With drop_missing_predictor_rows = true, the rows without one are left out of the regression." CognitiveModeling.prepare_downstream_model(
-            RegressionDownstreamModel(rating), without_a_wave
+        by_default = RegressionDownstreamModel(rating; impute_missing_data=false)
+        @test by_default.regressions.drop_missing_predictor_rows === nothing
+        prepared_by_default = @test_logs (
+            :warn,
+            "RegressionDownstreamModel leaves 1 of the 5 timesteps out of the regression of rating, since they have no value of a predictor: the column wave in 1 timestep. Set drop_missing_predictor_rows = true to leave them out without this warning, or false to make a missing predictor an error.",
+        ) CognitiveModeling.prepare_downstream_model(by_default, without_a_wave)
+        @test prepared_by_default.units.rating ==
+            (; session_of_each_unit=[1, 2, 3, 4], timestep_of_each_unit=[1, 2, 1, 1])
+
+        #With the flag false, it is an error that names the predictor, how many rows lack it and the first of them
+        @test_throws "RegressionDownstreamModel predicts rating from the column wave, which is missing in 1 of the 5 timesteps that the regression has a row for, the first of them timestep 1 of the session \"S2\". A regression needs a value of every predictor in every row, and drop_missing_predictor_rows is false. With true, or by default with a warning, the rows without one are left out of the regression." CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                rating; impute_missing_data=false, drop_missing_predictor_rows=false
+            ),
+            without_a_wave,
         )
 
-        #With the flag, the regression has the rows with every predictor, and says how many it leaves out
-        dropping = RegressionDownstreamModel(rating; drop_missing_predictor_rows=true)
-        @test dropping.regressions.drop_missing_predictor_rows
-        @test !RegressionDownstreamModel(rating).regressions.drop_missing_predictor_rows
-        prepared = @test_logs (
-            :info,
-            "RegressionDownstreamModel leaves 1 of the 5 timesteps out of the regression of rating, since drop_missing_predictor_rows is true and they have no value of a predictor: the column wave in 1 timestep.",
-        ) CognitiveModeling.prepare_downstream_model(dropping, without_a_wave)
+        #With the flag true, the regression has the rows with every predictor, without a message
+        dropping = RegressionDownstreamModel(
+            rating; impute_missing_data=false, drop_missing_predictor_rows=true
+        )
+        @test dropping.regressions.drop_missing_predictor_rows === true
+        prepared = @test_logs CognitiveModeling.prepare_downstream_model(
+            dropping, without_a_wave
+        )
         @test prepared.units.rating ==
             (; session_of_each_unit=[1, 2, 3, 4], timestep_of_each_unit=[1, 2, 1, 1])
         @test prepared.regressions.parameters.rating.transformation.data_values ==
@@ -353,7 +391,7 @@ end
                 name=:rating,
                 transformation=family,
             );
-            drop_missing_predictor_rows=true,
+            impute_missing_data=false,
         )
         without_two = grouped_sessions(
             merge(
@@ -362,8 +400,8 @@ end
             ),
         )
         prepared_without_two = @test_logs (
-            :info,
-            "RegressionDownstreamModel leaves 2 of the 5 timesteps out of the regression of rating, since drop_missing_predictor_rows is true and they have no value of a predictor: the column wave in 2 timesteps; the column site in 1 timestep.",
+            :warn,
+            r"^RegressionDownstreamModel leaves 2 of the 5 timesteps out of the regression of rating, since they have no value of a predictor: the column wave in 2 timesteps; the column site in 1 timestep\.",
         ) CognitiveModeling.prepare_downstream_model(with_varying, without_two)
         @test prepared_without_two.units.rating ==
             (; session_of_each_unit=[1, 2, 3], timestep_of_each_unit=[1, 2, 1])
@@ -385,13 +423,15 @@ end
             impute_missing_observations=false,
         )
         @test_throws "RegressionDownstreamModel predicts rating from the observation reward, which is missing in 1 of the 5 timesteps that the regression has a row for, the first of them timestep 2 of the session \"S2\"." CognitiveModeling.prepare_downstream_model(
-            RegressionDownstreamModel(on_reward), without_a_reward
+            RegressionDownstreamModel(
+                on_reward; impute_missing_data=false, drop_missing_predictor_rows=false
+            ),
+            without_a_reward,
         )
-        prepared_without_reward = @test_logs (
-            :info,
-            "RegressionDownstreamModel leaves 1 of the 5 timesteps out of the regression of rating, since drop_missing_predictor_rows is true and they have no value of a predictor: the observation reward in 1 timestep.",
-        ) CognitiveModeling.prepare_downstream_model(
-            RegressionDownstreamModel(on_reward; drop_missing_predictor_rows=true),
+        prepared_without_reward = @test_logs CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(
+                on_reward; impute_missing_data=false, drop_missing_predictor_rows=true
+            ),
             without_a_reward,
         )
         @test prepared_without_reward.units.rating ==
@@ -401,7 +441,7 @@ end
         both = RegressionDownstreamModel(
             rating; drop_missing_predictor_rows=true, impute_missing_data=true
         )
-        prepared_both = @test_logs (:info, r"^RegressionDownstreamModel leaves 1 of the 6") CognitiveModeling.prepare_downstream_model(
+        prepared_both = @test_logs CognitiveModeling.prepare_downstream_model(
             both, without_a_wave
         )
         @test prepared_both.units.rating.session_of_each_unit == [1, 1, 2, 3, 4]
@@ -409,7 +449,7 @@ end
             [2]
 
         #A regression without a row left is an error
-        @test_throws "RegressionDownstreamModel has no row left for the regression of rating: with drop_missing_predictor_rows = true, each of its 5 timesteps is left out, since it has no value of a predictor." CognitiveModeling.prepare_downstream_model(
+        @test_throws "RegressionDownstreamModel has no row left for the regression of rating: each of its 5 timesteps is left out, since it has no value of a predictor." CognitiveModeling.prepare_downstream_model(
             dropping, grouped_sessions(merge(table, (; wave=fill(missing, 6))))
         )
     end
@@ -428,6 +468,7 @@ end
                         missing_data_values=-1.0,
                     ),
                 );
+                impute_missing_data=false,
                 default_priors=DefaultRegressionPriors(; correlation=nothing),
             ),
             sessions_info,
@@ -468,7 +509,7 @@ end
         ) CognitiveModeling.prepare_full_model(
             sessions_info,
             IdenticalParameters((; probability=1));
-            downstream_model=RegressionDownstreamModel(rating),
+            downstream_model=RegressionDownstreamModel(rating; impute_missing_data=false),
         )
         @test prepared.downstream_model.units.rating.session_of_each_unit == [1, 2, 2, 3, 4]
         @test first(prepared.sessions_info.sessions).save_cognitive_trajectories.states ===
@@ -489,6 +530,7 @@ end
             RegressionDownstreamModel(
                 varying(:rating),
                 varying(:confidence);
+                impute_missing_data=false,
                 default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
             ),
             grouped_sessions(table),
@@ -504,6 +546,7 @@ end
             RegressionDownstreamModel(
                 varying(:rating),
                 varying(:confidence; missing_data_values=-1.0);
+                impute_missing_data=false,
                 default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
             ),
             sessions_info,
@@ -525,15 +568,20 @@ end
         )
 
         #It is kept after those with a row for each timestep, and the model has its name
-        downstream_model = RegressionDownstreamModel(rating; per_session=symptoms)
+        downstream_model = RegressionDownstreamModel(
+            rating; impute_missing_data=false, per_session=symptoms
+        )
         @test downstream_model.names_per_session === (:symptoms,)
         @test keys(downstream_model.regressions.parameters) === (:rating, :symptoms)
-        @test RegressionDownstreamModel(rating).names_per_session === ()
+        @test RegressionDownstreamModel(rating; impute_missing_data=false).names_per_session ===
+            ()
         #Several are given in a tuple, or under the names of their measurements, and a model can have only such regressions
-        @test RegressionDownstreamModel(rating; per_session=(symptoms,)).names_per_session ===
-            (:symptoms,)
+        @test RegressionDownstreamModel(
+            rating; impute_missing_data=false, per_session=(symptoms,)
+        ).names_per_session === (:symptoms,)
         only_per_session = RegressionDownstreamModel(;
-            per_session=(; symptoms=Regression(Intercept(1); transformation=family))
+            impute_missing_data=false,
+            per_session=(; symptoms=Regression(Intercept(1); transformation=family)),
         )
         @test only_per_session.names_per_session === (:symptoms,)
         @test keys(only_per_session.regressions.parameters) === (:symptoms,)
@@ -583,7 +631,8 @@ end
 
         #The sessions save the state that it reads
         @test CognitiveModeling.trajectories_to_save(
-            RegressionDownstreamModel(; per_session=symptoms), sessions_with_symptoms
+            RegressionDownstreamModel(; impute_missing_data=false, per_session=symptoms),
+            sessions_with_symptoms,
         ).save_cognitive_trajectories ===
             SaveTrajectories(; states=:n_timesteps, save_initial_timestep=false)
 
@@ -600,6 +649,7 @@ end
         #The measurement can be a vector with the value of each session
         from_vector = CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(;
+                impute_missing_data=false,
                 per_session=Regression(
                     Intercept(1);
                     name=:symptoms,
@@ -620,15 +670,19 @@ end
         without_a_site = grouped_sessions(
             merge(with_symptoms, (; site=[1, 1, 1, 1, 2, missing]))
         )
-        @test_throws "RegressionDownstreamModel predicts symptoms from the column site, which is missing in 1 of the 3 sessions that the regression has a row for, the first of them the session \"S4\". A regression needs a value of every predictor in every row. With drop_missing_predictor_rows = true, the rows without one are left out of the regression." CognitiveModeling.prepare_downstream_model(
-            RegressionDownstreamModel(; per_session=symptoms), without_a_site
-        )
-        dropped = @test_logs (
-            :info,
-            "RegressionDownstreamModel leaves 1 of the 3 sessions out of the regression of symptoms, since drop_missing_predictor_rows is true and they have no value of a predictor: the column site in 1 session.",
-        ) CognitiveModeling.prepare_downstream_model(
+        @test_throws "RegressionDownstreamModel predicts symptoms from the column site, which is missing in 1 of the 3 sessions that the regression has a row for, the first of them the session \"S4\". A regression needs a value of every predictor in every row, and drop_missing_predictor_rows is false. With true, or by default with a warning, the rows without one are left out of the regression." CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(;
-                per_session=symptoms, drop_missing_predictor_rows=true
+                per_session=symptoms,
+                impute_missing_data=false,
+                drop_missing_predictor_rows=false,
+            ),
+            without_a_site,
+        )
+        dropped = @test_logs CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(;
+                per_session=symptoms,
+                impute_missing_data=false,
+                drop_missing_predictor_rows=true,
             ),
             without_a_site,
         )
@@ -636,15 +690,16 @@ end
 
         #A measurement of a session is one value, a measurement has one regression, and a model has a regression
         @test_throws "RegressionDownstreamModel reads the measurement symptoms of each session from the column symptoms, which has the values [3.0, 4.0] in the session \"S1\". Each session must have one value of every column that is read for the sessions." CognitiveModeling.prepare_downstream_model(
-            RegressionDownstreamModel(; per_session=symptoms),
+            RegressionDownstreamModel(; impute_missing_data=false, per_session=symptoms),
             grouped_sessions(merge(table, (; symptoms=[3.0, 4.0, 5.0, 5.0, 6.0, 7.0]))),
         )
         @test_throws "RegressionDownstreamModel reads the measurement symptoms from the column symptoms, which has no value for any session. With impute_missing_data = true, the model samples the measurement of every session without one, as a prediction of it." CognitiveModeling.prepare_downstream_model(
-            RegressionDownstreamModel(; per_session=symptoms),
+            RegressionDownstreamModel(; impute_missing_data=false, per_session=symptoms),
             grouped_sessions(merge(table, (; symptoms=fill(missing, 6)))),
         )
         @test_throws "RegressionDownstreamModel was given the measurement symptoms as a vector of 6 values, but there are 4 sessions. The data of a DistributionFamily in a RegressionDownstreamModel has the value of every session, in the order of the sessions." CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(;
+                impute_missing_data=false,
                 per_session=Regression(
                     Intercept(1);
                     name=:symptoms,
@@ -656,11 +711,13 @@ end
             sessions_info,
         )
         @test_throws "RegressionDownstreamModel was given a regression of rating with a row for each timestep and another with a row for each session. Each measurement has one regression." RegressionDownstreamModel(
-            rating; per_session=(; rating=rating)
+            rating; impute_missing_data=false, per_session=(; rating=rating)
         )
-        @test_throws "A RegressionDownstreamModel needs a regression: one with a row for each timestep, given first, or one with a row for each session, given as per_session." RegressionDownstreamModel()
+        @test_throws "A RegressionDownstreamModel needs a regression: one with a row for each timestep, given first, or one with a row for each session, given as per_session." RegressionDownstreamModel(;
+            impute_missing_data=false
+        )
         @test_throws "The per_session of a RegressionDownstreamModel has its regressions with a row for each session: a Regression, several in a tuple, or a NamedTuple of them under the names of their measurements, but it was given a Int64." RegressionDownstreamModel(
-            rating; per_session=5
+            rating; impute_missing_data=false, per_session=5
         )
     end
 
@@ -685,6 +742,8 @@ end
                 name=:rating,
                 transformation=family,
             ),
+            ;
+            impute_missing_data=false,
         )
         prepared = CognitiveModeling.prepare_downstream_model(
             on_strategy, strategy_sessions
@@ -770,6 +829,8 @@ end
                     name=:rating,
                     transformation=family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
             strategy_sessions,
         )
@@ -777,7 +838,8 @@ end
         #In a regression with a row for each session, a parameter is a categorical predictor, and a state isn't
         of_sessions(predictor) = CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(;
-                per_session=Regression(predictor; name=:rating, transformation=family)
+                impute_missing_data=false,
+                per_session=Regression(predictor; name=:rating, transformation=family),
             ),
             sessions_of(merge(table, (; rating=[0.9, 0.9, 0.4, 0.4, 0.8, 0.7]))),
         )
@@ -796,6 +858,8 @@ end
                     name=:rating,
                     transformation=family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
             strategy_sessions,
         )
@@ -806,6 +870,8 @@ end
                     name=:rating,
                     transformation=family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
             sessions_info,
         )
@@ -827,6 +893,8 @@ end
                 name=:rating,
                 transformation=family,
             ),
+            ;
+            impute_missing_data=false,
         )
         count_of(states) = map(state -> state.n_timesteps, states)
 
@@ -865,6 +933,8 @@ end
                 name=:rating,
                 transformation=family,
             ),
+            ;
+            impute_missing_data=false,
         )
         prepared = CognitiveModeling.prepare_downstream_model(with_varying, sessions_info)
         design_of_previous_model = prepared.regressions.designs.rating

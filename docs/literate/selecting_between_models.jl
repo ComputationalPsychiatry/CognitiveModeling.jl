@@ -327,8 +327,8 @@ share_of_learners = mean(first, session_parameters[@varname(P1.selection_probabi
 
 # ## Does the strategy change from trial to trial?
 #
-# A selection per timestep samples a model for each trial, so its selection probabilities are
-# how often each strategy is used. The four participants learn on a smaller and smaller
+# A selection per timestep samples a model for each trial, so its selection probabilities
+# are how often each strategy is used. The four participants learn on a smaller and smaller
 # share of their trials:
 
 learner_share = [0.9, 0.7, 0.5, 0.3]

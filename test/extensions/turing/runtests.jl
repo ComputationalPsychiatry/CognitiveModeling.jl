@@ -73,7 +73,7 @@ end
         include("model_selection.jl")
         include("parameter_models.jl")
         include("sampled_variables.jl")
-        include("predict_session_trajectories.jl")
+        include("predictive_simulations.jl")
         include("decondition_sessions.jl")
         include("condition_sessions.jl")
         include("regression_downstream_model.jl")

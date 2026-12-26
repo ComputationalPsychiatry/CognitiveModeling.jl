@@ -90,6 +90,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         #The variables of the regression are under downstream_model and the name of the measurement, and the ratings are data
@@ -159,6 +161,7 @@ end
                     name=:rating,
                     transformation=normal_family,
                 );
+                impute_missing_data=false,
                 default_priors=DefaultRegressionPriors(; correlation=nothing),
             ),
         )
@@ -223,6 +226,7 @@ end
             RegressionDownstreamModel(
                 varying(:rating),
                 varying(:confidence; data=confidences);
+                impute_missing_data=false,
                 default_priors=DefaultRegressionPriors(; correlation=LKJCholeskyPrior(2.0)),
             ),
         )
@@ -269,6 +273,16 @@ end
               sum(logpdf.(Normal.(means_of_confidences, 2.0), confidences))
         @test returned(model, values).downstream_values ==
             (; rating=ratings, confidence=confidences)
+
+        #The measurements that the data has are one variable of each regression, named timesteps, since each regression has a row for each timestep
+        prior_chain = sample(Xoshiro(2), model, Prior(), 2; progress=false)
+        observed = string.(
+            collect(
+                Turing.FlexiChains.parameters(pointwise_loglikelihoods(model, prior_chain))
+            ),
+        )
+        @test "downstream_model.rating.timesteps" in observed
+        @test "downstream_model.confidence.timesteps" in observed
     end
 
     @testset "A fit samples the coefficients with the parameters of the sessions, and the functions that read a fit give its variables" begin
@@ -280,6 +294,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         chain = sample(Xoshiro(3), model, NUTS(), 20; progress=false)
@@ -302,6 +318,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         regression_values = Dict(
@@ -436,12 +454,25 @@ end
                 ) in names_of_copy for
                 (session, timestep) in zip(SESSION_OF_EVERY_ROW, TIMESTEP_OF_EVERY_ROW)
             )
-            predictions = predict_downstream_values(Xoshiro(6), copy, chain)
+            predictions = sampled_downstream_values(
+                copy, chain; sample_new_variables=true, rng=Xoshiro(6)
+            )
             @test size(predictions) == (200, 1)
-            @test all(prediction -> length(prediction.rating) == 9, predictions)
+            #An entry for the ratings of each session, with the value of each of its timesteps
+            ratings_of_sessions = (
+                vec(predictions[@varname(S1.rating)]),
+                vec(predictions[@varname(S2.rating)]),
+                vec(predictions[@varname(S3.rating)]),
+            )
+            @test map(ratings -> unique(length.(ratings)), ratings_of_sessions) ==
+                ([3], [2], [4])
+            function rating_of_row(sample, row)
+                ratings_of_session = ratings_of_sessions[SESSION_OF_EVERY_ROW[row]]
+                return ratings_of_session[sample][TIMESTEP_OF_EVERY_ROW[row]]
+            end
 
             #The rating that the fit sampled has the value of each sample, and the others are sampled
-            @test [prediction.rating[3] for prediction in vec(predictions)] == vec(chain[imputed_rating])
+            @test [rating_of_row(sample, 3) for sample in 1:200] == vec(chain[imputed_rating])
 
             #Each sampled rating is from the regression of its sample: with the mean and the standard deviation of its
             #sample taken out, the sampled ratings are standard normal
@@ -460,8 +491,7 @@ end
                         rewards_of_sample[SESSION_OF_EVERY_ROW[row]][TIMESTEP_OF_EVERY_ROW[row]]
                     push!(
                         standardized,
-                        (vec(predictions)[sample].rating[row] - mean_of_row) /
-                        sds[sample].sd,
+                        (rating_of_row(sample, row) - mean_of_row) / sds[sample].sd,
                     )
                 end
             end
@@ -475,8 +505,13 @@ end
             copy_for_new = condition_sessions(model, of_new_session)
             @test @varname(downstream_model.rating.sessions[4].timesteps[2].imputed) in
                 keys(rand(Xoshiro(1), copy_for_new))
-            predictions_for_new = predict_downstream_values(Xoshiro(7), copy_for_new, chain)
-            @test all(prediction -> length(prediction.rating) == 2, predictions_for_new)
+            predictions_for_new = sampled_downstream_values(
+                copy_for_new, chain; sample_new_variables=true, rng=Xoshiro(7)
+            )
+            @test all(
+                ratings -> length(ratings) == 2,
+                vec(predictions_for_new[@varname(S9.rating)]),
+            )
 
             #Without the flag, a table without the measurement has no row for the regression
             leaving_out = full_model(
@@ -487,6 +522,8 @@ end
                     Regression(
                         Intercept(Normal(0, 1)); name=:rating, transformation=normal_family
                     ),
+                    ;
+                    impute_missing_data=false,
                 ),
             )
             @test_throws "RegressionDownstreamModel reads the measurement rating from the column rating, which has no value for any timestep. With impute_missing_data = true, the model samples the measurement of every timestep without one, as a prediction of it." condition_sessions(
@@ -494,22 +531,21 @@ end
             )
 
             #It takes a full model and a FlexiChain
-            @test_throws "predict_downstream_values(model, chain) takes a model made by full_model" predict_downstream_values(
-                multiple_sessions_model(TuringBackend(), sessions_info, (;)), chain
+            @test_throws "sampled_downstream_values(model, chain) takes a model made by full_model" sampled_downstream_values(
+                multiple_sessions_model(TuringBackend(), sessions_info, (;)),
+                chain;
+                sample_new_variables=true,
             )
         end
     end
 
-    @testset "With drop_missing_predictor_rows, a timestep without a value of a predictor has no row" begin
+    @testset "With drop_missing_predictor_rows = true, a timestep without a value of a predictor has no row, without a message" begin
         #The age is missing in the fourth row, the first timestep of the second session
         sessions_without_an_age = sessions_for_test(
             WithDefaultParameters(DistributionsJl()),
             merge(RATING_TABLE, (; age=[20, 20, 20, missing, 30, 40, 40, 40, 40])),
         )
-        model = @test_logs (:warn, r"^The downstream model") (
-            :info,
-            r"^RegressionDownstreamModel leaves 1 of the 8 timesteps out of the regression of rating",
-        ) match_mode = :any full_model(
+        model = @test_logs (:warn, r"^The downstream model") full_model(
             TuringBackend(),
             sessions_without_an_age,
             IndependentParameters(FULL_PRIORS);
@@ -520,6 +556,7 @@ end
                     name=:rating,
                     transformation=normal_family,
                 );
+                impute_missing_data=false,
                 drop_missing_predictor_rows=true,
             ),
         )
@@ -569,7 +606,9 @@ end
             TuringBackend(),
             sessions_with_symptoms,
             IndependentParameters(FULL_PRIORS);
-            downstream_model=RegressionDownstreamModel(; per_session=symptoms),
+            downstream_model=RegressionDownstreamModel(;
+                impute_missing_data=false, per_session=symptoms
+            ),
         )
         values = merge(
             session_values,
@@ -598,6 +637,14 @@ end
               logpdf(Exponential(1), 0.5) +
               sum(logpdf.(Normal.(means, 0.5), [3.0, 7.0]))
         @test returned(model, values).downstream_values == (; symptoms=[3.0, 7.0])
+
+        #The symptoms that the data has are one variable, named sessions, since the regression has a row for each session
+        prior_chain = sample(Xoshiro(2), model, Prior(), 2; progress=false)
+        @test "downstream_model.symptoms.sessions" in string.(
+            collect(
+                Turing.FlexiChains.parameters(pointwise_loglikelihoods(model, prior_chain))
+            ),
+        )
 
         #Beside a regression with a row for each timestep, and with the measurements sampled, the session without
         #symptoms has them in a variable that is named after it, as the timestep without a rating has its rating
@@ -645,6 +692,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         #The choice can be false or true, so its coefficient is that of a choice which is true
@@ -682,6 +731,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         values = merge(
@@ -729,6 +780,8 @@ end
                     name=:rating,
                     transformation=normal_family,
                 ),
+                ;
+                impute_missing_data=false,
             ),
         )
         values = merge(
@@ -764,6 +817,8 @@ end
                 Regression(
                     Intercept(Normal(0, 1)); name=:rating, transformation=normal_family
                 ),
+                ;
+                impute_missing_data=false,
             ),
             sessions_info,
             ParametersModelOutput((; learning_rate=learning_rates)),

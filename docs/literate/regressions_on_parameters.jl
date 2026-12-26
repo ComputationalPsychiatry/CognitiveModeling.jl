@@ -130,12 +130,12 @@ sessions_info = MultipleSessionsInfo(
 # session, to the values that the parameter can have.
 #
 # The `~` of a formula doesn't mean that the learning rate is sampled around its outcome, as
-# the data are around the predictions of a regression of data. The learning rate of a session
-# is the logistic of its outcome itself, as if sampled from a distribution with all of its mass
-# there, a Dirac delta. So the learning rates differ beyond the age and the treatment only by
-# the varying intercepts of the participants, who have one session each here, as the
-# residuals of a regression of data do. A [`DistributionFamily`](@ref), below, is the other
-# way:
+# the data are around the predictions of a regression of data. The learning rate of a
+# session is the logistic of its outcome itself, as if sampled from a distribution with all
+# of its mass there, a Dirac delta. So the learning rates differ beyond the age and the
+# treatment only by the varying intercepts of the participants, who have one session each
+# here, as the residuals of a regression of data do. A [`DistributionFamily`](@ref), below,
+# is the other way:
 
 parameters_model = HierarchicalRegressionParameters(
     Regression(
@@ -155,8 +155,8 @@ model = full_model(TuringBackend(), sessions_info, parameters_model)
 chain = sample(Xoshiro(1), model, NUTS(), 300; progress=false)
 
 # The non-varying coefficients of a parameter are one variable, `coef`, with each under its
-# name. Their means are near the effects that the learning rates were simulated with, 0.8 and
-# -1:
+# name. Their means are near the effects that the learning rates were simulated with, 0.8
+# and -1:
 
 coefficients = vec(chain[@varname(parameters_model.learning_rate.coef)])
 effects = (;
@@ -203,11 +203,13 @@ learning_rate_with_standardized_age = Regression(
 
 # ## Sessions without a predictor
 #
-# A regression needs the value of every column that it reads in every session. When a
-# column is `missing` in a session, making the full model is an error, which names the
-# column and the session. With `drop_missing_predictor_rows = true`, the full model leaves
-# those sessions out instead, as a regression of data leaves out the rows with a missing
-# predictor, and says which in an info message:
+# A regression needs the value of every column that it reads in every session. When a column
+# is `missing` in a session, the full model leaves the session out, as a regression of data
+# leaves out the rows with a missing predictor, with a warning that names it, since a
+# missing predictor can be meant or a mistake in the data. With
+# `drop_missing_predictor_rows = true`, as here, it leaves such sessions out without the
+# warning, and with `false` a session without a predictor is an error, which names the
+# column and the session:
 
 parameters_model_without_those_sessions = HierarchicalRegressionParameters(
     learning_rate_with_curve,
@@ -247,8 +249,8 @@ learning_rate_from_beta = Regression(
     ),
 );
 
-# With one parameter, the distribution is enough, such as for a count whose expected value is
-# the exponential of the outcome:
+# With one parameter, the distribution is enough, such as for a count whose expected value
+# is the exponential of the outcome:
 
 memory_span = Regression(
     @formula(memory_span ~ 1 + age);
@@ -352,11 +354,12 @@ transition_probabilities = CombinedRegressions(
 
 # ### A distributional regression
 #
-# The learning rates of older participants were simulated to differ more from each other than
-# those of younger ones. A regression on the standard deviation of a distribution estimates
-# such an effect, beside one on its mean. The two regressions are named after what they
-# give, and the distribution takes the values of both. The learning rate of every session is
-# sampled from the distribution, so the mean needs no varying intercept of the participants:
+# The learning rates of older participants were simulated to differ more from each other
+# than those of younger ones. A regression on the standard deviation of a distribution
+# estimates such an effect, beside one on its mean. The two regressions are named after what
+# they give, and the distribution takes the values of both. The learning rate of every
+# session is sampled from the distribution, so the mean needs no varying intercept of the
+# participants:
 
 parameters_model = HierarchicalRegressionParameters(
     (;
@@ -387,8 +390,8 @@ parameters_model = HierarchicalRegressionParameters(
 model = full_model(TuringBackend(), sessions_info, parameters_model)
 distributional_chain = sample(Xoshiro(2), model, NUTS(), 300; progress=false)
 
-# The variables of each regression are named under the parameter and its own name. The effect
-# of the age on the logarithm of the standard deviation was simulated as 0.5:
+# The variables of each regression are named under the parameter and its own name. The
+# effect of the age on the logarithm of the standard deviation was simulated as 0.5:
 
 effect_on_sd = [
     sample.age for

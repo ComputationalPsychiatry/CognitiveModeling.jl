@@ -56,7 +56,7 @@ end
     @test sum(difference_from_mean([1.0, 2.0, 6.0])()) ≈ 0 atol = 1e-12
 end
 
-@testset "With the flag, the full model leaves the sessions without a predictor out" begin
+@testset "The full model leaves the sessions without a predictor out, without a warning with the flag true" begin
     #The table without the age of the first participant
     without_an_age = merge(
         table, (; age=[row <= 60 ? missing : age for (row, age) in enumerate(table.age)])
@@ -69,11 +69,11 @@ end
         session_columns=:participant,
         who_starts=EnvironmentStarts(),
     )
-    prepared = @test_logs (:info, r"leaves 1 of the 80 sessions out of the full model") CognitiveModeling.prepare_full_model(
+    prepared = @test_logs CognitiveModeling.prepare_full_model(
         sessions_without_an_age, parameters_model_without_those_sessions
     )
     @test CognitiveModeling.n_sessions(prepared.sessions_info) == 79
-    #Without the flag, the session is an error
+    #With the flag false, the session is an error
     @test_throws "reads the column age, which is missing in 1 of the 80 sessions" CognitiveModeling.prepare_full_model(
         sessions_without_an_age,
         HierarchicalRegressionParameters(
@@ -84,6 +84,7 @@ end
                 continuous_predictor=Normal(0, 1),
                 categorical_predictor=Normal(0, 1),
             ),
+            drop_missing_predictor_rows=false,
         ),
     )
 end

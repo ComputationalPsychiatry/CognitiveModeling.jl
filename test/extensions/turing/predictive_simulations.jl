@@ -1,13 +1,17 @@
-@testset "predict_session_trajectories" begin
+@testset "Simulating fitted sessions again, with decondition_sessions and sample_new_variables" begin
     #The full model of the sessions of the table, fitted as in the tests of sampled_session_trajectories
     sessions_info = sessions_for_test(; impute_missing_actions=false)
     model = full_model(TuringBackend(), sessions_info, IndependentParameters(FULL_PRIORS))
     chain = sample(Xoshiro(1), model, NUTS(), 20; progress=false)
 
-    @testset "predict_session_trajectories simulates every action again with the parameters of each sample" begin
+    @testset "sampled_session_trajectories of the deconditioned sessions with sample_new_variables simulates every action again with the parameters of each sample" begin
         save_cognitive_trajectories = SaveTrajectories(; inputs=:reward, outputs=:choice)
-        simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(2), model, chain; save_cognitive_trajectories
+        simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(model),
+            chain;
+            sample_new_variables=true,
+            rng=Xoshiro(2),
+            save_cognitive_trajectories,
         )
         @test Turing.FlexiChains.iter_indices(simulated) ==
             Turing.FlexiChains.iter_indices(chain)
@@ -29,10 +33,11 @@
             sessions_for_test(; environment=RewardsPreviousChoice()),
             IndependentParameters(FULL_PRIORS),
         )
-        simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(3),
-            with_environment,
+        simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(with_environment),
             chain;
+            sample_new_variables=true,
+            rng=Xoshiro(3),
             save_cognitive_trajectories=SaveTrajectories(; inputs=:reward, outputs=:choice),
             save_environment_trajectories=SaveTrajectories(;
                 states=:n_timesteps, outputs=:reward
@@ -49,10 +54,11 @@
         @test all(==([(0); 1:3]), vec(simulated[@varname(S1.environment.n_timesteps)]))
         #A chain from the prior gives a prior predictive check
         prior_chain = sample(Xoshiro(4), with_environment, Prior(), 10; progress=false)
-        prior_simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(5),
-            with_environment,
+        prior_simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(with_environment),
             prior_chain;
+            sample_new_variables=true,
+            rng=Xoshiro(5),
             save_cognitive_trajectories=SaveTrajectories(),
         )
         @test Turing.FlexiChains.iter_indices(prior_simulated) ==
@@ -72,11 +78,12 @@
             IndependentParameters(FULL_PRIORS),
         )
         prior_chain = sample(Xoshiro(6), imputing, Prior(), 5; progress=false)
-        #predict_session_trajectories simulates the imputed choices again, like the others, from the parameters of each sample
-        simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(7),
-            imputing,
+        #The deconditioned sessions simulate the imputed choices again, like the others, from the parameters of each sample
+        simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(imputing),
             prior_chain;
+            sample_new_variables=true,
+            rng=Xoshiro(7),
             save_cognitive_trajectories=SaveTrajectories(; outputs=:choice),
         )
         @test all(
@@ -94,10 +101,11 @@
             FixedParameters(pair.cognitive_parameters),
         )
         prior_chain = sample(Xoshiro(13), sampling, Prior(), 5; progress=false)
-        simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(14),
-            sampling,
+        simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(sampling),
             prior_chain;
+            sample_new_variables=true,
+            rng=Xoshiro(14),
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
         )
         starts_of_fit =
@@ -116,10 +124,11 @@
             IndependentParameters(FULL_PRIORS),
         )
         prior_chain = sample(Xoshiro(8), different_lengths, Prior(), 5; progress=false)
-        simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(9),
-            different_lengths,
+        simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(different_lengths),
             prior_chain;
+            sample_new_variables=true,
+            rng=Xoshiro(9),
             save_cognitive_trajectories=SaveTrajectories(; outputs=:choice),
         )
         #Every choice of each session is simulated, on each of its own timesteps
@@ -143,10 +152,11 @@
             ),
             IndependentParameters(FULL_PRIORS),
         )
-        simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(10),
-            with_environment,
+        simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(with_environment),
             prior_chain;
+            sample_new_variables=true,
+            rng=Xoshiro(10),
             save_cognitive_trajectories=SaveTrajectories(; inputs=:reward, outputs=:choice),
         )
         rewards = vec(simulated[@varname(S3.reward)])
@@ -161,10 +171,11 @@
     @testset "A fit where only some sessions run their environment is simulated with the environment of every session" begin
         some_running = some_sessions_running_environment()
         prior_chain = sample(Xoshiro(11), some_running, Prior(), 5; progress=false)
-        simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(12),
-            some_running,
+        simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(some_running),
             prior_chain;
+            sample_new_variables=true,
+            rng=Xoshiro(12),
             save_cognitive_trajectories=SaveTrajectories(; inputs=:reward),
         )
 
@@ -197,12 +208,20 @@
         runs[] = 0
         #The simulated choices are those of the same model without a downstream model, with the same random numbers
         choices = SaveTrajectories(; outputs=:choice)
-        simulated = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(2), with_downstream, fitted; save_cognitive_trajectories=choices
+        simulated = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(with_downstream),
+            fitted;
+            sample_new_variables=true,
+            rng=Xoshiro(2),
+            save_cognitive_trajectories=choices,
         )
         without_downstream = saving_full_model(saving, IndependentParameters(FULL_PRIORS))
-        simulated_without = @test_logs match_mode = :any predict_session_trajectories(
-            Xoshiro(2), without_downstream, fitted; save_cognitive_trajectories=choices
+        simulated_without = @test_logs match_mode = :any sampled_session_trajectories(
+            decondition_sessions(without_downstream),
+            fitted;
+            sample_new_variables=true,
+            rng=Xoshiro(2),
+            save_cognitive_trajectories=choices,
         )
         @test vec(simulated[@varname(S3.choice)]) ==
             vec(simulated_without[@varname(S3.choice)])
@@ -211,18 +230,21 @@
 
     @testset "A chain that isn't a FlexiChain is an error, with or without a random number generator" begin
         not_a_chain = (; learning_rate=[0.3])
-        @test_throws "predict_session_trajectories(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." predict_session_trajectories(
-            model, not_a_chain
+        @test_throws "sampled_session_trajectories(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." sampled_session_trajectories(
+            decondition_sessions(model), not_a_chain; sample_new_variables=true
         )
-        @test_throws "predict_session_trajectories(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." predict_session_trajectories(
-            Xoshiro(1), model, not_a_chain
+        @test_throws "sampled_session_trajectories(model, chain) takes a FlexiChain, but the chain is of type NamedTuple." sampled_session_trajectories(
+            decondition_sessions(model),
+            not_a_chain;
+            sample_new_variables=true,
+            rng=Xoshiro(1),
         )
     end
 
-    @testset "A model of one's own is an error" begin
+    @testset "A model of one's own is an error, which decondition_sessions gives" begin
         Turing.@model own_model() = (x ~ Normal(); return x)
-        @test_throws "predict_session_trajectories(model, chain; save_cognitive_trajectories) takes a model made by full_model" predict_session_trajectories(
-            own_model(), chain; save_cognitive_trajectories=SaveTrajectories()
+        @test_throws "decondition_sessions(model) takes a model made by full_model, multiple_sessions_model or session_model" decondition_sessions(
+            own_model()
         )
     end
 end

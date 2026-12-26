@@ -1,6 +1,6 @@
 ### THE UNITS OF A REGRESSION THAT HAVE NO VALUE OF A PREDICTOR ###
 
-#A regression needs a value of every predictor in every row. A row without one is an error, or is left out of the regression when the model says so, with a message that says how many are, as a regression of data leaves out the rows with a missing predictor
+#A regression needs a value of every predictor in every row. A row without one is left out of the regression, as a regression of data leaves out the rows with a missing predictor: by default with a warning that says how many are, without it when the model says that it is meant, and an error when the model says so
 """
     leave_out_units_without_predictors(every_unit, units_of_regression, regression, name,
                                        drop_missing_predictor_rows)
@@ -8,18 +8,17 @@
 Return those of `units_of_regression`, the units in `every_unit` that `regression`, the
 regression of the measurement `name` in a [`RegressionDownstreamModel`](@ref), can have a
 row for, which have a value of everything that the regression reads, as
-[`units_without_predictors`](@ref) finds the others. A unit without one is an error, which
-names what is missing, in how many units, and the first of them, unless
-`drop_missing_predictor_rows` is `true`: the units without one are then left out, with an
-info message, and it is an error when none is left. Used by
-[`units_and_family_of_regression`](@ref).
+[`units_without_predictors`](@ref) finds the others. The units without one are left out,
+with a warning when `drop_missing_predictor_rows` is `nothing`, and it is an error when none
+is left. When it is `false`, a unit without one is an error, which names what is missing, in
+how many units, and the first of them. Used by [`units_and_family_of_regression`](@ref).
 """
 function leave_out_units_without_predictors(
     every_unit::RegressionUnits,
     units_of_regression::Vector{Int},
     regression::Regression,
     name::Symbol,
-    drop_missing_predictor_rows::Bool,
+    drop_missing_predictor_rows::Union{Nothing,Bool},
 )
     units_of_predictors = units_without_predictors(
         every_unit, units_of_regression, regression
@@ -27,11 +26,11 @@ function leave_out_units_without_predictors(
     isempty(units_of_predictors) && return units_of_regression
     n_units_of_regression = length(units_of_regression)
     (; one, several) = unit_names(every_unit)
-    if !drop_missing_predictor_rows
+    if drop_missing_predictor_rows === false
         described, units = first(units_of_predictors)
         throw(
             ArgumentError(
-                "RegressionDownstreamModel predicts $name from $described, which is missing in $(length(units)) of the $n_units_of_regression $several that the regression has a row for, the first of them $(describe_unit(every_unit, first(units))). A regression needs a value of every predictor in every row. With drop_missing_predictor_rows = true, the rows without one are left out of the regression.",
+                "RegressionDownstreamModel predicts $name from $described, which is missing in $(length(units)) of the $n_units_of_regression $several that the regression has a row for, the first of them $(describe_unit(every_unit, first(units))). A regression needs a value of every predictor in every row, and drop_missing_predictor_rows is false. With true, or by default with a warning, the rows without one are left out of the regression.",
             ),
         )
     end
@@ -42,7 +41,7 @@ function leave_out_units_without_predictors(
     if isempty(kept)
         throw(
             ArgumentError(
-                "RegressionDownstreamModel has no row left for the regression of $name: with drop_missing_predictor_rows = true, each of its $n_units_of_regression $several is left out, since it has no value of a predictor.",
+                "RegressionDownstreamModel has no row left for the regression of $name: each of its $n_units_of_regression $several is left out, since it has no value of a predictor.",
             ),
         )
     end
@@ -53,7 +52,9 @@ function leave_out_units_without_predictors(
         ),
         "; ",
     )
-    @info "RegressionDownstreamModel leaves $(length(left_out)) of the $n_units_of_regression $several out of the regression of $name, since drop_missing_predictor_rows is true and they have no value of a predictor: $described_predictors."
+    if drop_missing_predictor_rows === nothing
+        @warn "RegressionDownstreamModel leaves $(length(left_out)) of the $n_units_of_regression $several out of the regression of $name, since they have no value of a predictor: $described_predictors. Set drop_missing_predictor_rows = true to leave them out without this warning, or false to make a missing predictor an error."
+    end
     return kept
 end
 

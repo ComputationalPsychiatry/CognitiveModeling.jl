@@ -54,8 +54,11 @@ function test_reading_the_fit(case, model, chain)
     trajectories = sampled_session_trajectories(
         model, chain; save_cognitive_trajectories=save_everything
     )
-    predicted = predict_session_trajectories(
-        model, chain; save_cognitive_trajectories=save_everything
+    predicted = sampled_session_trajectories(
+        decondition_sessions(model),
+        chain;
+        sample_new_variables=true,
+        save_cognitive_trajectories=save_everything,
     )
     for (i, session_id) in enumerate(case.session_ids)
         session = case.sessions[i]

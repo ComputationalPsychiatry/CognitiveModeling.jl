@@ -24,13 +24,14 @@ A regression is written as for a [`HierarchicalRegressionParameters`](@ref), wit
 with a formula, and is named after its measurement: the name on the left of a formula, its
 `name`, or the name that it has in a `NamedTuple`. Its `transformation` is a
 [`DistributionFamily`](@ref), which gives the distribution of the measurement from the
-outcome of the regression, as `DistributionFamily(Normal, (; mean = RegressionOutcome(),
-sd = Exponential(1)))` does for a normal distribution around the outcome. The measurement
-is the column of the table with the name of the regression, the column that the family
-names as its `data`, or a vector that it has as its `data`, with a value for every timestep
-of every session. A timestep without a measurement, where the column has one of the
-family's `missing_data_values`, by default `missing`, has no row in the regression, unless
-`impute_missing_data` is `true`.
+outcome of the regression, as
+`DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1)))` does for a
+normal distribution around the outcome. The measurement is the column of the table with the
+name of the regression, the column that the family names as its `data`, or a vector that it
+has as its `data`, with a value for every timestep of every session. A timestep without a
+measurement, where the column has one of the family's `missing_data_values`, by default
+`missing`, has no row in the regression, with a warning unless `impute_missing_data` is
+`false`, and has one, with its measurement sampled, when it is `true`.
 
 A predictor is a column of the table that the sessions were split from, with the value of
 the timestep's row, or what the sessions give when the model runs, named as the cognitive
@@ -53,10 +54,10 @@ that it gave on it, or a parameter of the session.
 - The state of one of the models of a [`ModelSelection`](@ref) whose selected model the
   fit sums out can't be a predictor.
 
-A regression needs a value of every predictor in every row that it has, unless
-`drop_missing_predictor_rows` is `true`. The sessions of the full model save the states,
-the observations and the actions that the regressions read, with a warning when they
-weren't made to.
+A regression needs a value of every predictor in every row that it has, and a row without
+one is left out, with a warning unless `drop_missing_predictor_rows` is `true`, or is an
+error when it is `false`. The sessions of the full model save the states, the observations
+and the actions that the regressions read, with a warning when they weren't made to.
 
 The variables of each regression are named under its name, as those of the regression of a
 parameter are, and the full model has them under `downstream_model`, as in
@@ -85,20 +86,23 @@ its own.
 - `default_settings=DefaultRegressionSettings()`: the settings of the terms that have none.
 - `correlation_priors=(;)`: the priors of the correlations of varying effects, under their
   names.
-- `impute_missing_data=false`: whether a timestep without a measurement has a row in the
+- `impute_missing_data=nothing`: whether a timestep without a measurement has a row in the
   regression, with its measurement sampled from the regression, in a variable of its own
   which is named after its session and its timestep, as in
-  `downstream_model.rating.sessions[3].timesteps[2].imputed`. Every timestep then has a
-  row, and every session in a regression with a row for each session. With it, the
+  `downstream_model.rating.sessions[3].timesteps[2].imputed`. With `true`, every timestep
+  has a row, and every session in a regression with a row for each session, and the
   measurements of another table are predicted by giving the table with the measurement
-  missing, as [`predict_downstream_values`](@ref) describes.
-- `drop_missing_predictor_rows=false`: whether a timestep without a value of a predictor
-  is left out of the regression that reads it, with an info message that says how many
-  are, where it is an error by default. A predictor has no value where its column of the
-  table is `missing` in the row of the timestep, and where it is an observation or an
-  action that is missing on the timestep and isn't imputed. In a regression with a row for
-  each session, a session has no value of a column that is `missing` in every one of its
-  rows.
+  missing, as [`sampled_downstream_values`](@ref) describes. With `false`, a timestep
+  without a measurement has no row, and by default it has none either, with a warning that
+  says how many timesteps have none, since a missing measurement can be meant, as a rating
+  asked for on some trials only, or a mistake in the data.
+- `drop_missing_predictor_rows=nothing`: whether a timestep without a value of a predictor
+  is left out of the regression that reads it. By default it is, with a warning that says
+  how many are, with `true` without the warning, and with `false` it is an error. A
+  predictor has no value where its column of the table is `missing` in the row of the
+  timestep, and where it is an observation or an action that is missing on the timestep and
+  isn't imputed. In a regression with a row for each session, a session has no value of a
+  column that is `missing` in every one of its rows.
 
 # Examples
 ```jldoctest
@@ -130,7 +134,7 @@ struct RegressionDownstreamModel{
     regressions::Tregressions
     #The names of the regressions with a row for each session, where the others have a row for each timestep
     names_per_session::Tnames_per_session
-    impute_missing_data::Bool
+    impute_missing_data::Union{Nothing,Bool}
     #For each regression, the session of each of its rows and its timestep, or nothing for the timesteps of a regression with a row for each session. It is nothing until the model is prepared
     units::Tunits
 
@@ -141,8 +145,8 @@ struct RegressionDownstreamModel{
         default_priors::DefaultRegressionPriors=DefaultRegressionPriors(),
         default_settings::DefaultRegressionSettings=DefaultRegressionSettings(),
         correlation_priors::NamedTuple=(;),
-        impute_missing_data::Bool=false,
-        drop_missing_predictor_rows::Bool=false,
+        impute_missing_data::Union{Nothing,Bool}=nothing,
+        drop_missing_predictor_rows::Union{Nothing,Bool}=nothing,
     )
         regressions_per_session = regressions_by_measurement(per_session)
         check_one_regression_of_each_measurement(regressions, regressions_per_session)

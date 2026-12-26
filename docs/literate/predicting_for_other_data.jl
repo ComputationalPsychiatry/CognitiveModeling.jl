@@ -159,9 +159,13 @@ learning_rates_by_treatment = (;
 #
 # The sessions of another table are those of the model with the same data identifiers. A
 # table can have some of them only, in any order, and it can have sessions that the model
-# doesn't have. Here the first two participants come back for a third session, after the
-# drug again. The choices of a session that hasn't been run aren't known, so the table has
-# `missing` in their column, which the sessions read as choices to sample:
+# doesn't have. A session of the model keeps the names of its variables, so what the fit
+# sampled for it is read from the chain: its parameters, and a choice that the fit imputed
+# and that is missing in the other table too. A choice that the fit had as data and that is
+# missing in the other table is sampled, and a session that should have everything sampled
+# needs an identifier of its own. Here the first two participants come back for a third
+# session, after the drug again. The choices of a session that hasn't been run aren't known,
+# so the table has `missing` in their column, which the sessions read as choices to sample:
 
 function rows_to_predict(session, participant, treatment, rng)
     return (;
@@ -181,14 +185,14 @@ model_of_third_sessions = condition_sessions(model, third_sessions);
 # An info message names the sessions that the model doesn't have, `"P1_again"` and
 # `"P2_again"` here, so that a misspelled identifier shows. The chain has no values for the
 # choices of these sessions, so [`sampled_session_parameters`](@ref), which reads what was
-# sampled, is an error with this copy. [`predict_session_parameters`](@ref) and
-# [`predict_session_trajectories`](@ref) sample what the chain lacks from the model, with the
-# values of each sample for everything else. The participants are those of the model, so
+# sampled, is an error with this copy. With `sample_new_variables = true`, it samples what
+# the chain lacks from the model, with the values of each sample for everything else, as the
+# other functions that read a fit do. The participants are those of the model, so
 # each session has the deviation that was estimated for its participant, and with it the
 # learning rate that the fit gave the participant's session after the drug:
 
-predicted_parameters = predict_session_parameters(
-    Xoshiro(2), model_of_third_sessions, chain
+predicted_parameters = sampled_session_parameters(
+    model_of_third_sessions, chain; sample_new_variables=true, rng=Xoshiro(2)
 )
 fitted_parameters = sampled_session_parameters(model, chain)
 learning_rates_of_first_participant = (;
@@ -196,13 +200,15 @@ learning_rates_of_first_participant = (;
     session_after_drug=mean(fitted_parameters[@varname(P1_drug.learning_rate)]),
 )
 
-# The choices are simulated with the parameters of each sample, which gives how often each
-# participant is expected to choose the option in their third session:
+# The choices are simulated with the parameters of each sample, by the sessions of the copy
+# after [`decondition_sessions`](@ref), which gives how often each participant is expected
+# to choose the option in their third session:
 
-predicted_trajectories = predict_session_trajectories(
-    Xoshiro(3),
-    model_of_third_sessions,
+predicted_trajectories = sampled_session_trajectories(
+    decondition_sessions(model_of_third_sessions),
     chain;
+    sample_new_variables=true,
+    rng=Xoshiro(3),
     save_cognitive_trajectories=SaveTrajectories(;
         outputs=:choice, save_initial_timestep=false
     ),
@@ -226,8 +232,8 @@ shares_of_choices = [
 
 new_participant = rows_to_predict("P99_drug", "P99", "drug", rng)
 model_of_new_participant = condition_sessions(model, new_participant)
-parameters_of_new_participant = predict_session_parameters(
-    Xoshiro(4), model_of_new_participant, chain
+parameters_of_new_participant = sampled_session_parameters(
+    model_of_new_participant, chain; sample_new_variables=true, rng=Xoshiro(4)
 )
 
 # The learning rate of the new participant is as uncertain as the participants differ from
@@ -259,8 +265,8 @@ intervals_of_learning_rates = (;
 #   that the parameter model reads. A `preprocessing` of a whole column, such as one that
 #   standardizes the ages, is applied to the column of the other table, so it uses the mean
 #   and the standard deviation of the ages there.
-# - With `drop_missing_predictor_rows = true`, the sessions without a predictor are left out
-#   of the other table as they are left out of the data.
+# - The sessions without a predictor are left out of the other table as they are left out of
+#   the data, unless `drop_missing_predictor_rows` is `false`, which makes them an error.
 #
 # Every parameter model of the package takes the sessions of another table in this way,
 # except a regression with a [`RegressionSubmodel`](@ref), whose Turing.jl model samples

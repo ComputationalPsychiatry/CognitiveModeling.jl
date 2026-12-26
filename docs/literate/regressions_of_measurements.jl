@@ -186,49 +186,58 @@ posterior_means = (;
 
 # ## Measurements that are missing
 #
-# By default, a timestep without a measurement has no row in its regression, and neither
-# has a session without one, so a rating on some of the timesteps only needs nothing more.
-# With `impute_missing_data = true`, as here, every timestep has a row, and a rating that
-# is missing is sampled from the regression, in a variable which is named after its
-# session and its timestep. The fit has one for each rating that is missing in the data:
+# By default, a timestep without a measurement has no row in its regression, and neither has
+# a session without one, with a warning that says how many have none, since a missing
+# measurement can be meant, as a rating on some of the timesteps only, or a mistake in the
+# data. `impute_missing_data = false` leaves them out without the warning. With
+# `impute_missing_data = true`, as here, every timestep has a row, and a rating that is
+# missing is sampled from the regression, in a variable which is named after its session and
+# its timestep. The fit has one for each rating that is missing in the data:
 
 names_of_sampled_ratings = filter(
     name -> startswith(string(name), "rating.sessions"),
     collect(Turing.FlexiChains.parameters(regression_variables)),
 )
 
-# A timestep without a value of a predictor is an error, which says how many rows lack it.
-# With `drop_missing_predictor_rows = true`, those rows are left out of the regression that
-# reads the predictor, with a message that says how many are.
+# A timestep without a value of a predictor is left out of the regression that reads it,
+# with a warning that says how many rows lack it. `drop_missing_predictor_rows = true`
+# leaves them out without the warning, and `false` makes such a timestep an error.
 
 # ## Predicting the measurements
 #
 # The same flag is what predicts a measurement. [`condition_sessions`](@ref) gives a copy
 # of the model for a table in which the rating is missing on every timestep, so the copy
-# samples every rating. [`predict_downstream_values`](@ref) runs the copy for every sample
-# of the chain, with the values of the sample for everything that the chain has and the
-# rest sampled from the model, and returns what the downstream model returned: the values of
-# each measurement under its name, here a rating for each of the 480 timesteps, in the
-# order of the sessions and of their timesteps.
+# samples every rating. [`sampled_downstream_values`](@ref) with
+# `sample_new_variables = true` runs the copy for every sample of the chain, with the values
+# of the sample for everything that the chain has and the rest sampled from the model, and
+# returns what the downstream model returned as a chain: an entry for each measurement of
+# each session, such as `P1.rating`, with a rating for each of the 40 timesteps of the
+# session, and `P1.symptoms`, with the score of the participant.
 
 without_ratings = merge(table, (; rating=fill(missing, length(table.rating))))
 model_without_ratings = condition_sessions(model, without_ratings)
-predictions = predict_downstream_values(Xoshiro(2), model_without_ratings, chain)
+predictions = sampled_downstream_values(
+    model_without_ratings, chain; sample_new_variables=true, rng=Xoshiro(2)
+)
+rating_entries = filter(
+    name -> endswith(string(name), ".rating"),
+    collect(Turing.FlexiChains.parameters(predictions)),
+)
 
 # Each sample has a rating of every timestep, sampled around the regression with the
 # coefficients and the expected rewards of that sample. Their mean over the samples is
-# what the fit expects of each rating, which follows the ratings in the data:
+# what the fit expects of each rating, which follows the ratings in the data, here in the
+# order of the sessions and their timesteps, as in the table:
 
-expected_ratings = mean(prediction -> prediction.rating, vec(predictions))
+expected_ratings = reduce(vcat, [mean(vec(predictions[name])) for name in rating_entries])
 has_rating = .!ismissing.(table.rating)
 correlation_with_data = cor(
     expected_ratings[has_rating], Float64.(table.rating[has_rating])
 )
 
-# The table can be any other table of sessions, as on the page
-# [Predicting for other data](predicting_for_other_data.md): the sessions of the fit under
-# other conditions, or participants that the model doesn't have, whose parameters are sampled
-# too.
+# The table can be any other table of sessions, as on the page [Predicting for other
+# data](predicting_for_other_data.md): the sessions of the fit under other conditions, or
+# participants that the model doesn't have, whose parameters are sampled too.
 
 # ## Other predictors
 #
