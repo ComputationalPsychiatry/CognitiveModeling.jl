@@ -1141,7 +1141,7 @@ end
             @test_throws "The table doesn't have the sessions of the model in their order, but the parameter model, a SharedLearningRate, takes the values of its sessions by their place, so it can only be given the sessions it was made with, in their order." condition_sessions(
                 own_model, table_of_two
             )
-            #Its own sessions with other data are fine
+            #Its own sessions with new data are fine
             other_choices = merge(
                 REGRESSION_FULL_TABLE,
                 (; choice=[false, true, true, false, true, true, false, missing, true]),

@@ -7,7 +7,7 @@ again, call.
 Pages = ["workflow_and_postprocessing.md"]
 ```
 
-## Sessions with other data
+## Sessions with new data
 
 ```@autodocs
 Modules = [CognitiveModeling]

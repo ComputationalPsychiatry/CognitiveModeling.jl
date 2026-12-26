@@ -236,7 +236,7 @@ correlation_with_data = cor(
 )
 
 # The table given to [`condition_sessions`](@ref) can be any new table of sessions, as on
-# the page [Predicting for other data](predicting_for_other_data.md): the sessions of the
+# the page [Predicting for new data](predicting_for_new_data.md): the sessions of the
 # fit under other conditions, or participants that the model doesn't have, whose parameters
 # are sampled too.
 

@@ -1,4 +1,4 @@
-# # Predicting for other data
+# # Predicting for new data
 #
 # A fitted model can say what it expects for data that it wasn't fitted to: the same
 # sessions under another treatment, sessions that are yet to be run, or participants that it

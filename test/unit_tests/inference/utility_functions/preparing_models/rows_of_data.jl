@@ -104,7 +104,7 @@
             without.row_type_of_observations
         @test without.row_type_of_actions === with_other_names.row_type_of_actions
 
-        #A session prepared again with other data has the types of the rows of that data
+        #A session prepared again with new data has the types of the rows of that data
         deconditioned = decondition_sessions(session_info)
         @test deconditioned.row_type_of_actions ===
             CognitiveModeling.RowType{@NamedTuple{choice::SimulatedMissingValue}}()

@@ -1,5 +1,5 @@
 @testset "What condition_sessions is made of" begin
-    @testset "with_data prepares a session again with other data and its own settings" begin
+    @testset "with_data prepares a session again with new data and its own settings" begin
         session_info = SessionInfo(
             SessionCounter(),
             COUNTER_REWARDS,

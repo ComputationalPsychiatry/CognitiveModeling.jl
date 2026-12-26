@@ -203,7 +203,7 @@ parameter model. A chain has no values for a session that the model doesn't have
 level of varying effects that it doesn't have, such as a new participant, or for the actions
 that are missing in the table. With `sample_new_variables = true`, these functions sample
 those from the model, with the values of each sample for everything else. The tutorial
-[Predicting for other data](../generated/predicting_for_other_data.md) does each.
+[Predicting for new data](../generated/predicting_for_new_data.md) does each.
 
 ```julia
 chain = sample(model, NUTS(), 1000)
