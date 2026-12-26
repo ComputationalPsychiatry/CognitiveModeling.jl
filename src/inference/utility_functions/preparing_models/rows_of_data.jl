@@ -38,69 +38,6 @@ function row_types_that_occur(columns::NamedTuple, n_timesteps::Integer)
 end
 
 """
-    select_row_values(columns, statuses, t, ::RowType{T})
-
-Return the row of timestep `t` of `columns`, with the [`row_value`](@ref) of each column by
-its status in the tuple `statuses`, from [`statuses_of_row`](@ref), as one of the types in
-`T`, the union of the types of its rows that occur, from a [`RowType`](@ref): the
-`NamedTuple` type whose fields have the types of the values of the timestep, which is built
-with each value of the known type of its field. A row built from columns which hold a marker
-that a model receives on some timesteps can have one type for each combination of the
-markers, and the compiler keeps no more than three types apart, so the row that the method
-without the types builds has no type that the compiler knows from two such columns on, and a
-session which reads it looks up what to call on every timestep, where this one has only the
-types that occur, which the compiler splits a timestep over while there are no more than
-three. Used by the timesteps of fitted sessions.
-"""
-@generated function select_row_values(
-    columns::NamedTuple{names}, statuses::Tuple, t, ::RowType{T}
-) where {names,T}
-    #Data without names has an empty row on each timestep
-    isempty(names) && return :((;))
-
-    #What the session reads from each column on the timestep, each read in a statement of its own
-    values = [Symbol(:value_, index) for index in eachindex(names)]
-    reads = [
-        :($(values[index]) = row_value(getfield(columns, $index), statuses[$index], t)) for
-        index in eachindex(names)
-    ]
-
-    #The row is the type in the union whose fields have the types of the values, built with each value as that type
-    rows = map(Base.uniontypes(T)) do row_type
-        field_types = fieldtypes(row_type)
-        checks = [
-            :($(values[index]) isa $(field_types[index])) for index in eachindex(names)
-        ]
-        typed_values = [
-            :($(values[index])::$(field_types[index])) for index in eachindex(names)
-        ]
-        return :(
-            if $(foldr((check, rest) -> :($check && $rest), checks))
-                return $row_type(($(typed_values...),))
-            end
-        )
-    end
-    return quote
-        $(reads...)
-        $(rows...)
-        return throw_row_of_another_type(t, $(T))
-    end
-end
-
-"""
-    throw_row_of_another_type(t, row_types)
-
-Throw an error for a row of timestep `t` whose type isn't among `row_types`, the types of
-the rows that a session found in its data, which happens only when the data changed after
-the session was prepared. Used by [`select_row_values`](@ref).
-"""
-@noinline function throw_row_of_another_type(t, row_types)
-    return error(
-        "The row of timestep $t has a type that isn't among the types of the rows of the session's data, $row_types. Prepare the session again after changing its data.",
-    )
-end
-
-"""
     with_row_types_of_all(sessions)
 
 Return `sessions`, a vector of [`SessionInfo`](@ref), with the types of the rows of each

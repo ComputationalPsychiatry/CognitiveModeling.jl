@@ -1,16 +1,16 @@
 ### SCORING THE RECORDED VALUES ###
 
 """
-    scorable_distributions(distributions)
+    distributions_typed_when_empty(distributions)
 
 Return the vector of the distributions of one output to condition on as it is, or an empty
 vector of `Normal`s for an output the model gave on no timestep and the data has on none,
 whose vector never got a type. Either scores an empty vector of values to condition on as
 zero, where a `Vector{Union{}}` can't be made into a product distribution at all. Used by
-[`turing_run_all_timesteps`](@ref) before the values to condition on are scored.
+[`product_of_outputs`](@ref), before the values to condition on are scored.
 """
-scorable_distributions(distributions::AbstractVector) = distributions
-scorable_distributions(::Vector{Union{}}) = Normal{Float64}[]
+distributions_typed_when_empty(distributions::AbstractVector) = distributions
+distributions_typed_when_empty(::Vector{Union{}}) = Normal{Float64}[]
 
 #Distributions.jl's product_distribution scores a vector of numbers under distributions of numbers. Distributions of arrays it makes into a distribution over one array with one more dimension, which a vector of arrays isn't, and distributions of other values, such as the NamedTuples of a choice and a response time that the models of SequentialSamplingModels.jl give, it doesn't take. So every other output is scored by a product of its own. Which one is chosen is in the type of the values, so it costs nothing when a model runs
 """
@@ -18,8 +18,8 @@ scorable_distributions(::Vector{Union{}}) = Normal{Float64}[]
 
 Return the distribution of `values`, the values of one output to condition on, each under
 its distribution in `distributions`: Distributions.jl's `product_distribution` when the
-values are numbers, and a [`ProductOfValuesOfAnyType`](@ref) otherwise, such as for
-arrays or `NamedTuple`s. Used by [`turing_run_all_timesteps`](@ref).
+values are numbers, and a [`ProductOfValuesOfAnyType`](@ref) otherwise, such as for arrays
+or `NamedTuple`s. Used by [`product_of_outputs`](@ref).
 """
 function product_of_distributions(distributions, ::AbstractVector{<:Real})
     return product_distribution(distributions)
@@ -44,6 +44,7 @@ Base.length(product::ProductOfValuesOfAnyType) = length(product.distributions)
 function Distributions.logpdf(product::ProductOfValuesOfAnyType, values::AbstractVector)
     return sum(map(logpdf, product.distributions, values); init=0.0)
 end
+#DynamicPPL.jl scores an observed value with loglikelihood, whose method for a multivariate distribution takes a vector of vectors for several draws, and has none for values of other types, so it is the log density of the whole vector here
 function Distributions.loglikelihood(
     product::ProductOfValuesOfAnyType, values::AbstractVector
 )
@@ -64,7 +65,7 @@ density of the values is the sum of that of each output. Split with
 PartitionedDistributions.jl's `pointwise_conditional_logpdfs`, as DynamicPPL.jl's
 `pointwise_loglikelihoods` with `factorize = true` splits it, it gives a `NamedTuple` with a
 vector for each output, with the log density of each of its values, from
-[`pointwise_logpdfs_of_output`](@ref). Used by [`turing_run_all_timesteps`](@ref).
+[`pointwise_logpdfs_of_output`](@ref). Made by [`product_of_outputs`](@ref).
 """
 struct ProductOfOutputs{names,Tproducts<:NamedTuple{names}} <:
        Distribution{Distributions.NamedTupleVariate{names},ValueSupport}
@@ -75,6 +76,7 @@ function Distributions.logpdf(
 ) where {names}
     return sum(map(logpdf, Tuple(product.products), Tuple(values)); init=0.0)
 end
+#The log density of the values of every output together, as for ProductOfValuesOfAnyType
 function Distributions.loglikelihood(
     product::ProductOfOutputs{names}, values::NamedTuple{names}
 ) where {names}
@@ -107,7 +109,11 @@ types of the vectors, so that the compiler knows it. Used by
 """
 function product_of_outputs(distributions::NamedTuple, values::NamedTuple)
     return ProductOfOutputs(
-        map(product_of_distributions, map(scorable_distributions, distributions), values)
+        map(
+            product_of_distributions,
+            map(distributions_typed_when_empty, distributions),
+            values,
+        ),
     )
 end
 
@@ -130,7 +136,7 @@ end
 
 """
     initialize_distributions_for_conditioning(session_info, timestep_values)
-    store_distributions_for_conditioning(session_info, distributions_for_conditioning,
+    store_distributions_for_conditioning(session_info, stored_distributions,
                                          timestep_values)
 
 Keep the distributions that the values to condition on of a session are scored against: the
@@ -166,11 +172,11 @@ function initialize_distributions_for_conditioning(
 end
 
 function store_distributions_for_conditioning(
-    session_info::SessionInfo, distributions_for_conditioning, timestep_values
+    session_info::SessionInfo, stored_distributions, timestep_values
 )
     return (;
         actions=store_output_distributions_for_conditioning(
-            distributions_for_conditioning.actions,
+            stored_distributions.actions,
             scorable_distribution_of_each(
                 select_names(
                     timestep_values.action_distribution,
@@ -180,7 +186,7 @@ function store_distributions_for_conditioning(
             timestep_values.actions_to_condition_on_at_timestep,
         ),
         observations=store_output_distributions_for_conditioning(
-            distributions_for_conditioning.observations,
+            stored_distributions.observations,
             scorable_distribution_of_each(
                 select_names(
                     observation_distribution_of(session_info, timestep_values),
@@ -199,7 +205,8 @@ end
 Return the distributions the environment gave for the observations of a timestep, and which
 observations to condition on at it, from the environment's part of the values of the
 timestep, or an empty `NamedTuple` for a session without an environment, whose observations
-aren't scored. Used by [`store_distributions_for_conditioning`](@ref).
+aren't scored. Used by [`initialize_distributions_for_conditioning`](@ref) and
+[`store_distributions_for_conditioning`](@ref).
 """
 observation_distribution_of(::SessionInfo{<:Any,NoEnvironment}, timestep_values) = (;)
 function observation_distribution_of(
@@ -223,13 +230,14 @@ end
     scorable_distribution_of_each(distributions)
 
 Return what a value to condition on is scored against: `distribution` as it is, or the
-[`point_mass`](@ref) at the value of a [`Deterministic`](@ref), which gives a log density
-of 0 to that value and `-Inf` to any other. Only a [`PointMassValue`](@ref) can be scored
-so, which is a number, a `Bool`, an array of them, or a `NamedTuple` of those, and a
+[`point_mass`](@ref) at the value of a [`Deterministic`](@ref), which gives a log density of
+0 to that value and `-Inf` to any other. Only a [`PointMassValue`](@ref) can be scored so,
+which is a number, a `Bool`, an array of them, or a `NamedTuple` of those, and a
 `Deterministic` with another value is an error, which asks for a distribution. A marker for
 no output is kept, since it is only there on timesteps where the data has no value to
 condition on, which [`find_outputs_to_condition_on`](@ref) checks. The second form maps over
-a `NamedTuple` of distributions. Used by [`store_distributions_for_conditioning`](@ref).
+a `NamedTuple` of distributions. Used by [`initialize_distributions_for_conditioning`](@ref)
+and [`store_distributions_for_conditioning`](@ref).
 """
 scorable_distribution(distribution) = distribution
 function scorable_distribution(deterministic::Deterministic{<:PointMassValue})
@@ -295,7 +303,7 @@ has_value_to_condition_on(::AbstractNoValue) = false
 
 #The vector of each output of a mixture of models with more than one output holds what the mixture gave for it as it is kept for scoring, and an output that no model gives on the first timestep has a vector whose type the first one kept sets, as for any outputs
 function CognitiveModeling.initialize_output_distributions_for_conditioning(
-    distributions_for_conditioning::JointlyMixedOutputs
+    distributions_of_timestep::JointlyMixedOutputs
 )
     return map(
         output -> if output isa AbstractNoValue
@@ -303,24 +311,24 @@ function CognitiveModeling.initialize_output_distributions_for_conditioning(
         else
             Vector{JointlyMixedOutputForConditioning{typeof(output)}}()
         end,
-        distributions_for_conditioning,
+        distributions_of_timestep,
     )
 end
 
 #The outputs of a timestep of a mixture of models with more than one output are kept together: when any of them has a value to condition on, each is kept, with whether it has one, so that entry t of every vector is from the same timestep, and a timestep without a value to condition on is left out. The outputs of another model on a timestep where it gives none have no values to condition on either, so its vectors stay as they are, as with the method for any outputs
 function CognitiveModeling.store_output_distributions_for_conditioning(
-    distributions::NamedTuple{names},
-    distributions_for_conditioning::JointlyMixedOutputs,
+    stored_distributions::NamedTuple{names},
+    distributions_of_timestep::JointlyMixedOutputs,
     outputs_to_condition_on::NamedTuple,
 ) where {names}
     whether_to_condition_on = values(NamedTuple{names}(outputs_to_condition_on))
-    any(whether_to_condition_on) || return distributions
+    any(whether_to_condition_on) || return stored_distributions
     return NamedTuple{names}(
         map(
             (vector, output, to_condition_on) ->
                 push_value!(vector, output_for_conditioning(output, to_condition_on)),
-            values(distributions),
-            values(NamedTuple{names}(distributions_for_conditioning)),
+            values(stored_distributions),
+            values(NamedTuple{names}(distributions_of_timestep)),
             whether_to_condition_on,
         ),
     )

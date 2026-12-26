@@ -5,8 +5,8 @@
 
 Return the names in the attributes of `cognitive_model`, from [`attribute_names`](@ref), for
 the data of `kind`, an [`AbstractObservableAttributeKind`](@ref): its inputs for the
-observations and its outputs for the actions. Used by [`column_map`](@ref) and
-[`named_data`](@ref).
+observations and its outputs for the actions. Used by [`column_map`](@ref),
+[`named_data`](@ref) and [`only_attribute_name`](@ref).
 """
 function data_names(cognitive_model, ::ObservationKind)
     return check_type_attribute_names(attribute_names(cognitive_model), cognitive_model).inputs
@@ -39,21 +39,20 @@ columns_keyword(::ActionKind) = "action_columns"
 
 Return the columns of `kind`, an [`AbstractObservableAttributeKind`](@ref), as a
 `NamedTuple` from the name the model uses to the specification of the column, from what
-`observation_columns` or `action_columns` of [`MultipleSessionsInfo`](@ref) was given:
-- a tuple or a vector with an entry for each attribute, see [`column_entry`](@ref): a name,
-  for a column that is named as the model names the attribute, or a pair from the
-  specification of the column to the model's name, such as `:outcome => :reward`;
-- one such pair on its own;
-- a single name, which is the column of the attribute of that kind when the model has only
-  one in its attributes, whatever the column is called. It is an error when the model has
-  several, and when the model's attributes have the name as one of the other kind only,
-  since `observation_columns` and `action_columns` may then be swapped. When its attributes
-  have none of that kind, it is a column of that name;
-- how to build a value from several columns, without the model's name: a `NamedTuple` of
-  names, or a pair of a tuple of names and a function, for the attribute of that kind when
-  the model has only one in its attributes.
-A specification is the name of a column, or how to build one from several, see
-[`columns_used`](@ref). Used by [`MultipleSessionsInfo`](@ref) when it splits a table.
+`observation_columns` or `action_columns` of [`MultipleSessionsInfo`](@ref) was given: - a
+tuple or a vector with an entry for each attribute, see [`column_entry`](@ref): a name, for
+a column that is named as the model names the attribute, or a pair from the specification of
+the column to the model's name, such as `:outcome => :reward`; - one such pair on its own; -
+a single name, which is the column of the attribute of that kind when the model has only one
+in its attributes, whatever the column is called. It is an error when the model has several,
+and when the model's attributes have the name as one of the other kind only, since
+`observation_columns` and `action_columns` may then be swapped. When its attributes have
+none of that kind, it is a column of that name; - how to build a value from several columns,
+without the model's name: a `NamedTuple` of names, or a pair of a tuple of names and a
+function, for the attribute of that kind when the model has only one in its attributes. A
+specification is the name of a column, or how to build one from several, see
+[`columns_used`](@ref). Used by [`MultipleSessionsInfo`](@ref) when it splits a table, by
+[`check_has_action_columns`](@ref) and by [`columns_of_session_data`](@ref).
 """
 function column_map(
     columns::Union{Tuple,AbstractVector},
@@ -200,7 +199,7 @@ of vectors: a single vector as the data of the attribute of that kind when the m
 only one in its attributes, which is an error when it has another number of them, and
 anything else as it is, for [`check_data_fits`](@ref) to check. A vector of `NamedTuple`s
 with the model's names is the data written as one row for each timestep, which is returned
-as it is, for `check_data_fits` to report. Used by [`SessionInfo`](@ref).
+as it is, for `check_data_fits` to report. Used by [`prepare_session`](@ref).
 """
 named_data(data, cognitive_model, kind::AbstractObservableAttributeKind) = data
 function named_data(
@@ -226,16 +225,14 @@ end
     columns_used(specification)
 
 Return the names of the columns of a table that one specification of an attribute's column
-uses, as a tuple. A specification is one of:
-- a `Symbol`, the column itself;
-- a `NamedTuple` of `Symbol`s, such as `(; choice = :choicecol, rt = :rtcol)`, for a column
-  of `NamedTuple`s with those names built from the columns, one for each row;
-- a `Tuple` of `Symbol`s, such as `(:choicecol, :rtcol)`, for a column of `Tuple`s;
-- a `Pair` of a `Tuple` of `Symbol`s and a function, such as
-  `(:choicecol, :rtcol) => (choice, rt) -> [choice, rt]`, for a column with what the
-  function gives for the values of each row.
-Used by [`MultipleSessionsInfo`](@ref) when it checks a table, and by
-[`build_column`](@ref).
+uses, as a tuple. A specification is one of: - a `Symbol`, the column itself; - a
+`NamedTuple` of `Symbol`s, such as `(; choice = :choicecol, rt = :rtcol)`, for a column of
+`NamedTuple`s with those names built from the columns, one for each row; - a `Tuple` of
+`Symbol`s, such as `(:choicecol, :rtcol)`, for a column of `Tuple`s; - a `Pair` of a `Tuple`
+of `Symbol`s and a function, such as `(:choicecol, :rtcol) => (choice, rt) -> [choice, rt]`,
+for a column with what the function gives for the values of each row. Used by
+[`MultipleSessionsInfo`](@ref) when it checks a table, by [`check_has_action_columns`](@ref)
+and by [`columns_of_session_data`](@ref).
 """
 columns_used(specification::Symbol) = (specification,)
 function columns_used(

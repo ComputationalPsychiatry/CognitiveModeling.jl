@@ -39,8 +39,7 @@ environment_parameter_name(name::Symbol) = Symbol(ENVIRONMENT_PARAMETER_PREFIX, 
 
 Return the name of a parameter of the environment model, `name` as the parameter model of a
 full model gives it, without [`ENVIRONMENT_PARAMETER_PREFIX`](@ref): `reward_probability`
-for `environment__reward_probability`. Used by [`split_parameters_of_models`](@ref) and by
-the checks of [`prepare_full_model`](@ref).
+for `environment__reward_probability`. Used by [`split_parameters_of_models`](@ref).
 """
 function name_without_environment_prefix(name::Symbol)
     return Symbol(chopprefix(string(name), ENVIRONMENT_PARAMETER_PREFIX))

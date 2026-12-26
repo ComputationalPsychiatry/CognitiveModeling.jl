@@ -277,7 +277,7 @@ function Base.show(io::IO, ::MIME"text/plain", model::AbstractSubmodel)
     end
 
     #Print that the model has no method of its own for its names, or the names, with those of its submodels
-    if has_attribute_names(model)
+    if has_own_attribute_names(model)
         attributes = check_type_attribute_names(attribute_names(model), model)
         if !isempty(submodels_of_model)
             attributes = collected_attribute_names(model_layout(model))

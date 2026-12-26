@@ -19,14 +19,14 @@ function CognitiveModeling.sampled_session_trajectories(
     )
     returned_values = returned_for_samples(saving_model, chain)
     numbering = sample_numbering(chain)
-    session_info = info_of(saving_model)
-    if session_info isa SessionInfo
+    info = info_of(saving_model)
+    if info isa SessionInfo
         return sampled_session_trajectories(
             returned_values; with_initial_timestep, numbering...
         )
     else
         return sampled_session_trajectories(
-            returned_values, session_info; with_initial_timestep, numbering...
+            returned_values, info; with_initial_timestep, numbering...
         )
     end
 end
@@ -45,11 +45,11 @@ function CognitiveModeling.sampled_session_parameters(
     end
     returned_values = returned_for_samples(without_downstream_model(model), chain)
     numbering = sample_numbering(chain)
-    session_info = info_of(model)
-    if session_info isa SessionInfo
+    info = info_of(model)
+    if info isa SessionInfo
         return sampled_session_parameters(returned_values; numbering...)
     else
-        return sampled_session_parameters(returned_values, session_info; numbering...)
+        return sampled_session_parameters(returned_values, info; numbering...)
     end
 end
 
@@ -90,9 +90,8 @@ end
     throw_not_flexichain(call, chain)
 
 Throw an `ArgumentError` which says that `call`, a function of a model and a chain, takes a
-`FlexiChain`, and the type of `chain`, which isn't one. Used by
-`sampled_session_trajectories`, `sampled_session_parameters`,
-`model_selection_posterior`, `sampled_parameters_model`, `sampled_downstream_model` and
+`FlexiChain`, and the type of `chain`, which isn't one. Used by the functions that read a
+fit, such as `sampled_session_trajectories`, and by those that predict from it, such as
 `predict_session_trajectories`.
 """
 function throw_not_flexichain(call::AbstractString, chain)
@@ -107,9 +106,9 @@ end
     is_session_model(model)
 
 Return whether `model` is a Turing.jl model made by `turing_full_model`,
-`turing_multiple_behavioral_sessions` or `turing_behavioral_session`. Used by
-`sampled_session_parameters`, `model_selection_posterior`, `decondition_sessions` and
-`condition_sessions`.
+`turing_multiple_behavioral_sessions` or `turing_behavioral_session`. Used by the functions
+that read a fit, by those that predict from it, and by those that change the data of a
+model's sessions, such as `condition_sessions`.
 """
 function is_session_model(model::DynamicPPL.Model)
     return model.f === CognitiveModeling.turing_full_model ||
@@ -124,12 +123,12 @@ end
 
 Return a copy of `model`, a Turing.jl model made by `turing_full_model`,
 `turing_multiple_behavioral_sessions` or `turing_behavioral_session`, whose session info is
-what `change` makes of its own: a
-`SessionInfo` for a single session, and a `MultipleSessionsInfo` for several. Its other
-arguments, its keyword arguments and whether it is marked thread-safe stay as they are. Any
-other model is an error, which names `function_name`, the function that was called. Used by
-`sampled_session_trajectories`, `predict_session_trajectories`, `decondition_sessions` and
-`condition_sessions`.
+what `change` makes of its own: a `SessionInfo` for a single session, and a
+`MultipleSessionsInfo` for several. Its other arguments, its keyword arguments and whether
+it is marked thread-safe stay as they are. Any other model is an error, which names
+`function_name`, the function that was called. Used by `sampled_session_trajectories`,
+`model_selection_posterior`, `condition_sessions` and `with_sessions_simulated`, which
+`decondition_sessions` and `predict_session_trajectories` call.
 """
 function with_session_info(
     model::DynamicPPL.Model{F,argnames,defaultnames,missings,Targs,Tdefaults,Ctx,Threaded},
@@ -173,9 +172,9 @@ Return a copy of `model`, a Turing.jl model made by `turing_full_model`, with
 before, as [`CognitiveModeling.without_downstream_model`](@ref) leaves it out of the
 prepared parts, and everything else the same, also whether it is marked thread-safe, or
 `model` itself when it is made by `turing_multiple_behavioral_sessions` or
-`turing_behavioral_session`, which have none. Used by `sampled_session_trajectories`,
-`sampled_session_parameters`, `model_selection_posterior`, `predict_session_trajectories`
-and `sampled_parameters_model`.
+`turing_behavioral_session`, which have none. Used by the functions that read a fit, such as
+`sampled_session_trajectories`, and by those that predict from it, such as
+`predict_session_trajectories`.
 """
 function without_downstream_model(model::DynamicPPL.Model)
     model.f === CognitiveModeling.turing_full_model || return model
@@ -207,9 +206,9 @@ end
 
 Return the session info that `model` runs, a model made by `turing_full_model`,
 `turing_multiple_behavioral_sessions` or `turing_behavioral_session`, or by
-`with_session_info`: the `SessionInfo` of a single session, or the `MultipleSessionsInfo`
-of several. Used by `sampled_session_trajectories`, `sampled_session_parameters`,
-`model_selection_posterior` and `condition_sessions`.
+`with_session_info`: the `SessionInfo` of a single session, or the `MultipleSessionsInfo` of
+several. Used by the functions that read a fit, by those that predict from it, and by those
+that change the data of a model's sessions, such as `condition_sessions`.
 """
 function info_of(model::DynamicPPL.Model)
     if model.f === CognitiveModeling.turing_behavioral_session
@@ -275,8 +274,8 @@ end
 
 Return the numbers of the iterations and the chains of `chain`, a `FlexiChain`, as keyword
 arguments, so that the chain of the trajectories or the parameters is numbered the same way.
-Used by `sampled_session_trajectories`, `sampled_session_parameters` and
-`predict_session_trajectories`.
+Used by the functions that return a chain of what the sessions gave, such as
+`sampled_session_trajectories` and `predict_session_trajectories`.
 """
 function sample_numbering(chain::Turing.FlexiChains.FlexiChain)
     return (;
@@ -362,8 +361,8 @@ end
     check_is_full_model(model, function_name)
 
 Throw an informative error if `model` isn't a Turing.jl model made by `turing_full_model`,
-the only model that `function_name` takes. Used by `sampled_parameters_model` and
-`sampled_downstream_model`.
+the only model that `function_name` takes. Used by `sampled_parameters_model`,
+`sampled_downstream_model` and `predict_downstream_values`.
 """
 function check_is_full_model(model::DynamicPPL.Model, function_name::AbstractString)
     if model.f !== CognitiveModeling.turing_full_model

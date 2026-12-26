@@ -487,3 +487,123 @@ struct VaryingEffects{
         end
     end
 end
+
+"""
+    name_of_columns(columns)
+
+Return the name of a term that reads `columns`, a tuple of names: the name of a single
+column, or the names of several joined by two underscores, as the parts of the symbol name
+of a session are, such as `id__block`. Used by the constructors of
+[`CategoricalPredictor`](@ref) and [`VaryingEffects`](@ref).
+"""
+name_of_columns(columns::Tuple{Symbol}) = only(columns)
+name_of_columns(columns::Tuple{Vararg{Symbol}}) = Symbol(join(columns, "__"))
+
+"""
+    check_has_columns(columns, description)
+
+Throw an informative error if `columns`, the tuple of columns given to a term, is empty.
+`description` names the kind of term, such as `"A CategoricalPredictor"`. Used by the
+constructors of [`CategoricalPredictor`](@ref) and [`VaryingEffects`](@ref).
+"""
+function check_has_columns(columns::Tuple{Vararg{Symbol}}, description::String)
+    isempty(columns) || return nothing
+    return throw(
+        ArgumentError(
+            "$description reads one column or several, such as :diagnosis or (:diagnosis, :site), but it was given none.",
+        ),
+    )
+end
+
+"""
+    collect_terms_by_name(terms, description)
+
+Return `terms`, the terms given to a [`Regression`](@ref) or to
+[`VaryingEffects`](@ref), as a `NamedTuple` with each term under its name, after checking
+that each is an [`AbstractRegressionTerm`](@ref), that their names differ, that there is one
+[`Intercept`](@ref) at most, and that each [`Interaction`](@ref) multiplies predictors among
+them, or ones it was given themselves. `description` says what was given the terms, such as
+`"a Regression"`, for the errors. Used by the constructors of `Regression`
+and `VaryingEffects`.
+"""
+function collect_terms_by_name(terms::Tuple, description::String)
+
+    #Each term must be one of the kinds of terms
+    for term in terms
+        if !(term isa AbstractRegressionTerm)
+            throw(
+                ArgumentError(
+                    "The terms given to $description include $(repr(term)), which isn't a term of a regression. The terms are an Intercept, ContinuousPredictors, CategoricalPredictors, Interactions and VaryingEffects, such as ContinuousPredictor(:age, Normal(0, 1)).",
+                ),
+            )
+        end
+    end
+
+    #Every term needs a name of its own, and there is one intercept at most
+    names = map(term -> term.name, terms)
+    check_unique_term_names(names, description)
+    if count(term -> term isa Intercept, terms) > 1
+        throw(
+            ArgumentError(
+                "The terms of $description include more than one Intercept, but a regression has one intercept at most.",
+            ),
+        )
+    end
+    terms_by_name = NamedTuple{names}(terms)
+
+    #An interaction multiplies predictors among the terms
+    for term in terms
+        term isa Interaction && check_interaction_terms(term, terms_by_name, description)
+    end
+    return terms_by_name
+end
+
+"""
+    check_unique_term_names(term_names, description)
+
+Throw an informative error if two terms in `term_names`, the names of the terms given to
+`description`, such as `"a Regression"`, are the same. Used by
+[`collect_terms_by_name`](@ref).
+"""
+function check_unique_term_names(term_names, description::String)
+    allunique(term_names) && return nothing
+    repeated_names = unique(name for name in term_names if count(==(name), term_names) > 1)
+    return throw(
+        ArgumentError(
+            "The terms of $description must each have a name of their own, but more than one is named $(join(repeated_names, ", ")). A term is named after its column or columns, and an interaction after its predictors, unless it is given another name, as in ContinuousPredictor(:age; name = :years).",
+        ),
+    )
+end
+
+"""
+    check_interaction_terms(interaction, terms_by_name, description)
+
+Throw an informative error if `interaction`, an [`Interaction`](@ref), multiplies a
+predictor given by its name that isn't in `terms_by_name`, the terms given to `description`
+under their names, or that isn't a [`ContinuousPredictor`](@ref) or a
+[`CategoricalPredictor`](@ref) there. A predictor that the interaction was given itself
+needs no term. Used by [`collect_terms_by_name`](@ref).
+"""
+function check_interaction_terms(
+    interaction::Interaction, terms_by_name::NamedTuple, description::String
+)
+    for name in interaction.predictors
+        name isa Symbol || continue
+        if !haskey(terms_by_name, name)
+            throw(
+                ArgumentError(
+                    "The interaction $(interaction.name) of $description multiplies $name, which isn't one of its terms. Its terms are $(keys(terms_by_name)). A predictor without a term of its own is given to the interaction itself, as in Interaction((ContinuousPredictor(:age), :diagnosis)).",
+                ),
+            )
+        end
+        term = getproperty(terms_by_name, name)
+        if !(term isa Union{ContinuousPredictor,CategoricalPredictor})
+            throw(
+                ArgumentError(
+                    "The interaction $(interaction.name) of $description multiplies $name, which is of type $(nameof(typeof(term))), but an interaction multiplies ContinuousPredictors and CategoricalPredictors.",
+                ),
+            )
+        end
+    end
+    return nothing
+end

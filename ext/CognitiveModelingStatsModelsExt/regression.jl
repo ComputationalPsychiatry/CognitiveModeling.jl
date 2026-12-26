@@ -57,6 +57,13 @@ function read_parameter_names(left_hand_side)
         ),
     )
 end
+
+"""
+    describe_left_hand_side(left_hand_side)
+
+Return the left-hand side of a formula as text, with the terms of a tuple joined by `+`,
+for the error of `read_parameter_names`. Used by `read_parameter_names`.
+"""
 describe_left_hand_side(left_hand_side) = string(left_hand_side)
 describe_left_hand_side(terms::Tuple) = join(terms, " + ")
 
@@ -245,10 +252,50 @@ function predictor_in_interaction(
 )
     return throw_not_in_interaction(part, description)
 end
+
+"""
+    throw_not_in_interaction(part, description)
+
+Throw the error for `part` of an interaction in the formula of `description` that is
+neither a column nor a function of a column. Used by `predictor_in_interaction`.
+"""
 function throw_not_in_interaction(part, description::String)
     return throw(
         ArgumentError(
             "An interaction in $description multiplies columns, as in diagnosis & condition, and functions of a column, as in log(age) & condition, but it has $part.",
+        ),
+    )
+end
+
+"""
+    read_varying_effects_columns(term, description)
+
+Return the columns of varying effects in a formula, which are one column, as in
+`(1 | participant)`, or several joined by `&`, as in `(1 | participant & block)`, whose
+levels are the combinations of their values. Anything else is an error. Used by
+`translate_term`.
+"""
+read_varying_effects_columns(term::Term, description::String) = (term.sym,)
+function read_varying_effects_columns(columns::FunctionTerm{typeof(&)}, description::String)
+    all(part -> part isa Term, columns.args) ||
+        throw_varying_effects_columns(columns, description)
+    return Tuple(part.sym for part in columns.args)
+end
+function read_varying_effects_columns(term, description::String)
+    return throw_varying_effects_columns(term, description)
+end
+
+"""
+    throw_varying_effects_columns(term, description)
+
+Throw the error for `term`, what varying effects in the formula of `description` are over,
+when it is neither a column nor columns joined by `&`. Used by
+`read_varying_effects_columns`.
+"""
+function throw_varying_effects_columns(term, description::String)
+    return throw(
+        ArgumentError(
+            "The varying effects of $description are over $term, but varying effects are over a column, as in (1 | participant), or over the combinations of the values of several, as in (1 | participant & block).",
         ),
     )
 end
@@ -445,31 +492,6 @@ function apply_function(term, values)
     return throw(
         ArgumentError(
             "A function of a column in a formula takes the column, constants and other functions of them, but it has $term.",
-        ),
-    )
-end
-
-"""
-    read_varying_effects_columns(term, description)
-
-Return the columns of varying effects in a formula, which are one column, as in
-`(1 | participant)`, or several joined by `&`, as in `(1 | participant & block)`, whose
-levels are the combinations of their values. Anything else is an error. Used by
-`translate_term`.
-"""
-read_varying_effects_columns(term::Term, description::String) = (term.sym,)
-function read_varying_effects_columns(columns::FunctionTerm{typeof(&)}, description::String)
-    all(part -> part isa Term, columns.args) ||
-        throw_varying_effects_columns(columns, description)
-    return Tuple(part.sym for part in columns.args)
-end
-function read_varying_effects_columns(term, description::String)
-    return throw_varying_effects_columns(term, description)
-end
-function throw_varying_effects_columns(term, description::String)
-    return throw(
-        ArgumentError(
-            "The varying effects of $description are over $term, but varying effects are over a column, as in (1 | participant), or over the combinations of the values of several, as in (1 | participant & block).",
         ),
     )
 end

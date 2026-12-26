@@ -87,14 +87,14 @@ every regression built, and a [`CompositeParameters`](@ref) has each of its part
 Used by [`prepare_full_model`](@ref), and when the sessions of a full model get another
 table, by [`prepare_parameters_model_again`](@ref).
 
-With a third argument, `prepare_parameters_model(parameters_model, sessions_info,
-prepared_before)` prepares the model for the sessions of another table than it was made
-with, where `prepared_before` is the model as it was prepared for the sessions of that
-table. A [`HierarchicalRegressionParameters`](@ref) and a
-[`HierarchicalGroupedParameters`](@ref) then keep the levels and the groups of
-`prepared_before`, so that the sessions get what was estimated for their levels and groups,
-whichever of them the other table has and in whichever order, and a
-[`CompositeParameters`](@ref) prepares each of its parts in this way.
+With a third argument,
+`prepare_parameters_model(parameters_model, sessions_info, prepared_before)` prepares the
+model for the sessions of another table than it was made with, where `prepared_before` is
+the model as it was prepared for the sessions that it was made with. A
+[`HierarchicalRegressionParameters`](@ref) and a [`HierarchicalGroupedParameters`](@ref)
+then keep the levels and the groups of `prepared_before`, so that the sessions get what was
+estimated for their levels and groups, whichever of them the other table has and in
+whichever order, and a [`CompositeParameters`](@ref) prepares each of its parts in this way.
 
 # Implementation
 A parameter model of one's own can add a method of this function, which returns a parameter

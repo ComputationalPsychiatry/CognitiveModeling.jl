@@ -11,5 +11,5 @@ using JET: JET
         JET.test_package(extension; target_modules=(extension,))
     end
 
-    include("hierarchical_regression_parameters.jl")
+    include("regression.jl")
 end

@@ -47,8 +47,8 @@ end
 
 The marker of a [`DefaultRegressionPriors`](@ref) that isn't given a default prior of
 correlations, `correlation`, which differs from `nothing`, which is given for independent
-varying effects. Used by `DefaultRegressionPriors` and
-[`build_correlated_varying_effects`](@ref).
+varying effects. Used by `DefaultRegressionPriors`,
+[`with_default_priors_and_settings`](@ref) and [`build_correlated_block`](@ref).
 """
 struct CorrelationPriorNotGiven end
 
@@ -178,7 +178,7 @@ struct DefaultRegressionSettings{
     coding::Tcoding
     centered::Tcentered
 
-    #Takes the coding of categorical predictors and whether varying effects are centered, with nothing for a setting that isn't given, and checks a coding that is. The keyword form below calls this one, whose types are known in each method
+    #Takes the coding of categorical predictors and whether varying effects are centered, with nothing for a setting that isn't given, and checks a coding that is. The keyword form below calls this one, which has a type parameter for each setting, so that the compiler knows the type of the settings from the types of the arguments
     function DefaultRegressionSettings(
         coding::Tcoding, centered::Tcentered
     ) where {Tcoding<:Union{Nothing,Symbol},Tcentered<:Union{Nothing,Bool}}

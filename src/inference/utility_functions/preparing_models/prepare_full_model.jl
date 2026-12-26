@@ -103,9 +103,9 @@ end
 """
     sessions_to_leave_out(parameters_model, sessions_info)
 
-Return the numbers of the sessions in `sessions_info` that a full model leaves out because
-`parameters_model` can't give them parameters, in a vector: none for most parameter models,
-the sessions without a value of a column that the regressions of a
+Return the places, among the sessions in `sessions_info`, of those that a full model leaves
+out because `parameters_model` can't give them parameters, in a vector: none for most
+parameter models, the sessions without a value of a column that the regressions of a
 [`HierarchicalRegressionParameters`](@ref) read, when its `drop_missing_predictor_rows` is
 `true`, and those of every part of a [`CompositeParameters`](@ref). Used by
 [`without_sessions_left_out`](@ref).
@@ -262,7 +262,8 @@ Return `sessions_info` with sessions that save the trajectories that `downstream
 reads, as [`trajectories_to_save`](@ref) gives them, beside what they save already, combined
 with [`combine_save_trajectories`](@ref), or `sessions_info` itself when its sessions save
 them already. It warns when the sessions then save more than they were made to, with what
-the downstream model reads. Used by [`prepare_full_model`](@ref).
+the downstream model reads. Used by [`prepare_full_model`](@ref) and
+[`prepare_full_model_again`](@ref).
 """
 function with_trajectories_of_downstream_model(
     sessions_info::MultipleSessionsInfo, downstream_model
@@ -554,6 +555,23 @@ function collect_names_from_table!(names::Vector, place::Tuple, ::AbstractArray{
 end
 collect_names_from_table!(names::Vector, place::Tuple, prepared) = names
 
+"""
+    sessions_save_anything(sessions_info)
+
+Return whether the `SaveTrajectories` of either model of any session in `sessions_info`
+selects anything. Used by [`warn_if_saving_without_downstream_model`](@ref), which warns
+when the sessions save trajectories that nothing in the model uses.
+"""
+function sessions_save_anything(sessions_info::MultipleSessionsInfo)
+    for session in sessions_info.sessions
+        if !saves_nothing(session.save_cognitive_trajectories) ||
+            !saves_nothing(session.save_environment_trajectories)
+            return true
+        end
+    end
+    return false
+end
+
 #The trajectories are read after a fit with sampled_session_trajectories instead, from sessions that save nothing
 """
     warn_if_saving_without_downstream_model(sessions_info, downstream_model)
@@ -681,7 +699,7 @@ of a full model, as its parameter model gives them: each name in its attributes,
 [`get_attribute_names`](@ref), with those of its submodels, after the prefix
 `environment__`, as [`environment_parameter_name`](@ref) gives it. Sessions without an
 environment, where `environment` is `NoEnvironment()`, have none. Used by
-[`check_parameters_of_models`](@ref) and [`check_given_parameters`](@ref).
+[`check_parameters_of_models`](@ref).
 """
 function names_of_environment_parameters(environment::AbstractTimestepModel)
     return map(environment_parameter_name, get_attribute_names(environment).parameters)

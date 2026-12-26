@@ -240,6 +240,19 @@ function timestep_sizes_until(timestep_sizes::AbstractVector, n_saved)
     return isempty(timestep_sizes) ? timestep_sizes : timestep_sizes[1:n_saved]
 end
 
+"""
+    session_parameters_valid(parameters_valid, criterion_allows_data)
+
+Return whether the parameters of a session stayed valid, from `parameters_valid`, as the
+models gave it on the last timestep that ran, and `criterion_allows_data`, which is `false`
+when a [`stopping_criterion`](@ref) ended the session while its data continues, as a
+`Bool`, also for models that can't set `parameters_valid`, since the criterion can end the
+session. Used by fitted sessions, so that what a session returns has one type.
+"""
+function session_parameters_valid(parameters_valid, criterion_allows_data::Bool)
+    return parameters_are_valid(parameters_valid) & criterion_allows_data
+end
+
 #The flags of the sessions have one type, decided by the models and the sessions, so that for ValidByDefault the check is decided when the model is compiled
 """
     parameters_valid_in_every_session(saved_trajectories)

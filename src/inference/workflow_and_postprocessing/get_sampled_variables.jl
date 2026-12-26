@@ -124,6 +124,8 @@ parameters[@varname(P1.learning_rate)]
 """
 function sampled_session_parameters end
 
+## The variables of the parameter model and of the downstream model, read from a fit ##
+
 """
     sampled_parameters_model(model, chain; with_additional_output=true)
 

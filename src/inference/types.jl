@@ -419,8 +419,8 @@ struct SessionInfo{
     environment::Tenvironment
     observation_map::Tobservation_map
     action_map::Taction_map
-    #The choices as they were given, nothing or a Bool, each of a type of its own, so that the fields have concrete
-    #types: Enzyme kills the process when it differentiates a function that returns a struct with a field of a Union
+    #The choice as it was given, nothing or a Bool, with a type parameter of its own, so that the field has a concrete
+    #type: Enzyme kills the process when it differentiates a function that returns a struct with a field of a Union
     #type which Julia stores inline, such as Union{Nothing,Bool}, see Enzyme.jl issue 3476
     include_environment::Tinclude_environment
     includes_environment::Bool
@@ -487,8 +487,8 @@ end
 
 Return the [`SessionInfo`](@ref) of one session, with the checks of the data and the names,
 the missing values in the data marked, whether the environment runs, and what is scored and
-returned prepared, as its constructor describes. Used by `SessionInfo` and
-[`MultipleSessionsInfo`](@ref).
+returned prepared, as its constructor describes. Used by `SessionInfo`,
+[`MultipleSessionsInfo`](@ref) and [`with_data`](@ref).
 """
 function prepare_session(
     cognitive_model::AbstractTimestepModel,
@@ -1049,9 +1049,10 @@ end
     with_sessions(sessions_info, sessions; session_rows=sessions_info.session_rows)
 
 Return a copy of `sessions_info`, a [`MultipleSessionsInfo`](@ref), with `sessions` in place
-of its sessions, and its data identifiers, its table, the rows of each session in it and its
-column settings kept, unless other rows are given as `session_rows`. Used wherever the
-sessions are prepared again, such as by [`decondition_sessions`](@ref).
+of its sessions, and its data identifiers, its table, the rows of each session in it, its
+column settings and the numbers of its sessions kept, unless other rows are given as
+`session_rows`. Used wherever the sessions are prepared again, such as by
+[`decondition_sessions`](@ref).
 """
 function with_sessions(
     sessions_info::MultipleSessionsInfo,
@@ -1071,9 +1072,10 @@ end
 """
     without_sessions(sessions_info, left_out)
 
-Return a [`MultipleSessionsInfo`](@ref) with the sessions of `sessions_info` but those with
-the numbers in `left_out`: each with its data identifier and, when the sessions have a
-table, its rows in it, and with the table and the column settings as they are. Used by
+Return a [`MultipleSessionsInfo`](@ref) with the sessions of `sessions_info` but those at
+the places in `left_out`: each with its data identifier and, when the sessions have a table,
+its rows in it, with the table and the column settings as they are, and with the numbers of
+the sessions that are left, from [`numbers_of_kept`](@ref). Used by
 [`without_sessions_left_out`](@ref).
 """
 function without_sessions(
@@ -1110,11 +1112,10 @@ end
     without_table(sessions_info)
 
 Return a copy of `sessions_info`, a [`MultipleSessionsInfo`](@ref), without the table that
-its sessions were split from and the rows of each session in it, with
-[`LeftOutTable`](@ref) in the place of the table, and with its sessions, its data
-identifiers and its column settings kept. Sessions without a table are returned as they
-are. Used by [`PreparedFullModel`](@ref), whose sessions an inference backend's full model
-runs.
+its sessions were split from and the rows of each session in it, with [`LeftOutTable`](@ref)
+in the place of the table, and with its sessions, its data identifiers, its column settings
+and the numbers of its sessions kept. Sessions without a table are returned as they are.
+Used by [`PreparedFullModel`](@ref), whose sessions an inference backend's full model runs.
 """
 function without_table(sessions_info::MultipleSessionsInfo)
     sessions_info.table isa NamedTuple || return sessions_info

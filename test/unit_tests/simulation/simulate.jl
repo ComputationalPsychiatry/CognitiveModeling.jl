@@ -4530,17 +4530,17 @@ end
         )
     end
 
-    @testset "masks_flag and masks_bool tell a Bool, and ValidByDefault for a model's flag, from a flag that ifelse takes, and anything else is an error" begin
-        @test CognitiveModeling.masks_flag(true) === false
-        @test CognitiveModeling.masks_flag(ValidByDefault()) === false
-        @test CognitiveModeling.masks_flag(TracedBoolStandIn(true)) === true
-        @test CognitiveModeling.masks_bool(false) === false
-        @test CognitiveModeling.masks_bool(TracedBoolStandIn(false)) === true
-        @test_throws ArgumentError CognitiveModeling.masks_bool(ValidByDefault())
-        @test_throws "must give a Bool, or a Bool that a compiler like Reactant.jl traces" CognitiveModeling.masks_flag(
+    @testset "flag_must_be_masked and must_be_masked tell a Bool, and ValidByDefault for a model's flag, from a flag that ifelse takes, and anything else is an error" begin
+        @test CognitiveModeling.flag_must_be_masked(true) === false
+        @test CognitiveModeling.flag_must_be_masked(ValidByDefault()) === false
+        @test CognitiveModeling.flag_must_be_masked(TracedBoolStandIn(true)) === true
+        @test CognitiveModeling.must_be_masked(false) === false
+        @test CognitiveModeling.must_be_masked(TracedBoolStandIn(false)) === true
+        @test_throws ArgumentError CognitiveModeling.must_be_masked(ValidByDefault())
+        @test_throws "must give a Bool, or a Bool that a compiler like Reactant.jl traces" CognitiveModeling.flag_must_be_masked(
             1
         )
-        @test_throws ArgumentError CognitiveModeling.masks_flag(missing)
+        @test_throws ArgumentError CognitiveModeling.flag_must_be_masked(missing)
     end
 
     @testset "select_values selects through NamedTuples, tuples and arrays, and keeps markers and whole numbers that are the same in both" begin

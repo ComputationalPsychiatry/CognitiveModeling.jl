@@ -1241,7 +1241,7 @@ end
             actions=(:choice,),
         )
         timesteps = CognitiveModeling.TimestepsAsUnits(
-            sessions_info, "RegressionDownstreamModel"; names_of_sessions=names
+            sessions_info, "RegressionDownstreamModel"; names_from_sessions=names
         )
         doubled(values) = 2 .* values
         design = CognitiveModeling.build_regression_design(
@@ -1262,17 +1262,16 @@ end
         columns = design.design_columns
         @test columns.intercept == ones(6) && columns.wave == [1.0, 2.0, 1.0, 1.0, 1.0, 1.0]
         @test columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.StatesOfSessions(), :n_timesteps
+            CognitiveModeling.StateKind(), :n_timesteps
         )
         @test columns.probability === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ParametersOfSessions(), :probability, doubled
+            CognitiveModeling.ParameterKind(), :probability, doubled
         )
         #The table has a column choice too, which the sessions have their actions from: the predictor is the action of the sessions
-        @test columns.choice === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ActionsOfSessions(), :choice
-        )
+        @test columns.choice ===
+            CognitiveModeling.ColumnFromSessions(CognitiveModeling.ActionKind(), :choice)
         @test columns.reward === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ObservationsOfSessions(), :reward
+            CognitiveModeling.ObservationKind(), :reward
         )
         #An interaction with such a predictor is a product to fill, and a varying slope of one isn't asked to differ within the levels
         @test columns.n_timesteps_by_wave ===
@@ -1346,7 +1345,7 @@ end
 
         #With a row for each session, a parameter has the value of the session, and a state the vector of its values, which a preprocessing makes a number of
         sessions = CognitiveModeling.SessionsAsUnits(
-            sessions_info, "RegressionDownstreamModel"; names_of_sessions=names
+            sessions_info, "RegressionDownstreamModel"; names_from_sessions=names
         )
         last_of_each(trajectories) = map(last, trajectories)
         per_session = CognitiveModeling.build_regression_design(
@@ -1384,7 +1383,7 @@ end
         with_state_column = CognitiveModeling.TimestepsAsUnits(
             grouped_sessions(merge(GROUPS_TABLE, (; n_timesteps=1:6))),
             "RegressionDownstreamModel";
-            names_of_sessions=names,
+            names_from_sessions=names,
         )
         @test_throws "RegressionDownstreamModel predicts rating from n_timesteps, which is both a column of the table and a state of the cognitive model. Rename the column of the table, so that the name says which of the two is meant." CognitiveModeling.build_regression_design(
             with_state_column, Regression(ContinuousPredictor(:n_timesteps, 2)), :rating

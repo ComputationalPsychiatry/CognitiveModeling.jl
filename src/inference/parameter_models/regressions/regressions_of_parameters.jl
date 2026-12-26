@@ -92,17 +92,17 @@ end
 """
     places_of_regressions(Val(parameter_name), regression)
 
-Return the place among the parameters of `regression`, the [`Regression`](@ref) of
-the parameter `parameter_name`, a tuple with the name of the parameter,
-`(Val(parameter_name),)`, or those of the regressions of a [`CombinedRegressions`](@ref),
-in a tuple or a `NamedTuple`, as it keeps them: with the name of the regression after that
-of the parameter, as in `(Val(:bias), Val(:mean))`, or with `regressions` and its index in
-an array or a `Tuple`, a tuple of numbers, as in
+Return the place among the parameters of `regression`, the [`Regression`](@ref) of the
+parameter `parameter_name`, a tuple with the name of the parameter,
+`(Val(parameter_name),)`, or those of the regressions of a [`CombinedRegressions`](@ref), in
+a tuple or a `NamedTuple`, as it keeps them: with the name of the regression after that of
+the parameter, as in `(Val(:bias), Val(:mean))`, or with `regressions` and its index in an
+array or a `Tuple`, a tuple of numbers, as in
 `(Val(:expected_rewards), Val(:regressions), (2,))` and
 `(Val(:transition_probabilities), Val(:regressions), (2, 1))`. The variables of a regression
 are named after its place, as [`name_of_place`](@ref) writes it. Used by
-[`flatten_regressions`](@ref), [`regroup_by_parameter`](@ref) and the models of the
-inference backends.
+[`flatten_regressions`](@ref), [`regroup_by_parameter`](@ref),
+[`flatten_by_regression`](@ref) and the models of the inference backends.
 """
 places_of_regressions(parameter_name::Val, ::Regression) = (parameter_name,)
 function places_of_regressions(
@@ -146,7 +146,8 @@ Return the name of the regression at `place`, as [`places_of_regressions`](@ref)
 which is the name that its variables are under, such as `:bias`, `Symbol("bias.mean")`,
 `Symbol("expected_rewards.regressions[2]")` or
 `Symbol("transition_probabilities.regressions[2, 1]")`. Used by
-[`flatten_regressions`](@ref) and [`regroup_by_parameter`](@ref).
+[`flatten_regressions`](@ref), [`regroup_by_parameter`](@ref) and
+[`flatten_by_regression`](@ref).
 """
 name_of_place(::Tuple{Val{name}}) where {name} = name
 function name_of_place(::Tuple{Val{name},Val{part}}) where {name,part}
@@ -168,8 +169,8 @@ its place among the parameters, as [`places_of_regressions`](@ref) gives it, und
 name in `places`. The defaults, the design and the correlations of the varying effects of a
 regression are the same for one that gives a parameter on its own as for one of several, so
 they are worked out in this form. Used by the constructor of
-[`HierarchicalRegressionParameters`](@ref), by [`prepare_parameters_model`](@ref) and by
-[`build_correlated_varying_effects`](@ref).
+[`HierarchicalRegressionParameters`](@ref), by [`prepare_regressions`](@ref), by
+[`columns_read_by_regressions`](@ref) and by [`build_correlated_varying_effects`](@ref).
 """
 function flatten_regressions(parameters::NamedTuple)
     regressions = Regression[]
@@ -199,7 +200,7 @@ Return `values_of_regressions`, a `NamedTuple` with something of every regressio
 design, by parameter again: that of the one regression of a parameter, and those of a
 [`CombinedRegressions`](@ref) in a tuple or a `NamedTuple`, as it keeps its regressions.
 Used by the constructor of [`HierarchicalRegressionParameters`](@ref) and by
-[`prepare_parameters_model`](@ref).
+[`prepare_regressions`](@ref).
 """
 function regroup_by_parameter(parameters::NamedTuple, values_of_regressions::NamedTuple)
     value_at(place) = getproperty(values_of_regressions, name_of_place(place))
@@ -217,6 +218,33 @@ function regroup_by_parameter(parameters::NamedTuple, values_of_regressions::Nam
 end
 
 """
+    flatten_by_regression(parameters, values_of_parameters)
+
+Return `values_of_parameters`, a `NamedTuple` with something of the regressions of each
+parameter in `parameters` under the name of the parameter, such as the designs of a prepared
+[`HierarchicalRegressionParameters`](@ref), by regression: that of every regression under
+its name, as [`flatten_regressions`](@ref) names them, which is what
+[`regroup_by_parameter`](@ref) makes it from. Used by [`prepare_parameters_model`](@ref) for
+the sessions of another table.
+"""
+function flatten_by_regression(parameters::NamedTuple, values_of_parameters::NamedTuple)
+    names = Symbol[]
+    values_of_regressions = Any[]
+    for (parameter_name, regression) in pairs(parameters)
+        places = places_of_regressions(Val(parameter_name), regression)
+        value = getproperty(values_of_parameters, parameter_name)
+        if regression isa CombinedRegressions
+            append!(names, map(name_of_place, values(places)))
+            append!(values_of_regressions, values(value))
+        else
+            push!(names, name_of_place(places))
+            push!(values_of_regressions, value)
+        end
+    end
+    return NamedTuple{Tuple(names)}(Tuple(values_of_regressions))
+end
+
+"""
     with_regressions(regression, regressions)
 
 Return `regression`, the [`Regression`](@ref) or the [`CombinedRegressions`](@ref)
@@ -229,31 +257,4 @@ function with_regressions(
     combined_regressions::CombinedRegressions, regressions::Union{Tuple,NamedTuple}
 )
     return CombinedRegressions(combined_regressions, regressions)
-end
-
-"""
-    name_of_columns(columns)
-
-Return the name of a term that reads `columns`, a tuple of names: the name of a single
-column, or the names of several joined by two underscores, as the parts of the symbol name
-of a session are, such as `id__block`. Used by the constructors of
-[`CategoricalPredictor`](@ref) and [`VaryingEffects`](@ref).
-"""
-name_of_columns(columns::Tuple{Symbol}) = only(columns)
-name_of_columns(columns::Tuple{Vararg{Symbol}}) = Symbol(join(columns, "__"))
-
-"""
-    check_has_columns(columns, description)
-
-Throw an informative error if `columns`, the tuple of columns given to a term, is empty.
-`description` names the kind of term, such as `"A CategoricalPredictor"`. Used by the
-constructors of [`CategoricalPredictor`](@ref) and [`VaryingEffects`](@ref).
-"""
-function check_has_columns(columns::Tuple{Vararg{Symbol}}, description::String)
-    isempty(columns) || return nothing
-    return throw(
-        ArgumentError(
-            "$description reads one column or several, such as :diagnosis or (:diagnosis, :site), but it was given none.",
-        ),
-    )
 end

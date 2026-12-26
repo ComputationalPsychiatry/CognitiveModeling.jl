@@ -1,18 +1,19 @@
-## Reading the columns that a parameter model uses ##
+## Reading the columns that a parameter model or a downstream model uses ##
 
 """
     read_one_value_of_each_session(sessions_info, column, reader; missing_allowed=false,
                                    sessions=eachindex(sessions_info.sessions))
 
 Return the value of `column` in every session of `sessions_info`, as a vector in the order
-of the sessions, from the table that the sessions were split from, or in those whose
-numbers are in `sessions`, in that order. A session with more than one value in the column,
-or with a missing one unless `missing_allowed` is `true`, is an error, which starts with
-`reader`, a description of what reads the column, such as
+of the sessions, from the table that the sessions were split from, or in those whose numbers
+are in `sessions`, in that order. A session with more than one value in the column, or with
+a missing one unless `missing_allowed` is `true`, is an error, which starts with `reader`, a
+description of what reads the column, such as
 `"HierarchicalGroupedParameters groups learning_rate by"`. Used by
-[`read_level_of_each_session`](@ref), by the continuous predictors of a
-[`HierarchicalRegressionParameters`](@ref), and by [`read_data_values`](@ref), for the data
-of a [`DistributionFamily`](@ref), where a value can be missing.
+[`read_level_of_each_session`](@ref), by [`read_one_value_of_each_unit`](@ref), for the
+predictors of a regression, by [`read_data_values`](@ref), for the data of a
+[`DistributionFamily`](@ref), where a value can be missing, and by
+[`values_of_column_for_units`](@ref), for the measurement of a downstream model.
 """
 function read_one_value_of_each_session(
     sessions_info::MultipleSessionsInfo,
@@ -43,8 +44,7 @@ Return the level of every session of `sessions_info` in the columns in `columns`
 names, as a vector in the order of the sessions: its value of a single column, or a
 `NamedTuple` of its values of several. Each value is read with
 [`read_one_value_of_each_session`](@ref), whose errors start with `reader`. Used by
-[`group_sessions`](@ref) and by the categorical predictors of a
-[`HierarchicalRegressionParameters`](@ref).
+[`group_sessions`](@ref).
 """
 function read_level_of_each_session(
     sessions_info::MultipleSessionsInfo, columns::Tuple{Vararg{Symbol}}, reader::String
@@ -74,8 +74,7 @@ their first session, and with no columns every session is in one group. A sessio
 than one value, or a missing value, in one of the columns is an error, which starts with
 `reader`, as for [`read_level_of_each_session`](@ref). Used by
 [`prepare_parameters_model`](@ref), for the groups of a
-[`HierarchicalGroupedParameters`](@ref) and for the varying effects of a
-[`HierarchicalRegressionParameters`](@ref).
+[`HierarchicalGroupedParameters`](@ref).
 """
 function group_sessions(sessions_info::MultipleSessionsInfo, ::Tuple{}, ::String)
     return (;
@@ -152,3 +151,32 @@ function group_sessions(
         group_symbol_names=symbol_names_of_fit,
     )
 end
+
+## The priors of groups, and columns in messages ##
+
+"""
+    priors_of_groups(prior, groups)
+
+Return the prior of a parameter of a group: `prior` itself without groups, where `groups`
+is `nothing`, and otherwise a `NamedTuple` with `prior` under the symbol name of each group
+in `groups`, as [`group_units`](@ref) and [`find_groups_of_levels`](@ref) give them.
+Used by [`build_varying_effects_design`](@ref), for the standard deviations of varying
+effects, by [`build_correlated_block`](@ref), for the correlation matrices of correlated
+varying effects, and by [`prepare_parameters_model`](@ref) for the group-level parameters of
+a [`HierarchicalGroupedParameters`](@ref).
+"""
+priors_of_groups(prior, ::Nothing) = prior
+function priors_of_groups(prior, groups::NamedTuple)
+    group_names = Tuple(groups.group_symbol_names)
+    return NamedTuple{group_names}(ntuple(_ -> prior, length(group_names)))
+end
+
+"""
+    describe_columns(columns)
+
+Return how `columns`, a tuple of names, is named in an error message: as `the column age`
+for one, and as `the columns (:diagnosis, :site)` for several. Used by the errors and the
+warnings about the columns of a predictor, of varying effects and of groups.
+"""
+describe_columns(columns::Tuple{Symbol}) = "the column $(only(columns))"
+describe_columns(columns::Tuple{Vararg{Symbol}}) = "the columns $columns"

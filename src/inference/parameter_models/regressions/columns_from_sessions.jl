@@ -1,57 +1,27 @@
 ## Columns of a design that the sessions give when the model runs ##
 
 #The predictors of a regression of data in a downstream model can be what the sessions of the full model give it: a state, an observation or an action of a timestep, or a parameter of a session. Those values aren't in the table, and they differ between the evaluations of the model, so the design has, in the place of such a column, how to read it, and the model of an inference backend reads it on every evaluation
-"""
-    StatesOfSessions()
-
-What a [`ColumnFromSessions`](@ref) reads its values from when they are a state: the states
-that the cognitive model of a session had after each timestep.
-"""
-struct StatesOfSessions end
-
-"""
-    ObservationsOfSessions()
-
-What a [`ColumnFromSessions`](@ref) reads its values from when they are an observation: the
-observations that the cognitive model of a session received on each timestep.
-"""
-struct ObservationsOfSessions end
-
-"""
-    ActionsOfSessions()
-
-What a [`ColumnFromSessions`](@ref) reads its values from when they are an action: the
-actions that the cognitive model of a session gave on each timestep.
-"""
-struct ActionsOfSessions end
-
-"""
-    ParametersOfSessions()
-
-What a [`ColumnFromSessions`](@ref) reads its values from when they are a parameter: the
-parameters that the parameter model gave the cognitive model of each session.
-"""
-struct ParametersOfSessions end
-
 #The name is in the type, so that the compiler knows the type of the values that are read from the NamedTuple of a timestep, which can have values of other types beside it
 """
     ColumnFromSessions(kind, name, preprocessing=identity)
 
 A column of the design of a regression whose values are read from the sessions when the
 model runs, in the place of a vector of values from the table: the state, the observation,
-the action or the parameter `name`, as `kind` says, a [`StatesOfSessions`](@ref) or one of
-the others. For a regression with a row for each timestep, a unit has the value of its
-timestep, and for one with a row for each session, a parameter has the value of the
-session, and a state, an observation or an action a vector with the value of every timestep
-of the session. `preprocessing` is the function of the predictor, which takes the vector
-with the value of every unit and returns the values that the column has, a number for each
-unit. Made by [`column_from_sessions`](@ref), and read by [`fill_design_column`](@ref).
+the action or the parameter `name`, as `kind` says, an [`AbstractAttributeKind`](@ref). For
+a regression with a row for each timestep, a unit has the value of its timestep, and for
+one with a row for each session, a parameter has the value of the session, and a state, an
+observation or an action a vector with the value of every timestep of the session.
+`preprocessing` is the function of the predictor, which takes the vector with the value of
+every unit and returns the values that the column has, a number for each unit. Made by
+[`column_from_sessions`](@ref), and read by [`fill_design_column`](@ref).
 """
-struct ColumnFromSessions{Tkind,name,Tpreprocessing}
+struct ColumnFromSessions{Tkind<:AbstractAttributeKind,name,Tpreprocessing}
     kind::Tkind
     preprocessing::Tpreprocessing
 
-    function ColumnFromSessions(kind, name::Symbol, preprocessing=identity)
+    function ColumnFromSessions(
+        kind::AbstractAttributeKind, name::Symbol, preprocessing=identity
+    )
         return new{typeof(kind),name,typeof(preprocessing)}(kind, preprocessing)
     end
 end
@@ -105,39 +75,60 @@ function names_given_by_sessions(sessions_info::MultipleSessionsInfo)
 end
 
 """
-    kind_of_session_name(names_of_sessions, name)
+    kind_of_session_name(names_from_sessions, name)
 
-Return what `name` is among `names_of_sessions`, the names of what the sessions give a
-downstream model, from [`names_given_by_sessions`](@ref): a [`ParametersOfSessions`](@ref),
-a [`StatesOfSessions`](@ref), an [`ObservationsOfSessions`](@ref) or an
-[`ActionsOfSessions`](@ref), or `nothing` when it isn't among them. Used by
-[`column_from_sessions`](@ref).
+Return what `name` is among `names_from_sessions`, the names of what the sessions give a
+downstream model, from [`names_given_by_sessions`](@ref): a [`ParameterKind`](@ref), a
+[`StateKind`](@ref), an [`ObservationKind`](@ref) or an [`ActionKind`](@ref), or `nothing`
+when it isn't among them. Used by [`column_from_sessions`](@ref).
 """
-function kind_of_session_name(names_of_sessions::NamedTuple, name::Symbol)
-    name in names_of_sessions.parameters && return ParametersOfSessions()
-    name in names_of_sessions.states && return StatesOfSessions()
-    name in names_of_sessions.observations && return ObservationsOfSessions()
-    name in names_of_sessions.actions && return ActionsOfSessions()
+function kind_of_session_name(names_from_sessions::NamedTuple, name::Symbol)
+    name in names_from_sessions.parameters && return ParameterKind()
+    name in names_from_sessions.states && return StateKind()
+    name in names_from_sessions.observations && return ObservationKind()
+    name in names_from_sessions.actions && return ActionKind()
     return nothing
 end
 
 """
-    describe_kind(kind)
+    describe_kind_with_article(kind)
 
-Return what `kind`, a [`StatesOfSessions`](@ref) or one of the others, reads, as text for
-the errors, such as `"a state"`. Used by [`column_from_sessions`](@ref).
+Return what one attribute of `kind` is, an [`AbstractAttributeKind`](@ref), as text for the
+errors, such as `"a state"`. Used by the errors about a column that the sessions give.
 """
-describe_kind(::ParametersOfSessions) = "a parameter"
-describe_kind(::StatesOfSessions) = "a state"
-describe_kind(::ObservationsOfSessions) = "an observation"
-describe_kind(::ActionsOfSessions) = "an action"
+describe_kind_with_article(::ParameterKind) = "a parameter"
+describe_kind_with_article(::StateKind) = "a state"
+describe_kind_with_article(::ObservationKind) = "an observation"
+describe_kind_with_article(::ActionKind) = "an action"
+
+"""
+    describe_kind_with_the(kind)
+
+Return what the attribute of `kind` is, an [`ObservationKind`](@ref) or an
+[`ActionKind`](@ref), as text for the errors and the messages about one of them, such as
+`"the observation"`. Used by [`units_without_value`](@ref).
+"""
+describe_kind_with_the(::ObservationKind) = "the observation"
+describe_kind_with_the(::ActionKind) = "the action"
+
+"""
+    data_of_kind(kind, session_info)
+
+Return the data of `kind` in `session_info`, the [`SessionInfo`](@ref) of a session: its
+observations for an [`ObservationKind`](@ref) and its actions for an [`ActionKind`](@ref),
+each a `NamedTuple` with a column for every name. Used by [`units_without_value`](@ref).
+"""
+function data_of_kind(::ObservationKind, session_info::SessionInfo)
+    return session_info.observations
+end
+data_of_kind(::ActionKind, session_info::SessionInfo) = session_info.actions
 
 """
     column_from_sessions(units, column, reader)
 
 Return a [`ColumnFromSessions`](@ref) when `column`, the name that a predictor of a
 regression reads, is a parameter, a state, an observation or an action of the cognitive
-model of the sessions, among the `names_of_sessions` of `units`, the units of the
+model of the sessions, among the `names_from_sessions` of `units`, the units of the
 regression, and `nothing` when it isn't, or when the units have no such names, as those of
 the regression of a parameter. An observation or an action is read from the sessions also
 when the table has a column of its name, which is where the sessions have theirs from, so
@@ -149,11 +140,11 @@ and so is the state of one model of a selection whose selected model a fit sums 
 [`build_contrast_columns`](@ref) and [`check_is_column_of_table`](@ref).
 """
 function column_from_sessions(units::RegressionUnits, column::Symbol, reader::String)
-    names_of_sessions = units.names_of_sessions
-    names_of_sessions === nothing && return nothing
-    kind = kind_of_session_name(names_of_sessions, column)
+    names_from_sessions = units.names_from_sessions
+    names_from_sessions === nothing && return nothing
+    kind = kind_of_session_name(names_from_sessions, column)
     kind === nothing && return nothing
-    if kind isa StatesOfSessions
+    if kind isa StateKind
         check_state_is_of_session(
             first(units.sessions_info.sessions).cognitive_model, column, reader
         )
@@ -161,12 +152,12 @@ function column_from_sessions(units::RegressionUnits, column::Symbol, reader::St
 
     #A column of the table with the name of a parameter or of a state leaves it open which of the two is meant
     table = units.sessions_info.table
-    if kind isa Union{ParametersOfSessions,StatesOfSessions} &&
+    if kind isa Union{ParameterKind,StateKind} &&
         table isa NamedTuple &&
         haskey(table, column)
         throw(
             ArgumentError(
-                "$reader $column, which is both a column of the table and $(describe_kind(kind)) of the cognitive model. Rename the column of the table, so that the name says which of the two is meant.",
+                "$reader $column, which is both a column of the table and $(describe_kind_with_article(kind)) of the cognitive model. Rename the column of the table, so that the name says which of the two is meant.",
             ),
         )
     end
@@ -294,45 +285,43 @@ function (contrast::ContrastOfLevel)(values::AbstractVector)
                 ),
             )
         end
-        if isequal(value, contrast.level)
-            1.0
-        elseif contrast.reference_level !== nothing &&
-            isequal(value, contrast.reference_level)
-            contrast.value_of_reference_level
-        else
-            0.0
-        end
+        return contrast_value(
+            value,
+            contrast.level,
+            contrast.reference_level,
+            contrast.value_of_reference_level,
+        )
     end
 end
 
 """
     domains_of_kind(kind, cognitive_model)
 
-Return the [`Domain`](@ref)s that `cognitive_model` gives what `kind` reads, a
-[`StatesOfSessions`](@ref) or one of the others, in a `NamedTuple` under their names: those
-of its states, from [`get_state_domains`](@ref), of its parameters, from
+Return the [`Domain`](@ref)s that `cognitive_model` gives its attributes of `kind`, an
+[`AbstractAttributeKind`](@ref), in a `NamedTuple` under their names: those of its states,
+from [`get_state_domains`](@ref), of its parameters, from
 [`get_parameter_domains`](@ref), of its inputs, from [`input_domains`](@ref), for the
 observations, or of its outputs, from [`output_domains`](@ref), for the actions. Used by
 [`levels_from_domain`](@ref).
 """
-domains_of_kind(::StatesOfSessions, cognitive_model) = get_state_domains(cognitive_model)
-function domains_of_kind(::ParametersOfSessions, cognitive_model)
+domains_of_kind(::StateKind, cognitive_model) = get_state_domains(cognitive_model)
+function domains_of_kind(::ParameterKind, cognitive_model)
     return get_parameter_domains(cognitive_model)
 end
-domains_of_kind(::ObservationsOfSessions, cognitive_model) = input_domains(cognitive_model)
-domains_of_kind(::ActionsOfSessions, cognitive_model) = output_domains(cognitive_model)
+domains_of_kind(::ObservationKind, cognitive_model) = input_domains(cognitive_model)
+domains_of_kind(::ActionKind, cognitive_model) = output_domains(cognitive_model)
 
 """
     domain_function_of_kind(kind)
 
-Return the name of the function that a model gives the domains of what `kind` reads with, a
-[`StatesOfSessions`](@ref) or one of the others, such as `"state_domains"`, for the errors.
-Used by [`levels_from_domain`](@ref).
+Return the name of the function that a model gives the domains of its attributes of `kind`
+with, an [`AbstractAttributeKind`](@ref), such as `"state_domains"`, for the errors. Used
+by [`levels_from_domain`](@ref).
 """
-domain_function_of_kind(::StatesOfSessions) = "state_domains"
-domain_function_of_kind(::ParametersOfSessions) = "parameter_domains"
-domain_function_of_kind(::ObservationsOfSessions) = "input_domains"
-domain_function_of_kind(::ActionsOfSessions) = "output_domains"
+domain_function_of_kind(::StateKind) = "state_domains"
+domain_function_of_kind(::ParameterKind) = "parameter_domains"
+domain_function_of_kind(::ObservationKind) = "input_domains"
+domain_function_of_kind(::ActionKind) = "output_domains"
 
 """
     levels_from_domain(units, kind, column, reader)
@@ -351,7 +340,7 @@ function levels_from_domain(units::RegressionUnits, kind, column::Symbol, reader
         given = domain === nothing ? "no domain" : "a domain without possible values"
         throw(
             ArgumentError(
-                "$reader $column as a categorical predictor, which is $(describe_kind(kind)) of the cognitive model. Its levels are the possible values that the model gives it, since its values are only known when the model runs, but the model gives it $given. Add a method of CognitiveModeling.$(domain_function_of_kind(kind)) for the model which returns them, as in (; $column = Domain(; possible_values = (:explore, :exploit))).",
+                "$reader $column as a categorical predictor, which is $(describe_kind_with_article(kind)) of the cognitive model. Its levels are the possible values that the model gives it, since its values are only known when the model runs, but the model gives it $given. Add a method of CognitiveModeling.$(domain_function_of_kind(kind)) for the model which returns them, as in (; $column = Domain(; possible_values = (:explore, :exploit))).",
             ),
         )
     end
@@ -495,7 +484,7 @@ function check_is_column_of_numbers(
     values isa AbstractVector{<:Real} && length(values) == n_units && return nothing
     return throw(
         ArgumentError(
-            "The predictor $name of a regression is $(describe_kind(column.kind)) of the cognitive model, and needs a number for each of the $n_units units of the regression, but after its preprocessing it is $(summary(values)). A state, an observation or an action has a vector with the value of every timestep for each session in a regression with a row for each session, which the preprocessing of the predictor makes a number of, as in preprocessing = trajectories -> last.(trajectories).",
+            "The predictor $name of a regression is $(describe_kind_with_article(column.kind)) of the cognitive model, and needs a number for each of the $n_units units of the regression, but after its preprocessing it is $(summary(values)). A state, an observation or an action has a vector with the value of every timestep for each session in a regression with a row for each session, which the preprocessing of the predictor makes a number of, as in preprocessing = trajectories -> last.(trajectories).",
         ),
     )
 end
@@ -505,7 +494,7 @@ end
                          session_of_each_unit, timestep_of_each_unit)
 
 Return the value of `name` for every unit of a regression, in a vector, read from what the
-sessions gave, as `kind` says, a [`StatesOfSessions`](@ref) or one of the others: the
+sessions gave, as `kind` says, an [`AbstractAttributeKind`](@ref): the
 parameter of the unit's session from `parameters_model_output`, or the state, the
 observation or the action of the unit's timestep from `saved_trajectories`. For a
 regression with a row for each session, where `timestep_of_each_unit` is `nothing`, a
@@ -513,7 +502,7 @@ state, an observation or an action is a vector with its value on every timestep 
 session. Used by [`fill_design_column`](@ref).
 """
 function values_from_sessions(
-    ::ParametersOfSessions,
+    ::ParameterKind,
     ::Val{name},
     parameters_model_output::ParametersModelOutput,
     saved_trajectories::AbstractVector,
@@ -523,7 +512,7 @@ function values_from_sessions(
     return getproperty(parameters_model_output.cognitive_parameters, name)[session_of_each_unit]
 end
 function values_from_sessions(
-    kind::Union{StatesOfSessions,ObservationsOfSessions,ActionsOfSessions},
+    kind::Union{StateKind,ObservationKind,ActionKind},
     ::Val{name},
     parameters_model_output::ParametersModelOutput,
     saved_trajectories::AbstractVector,
@@ -537,7 +526,7 @@ function values_from_sessions(
     end
 end
 function values_from_sessions(
-    kind::Union{StatesOfSessions,ObservationsOfSessions,ActionsOfSessions},
+    kind::Union{StateKind,ObservationKind,ActionKind},
     ::Val{name},
     parameters_model_output::ParametersModelOutput,
     saved_trajectories::AbstractVector,
@@ -555,18 +544,18 @@ end
 """
     trajectory_of_kind(kind, session_trajectories)
 
-Return the trajectory that `kind` reads from `session_trajectories`, the
-[`SessionTrajectories`](@ref) of a session: its states for [`StatesOfSessions`](@ref), its
-observations for [`ObservationsOfSessions`](@ref) and its actions for
-[`ActionsOfSessions`](@ref), each a vector with a `NamedTuple` for every timestep. Used by
+Return the trajectory of `kind` in `session_trajectories`, the
+[`SessionTrajectories`](@ref) of a session: its states for a [`StateKind`](@ref), its
+observations for an [`ObservationKind`](@ref) and its actions for an [`ActionKind`](@ref),
+each a vector with a `NamedTuple` for every timestep. Used by
 [`values_from_sessions`](@ref).
 """
-function trajectory_of_kind(::StatesOfSessions, trajectories::SessionTrajectories)
-    return trajectories.states
+function trajectory_of_kind(::StateKind, session_trajectories::SessionTrajectories)
+    return session_trajectories.states
 end
-function trajectory_of_kind(::ObservationsOfSessions, trajectories::SessionTrajectories)
-    return trajectories.observations
+function trajectory_of_kind(::ObservationKind, session_trajectories::SessionTrajectories)
+    return session_trajectories.observations
 end
-function trajectory_of_kind(::ActionsOfSessions, trajectories::SessionTrajectories)
-    return trajectories.actions
+function trajectory_of_kind(::ActionKind, session_trajectories::SessionTrajectories)
+    return session_trajectories.actions
 end

@@ -18,7 +18,7 @@ function CognitiveModeling.sampled_session_trajectories(
             entries,
             returned_values,
             (session_id_to_symbol(session_id),),
-            trajectories_to_read(
+            trajectories_reader(
                 returned_value -> returned_value.saved_trajectories[i],
                 with_initial_timestep,
             ),
@@ -41,7 +41,7 @@ function CognitiveModeling.sampled_session_trajectories(
         entries,
         returned_values,
         (),
-        trajectories_to_read(
+        trajectories_reader(
             returned_value -> returned_value.saved_trajectories, with_initial_timestep
         ),
     )
@@ -116,7 +116,8 @@ Return what has the parameters of every session in `returned_value`, what a mode
 sessions returned for one sample: the `parameters_model_output` of a full model, and the
 returned value itself for a model of one or several sessions, which returns the parameters
 it was given. Both have them under `cognitive_parameters` and `environment_parameters`. Used
-by [`CognitiveModeling.sampled_session_parameters`](@ref).
+by [`CognitiveModeling.sampled_session_parameters`](@ref) and
+[`check_parameter_names_not_reserved`](@ref).
 """
 function parameters_in(returned_value::NamedTuple)
     return if hasproperty(returned_value, :parameters_model_output)
@@ -129,7 +130,7 @@ end
 ### ADDING THE ENTRIES OF EACH SESSION ###
 
 """
-    trajectories_to_read(saved_trajectories_of, with_initial_timestep::Bool)
+    trajectories_reader(saved_trajectories_of, with_initial_timestep::Bool)
 
 Return a function that gives the trajectories of one session from the returned value of one
 sample as the chain holds them: what `saved_trajectories_of` gives, with the initial
@@ -137,7 +138,7 @@ timestep in front of each vector when `with_initial_timestep` is `true`, as
 [`initial_timestep_in_front_when_saved`](@ref) puts it, and as they are otherwise. Used by
 [`sampled_session_trajectories`](@ref).
 """
-function trajectories_to_read(saved_trajectories_of, with_initial_timestep::Bool)
+function trajectories_reader(saved_trajectories_of, with_initial_timestep::Bool)
     with_initial_timestep || return saved_trajectories_of
     return returned_value ->
         initial_timestep_in_front_when_saved(saved_trajectories_of(returned_value))
@@ -149,7 +150,7 @@ end
 Return the fields of `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample,
 with the initial timestep in front of each vector, as [`with_initial_timestep`](@ref) gives
 them, when the session saved it, and the trajectories as they are when it didn't. Used by
-[`trajectories_to_read`](@ref).
+[`trajectories_reader`](@ref).
 """
 function initial_timestep_in_front_when_saved(saved_trajectories::SessionTrajectories)
     saved_trajectories.initial_timestep === nothing && return saved_trajectories
@@ -262,13 +263,7 @@ function add_model_entries!(
             add_entry!(
                 entries,
                 entry_name(prefix..., name),
-                map(
-                    returned_value -> [
-                        getproperty(value, name) for value in
-                        getproperty(saved_trajectories_of(returned_value), kind)
-                    ],
-                    returned_values,
-                ),
+                values_over_timesteps(returned_values, saved_trajectories_of, kind, name),
             )
         end
     end
@@ -278,13 +273,8 @@ function add_model_entries!(
         add_entry!(
             entries,
             entry_name(prefix..., distribution_kind, name),
-            map(
-                returned_value -> [
-                    getproperty(value, name) for value in getproperty(
-                        saved_trajectories_of(returned_value), distribution_kind
-                    )
-                ],
-                returned_values,
+            values_over_timesteps(
+                returned_values, saved_trajectories_of, distribution_kind, name
             ),
         )
     end
@@ -294,17 +284,28 @@ function add_model_entries!(
         add_state_entries!(
             entries,
             (prefix..., name),
-            map(
-                returned_value -> [
-                    getproperty(state, name) for
-                    state in saved_trajectories_of(returned_value).states
-                ],
-                returned_values,
-            ),
+            values_over_timesteps(returned_values, saved_trajectories_of, :states, name),
             get(submodel_states, name, nothing),
         )
     end
     return entries
+end
+
+"""
+    values_over_timesteps(returned_values, saved_trajectories_of, kind, name)
+
+Return the values of `name` among what one model of a session saved of `kind`, its
+`:states`, `:observations`, `:actions` or the kind of its distributions: for every sample
+in `returned_values`, a vector with the value of each timestep, from the saved trajectories
+that `saved_trajectories_of` gives. Used by [`add_model_entries!`](@ref).
+"""
+function values_over_timesteps(
+    returned_values, saved_trajectories_of, kind::Symbol, name::Symbol
+)
+    return map(returned_values) do returned_value
+        values_of_timesteps = getproperty(saved_trajectories_of(returned_value), kind)
+        return [getproperty(value, name) for value in values_of_timesteps]
+    end
 end
 
 """
@@ -339,14 +340,15 @@ function add_state_entries!(entries, names, values_of_state, submodel_states::Na
 end
 
 """
-    saved_names(saved_trajectories)
+    saved_names(values_of_timesteps)
 
-Return the names of what was saved of one kind, a vector with a `NamedTuple` for each
-timestep, which has none when nothing of that kind was saved. Used by
-[`add_session_entries!`](@ref).
+Return the names of what was saved of one kind, from `values_of_timesteps`, a vector with a
+`NamedTuple` for each timestep, which has none when nothing of that kind was saved. Used by
+[`add_model_entries!`](@ref), [`check_saved_names_not_reserved`](@ref) and
+[`saves_anything`](@ref).
 """
-function saved_names(saved_trajectories::AbstractVector)
-    return isempty(saved_trajectories) ? () : keys(first(saved_trajectories))
+function saved_names(values_of_timesteps::AbstractVector)
+    return isempty(values_of_timesteps) ? () : keys(first(values_of_timesteps))
 end
 
 ### BUILDING THE CHAIN ###
@@ -356,7 +358,7 @@ end
 
 Return the entries of a chain before any is added: the values of each entry under its key in
 a `Dict`, which has no order, and the names of the entries in the order they are added. Used
-by [`sampled_session_trajectories`](@ref).
+by the functions that build a chain, such as [`sampled_session_trajectories`](@ref).
 """
 empty_entries() = (; values=Dict{Any,AbstractMatrix}(), names=VarName[])
 
@@ -365,7 +367,7 @@ empty_entries() = (; values=Dict{Any,AbstractMatrix}(), names=VarName[])
 
 Add the entry `name` with `values`, one for each sample, to `entries`, and throw an
 informative error if an entry has that name already, as when a state is named like a kind of
-entry. Used by [`add_model_entries!`](@ref) and [`add_parameter_entries!`](@ref).
+entry. Used by the functions that add entries, such as [`add_model_entries!`](@ref).
 """
 function add_entry!(entries, name::VarName, values::AbstractMatrix)
     key = Parameter(name)
@@ -387,8 +389,8 @@ end
 Return a `FlexiChain` with `entries`, in the order they were added, and with the samples
 numbered by `iter_indices` and `chain_indices`. A `FlexiChain` keeps the order of the
 dictionary it is made from, and a `Dict` has none, so the chain is indexed with the names in
-their order afterwards, which gives a chain with the entries in that order. Used by
-[`sampled_session_trajectories`](@ref).
+their order afterwards, which gives a chain with the entries in that order. Used by the
+functions that build a chain, such as [`sampled_session_trajectories`](@ref).
 """
 function chain_of_entries(
     entries, n_iterations::Integer, n_chains::Integer; iter_indices, chain_indices
@@ -405,7 +407,8 @@ end
     check_returned_values(returned_values)
 
 Throw an informative error if there are no returned values, or if a sample has `nothing` as
-its returned value. Used by [`sampled_session_trajectories`](@ref).
+its returned value. Used by [`sampled_session_trajectories`](@ref) and
+[`sampled_session_parameters`](@ref).
 """
 function check_returned_values(returned_values::AbstractMatrix)
     isempty(returned_values) &&
@@ -465,19 +468,105 @@ function check_returned_values_of_single_session(returned_value)
 end
 
 """
-    check_number_of_sessions(saved_trajectories, sessions_info)
+    check_number_of_sessions(trajectories_of_sessions, sessions_info)
 
-Throw an informative error if the returned values have another number of sessions than
+Throw an informative error if `trajectories_of_sessions`, the saved trajectories of every
+session in the returned value of one sample, has another number of sessions than
 `sessions_info`. Used by [`check_returned_values_of_multiple_sessions`](@ref).
 """
 function check_number_of_sessions(
-    saved_trajectories::AbstractVector, sessions_info::MultipleSessionsInfo
+    trajectories_of_sessions::AbstractVector, sessions_info::MultipleSessionsInfo
 )
-    if length(saved_trajectories) != length(sessions_info.session_ids)
+    if length(trajectories_of_sessions) != length(sessions_info.session_ids)
         throw(
             DimensionMismatch(
-                "The returned values have $(length(saved_trajectories)) sessions, but the session info has $(length(sessions_info.session_ids)).",
+                "The returned values have $(length(trajectories_of_sessions)) sessions, but the session info has $(length(sessions_info.session_ids)).",
             ),
+        )
+    end
+    return nothing
+end
+
+"""
+    check_not_reserved(name, entries_under_environment, what_has_the_name)
+
+Throw an informative error if `name`, the first part of the name of an entry of the
+cognitive model, is `environment`, in a chain that has `entries_under_environment`, those of
+the environment, under that name, where `what_has_the_name` says what of the cognitive model
+has it. Used by [`check_saved_names_not_reserved`](@ref) and
+[`check_parameter_names_not_reserved`](@ref).
+"""
+function check_not_reserved(
+    name::Symbol,
+    entries_under_environment::AbstractString,
+    what_has_the_name::AbstractString,
+)
+    if name === :environment
+        throw(
+            ArgumentError(
+                "The chain has $entries_under_environment under environment, but $what_has_the_name too.",
+            ),
+        )
+    end
+    return nothing
+end
+
+"""
+    check_saved_names_not_reserved(saved_trajectories)
+
+Throw an informative error if a state, an observation or an action that the cognitive model
+saved in `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample, or their
+fields with the initial timestep in front of the vectors, is named `environment`, when the
+environment saved something too, which has its entries under that name. Used by
+[`add_session_entries!`](@ref).
+"""
+function check_saved_names_not_reserved(saved_trajectories)
+    saves_anything(saved_trajectories.environment) || return nothing
+    for (kind, attribute) in
+        ((:observations, "an observation"), (:actions, "an action"), (:states, "a state"))
+        for name in saved_names(getproperty(saved_trajectories, kind))
+            check_not_reserved(
+                name,
+                "the entries of the environment model",
+                "the cognitive model has $attribute named environment",
+            )
+        end
+    end
+    return nothing
+end
+
+"""
+    saves_anything(environment_trajectories)
+
+Return whether `environment_trajectories`, what the environment of a session saved, as the
+[`SessionTrajectories`](@ref) of the session keep it, has a value of any kind, so that the
+chain has an entry for it. `NoEnvironment()`, for a session without its environment, has
+none. Used by [`check_saved_names_not_reserved`](@ref).
+"""
+saves_anything(::NoEnvironment) = false
+function saves_anything(environment_trajectories)
+    return any(
+        kind -> !isempty(saved_names(getproperty(environment_trajectories, kind))),
+        (:states, :observations, :actions, :observation_distributions),
+    )
+end
+
+"""
+    check_parameter_names_not_reserved(returned_value)
+
+Throw an informative error if a parameter of the cognitive model in `returned_value`, what a
+model of the sessions returned for one sample, is named `environment`, when the sessions have
+parameters of the environment model too, which have their entries under that name. Used by
+[`sampled_session_parameters`](@ref).
+"""
+function check_parameter_names_not_reserved(returned_value::NamedTuple)
+    parameters = parameters_in(returned_value)
+    isempty(parameters.environment_parameters) && return nothing
+    for name in keys(parameters.cognitive_parameters)
+        check_not_reserved(
+            name,
+            "the parameters of the environment model",
+            "the cognitive model has a parameter named environment",
         )
     end
     return nothing
@@ -577,6 +666,23 @@ function entries_under(chain::FlexiChain{<:VarName}, prefix_name::Symbol)
 end
 
 """
+    is_under(name, prefix)
+
+Return whether `name`, the name of an entry, is under `prefix`, with the `VarName` of the
+installed FlexiChains.jl. Used by [`entries_under`](@ref) and
+[`add_additional_output_entries!`](@ref).
+"""
+is_under(name::VarName, prefix::VarName) = VarNameFunctions.subsumes(prefix, name)
+
+"""
+    without_prefix(name, prefix)
+
+Return `name`, the name of an entry under `prefix`, without `prefix`, with the `VarName` of
+the installed FlexiChains.jl. Used by [`entries_under`](@ref).
+"""
+without_prefix(name::VarName, prefix::VarName) = VarNameFunctions.unprefix(name, prefix)
+
+"""
     numbering_of(chain)
 
 Return the numbers of the iterations and the chains of `chain`, a `FlexiChain`, as keyword
@@ -589,89 +695,4 @@ function numbering_of(chain::FlexiChain)
         iter_indices=FlexiChains.iter_indices(chain),
         chain_indices=FlexiChains.chain_indices(chain),
     )
-end
-
-"""
-    check_not_reserved(name, entries_under_environment, what_has_the_name)
-
-Throw an informative error if `name`, the first part of the name of an entry of the
-cognitive model, is `environment`, in a chain that has `entries_under_environment`, those of
-the environment, under that name, where `what_has_the_name` says what of the cognitive model
-has it. Used by [`check_saved_names_not_reserved`](@ref) and
-[`check_parameter_names_not_reserved`](@ref).
-"""
-function check_not_reserved(
-    name::Symbol,
-    entries_under_environment::AbstractString,
-    what_has_the_name::AbstractString,
-)
-    if name === :environment
-        throw(
-            ArgumentError(
-                "The chain has $entries_under_environment under environment, but $what_has_the_name too.",
-            ),
-        )
-    end
-    return nothing
-end
-
-"""
-    check_saved_names_not_reserved(saved_trajectories)
-
-Throw an informative error if a state, an observation or an action that the cognitive model
-saved in `saved_trajectories`, the [`SessionTrajectories`](@ref) of one sample, or their
-fields with the initial timestep in front of the vectors, is named `environment`, when the
-environment saved something too, which has its entries under that name. Used by
-[`add_session_entries!`](@ref).
-"""
-function check_saved_names_not_reserved(saved_trajectories)
-    saves_anything(saved_trajectories.environment) || return nothing
-    for (kind, attribute) in
-        ((:observations, "an observation"), (:actions, "an action"), (:states, "a state"))
-        for name in saved_names(getproperty(saved_trajectories, kind))
-            check_not_reserved(
-                name,
-                "the entries of the environment model",
-                "the cognitive model has $attribute named environment",
-            )
-        end
-    end
-    return nothing
-end
-
-"""
-    saves_anything(environment_record)
-
-Return whether `environment_record`, what the environment of a session saved, as the
-[`SessionTrajectories`](@ref) of the session keep it, has a value of any kind, so that the
-chain has an entry for it. `NoEnvironment()`, for a session without its environment, has
-none. Used by [`check_saved_names_not_reserved`](@ref).
-"""
-saves_anything(::NoEnvironment) = false
-function saves_anything(environment_record)
-    return any(
-        kind -> !isempty(saved_names(getproperty(environment_record, kind))),
-        (:states, :observations, :actions, :observation_distributions),
-    )
-end
-
-"""
-    check_parameter_names_not_reserved(returned_value)
-
-Throw an informative error if a parameter of the cognitive model in `returned_value`, what a
-model of the sessions returned for one sample, is named `environment`, when the sessions have
-parameters of the environment model too, which have their entries under that name. Used by
-[`sampled_session_parameters`](@ref).
-"""
-function check_parameter_names_not_reserved(returned_value::NamedTuple)
-    parameters = parameters_in(returned_value)
-    isempty(parameters.environment_parameters) && return nothing
-    for name in keys(parameters.cognitive_parameters)
-        check_not_reserved(
-            name,
-            "the parameters of the environment model",
-            "the cognitive model has a parameter named environment",
-        )
-    end
-    return nothing
 end

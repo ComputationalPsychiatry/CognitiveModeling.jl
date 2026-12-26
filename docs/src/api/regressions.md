@@ -27,5 +27,6 @@ Pages = [
     "inference/parameter_models/regressions/terms_with_defaults.jl",
     "inference/parameter_models/regressions/designs.jl",
     "inference/parameter_models/regressions/varying_effects_designs.jl",
+    "inference/parameter_models/regressions/correlated_varying_effects.jl",
 ]
 ```

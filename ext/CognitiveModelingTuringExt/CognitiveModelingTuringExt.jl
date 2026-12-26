@@ -49,7 +49,6 @@ using CognitiveModeling:
     prepare_full_model,
     PreparedFullModel,
     with_sessions_info,
-    parameter_names,
     merge_outputs_of_parts,
     check_is_parameters_model_output,
     check_values_for_every_session,
@@ -63,6 +62,8 @@ using CognitiveModeling:
     store_output_distributions_for_conditioning,
     groups_of_every_level,
     fill_designs,
+    PreparedHierarchicalRegressionParameters,
+    UnpreparedHierarchicalRegressionParameters,
     PreparedRegressionDownstreamModel,
     UnpreparedRegressionDownstreamModel,
     select_row,
@@ -71,7 +72,7 @@ using CognitiveModeling:
     build_named_entry,
     build_named_values,
     collect_fitted_timestep_values,
-    has_missing_value
+    has_value_to_sample
 using CognitiveModeling:
     select_timestep_values_to_save,
     select_initial_timestep_values_to_save,
@@ -110,7 +111,7 @@ using CognitiveModeling:
     combine_no_output,
     valid_unless_ruled_out,
     states_kept_for_models,
-    state_kept_for_model,
+    state_value_kept,
     runs_invalid_timestep
 using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling: complete_initial_state, submodels, submodel_state_names
@@ -123,11 +124,7 @@ using CognitiveModeling:
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
 using CognitiveModeling:
-    select_names,
-    saves_initial_timestep,
-    get_timestep_size,
-    initialize_storage,
-    store_value!
+    select_names, saves_initial_timestep, size_of_timestep, initialize_storage, store_value!
 using Random: AbstractRNG, default_rng
 using Turing
 using Turing: DynamicPPL
@@ -167,6 +164,7 @@ include("parameter_models/independent_parameters.jl")
 include("parameter_models/hierarchical_grouped_parameters.jl")
 include("parameter_models/regressions/hierarchical_regression_parameters.jl")
 include("parameter_models/regressions/regression.jl")
+include("parameter_models/regressions/combined_regressions.jl")
 include("parameter_models/regressions/transformations.jl")
 include("parameter_models/regressions/effects.jl")
 include("parameter_models/regressions/correlated_varying_effects.jl")

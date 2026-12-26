@@ -7,15 +7,15 @@
 Turing.jl model which runs timestep `t` of a session from `previous`, the values of the
 timestep before, and returns the values of this one: what the next one starts from, together
 with what the session saves and scores. They are arranged as a simulation arranges them. The
-cognitive model's are at the top: its `state`, the `observation` it received, its `action`,
-the `action_distribution` it gave, with `no_action`, the `no_output` of its
+cognitive model's are at the top: its `state`, the `observation` of the timestep, its
+`action`, the `action_distribution` it gave, with `no_action`, the `no_output` of its
 [`ModelOutput`](@ref), and `actions_to_condition_on_at_timestep`, together with
 `parameters_valid`, whether the parameters of both models are valid on this timestep, as
-[`combine_parameters_valid`](@ref) combines them. The environment's are under
-`environment`, in its own names: its `state`, its `observation`, the `action` it received,
+[`combine_parameters_valid`](@ref) combines them. The environment's are under `environment`,
+in its own names: its `state`, its `observation`, the `action` of the timestep in its names,
 the `observation_distribution` it gave, with `no_observation`, the `no_output` of its
-`ModelOutput`, and `observations_to_condition_on_at_timestep`.
-Without an environment, `environment` only has a `state`, which is `nothing`.
+`ModelOutput`, and `observations_to_condition_on_at_timestep`. Without an environment,
+`environment` only has a `state`, which is `nothing`.
 
 Each model runs as [`turing_run_timestep_one_model`](@ref), the environment's under the
 prefix `environment`. Without an environment, the observation comes from the data: the
@@ -52,7 +52,7 @@ Turing.@model function turing_run_timestep_both_models(
                 previous.state,
                 previous.action,
                 cognitive_parameters,
-                get_timestep_size(session_info.timestep_sizes, t),
+                size_of_timestep(session_info.timestep_sizes, t),
                 default_rng(),
                 session_info.who_starts,
             ),
@@ -85,7 +85,7 @@ Turing.@model function turing_run_timestep_both_models(
     environment_parameters,
     previous,
 )
-    timestep_size = get_timestep_size(session_info.timestep_sizes, t)
+    timestep_size = size_of_timestep(session_info.timestep_sizes, t)
     who_starts = session_info.who_starts
 
     #When the environment starts, it gives this timestep's observation, in its own names, in response to the previous action as the action map passes it on
@@ -206,7 +206,7 @@ Turing.@model function turing_run_timestep_one_model(
     end
 
     #Take the outputs from the data where it has them, and impute those that are missing from the distributions the model gave
-    if has_missing_value(statuses, data_output)
+    if has_value_to_sample(statuses, data_output)
         output ~ to_submodel(
             turing_impute_missing_values(
                 statuses,

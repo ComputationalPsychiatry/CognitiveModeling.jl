@@ -48,7 +48,7 @@ themselves, in the same order, for the error when the model of one doesn't retur
 """
 Turing.@model function turing_composite_parameters(part_submodels::Tuple, parts::Tuple)
 
-    #What the first part gives, which is a ParametersModelOutput, as the full model checks of a parameter model that isn't a part
+    #What the first part gives, checked to be a ParametersModelOutput, as the full model checks what a parameter model that isn't a part gives
     returned_output ~ first(part_submodels)
     check_is_parameters_model_output(returned_output, first(parts))
     output_of_first = returned_output

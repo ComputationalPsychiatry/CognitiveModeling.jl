@@ -6,7 +6,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
 )
     cognitive_model = session_info.cognitive_model
 
-    #Fill in the default parameters, and initialize the state with them, with the Turing version so that a model can sample its start
+    #Fill in the default parameters
     cognitive_parameters_with_defaults = merge_default_parameters(
         cognitive_model, cognitive_parameters
     )
@@ -16,7 +16,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
         cognitive_model, cognitive_parameters_with_defaults
     )
 
-    #The state the model starts from, with the variables that it samples to start under initial_state
+    #The state the model starts from, with the Turing.jl version so that a model can sample its start, with the variables that it samples to start under initial_state
     initial_cognitive_state ~ to_submodel(
         prefix(
             turing_initial_state(
@@ -63,7 +63,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     cognitive_parameters,
     environment_parameters=(;),
 )
-    #A session with nothing missing runs without its environment, whose scores of the observations wouldn't depend on any variable, so it has the variables of a session without one, and an empty record of the environment. It returns the environment parameters it was given
+    #A session with nothing missing runs without its environment, whose scores of the observations wouldn't depend on any variable, so it has the variables of a session without one, and empty trajectories of the environment. It returns the environment parameters it was given
     if !session_info.includes_environment
         session_without_environment ~ to_submodel(
             turing_behavioral_session(
@@ -83,7 +83,7 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     cognitive_model = session_info.cognitive_model
     environment = session_info.environment
 
-    #Fill in the default parameters of both models, and initialize both states with them
+    #Fill in the default parameters of both models
     cognitive_parameters_with_defaults = merge_default_parameters(
         cognitive_model, cognitive_parameters
     )
@@ -260,24 +260,17 @@ Turing.@model function turing_run_all_timesteps(
     #A session whose parameters turned invalid on the first timestep gives them a log density of -Inf, keeps nothing of the timestep, scores nothing and ends
     if !parameters_are_valid(timestep_values.parameters_valid)
         Turing.@addlogprob! -Inf
-        map_saved(vector -> resize!(vector, 0), storage)
-        return saved_trajectories(
-            storage,
-            timestep_sizes_until(session_info.saved_timestep_sizes, 0),
-            initial_saved,
-            false,
-            0,
-            nothing,
-            submodel_states,
+        return trajectories_of_timesteps_that_ran(
+            session_info, storage, initial_saved, 0, false, submodel_states
         )
     end
 
     #Initialize the distributions of the actions and observations to condition on
-    distributions_for_conditioning = initialize_distributions_for_conditioning(
+    stored_distributions = initialize_distributions_for_conditioning(
         session_info, timestep_values
     )
-    distributions_for_conditioning = store_distributions_for_conditioning(
-        session_info, distributions_for_conditioning, timestep_values
+    stored_distributions = store_distributions_for_conditioning(
+        session_info, stored_distributions, timestep_values
     )
 
     #Run the remaining timesteps, each starting from the values of the one before, storing timestep t as element t
@@ -296,21 +289,18 @@ Turing.@model function turing_run_all_timesteps(
         )
             if data_continues_after(session_info, t - 1)
                 Turing.@addlogprob! -Inf
-                map_saved(vector -> resize!(vector, t - 1), storage)
-                return saved_trajectories(
+                return trajectories_of_timesteps_that_ran(
+                    session_info,
                     storage,
-                    timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
                     initial_saved,
-                    session_parameters_valid(timestep_values.parameters_valid, false),
                     t - 1,
-                    nothing,
+                    session_parameters_valid(timestep_values.parameters_valid, false),
                     submodel_states,
                 )
             end
-            n_timesteps_that_ran = t - 1
 
-            #Keep only the timesteps that ran, shortening the vectors in place. The function uses t and not n_timesteps_that_ran, since a variable that is assigned in two places is boxed when a function uses it: its type is then unknown, and the session slower
-            map_saved(vector -> resize!(vector, t - 1), storage)
+            #Only the timesteps that ran are kept, when the trajectories are returned after the loop
+            n_timesteps_that_ran = t - 1
             break
         end
 
@@ -331,14 +321,12 @@ Turing.@model function turing_run_all_timesteps(
         #A session whose parameters turned invalid on this timestep gives them a log density of -Inf, keeps nothing of the timestep, scores nothing and ends before it
         if !parameters_are_valid(next_timestep_values.parameters_valid)
             Turing.@addlogprob! -Inf
-            map_saved(vector -> resize!(vector, t - 1), storage)
-            return saved_trajectories(
+            return trajectories_of_timesteps_that_ran(
+                session_info,
                 storage,
-                timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
                 initial_saved,
-                session_parameters_valid(next_timestep_values.parameters_valid, true),
                 t - 1,
-                nothing,
+                session_parameters_valid(next_timestep_values.parameters_valid, true),
                 submodel_states,
             )
         end
@@ -347,29 +335,64 @@ Turing.@model function turing_run_all_timesteps(
         storage = store_timestep_values!(
             storage, select_timestep_values_to_save(session_info, timestep_values), t
         )
-        distributions_for_conditioning = store_distributions_for_conditioning(
-            session_info, distributions_for_conditioning, timestep_values
+        stored_distributions = store_distributions_for_conditioning(
+            session_info, stored_distributions, timestep_values
         )
     end
 
     #Score the actions in the data, and the observations in the data with an environment, against the distributions of their timesteps, all at once as observed values, in a product of the outputs, each with the product of distributions that takes its kind of values
     if !isempty(session_info.actions_to_condition_on)
         session_info.actions_to_condition_on ~ product_of_outputs(
-            distributions_for_conditioning.actions, session_info.actions_to_condition_on
+            stored_distributions.actions, session_info.actions_to_condition_on
         )
     end
     if has_environment(session_info) && !isempty(session_info.observations_to_condition_on)
         session_info.observations_to_condition_on ~ product_of_outputs(
-            distributions_for_conditioning.observations,
-            session_info.observations_to_condition_on,
+            stored_distributions.observations, session_info.observations_to_condition_on
         )
     end
 
+    return trajectories_of_timesteps_that_ran(
+        session_info,
+        storage,
+        initial_saved,
+        n_timesteps_that_ran,
+        session_parameters_valid(timestep_values.parameters_valid, true),
+        submodel_states,
+    )
+end
+
+#A function of its own for every place where a session ends, which shortens the vectors outside the model: a function inside the model which used the number of timesteps that ran, a variable that is assigned in two places, would have it boxed
+"""
+    trajectories_of_timesteps_that_ran(session_info, storage, initial_saved,
+                                       n_timesteps_that_ran, parameters_valid,
+                                       submodel_states)
+
+Return the [`SessionTrajectories`](@ref) of a fitted session which kept
+`n_timesteps_that_ran` timesteps: what is in `storage`, shortened in place to those
+timesteps, with the sizes of the saved timesteps up to there, what was saved from before the
+first timestep, `initial_saved`, whether the parameters stayed valid, `parameters_valid`,
+and which states hold the states of submodels, `submodel_states`. Used by
+[`turing_run_all_timesteps`](@ref), wherever a session ends.
+"""
+function trajectories_of_timesteps_that_ran(
+    session_info,
+    storage,
+    initial_saved,
+    n_timesteps_that_ran,
+    parameters_valid,
+    submodel_states,
+)
+
+    #Keep only the timesteps that ran, shortening the vectors in place
+    map_saved(vector -> resize!(vector, n_timesteps_that_ran), storage)
+
+    #A fitted session keeps no values of its last timestep to continue from
     return saved_trajectories(
         storage,
         timestep_sizes_until(session_info.saved_timestep_sizes, n_timesteps_that_ran),
         initial_saved,
-        session_parameters_valid(timestep_values.parameters_valid, true),
+        parameters_valid,
         n_timesteps_that_ran,
         nothing,
         submodel_states,

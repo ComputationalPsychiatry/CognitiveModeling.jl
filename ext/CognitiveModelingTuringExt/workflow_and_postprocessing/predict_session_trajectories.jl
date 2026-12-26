@@ -24,11 +24,11 @@ function CognitiveModeling.predict_session_trajectories(
     )
     returned_values = returned_for_samples(rng, predictive_model, chain)
     numbering = sample_numbering(chain)
-    session_info = info_of(predictive_model)
-    if session_info isa SessionInfo
+    info = info_of(predictive_model)
+    if info isa SessionInfo
         return sampled_session_trajectories(returned_values; numbering...)
     else
-        return sampled_session_trajectories(returned_values, session_info; numbering...)
+        return sampled_session_trajectories(returned_values, info; numbering...)
     end
 end
 
@@ -60,11 +60,11 @@ function CognitiveModeling.predict_session_parameters(
     end
     returned_values = returned_for_samples(rng, without_downstream_model(model), chain)
     numbering = sample_numbering(chain)
-    session_info = info_of(model)
-    if session_info isa SessionInfo
+    info = info_of(model)
+    if info isa SessionInfo
         return sampled_session_parameters(returned_values; numbering...)
     else
-        return sampled_session_parameters(returned_values, session_info; numbering...)
+        return sampled_session_parameters(returned_values, info; numbering...)
     end
 end
 

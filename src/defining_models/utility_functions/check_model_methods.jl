@@ -38,13 +38,13 @@ function check_model_output(output, model)
 end
 
 """
-    has_attribute_names(model)
+    has_own_attribute_names(model)
 
 Return whether `model`, a model or a submodel, has its own method of
 [`attribute_names`](@ref), instead of the fallback which throws. Used by the display of a
 model, which shows one without a method of its own as `not specified`.
 """
-function has_attribute_names(model::AbstractSubmodel)
+function has_own_attribute_names(model::AbstractSubmodel)
     method_signature = which(attribute_names, (typeof(model),)).sig
     return method_signature != Tuple{typeof(attribute_names),AbstractSubmodel}
 end

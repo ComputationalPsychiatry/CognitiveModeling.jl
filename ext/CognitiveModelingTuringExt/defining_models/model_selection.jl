@@ -163,8 +163,8 @@ method for each number of models up to [`MOST_MODELS_WRITTEN_OUT`](@ref), and wi
 models the first is taken off until that many are left. It returns what
 [`timestep_of_each_model`](@ref) returns for a simulation: what each model gave for the
 outputs, under the names of the selection, and which of them each leaves out, in tuples, the
-state of each model under its name, and whether the parameters of each are valid, in a tuple.
-Used by the methods of `turing_timestep_model` of a selection.
+state of each model under its name, and whether the parameters of each are valid, in a
+tuple. Used by the methods of `turing_timestep_model` of a selection.
 """
 Turing.@model function turing_timestep_of_each_model(
     ::Val{names}, models::Tuple, model, context, ruled_out::Tuple
@@ -1702,7 +1702,7 @@ function state_of_model_after_outputs(
     )
 
     #A selection that is ruled out keeps the state it had before
-    kept = state_kept_for_model(
+    kept = state_value_kept(
         !iszero(getfield(state.invalid_models, name)),
         state_of_submodel,
         new_state_of_submodel,

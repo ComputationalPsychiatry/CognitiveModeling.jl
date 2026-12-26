@@ -63,7 +63,7 @@ function complete_initial_state(
     return state
 end
 
-#The same steps in a function of its own, so that the compiler follows them: Julia limits how far it infers a function that is inside itself with an argument of a type that it can't tell is simpler, and the state that a submodel's initialize_state gives is one, which this function, unlike complete_initial_state, isn't inside itself to receive, unless a submodel whose state is left out has a submodel whose state is left out too
+#The same steps as complete_initial_state, in a function of its own so that they are inferred. Julia stops inferring a function that is called from inside itself with an argument whose type it can't tell is simpler, and the state that a submodel's initialize_state gives is such an argument. If complete_initial_state completed the states of the submodels too, it would receive one inside itself for every submodel whose state is left out. This function only does when a submodel whose state is left out has a submodel whose state is left out too
 """
     complete_submodel_state(submodel::AbstractSubmodel, context::InitializationContext,
                             state)
@@ -169,7 +169,7 @@ end
     names_not_among(values::NamedTuple, Val(names))
 
 Return the names of `values` that aren't in `names`, in a tuple, in the order of `values`.
-Used by [`complete_initial_state`](@ref).
+Used by [`complete_initial_state`](@ref) and [`complete_submodel_state`](@ref).
 """
 @generated function names_not_among(
     ::NamedTuple{given_names}, ::Val{names}
@@ -184,7 +184,7 @@ end
 
 Throw an `ArgumentError` which says that the initial state of `model` has the names
 `unknown_names`, which aren't among its states, `state_names`. Used by
-[`complete_initial_state`](@ref).
+[`complete_initial_state`](@ref) and [`complete_submodel_state`](@ref).
 """
 @noinline function throw_unknown_state_names(model, unknown_names, state_names)
     return throw(
@@ -198,8 +198,8 @@ end
     states_in_order(Val(names), submodel_states::NamedTuple, state::NamedTuple)
 
 Return the states of a model named in `names`, in that order, in a `NamedTuple`: those in
-`submodel_states`, then those in `state`, and [`NoInitialValue`](@ref) for every other.
-Used by [`complete_initial_state`](@ref).
+`submodel_states`, then those in `state`, and [`NoInitialValue`](@ref) for every other. Used
+by [`complete_initial_state`](@ref) and [`complete_submodel_state`](@ref).
 """
 @generated function states_in_order(
     ::Val{names},

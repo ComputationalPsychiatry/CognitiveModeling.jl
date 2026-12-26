@@ -284,7 +284,8 @@ end
     n_models(model)
 
 Return how many models `model`, a [`ModelSelection`](@ref), selects between, which is in its
-type. Used for the size of its own parameter.
+type. Used for the size of its own parameter. Used wherever a selection goes through its
+models.
 """
 n_models(::ModelSelection{Tmodels}) where {Tmodels} = fieldcount(Tmodels)
 

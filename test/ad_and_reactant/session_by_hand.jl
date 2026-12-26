@@ -19,10 +19,10 @@ using CognitiveModeling:
     check_parameters_in_domains,
     check_model_output,
     parameters_are_valid,
-    masks_flag,
-    masks_bool,
+    flag_must_be_masked,
+    must_be_masked,
     map_names,
-    get_timestep_size
+    size_of_timestep
 using CognitiveModeling:
     has_environment,
     check_environment_parameters,
@@ -34,7 +34,7 @@ using CognitiveModeling:
     is_value_to_sample,
     build_named_entry,
     collect_fitted_timestep_values,
-    has_missing_value,
+    has_value_to_sample,
     leaves_out,
     leaves_out_every_output,
     flags_of_single_outputs,
@@ -495,7 +495,8 @@ function timesteps_by_hand(
     )
 
     #A flag of the first timestep, or a criterion before it, that a compiler traces masks the remaining timesteps
-    if masks_flag(timestep_values.parameters_valid) | masks_bool(stopped_before_first)
+    if flag_must_be_masked(timestep_values.parameters_valid) |
+        must_be_masked(stopped_before_first)
         return masked_timesteps_by_hand(
             session_info,
             cognitive_parameters,
@@ -561,7 +562,7 @@ function remaining_timesteps_by_hand(
                 environment_parameters,
             ),
         )
-        if masks_bool(criterion_met)
+        if must_be_masked(criterion_met)
             return masked_timesteps_by_hand(
                 session_info,
                 cognitive_parameters,
@@ -619,7 +620,7 @@ function remaining_timesteps_by_hand(
         )
 
         #A traced flag is counted as the masking counts it, and masks the remaining timesteps
-        if masks_flag(timestep_values.parameters_valid)
+        if flag_must_be_masked(timestep_values.parameters_valid)
             return masked_timesteps_by_hand(
                 session_info,
                 cognitive_parameters,
@@ -855,7 +856,7 @@ function run_timestep_both_models_by_hand(
             previous.state,
             previous.action,
             cognitive_parameters,
-            get_timestep_size(session_info.timestep_sizes, t),
+            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),
@@ -937,7 +938,7 @@ function cognitive_timestep_by_hand(
             previous.state,
             previous.action,
             cognitive_parameters,
-            get_timestep_size(session_info.timestep_sizes, t),
+            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),
@@ -957,7 +958,7 @@ function environment_timestep_by_hand(
             previous.environment.state,
             previous.environment.observation,
             environment_parameters,
-            get_timestep_size(session_info.timestep_sizes, t),
+            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),
@@ -1006,7 +1007,7 @@ end
 ## Imputing the values that are missing in the data ##
 
 function impute_by_hand(statuses, data, distributions, no_output, evaluation)
-    has_missing_value(statuses, data) || return data
+    has_value_to_sample(statuses, data) || return data
     leaves_out_every_output(no_output) && return map(value_left_out, data)
     return impute_each_by_hand(
         statuses, data, distributions, flags_of_single_outputs(no_output), evaluation

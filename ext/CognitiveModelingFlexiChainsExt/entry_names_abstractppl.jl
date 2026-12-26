@@ -4,13 +4,14 @@
 #This file can go when Turing.jl moves to VarNames.jl and FlexiChains.jl 0.7
 using FlexiChains: @varname
 
+#The macro takes the names written out, so there is a method for each number of names
 """
     entry_name(names::Symbol...)
 
 Return the name of an entry in the chain, which reads `names` one after the other, as in
 `P1.choice` or `P1.environment.observation_distributions.reward`, made with the macro of the
-installed FlexiChains.jl. Used by [`add_model_entries!`](@ref) and
-[`add_parameter_entries!`](@ref).
+installed FlexiChains.jl, for one to six names. Used by the functions that add entries, such
+as [`add_model_entries!`](@ref).
 """
 entry_name(first_name::Symbol) = @varname($first_name)
 entry_name(first_name::Symbol, second_name::Symbol) = @varname($first_name.$second_name)
@@ -44,19 +45,3 @@ end
 
 #The functions of AbstractPPL.jl for names under a prefix, through FlexiChains.jl, which loads AbstractPPL.jl
 const VarNameFunctions = FlexiChains.AbstractPPL
-
-"""
-    is_under(name, prefix)
-
-Return whether `name`, the name of an entry, is under `prefix`, with the `VarName` of the
-installed FlexiChains.jl. Used by [`entries_under`](@ref).
-"""
-is_under(name::VarName, prefix::VarName) = VarNameFunctions.subsumes(prefix, name)
-
-"""
-    without_prefix(name, prefix)
-
-Return `name`, the name of an entry under `prefix`, without `prefix`, with the `VarName` of
-the installed FlexiChains.jl. Used by [`entries_under`](@ref).
-"""
-without_prefix(name::VarName, prefix::VarName) = VarNameFunctions.unprefix(name, prefix)

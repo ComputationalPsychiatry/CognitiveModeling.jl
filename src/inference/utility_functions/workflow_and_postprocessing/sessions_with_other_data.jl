@@ -20,6 +20,8 @@ function with_data(
     missing_observation_values=(),
     missing_action_values=(),
 )
+
+    #The sizes given here come after the settings, so that they replace those among them
     return prepare_session(
         session_info.cognitive_model,
         observations,
@@ -41,7 +43,7 @@ Return the settings that `session_info`, a [`SessionInfo`](@ref), was prepared w
 keyword arguments of `SessionInfo` that take them: who starts, the environment and the maps,
 whether the environment is included, the sizes of the timesteps, the `SaveTrajectories`, the
 checks, and the observation and the action before the first timestep. Used by
-[`with_data`](@ref) and [`condition_sessions`](@ref).
+[`with_data`](@ref) and [`read_sessions_of_table`](@ref).
 """
 function session_settings(session_info::SessionInfo)
     return (;
@@ -157,7 +159,7 @@ function read_sessions_of_table(sessions_info::MultipleSessionsInfo, table)
     first_session = first(sessions_info.sessions)
     check_has_action_columns(table, first_session.cognitive_model, column_settings)
 
-    #Read the table with them, and with the other settings of the sessions
+    #Read the table with them, and with the other settings of the sessions. The column settings come last, so that their timestep_sizes, how the table gives the sizes, replaces the sizes of the first session
     return MultipleSessionsInfo(
         first_session.cognitive_model,
         table;
@@ -265,13 +267,7 @@ function with_numbers_of_model(
 
     #The sessions that the model doesn't have are named, since a misspelled data identifier makes one
     if !isempty(new_sessions)
-        named = map(repr, conditioned.session_ids[first(new_sessions, 5)])
-        n_others = length(new_sessions) - length(named)
-        identifiers = if n_others > 0
-            "$(join(named, ", ")) and $n_others others"
-        else
-            join(named, ", ", " and ")
-        end
+        identifiers = describe_first_few(map(repr, conditioned.session_ids[new_sessions]))
         @info "The table has $(length(new_sessions)) session$(length(new_sessions) == 1 ? "" : "s") that the model doesn't have: $identifiers. Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is drawn from the model for it, with the values of each sample for everything else, as for a new session."
     end
 

@@ -117,10 +117,10 @@ end
     check_selection_names(selection, names, kind, model)
 
 Throw an informative error if `selection` has a name that isn't among `names`, those of
-`kind` in the attributes of `model`, where `kind` is `"states"`, `"inputs"`, `"outputs"` or
+`kind` in the attributes of `model`, where `kind` is `"inputs"`, `"outputs"` or
 `"output distributions"`, the last being named like the outputs. [`SaveEverything`](@ref)
-can always be selected. Used by [`check_savetrajectories_selection_names`](@ref) for each
-kind.
+can always be selected. Used by [`check_savetrajectories_selection_names`](@ref) for the
+inputs, the outputs and the output distributions.
 """
 check_selection_names(::SaveEverything, names, kind, model) = nothing
 function check_selection_names(selection::Tuple, names, kind, model)

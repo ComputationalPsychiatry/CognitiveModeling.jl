@@ -1,4 +1,4 @@
-## Reading the data of one timestep ##
+## NamedTuples whose values can have two types ##
 
 #A call of its own, so that a value which can have two types gives one of two NamedTuples with a concrete field each: (; a = x) written out is inferred as a NamedTuple whose field type is the Union, which nothing is compiled for, while a call with a Union-typed argument is split by type
 """
@@ -10,7 +10,7 @@ timesteps of fitted sessions.
 """
 build_named_entry(::Val{name}, value) where {name} = NamedTuple{(name,)}((value,))
 
-#A call of its own for the same reason: several values of which one can have two types, such as an action that is recorded on some timesteps and sampled as a number of another type on others, give one of two NamedTuples with concrete fields
+#A call of its own for the same reason: several values of which one can have two types, such as an action that is recorded on some timesteps and sampled as a number of another type on others, give one of two NamedTuples with concrete fields. The number of values is a type parameter, so that the function is compiled for each number of them
 """
     build_named_values(::Val{names}, values...)
 
@@ -22,12 +22,14 @@ function build_named_values(::Val{names}, values::Vararg{Any,N}) where {names,N}
     return NamedTuple{names}(values)
 end
 
+## Reading the data of one timestep ##
+
 """
     select_row(columns, t)
 
 Return the `NamedTuple` of the values at timestep `t` of `columns`, a `NamedTuple` of
 vectors with one entry for each timestep. The values are read as a tuple with
-[`read_row_values`](@ref), so that a column which holds two types, such as an action that is
+[`read_row_entries`](@ref), so that a column which holds two types, such as an action that is
 [`ImputedMissingValue`](@ref) on some timesteps, gives one of two `NamedTuple`s with
 concrete fields rather than one without a definite type. Used by the models of several
 sessions, which read the parameters of one session with it, and by a
@@ -37,11 +39,11 @@ fitted session reads the rows of its data with [`select_row_values`](@ref).
 function select_row(columns::NamedTuple{names}, t) where {names}
 
     #The values are read as a tuple, which keeps the type of the row with any number of columns. A recursive merge of NamedTuples isn't inferred from three columns on, so that every read allocated, and Enzyme aborted inside the sessions of a Turing.jl model
-    return NamedTuple{names}(read_row_values(Tuple(columns), t))
+    return NamedTuple{names}(read_row_entries(Tuple(columns), t))
 end
 
 """
-    read_row_values(columns, t)
+    read_row_entries(columns, t)
 
 Return the values at timestep `t` of `columns`, a tuple of vectors, as a tuple. Each value
 is put in front of the values of the remaining columns by [`prepend_value`](@ref), a call
@@ -49,15 +51,15 @@ of its own, so that a value which can have two types gives one of two tuples wit
 elements, since the compiler splits a call over the types of its arguments. Used by
 [`select_row`](@ref).
 """
-read_row_values(columns::Tuple{}, t) = ()
-function read_row_values(columns::Tuple, t)
-    return prepend_value(first(columns)[t], read_row_values(Base.tail(columns), t))
+read_row_entries(columns::Tuple{}, t) = ()
+function read_row_entries(columns::Tuple, t)
+    return prepend_value(first(columns)[t], read_row_entries(Base.tail(columns), t))
 end
 
 """
     prepend_value(value, values)
 
-Return the tuple `values` with `value` in front. Used by [`read_row_values`](@ref) and
+Return the tuple `values` with `value` in front. Used by [`read_row_entries`](@ref) and
 [`read_values_of_row`](@ref).
 """
 prepend_value(value, values::Tuple) = (value, values...)
@@ -192,7 +194,7 @@ end
     read_values_of_row(columns, statuses, t)
 
 Return the [`row_value`](@ref) on timestep `t` of each of `columns`, a tuple of vectors,
-with its status in the tuple `statuses`, as a tuple, built as [`read_row_values`](@ref)
+with its status in the tuple `statuses`, as a tuple, built as [`read_row_entries`](@ref)
 builds the tuple of the entries. Used by [`select_row_values`](@ref).
 """
 read_values_of_row(columns::Tuple{}, statuses::Tuple{}, t) = ()
@@ -200,6 +202,69 @@ function read_values_of_row(columns::Tuple, statuses::Tuple, t)
     return prepend_value(
         row_value(first(columns), first(statuses), t),
         read_values_of_row(Base.tail(columns), Base.tail(statuses), t),
+    )
+end
+
+"""
+    select_row_values(columns, statuses, t, ::RowType{T})
+
+Return the row of timestep `t` of `columns`, with the [`row_value`](@ref) of each column by
+its status in the tuple `statuses`, from [`statuses_of_row`](@ref), as one of the types in
+`T`, the union of the types of its rows that occur, from a [`RowType`](@ref): the
+`NamedTuple` type whose fields have the types of the values of the timestep, which is built
+with each value of the known type of its field. A row built from columns which hold a marker
+that a model receives on some timesteps can have one type for each combination of the
+markers, and the compiler keeps no more than three types apart, so the row that the method
+without the types builds has no type that the compiler knows from two such columns on, and a
+session which reads it looks up what to call on every timestep, where this one has only the
+types that occur, which the compiler splits a timestep over while there are no more than
+three. Used by the timesteps of fitted sessions.
+"""
+@generated function select_row_values(
+    columns::NamedTuple{names}, statuses::Tuple, t, ::RowType{T}
+) where {names,T}
+    #Data without names has an empty row on each timestep
+    isempty(names) && return :((;))
+
+    #What the session reads from each column on the timestep, each read in a statement of its own
+    values = [Symbol(:value_, index) for index in eachindex(names)]
+    reads = [
+        :($(values[index]) = row_value(getfield(columns, $index), statuses[$index], t)) for
+        index in eachindex(names)
+    ]
+
+    #The row is the type in the union whose fields have the types of the values, built with each value as that type
+    rows = map(Base.uniontypes(T)) do row_type
+        field_types = fieldtypes(row_type)
+        checks = [
+            :($(values[index]) isa $(field_types[index])) for index in eachindex(names)
+        ]
+        typed_values = [
+            :($(values[index])::$(field_types[index])) for index in eachindex(names)
+        ]
+        return :(
+            if $(foldr((check, rest) -> :($check && $rest), checks))
+                return $row_type(($(typed_values...),))
+            end
+        )
+    end
+    return quote
+        $(reads...)
+        $(rows...)
+        return throw_row_of_another_type(t, $(T))
+    end
+end
+
+"""
+    throw_row_of_another_type(t, row_types)
+
+Throw an error for a row of timestep `t` whose type isn't among `row_types`, the types of
+the rows that a session found in its data, which happens only when the data changed after
+the session was prepared. Used by [`select_row_values`](@ref).
+"""
+@noinline function throw_row_of_another_type(t, row_types)
+    return error(
+        "The row of timestep $t has a type that isn't among the types of the rows of the session's data, $row_types. Prepare the session again after changing its data.",
     )
 end
 
@@ -213,7 +278,7 @@ its [`RowValueStatus`](@ref), and `value`, what the session read for it, from
 [`SimulatedMissingValue`](@ref), or the status is that of such a value, in a column that can
 hold one. [`NoValue`](@ref) and [`UnimputedMissingValue`](@ref), which a model receives,
 aren't sampled. Used by the timesteps of fitted sessions and by
-[`has_missing_value`](@ref).
+[`any_value_to_sample`](@ref).
 """
 function is_value_to_sample(status::RowValueStatus{L}, value) where {L}
     value isa LatentValueMarker && return true
@@ -238,7 +303,7 @@ end
 
 #The values are taken one at a time, which the compiler follows through the types, so that it knows beforehand when nothing of a row can be sampled, and when something always is
 """
-    has_missing_value(statuses, data)
+    has_value_to_sample(statuses, data)
 
 Return whether any value of one timestep is to be imputed or simulated, as
 [`is_value_to_sample`](@ref) says of each: of `data`, the `NamedTuple` of the actions or the
@@ -246,7 +311,7 @@ observations of the timestep, from [`select_row_values`](@ref), with `statuses`,
 [`RowValueStatus`](@ref) of each in a tuple, from [`statuses_of_row`](@ref). Used by the
 timesteps of fitted sessions, which take the data as it is when nothing is missing.
 """
-function has_missing_value(statuses::Tuple, data::NamedTuple)
+function has_value_to_sample(statuses::Tuple, data::NamedTuple)
     return any_value_to_sample(statuses, Tuple(data))
 end
 
@@ -255,13 +320,15 @@ end
 
 Return whether any of `values`, a tuple with what a fitted session read on one timestep, is
 to be imputed or simulated, as [`is_value_to_sample`](@ref) says of each with its status in
-the tuple `statuses`. Used by [`has_missing_value`](@ref).
+the tuple `statuses`. Used by [`has_value_to_sample`](@ref).
 """
 any_value_to_sample(statuses::Tuple{}, values::Tuple{}) = false
 function any_value_to_sample(statuses::Tuple, values::Tuple)
     return is_value_to_sample(first(statuses), first(values)) ||
            any_value_to_sample(Base.tail(statuses), Base.tail(values))
 end
+
+## The values of a timestep of a fitted session ##
 
 #The action that the environment received is made here from the action, and not handed in beside it. When an action can have one of two types, the compiler would otherwise count the types of the two as if they could differ, which gives more types of these values than it keeps apart
 """

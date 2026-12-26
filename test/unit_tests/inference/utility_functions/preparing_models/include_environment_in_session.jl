@@ -112,22 +112,22 @@
     end
 
     @testset "Data has entries to impute or simulate when a value is a marker for one" begin
-        @test CognitiveModeling.has_missing_entries((;
+        @test CognitiveModeling.has_entries_to_sample((;
             choice=[true, ImputedMissingValue()]
         ))
-        @test CognitiveModeling.has_missing_entries((;
+        @test CognitiveModeling.has_entries_to_sample((;
             choice=[SimulatedMissingValue(), true]
         ))
-        @test !CognitiveModeling.has_missing_entries((;
+        @test !CognitiveModeling.has_entries_to_sample((;
             choice=[true, UnimputedMissingValue()]
         ))
-        @test !CognitiveModeling.has_missing_entries((; choice=[true, false]))
+        @test !CognitiveModeling.has_entries_to_sample((; choice=[true, false]))
 
         #A marker within a NamedTuple or a tuple isn't one: a value is missing as a whole
-        @test !CognitiveModeling.has_missing_entries((;
+        @test !CognitiveModeling.has_entries_to_sample((;
             response=[(; choice=1, rt=0.5), (; choice=2, rt=ImputedMissingValue())]
         ))
-        @test !CognitiveModeling.has_missing_entries((;
+        @test !CognitiveModeling.has_entries_to_sample((;
             pair=[(SimulatedMissingValue(), 1)]
         ))
     end

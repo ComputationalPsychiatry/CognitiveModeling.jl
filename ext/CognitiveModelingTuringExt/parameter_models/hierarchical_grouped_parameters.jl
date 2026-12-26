@@ -26,14 +26,13 @@ function CognitiveModeling.turing_parameters_model(
 )
     return throw(
         ArgumentError(
-            "A HierarchicalGroupedParameters must be prepared for the sessions with prepare_parameters_model(parameters_model, sessions_info) before turing_parameters_model makes its Turing.jl model, as full_model does.",
+            "A HierarchicalGroupedParameters must be prepared for the sessions with CognitiveModeling.prepare_parameters_model(parameters_model, sessions_info) before turing_parameters_model makes its Turing.jl model, as full_model does.",
         ),
     )
 end
 
 """
-    hierarchical_grouped_parameter_submodels(parameters, groups,
-                                             session_numbers=OwnSessionNumbers())
+    hierarchical_grouped_parameter_submodels(parameters, groups, session_numbers)
 
 Return a tuple with the submodel of each parameter in `parameters`, the
 [`HierarchicalParameter`](@ref) of each parameter of a
@@ -42,11 +41,12 @@ Return a tuple with the submodel of each parameter in `parameters`, the
 the parameter in `groups`, with its variables under the parameter's name. For the sessions
 of another table than the model was made with, whose `session_numbers` are a
 [`CognitiveModeling.SessionNumbersOfModel`](@ref), it is the method of that model which has
-the value of each session in a variable of its own. Used by `HierarchicalGroupedParameters`,
-whose [`turing_hierarchical_grouped_parameters`](@ref) runs them.
+the value of each session in a variable of its own. Used by `turing_parameters_model` of a
+`HierarchicalGroupedParameters`, whose [`turing_hierarchical_grouped_parameters`](@ref) runs
+them.
 """
 function hierarchical_grouped_parameter_submodels(
-    parameters::NamedTuple, groups::NamedTuple, session_numbers=OwnSessionNumbers()
+    parameters::NamedTuple, groups::NamedTuple, session_numbers
 )
     return map(
         (hierarchical_parameter, groups_of_parameter, name) -> submodel_under_name(
@@ -62,23 +62,27 @@ function hierarchical_grouped_parameter_submodels(
 end
 
 """
-    hierarchical_grouped_parameter_model(hierarchical_parameter, groups, session_numbers)
+    hierarchical_grouped_parameter_model(hierarchical_parameter, groups_of_parameter,
+                                         session_numbers)
 
 Return the Turing.jl model of one parameter of a [`HierarchicalGroupedParameters`](@ref):
-[`turing_hierarchical_grouped_parameter`](@ref), with one variable for the sessions that a
-model was made with, or with a variable for each session, under its number, for sessions
-with the numbers of a model. Used by [`hierarchical_grouped_parameter_submodels`](@ref).
+[`turing_hierarchical_grouped_parameter`](@ref) with `groups_of_parameter`, the groups that
+the sessions have for the parameter, with one variable for the sessions that a model was
+made with, or with a variable for each session, under its number, for sessions with the
+numbers of a model. Used by [`hierarchical_grouped_parameter_submodels`](@ref).
 """
 function hierarchical_grouped_parameter_model(
-    hierarchical_parameter, groups, ::OwnSessionNumbers
-)
-    return turing_hierarchical_grouped_parameter(hierarchical_parameter, groups)
-end
-function hierarchical_grouped_parameter_model(
-    hierarchical_parameter, groups, session_numbers::SessionNumbersOfModel
+    hierarchical_parameter, groups_of_parameter, ::OwnSessionNumbers
 )
     return turing_hierarchical_grouped_parameter(
-        hierarchical_parameter, groups, session_numbers
+        hierarchical_parameter, groups_of_parameter
+    )
+end
+function hierarchical_grouped_parameter_model(
+    hierarchical_parameter, groups_of_parameter, session_numbers::SessionNumbersOfModel
+)
+    return turing_hierarchical_grouped_parameter(
+        hierarchical_parameter, groups_of_parameter, session_numbers
     )
 end
 
@@ -91,8 +95,8 @@ Turing.jl model which samples one parameter at a time: it runs the first of
 [`hierarchical_grouped_parameter_submodels`](@ref) makes them, and calls itself for those
 after it. It returns the parameters in a `NamedTuple`, each as a vector with a value for
 every session, under its name in `names`, a tuple with the name of each parameter as a
-`Val`, as [`names_as_types`](@ref) gives them. Used by
-[`HierarchicalGroupedParameters`](@ref).
+`Val`, as [`names_as_types`](@ref) gives them. Used by `turing_parameters_model` of a
+`HierarchicalGroupedParameters`.
 """
 Turing.@model function turing_hierarchical_grouped_parameters(
     parameter_submodels::Tuple, names::Tuple{Val{name},Vararg}
@@ -119,24 +123,31 @@ Turing.@model function turing_hierarchical_grouped_parameters(
 end
 
 """
-    turing_hierarchical_grouped_parameter(hierarchical_parameter, groups)
+    turing_hierarchical_grouped_parameter(hierarchical_parameter, groups_of_parameter)
+    turing_hierarchical_grouped_parameter(hierarchical_parameter, groups_of_parameter,
+                                          session_numbers)
 
 Turing.jl model which samples one parameter for every session, as `hierarchical_parameter`,
 a [`HierarchicalParameter`](@ref), says: the parameters of its group-level distribution for
-each group, with [`turing_group_level_parameters`](@ref) from the priors in `groups`, and
-then the value of every session. Centered, the value of every session is sampled from the
+each group, with [`turing_group_level_parameters`](@ref) from the priors in
+`groups_of_parameter`, the groups that the sessions have for the parameter, and then the
+value of every session. Centered, the value of every session is sampled from the
 distribution of its group, which [`group_level_distribution`](@ref) makes, as the variable
 `sessions`, named like `learning_rate.sessions` under the parameter's prefix. Non-centered,
 a standard normal value is sampled for every session, as the variable `session_z`, named
-like `learning_rate.session_z`, and the value of the session is the mean of its group plus
-that value times the standard deviation of its group. It returns the value of each session,
-with [`values_of_sessions`](@ref), with the transformation applied to each. Used by
-[`hierarchical_grouped_parameter_submodels`](@ref).
+like `learning_rate.session_z`, and the value of the session is what
+[`non_centered_session_values`](@ref) makes of it. It returns the value of each session,
+with [`values_of_sessions`](@ref), with the transformation applied to each. With
+`session_numbers`, those of the sessions of another table than the model was made with, the
+value of each session, or its standard normal value, is a variable of its own under the
+number of the session. Used by [`hierarchical_grouped_parameter_model`](@ref).
 """
-Turing.@model function turing_hierarchical_grouped_parameter(hierarchical_parameter, groups)
+Turing.@model function turing_hierarchical_grouped_parameter(
+    hierarchical_parameter, groups_of_parameter
+)
 
     #Sample the parameters of the group-level distribution, each with a value for every group, or one value without groups
-    group_priors = groups.group_priors
+    group_priors = groups_of_parameter.group_priors
     group_parameters ~ to_submodel(
         turing_group_level_parameters(
             group_level_parameter_submodels(group_priors), names_as_types(group_priors)
@@ -145,7 +156,7 @@ Turing.@model function turing_hierarchical_grouped_parameter(hierarchical_parame
     )
 
     #Sample the value of every session from the distribution of its group, or non-centered, as a standard normal value which the group's mean shifts and its standard deviation scales
-    group_of_each_session = groups.group_of_each_session
+    group_of_each_session = groups_of_parameter.group_of_each_session
     if hierarchical_parameter.centered
         sessions ~ arraydist(
             group_level_distributions(
@@ -158,13 +169,9 @@ Turing.@model function turing_hierarchical_grouped_parameter(hierarchical_parame
         session_values = sessions
     else
         session_z ~ filldist(Normal(), length(group_of_each_session))
-        means, standard_deviations = values(group_parameters)
-        mean_prior, standard_deviation_prior = values(group_priors)
-        session_values =
-            select_by_group(means, group_of_each_session, mean_prior) .+
-            select_by_group(
-                standard_deviations, group_of_each_session, standard_deviation_prior
-            ) .* session_z
+        session_values = non_centered_session_values(
+            session_z, group_parameters, group_priors, group_of_each_session
+        )
     end
 
     #Transform the value of each session to the scale of the parameter, also when the parameter is an array
@@ -173,11 +180,11 @@ end
 
 #The same for the sessions of another table than the model was made with: the value of each session, or its standard normal value, is a variable of its own under the number that the session has in the model, at its place in the variable sessions or session_z of the model
 Turing.@model function turing_hierarchical_grouped_parameter(
-    hierarchical_parameter, groups, session_numbers::SessionNumbersOfModel
+    hierarchical_parameter, groups_of_parameter, session_numbers::SessionNumbersOfModel
 )
 
     #Sample the parameters of the group-level distribution, as for the sessions of the model
-    group_priors = groups.group_priors
+    group_priors = groups_of_parameter.group_priors
     group_parameters ~ to_submodel(
         turing_group_level_parameters(
             group_level_parameter_submodels(group_priors), names_as_types(group_priors)
@@ -186,7 +193,7 @@ Turing.@model function turing_hierarchical_grouped_parameter(
     )
 
     #Sample the value of each session from the distribution of its group, or its standard normal value, under its number
-    group_of_each_session = groups.group_of_each_session
+    group_of_each_session = groups_of_parameter.group_of_each_session
     if hierarchical_parameter.centered
         session_values ~ to_submodel(
             turing_numbered_session_values(
@@ -203,19 +210,42 @@ Turing.@model function turing_hierarchical_grouped_parameter(
     else
         standard_normals ~
         to_submodel(turing_numbered_session_z(session_numbers.numbers), false)
-        means, standard_deviations = values(group_parameters)
-        mean_prior, standard_deviation_prior = values(group_priors)
-        session_values =
-            select_by_group(means, group_of_each_session, mean_prior) .+
-            select_by_group(
-                standard_deviations, group_of_each_session, standard_deviation_prior
-            ) .* standard_normals
+        session_values = non_centered_session_values(
+            standard_normals, group_parameters, group_priors, group_of_each_session
+        )
     end
 
     #Transform the value of each session to the scale of the parameter
     return map(hierarchical_parameter.transformation, session_values)
 end
 
+#Only the default normal distribution is sampled non-centered, which HierarchicalParameter checks, so the parameters of the group-level distribution are its mean and its standard deviation, in that order
+"""
+    non_centered_session_values(standard_normals, group_parameters, group_priors,
+                                group_of_each_session)
+
+Return the value of every session of a parameter that is sampled non-centered, in a vector:
+the mean of the session's group plus the standard deviation of its group times the standard
+normal value of the session in `standard_normals`. `group_parameters` has the mean and the
+standard deviation of each group, `group_priors` their priors, and `group_of_each_session`
+the number of the group of every session. Used by
+[`turing_hierarchical_grouped_parameter`](@ref).
+"""
+function non_centered_session_values(
+    standard_normals,
+    group_parameters::NamedTuple,
+    group_priors::NamedTuple,
+    group_of_each_session,
+)
+    means, standard_deviations = values(group_parameters)
+    mean_prior, standard_deviation_prior = values(group_priors)
+    return select_by_group(means, group_of_each_session, mean_prior) .+
+           select_by_group(
+        standard_deviations, group_of_each_session, standard_deviation_prior
+    ) .* standard_normals
+end
+
+#The values are kept in a vector without a type of its elements while they are sampled, and the vector that is returned has the type of the values, as in turing_numbered_session_values
 """
     turing_numbered_session_z(numbers)
 
@@ -323,47 +353,48 @@ function group_level_distributions(
     group_of_each_session,
 )
     return map(
-        group ->
-            group_level_distribution(distribution, group_parameters, group_priors, group),
+        group_number -> group_level_distribution(
+            distribution, group_parameters, group_priors, group_number
+        ),
         group_of_each_session,
     )
 end
 
 """
-    group_level_distribution(distribution, group_parameters, group_priors, group)
+    group_level_distribution(distribution, group_parameters, group_priors, group_number)
 
-Return the distribution of the group numbered `group`, made by `distribution` from the
+Return the distribution of the group numbered `group_number`, made by `distribution` from the
 values that the group has in `group_parameters`, a `NamedTuple` with the values of each
 parameter of the distribution, in the order the distribution takes them, which
 [`select_by_group`](@ref) reads with the priors in `group_priors`. `nothing` makes a normal
 distribution. Used by [`group_level_distributions`](@ref).
 """
 function group_level_distribution(
-    distribution, group_parameters::NamedTuple, group_priors::NamedTuple, group
+    distribution, group_parameters::NamedTuple, group_priors::NamedTuple, group_number
 )
     return distribution(
         map(
-            (values, prior) -> select_by_group(values, group, prior),
+            (values, prior) -> select_by_group(values, group_number, prior),
             Tuple(group_parameters),
             Tuple(group_priors),
         )...,
     )
 end
 function group_level_distribution(
-    ::Nothing, group_parameters::NamedTuple, group_priors::NamedTuple, group
+    ::Nothing, group_parameters::NamedTuple, group_priors::NamedTuple, group_number
 )
-    return group_level_distribution(Normal, group_parameters, group_priors, group)
+    return group_level_distribution(Normal, group_parameters, group_priors, group_number)
 end
 
 #Whether a group-level parameter has a value for each group is in the type of its prior, so a value that is itself a vector, such as the concentrations of a Dirichlet distribution, isn't taken for values of groups
 """
-    select_by_group(values, groups, prior)
+    select_by_group(values, group_numbers, prior)
 
-Return the values in `values` of the groups numbered in `groups`, which is one group number
-or a vector of them, as `values[groups]` does, when `prior` is a `NamedTuple` with the prior
-of each group. Otherwise there are no groups, and `values` is the one value that every group
-has, a number or an array, and is returned as it is. Used by
-[`turing_hierarchical_grouped_parameter`](@ref) and [`group_level_distribution`](@ref).
+Return the values in `values` of the groups numbered in `group_numbers`, which is one group
+number or a vector of them, as `values[group_numbers]` does, when `prior` is a `NamedTuple`
+with the prior of each group. Otherwise there are no groups, and `values` is the one value
+that every group has, a number or an array, and is returned as it is. Used by
+[`non_centered_session_values`](@ref) and [`group_level_distribution`](@ref).
 """
-select_by_group(values, groups, ::NamedTuple) = values[groups]
-select_by_group(value, groups, prior) = value
+select_by_group(values, group_numbers, ::NamedTuple) = values[group_numbers]
+select_by_group(value, group_numbers, prior) = value

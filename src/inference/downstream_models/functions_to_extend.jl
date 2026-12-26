@@ -11,10 +11,11 @@ has the measurement of every regression read and its design built. Used by
 [`prepare_full_model`](@ref), and when the sessions of a full model get another table, by
 [`prepare_downstream_model_again`](@ref).
 
-With a third argument, `prepare_downstream_model(downstream_model, sessions_info,
-prepared_before)` prepares the model for the sessions of another table than it was made
-with, where `prepared_before` is the model as it was prepared for the sessions of that
-table. A [`RegressionDownstreamModel`](@ref) then keeps the levels and the groups of
+With a third argument,
+`prepare_downstream_model(downstream_model, sessions_info, prepared_before)` prepares the
+model for the sessions of another table than it was made with, where `prepared_before` is
+the model as it was prepared for the sessions that it was made with. A
+[`RegressionDownstreamModel`](@ref) then keeps the levels and the groups of
 `prepared_before`, so that the rows get what was estimated for their levels, whichever of
 them the other table has and in whichever order.
 
@@ -74,5 +75,5 @@ function trajectories_to_save(
     )
 end
 
-#Without a downstream model, nothing takes the values of the sessions by their place
+#A downstream model of one's own can add a method of takes_other_sessions too, whose docstring is with the functions of a parameter model. Without a downstream model, nothing takes the values of the sessions by their place
 takes_other_sessions(::NoDownstreamModel) = true

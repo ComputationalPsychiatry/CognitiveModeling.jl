@@ -45,8 +45,8 @@
     end
 
     @testset "The values of a row are read as a tuple, one value in front of the next" begin
-        @test CognitiveModeling.read_row_values(([1.0, 0.0], [1, 2]), 2) === (0.0, 2)
-        @test CognitiveModeling.read_row_values((), 1) === ()
+        @test CognitiveModeling.read_row_entries(([1.0, 0.0], [1, 2]), 2) === (0.0, 2)
+        @test CognitiveModeling.read_row_entries((), 1) === ()
         @test CognitiveModeling.prepend_value(1.0, (2, true)) === (1.0, 2, true)
         @test CognitiveModeling.prepend_value(ImputedMissingValue(), ()) ===
             (ImputedMissingValue(),)
@@ -308,21 +308,21 @@
             (; choice=false, confidence=ImputedMissingValue(), report=1.0)
 
         #Something is to be sampled on a timestep by its statuses, or by a marker in the row
-        @test CognitiveModeling.has_missing_value(statuses_of(2), row_of(2)) &&
-            !CognitiveModeling.has_missing_value(statuses_of(1), row_of(1))
-        @test CognitiveModeling.has_missing_value(
+        @test CognitiveModeling.has_value_to_sample(statuses_of(2), row_of(2)) &&
+            !CognitiveModeling.has_value_to_sample(statuses_of(1), row_of(1))
+        @test CognitiveModeling.has_value_to_sample(
             (RowValueStatus{SimulatedMissingValue}(CognitiveModeling.VALUE_TO_SIMULATE),),
             (; choice=SimulatedMissingValue()),
         )
-        @test !CognitiveModeling.has_missing_value((), (;))
+        @test !CognitiveModeling.has_value_to_sample((), (;))
     end
 
-    @testset "has_missing_value is decided at compile time when no entry can be missing, and when one always is" begin
+    @testset "has_value_to_sample is decided at compile time when no entry can be missing, and when one always is" begin
         RowValueStatus = CognitiveModeling.RowValueStatus
         answer_known(types...) = only(
             Base.return_types(
                 (statuses, data) ->
-                    CognitiveModeling.has_missing_value(statuses, data) ? 1 : 1.0,
+                    CognitiveModeling.has_value_to_sample(statuses, data) ? 1 : 1.0,
                 types,
             ),
         )

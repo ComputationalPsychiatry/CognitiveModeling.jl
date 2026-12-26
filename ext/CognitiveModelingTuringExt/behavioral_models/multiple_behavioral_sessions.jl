@@ -10,32 +10,16 @@ Turing.@model function CognitiveModeling.turing_multiple_behavioral_sessions(
 )
     check_environment_parameters(sessions_info, environment_parameters)
     sessions = sessions_info.sessions
-    first_session ~ to_submodel(
-        prefix(
-            turing_behavioral_session(
-                sessions[1],
-                select_row(cognitive_parameters, 1),
-                select_row(environment_parameters, 1),
-            ),
-            name_of_session(sessions_info, 1),
-        ),
-        false,
-    )
+
+    #Run the first session outside the loop: what it saved gives the vector of every session's trajectories its type
+    first_session ~
+    submodel_of_session(sessions_info, cognitive_parameters, environment_parameters, 1)
     saved_trajectories = initialize_storage(
         first_session.saved_trajectories, length(sessions)
     )
     for i in 2:length(sessions)
-        session ~ to_submodel(
-            prefix(
-                turing_behavioral_session(
-                    sessions[i],
-                    select_row(cognitive_parameters, i),
-                    select_row(environment_parameters, i),
-                ),
-                name_of_session(sessions_info, i),
-            ),
-            false,
-        )
+        session ~
+        submodel_of_session(sessions_info, cognitive_parameters, environment_parameters, i)
         #A session whose saved trajectories have another type widens the vector
         saved_trajectories = store_value!(saved_trajectories, session.saved_trajectories, i)
     end
@@ -52,6 +36,8 @@ Turing.@model function CognitiveModeling.turing_multiple_behavioral_sessions(
     parallelization::ParallelSessions,
 )
     check_environment_parameters(sessions_info, environment_parameters)
+
+    #The variable information of the model that is evaluated, which DynamicPPL.jl's macro names __varinfo__, is thread-safe only when the model is marked so
     if !(__varinfo__ isa DynamicPPL.ThreadSafeVarInfo)
         throw(
             ArgumentError(
@@ -60,17 +46,10 @@ Turing.@model function CognitiveModeling.turing_multiple_behavioral_sessions(
         )
     end
     sessions = sessions_info.sessions
-    first_session ~ to_submodel(
-        prefix(
-            turing_behavioral_session(
-                sessions[1],
-                select_row(cognitive_parameters, 1),
-                select_row(environment_parameters, 1),
-            ),
-            name_of_session(sessions_info, 1),
-        ),
-        false,
-    )
+
+    #Run the first session outside the loop: what it saved gives the vector of every session's trajectories its type
+    first_session ~
+    submodel_of_session(sessions_info, cognitive_parameters, environment_parameters, 1)
     saved_trajectories = initialize_storage(
         first_session.saved_trajectories, length(sessions)
     )
@@ -78,17 +57,8 @@ Turing.@model function CognitiveModeling.turing_multiple_behavioral_sessions(
     saved_with_other_types = Vector{Any}(undef, length(sessions))
     #Written as Base.Threads.@threads, which is the same macro, so that DynamicPPL doesn't warn about thread safety when the package loads. The check above takes the warning's place
     Base.Threads.@threads for i in 2:length(sessions)
-        session ~ to_submodel(
-            prefix(
-                turing_behavioral_session(
-                    sessions[i],
-                    select_row(cognitive_parameters, i),
-                    select_row(environment_parameters, i),
-                ),
-                name_of_session(sessions_info, i),
-            ),
-            false,
-        )
+        session ~
+        submodel_of_session(sessions_info, cognitive_parameters, environment_parameters, i)
         saved = session.saved_trajectories
         if saved isa eltype(saved_trajectories)
             saved_trajectories[i] = saved
@@ -112,5 +82,29 @@ function CognitiveModeling.multiple_sessions_model(
 )
     return turing_multiple_behavioral_sessions(
         sessions_info, cognitive_parameters, environment_parameters, parallelization
+    )
+end
+
+"""
+    submodel_of_session(sessions_info, cognitive_parameters, environment_parameters, i)
+
+Return the Turing.jl model of session `i` in `sessions_info`,
+[`turing_behavioral_session`](@ref) with its row of `cognitive_parameters` and of
+`environment_parameters`, as a submodel whose variables are under the name of the session,
+from [`name_of_session`](@ref). Used by the models of several sessions.
+"""
+function submodel_of_session(
+    sessions_info::MultipleSessionsInfo, cognitive_parameters, environment_parameters, i
+)
+    return to_submodel(
+        prefix(
+            turing_behavioral_session(
+                sessions_info.sessions[i],
+                select_row(cognitive_parameters, i),
+                select_row(environment_parameters, i),
+            ),
+            name_of_session(sessions_info, i),
+        ),
+        false,
     )
 end

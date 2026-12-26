@@ -83,11 +83,11 @@ end
 """
     selected_state_name(entry)
 
-Return the name of one entry of a selection of states: the state that is saved whole, or
-the submodel that some states are saved of, from the tuple that
-[`as_state_selection`](@ref) keeps them as, or from `:submodel => states`, as they are
-given. Used by [`state_selection_expression`](@ref) and
-[`check_state_selection_names`](@ref).
+Return the name of one entry of a selection of states: the state that is saved whole, or the
+submodel that some states are saved of, from the tuple that [`as_state_selection`](@ref)
+keeps them as, or from `:submodel => states`, as they are given. Used by
+[`state_selection_expression`](@ref), [`check_state_selection_names`](@ref) and
+[`combine_state_selections`](@ref).
 """
 selected_state_name(name::Symbol) = name
 selected_state_name(entry::Union{Tuple{Symbol,Any},Pair{Symbol}}) = first(entry)

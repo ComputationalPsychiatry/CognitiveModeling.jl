@@ -12,5 +12,11 @@ Pages = ["downstream_models.md"]
 ```@autodocs
 Modules = [CognitiveModeling]
 Public = false
-Pages = ["inference/downstream_models/regression_downstream_model.jl"]
+Pages = [
+    "inference/downstream_models/regressions/regression_downstream_model.jl",
+    "inference/downstream_models/regressions/prepare_for_sessions.jl",
+    "inference/downstream_models/regressions/measurements.jl",
+    "inference/downstream_models/regressions/units_without_predictors.jl",
+    "inference/downstream_models/regressions/fill_designs.jl",
+]
 ```

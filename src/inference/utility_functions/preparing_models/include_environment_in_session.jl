@@ -1,14 +1,14 @@
 ## Including the environment in a session, or leaving it out ##
 
 """
-    has_missing_entries(columns)
+    has_entries_to_sample(columns)
 
 Return whether any entry of `columns`, the observations or the actions in the data of a
 session with one vector for each name, is [`ImputedMissingValue`](@ref) or
-[`SimulatedMissingValue`](@ref). Used by [`SessionInfo`](@ref), to decide whether the
-environment runs, and by [`check_environment_fits`](@ref).
+[`SimulatedMissingValue`](@ref). Used by [`decide_whether_environment_is_included`](@ref),
+which decides whether the environment runs, and by [`check_environment_fits`](@ref).
 """
-function has_missing_entries(columns::NamedTuple)
+function has_entries_to_sample(columns::NamedTuple)
     return any(column -> any(value -> value isa LatentValueMarker, column), values(columns))
 end
 
@@ -48,7 +48,7 @@ function decide_whether_environment_is_included(
     include_environment === true && return true
 
     #What can't be done without the environment
-    needs_environment = if has_missing_entries(observations)
+    needs_environment = if has_entries_to_sample(observations)
         "the data has observations that are ImputedMissingValue() or SimulatedMissingValue(), which only the environment can impute or simulate"
     elseif !saves_nothing(save_environment_trajectories)
         "save_environment_trajectories saves its trajectories"
@@ -66,16 +66,18 @@ function decide_whether_environment_is_included(
 
     #By default it is included when it is needed, when an action that it receives is to be imputed, or when it selects one of several models, which the observations it scores inform. The observations say nothing about an action that it doesn't receive
     return needs_environment !== nothing ||
-           has_missing_entries(map_names(actions, action_map)) ||
+           has_entries_to_sample(map_names(actions, action_map)) ||
            environment isa ModelSelection
 end
 
 """
     remake_session_without_environment(session_info)
 
-Return the session with `NoEnvironment()` as its environment and everything else the same,
-so that it runs as a session without an environment. Used by fitted sessions whose
-environment doesn't run, since every observation is in the data.
+Return the session as one without an environment, so that it runs as such: with
+`NoEnvironment()` as its environment, without maps, with `includes_environment` as `false`,
+and with the observations, their row type and the previous observation of the cognitive
+model in the place of the environment's. Everything else is the same. Used by fitted
+sessions whose environment doesn't run, since every observation is in the data.
 """
 function remake_session_without_environment(session_info::SessionInfo)
     return SessionInfo(
@@ -160,7 +162,8 @@ Return the sessions as a full model runs them with `parameters_model`, its param
 as they are when it estimates no parameter of the environment model, as
 [`estimates_environment_parameters`](@ref) says, and otherwise with every session that has
 an environment including it, so that the observations in the data inform the parameters.
-Used by [`prepare_full_model`](@ref).
+Used by [`prepare_full_model`](@ref), [`prepare_full_model_again`](@ref) and
+[`with_sessions_info`](@ref).
 """
 function include_environments_if_estimated(
     parameters_model, sessions_info::MultipleSessionsInfo

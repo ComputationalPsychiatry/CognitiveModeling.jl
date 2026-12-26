@@ -172,7 +172,7 @@ end
         @test design.design_columns.wave == [1.0, 1.0, 1.0, 1.0, 1.0]
         @test design.design_columns.diagnosis_control == [0.0, 1.0, 1.0, 0.0, 1.0]
         @test design.design_columns.n_timesteps === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.StatesOfSessions(), :n_timesteps
+            CognitiveModeling.StateKind(), :n_timesteps
         )
         prepared_family = prepared.regressions.parameters.rating.transformation
         @test prepared_family.data === :rating
@@ -526,16 +526,16 @@ end
 
         #It is kept after those with a row for each timestep, and the model has its name
         downstream_model = RegressionDownstreamModel(rating; per_session=symptoms)
-        @test downstream_model.per_session === (:symptoms,)
+        @test downstream_model.names_per_session === (:symptoms,)
         @test keys(downstream_model.regressions.parameters) === (:rating, :symptoms)
-        @test RegressionDownstreamModel(rating).per_session === ()
+        @test RegressionDownstreamModel(rating).names_per_session === ()
         #Several are given in a tuple, or under the names of their measurements, and a model can have only such regressions
-        @test RegressionDownstreamModel(rating; per_session=(symptoms,)).per_session ===
+        @test RegressionDownstreamModel(rating; per_session=(symptoms,)).names_per_session ===
             (:symptoms,)
         only_per_session = RegressionDownstreamModel(;
             per_session=(; symptoms=Regression(Intercept(1); transformation=family))
         )
-        @test only_per_session.per_session === (:symptoms,)
+        @test only_per_session.names_per_session === (:symptoms,)
         @test keys(only_per_session.regressions.parameters) === (:symptoms,)
 
         #The third session has no symptoms, so the regression has the three others, with their value of each column
@@ -548,7 +548,7 @@ end
         design = prepared.regressions.designs.symptoms
         @test design.design_columns.site == [1.0, 1.0, 2.0]
         @test design.design_columns.probability === CognitiveModeling.ColumnFromSessions(
-            CognitiveModeling.ParametersOfSessions(), :probability
+            CognitiveModeling.ParameterKind(), :probability
         )
         prepared_family = prepared.regressions.parameters.symptoms.transformation
         @test prepared_family.data_values == [3.0, 5.0, 7.0]

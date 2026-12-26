@@ -159,7 +159,8 @@ Return the names of the submodels of `model` that have a state, in a `NamedTuple
 names of the submodels with a state of each under its name, such as `(; perception = (;))`:
 the state of `model` keeps the state of each under its name, in the same way down through
 the submodels. A model without submodels that have a state gives `(;)`. Used by
-[`submodel_states_of`](@ref).
+[`submodel_states_of`](@ref), and by the Turing.jl extension for the states of submodels
+that a model leaves out.
 """
 submodel_state_names(model::AbstractSubmodel) = submodel_state_names(model_layout(model))
 @generated function submodel_state_names(layout::ModelLayout)
@@ -216,12 +217,16 @@ flat name, which happens when two submodels, or a submodel and the model, have a
 of the same name, and the model doesn't use prefixes: the error then says to give it a
 method of [`CognitiveModeling.uses_submodel_prefixes`](@ref). Last, every name of
 [`get_attribute_names`](@ref) must be used once. The submodels of each submodel are checked
-in the same way. Used by `get_attribute_names`.
+in the same way. Used by [`check_model`](@ref) and by the functions that read a model, such
+as [`get_attribute_names`](@ref).
 """
 function check_submodels(model::AbstractSubmodel)
     check_submodel_fields(model, submodel_fields(model))
     submodels_of_model = submodels(model)
-    check_submodel_names(model, attribute_names(model), submodels_of_model)
+
+    #The model's own names, checked to be a ModelAttributes, so that names of another type are an informative error here too
+    own_names = check_type_attribute_names(attribute_names(model), model)
+    check_submodel_names(model, own_names, submodels_of_model)
     foreach(check_submodels, values(submodels_of_model))
     check_unique_flat_parameter_names(model, model_layout(model))
     check_unique_attribute_names(collected_attribute_names(model_layout(model)))

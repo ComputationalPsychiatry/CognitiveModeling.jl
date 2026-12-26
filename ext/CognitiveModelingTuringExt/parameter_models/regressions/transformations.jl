@@ -1,15 +1,17 @@
 ### FROM THE OUTCOME OF A REGRESSION TO THE PARAMETER ###
 
+## A function ##
+
 """
     turing_regression_transformation(transformation, outcomes)
 
 Turing.jl model which gives the value of a parameter for every session, in a vector, from
 `outcomes`, the outcome of its regression for each session, as `transformation`, the
 transformation of its [`Regression`](@ref), says. A function is applied to each
-outcome, without sampling anything. For a [`DistributionFamily`](@ref), it is
-[`turing_distribution_family`](@ref), which samples the values of the sessions, or, for a
-family with data, that model conditioned on the values of the sessions that have one, with
-[`conditioned_on_values`](@ref). A [`RegressionSubmodel`](@ref) gives them with the model
+outcome, without sampling anything. For a [`DistributionFamily`](@ref), it is the model
+that [`model_of_distribution_family`](@ref) chooses, which samples the values of the
+sessions, or, for a family with data, that model conditioned on the values of the sessions
+that have one, with [`conditioned_on_values`](@ref). A [`RegressionSubmodel`](@ref) gives them with the model
 that it makes of the outcomes, whose variables are named under `submodel`, like
 `learning_rate.submodel.sd`. The outcomes can be those of several regressions together,
 with the transformation of their [`CombinedRegressions`](@ref). Used by
@@ -22,6 +24,58 @@ Turing.@model function turing_regression_transformation(transformation, outcomes
     return transformed_outcomes
 end
 
+"""
+    check_transformed_outcomes(transformed_outcomes)
+
+Throw an informative error if `transformed_outcomes`, what the transformation of a
+[`Regression`](@ref) or a [`CombinedRegressions`](@ref) that is a function gave for
+each session, are distributions or Turing.jl models, as of a distribution that wasn't given
+in a [`DistributionFamily`](@ref), or a function made with `@model` that wasn't given in a
+[`RegressionSubmodel`](@ref). Used by [`turing_regression_transformation`](@ref).
+"""
+check_transformed_outcomes(transformed_outcomes::AbstractVector) = nothing
+function check_transformed_outcomes(distributions::AbstractVector{<:Distribution})
+    return throw(
+        ArgumentError(
+            "The transformation of a parameter's regression gave a distribution for each session, such as $(first(distributions)). A distribution that the values of the sessions are sampled from is given in a DistributionFamily, as in transformation = DistributionFamily(BernoulliLogit).",
+        ),
+    )
+end
+function check_transformed_outcomes(models::AbstractVector{<:DynamicPPL.Model})
+    return throw(
+        ArgumentError(
+            "The transformation of a parameter's regression gave a Turing.jl model for each session. A Turing.jl model which gives the values of the sessions is given in a RegressionSubmodel, as in transformation = RegressionSubmodel(my_model), and takes the outcomes of all sessions.",
+        ),
+    )
+end
+
+## A RegressionSubmodel ##
+
+#A submodel is the model that its function makes of the outcomes, with its variables under submodel
+function turing_regression_transformation(regression_submodel::RegressionSubmodel, outcomes)
+    model = regression_submodel.submodel(outcomes)
+    check_is_turing_model(model)
+    return prefix(model, @varname(submodel))
+end
+
+"""
+    check_is_turing_model(model)
+
+Throw an informative error if `model`, what the function of a [`RegressionSubmodel`](@ref)
+returned for the outcomes of the sessions, isn't a Turing.jl model. Used by
+[`turing_regression_transformation`](@ref).
+"""
+check_is_turing_model(model::DynamicPPL.Model) = nothing
+function check_is_turing_model(returned)
+    return throw(
+        ArgumentError(
+            "A RegressionSubmodel takes a function which makes a Turing.jl model of the outcomes of the sessions, such as one written with @model, but its function returned a value of type $(typeof(returned)). A function of the outcome of each session is given as the transformation itself, and one of the outcomes of all sessions can be written with @model without any ~.",
+        ),
+    )
+end
+
+## A DistributionFamily ##
+
 #A family is its model, which is conditioned on the values of the sessions that have one when the family has data
 function turing_regression_transformation(distribution_family::DistributionFamily, outcomes)
     return conditioned_on_values(
@@ -29,19 +83,23 @@ function turing_regression_transformation(distribution_family::DistributionFamil
     )
 end
 
-#Which of the two models it is, is read from the type of the values in the data, which the compiler knows. A method of one model for families with such values would be the natural way to choose, but Julia ranks a method for DistributionFamily with some of its type parameters given below the method for every DistributionFamily, when the parameters before them are written as <:Any, and then calls the general one
+#Which of the models it is, is read from the fields of the family, whose types the compiler knows. A method of each model for families with such fields would be the natural way to choose, but Julia ranks a method for DistributionFamily with some of its type parameters given below the method for every DistributionFamily, when the parameters before them are written as <:Any, and then calls the general one
 """
     model_of_distribution_family(distribution_family, outcomes)
 
 Return the Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref), for
 `outcomes`, the outcome of the regression for each session:
+[`turing_distribution_family_without_values_in_data`](@ref) when its data has no value at
+all, as the measurement of a downstream model can,
 [`turing_distribution_family_with_missing_data`](@ref) when its data has no value for some
 sessions, whose values in the data are then a [`CognitiveModeling.DataColumn`](@ref),
-[`turing_distribution_family_without_values_in_data`](@ref) when its data has no value at
-all, as the measurement of a downstream model can, and [`turing_distribution_family`](@ref)
-otherwise. Used by [`turing_regression_transformation`](@ref).
+[`turing_distribution_family_of_other_sessions`](@ref) for a family without data whose
+sessions are those of another table than the model was made with, and
+[`turing_distribution_family`](@ref) otherwise. Used by
+[`turing_regression_transformation`](@ref).
 """
 function model_of_distribution_family(distribution_family::DistributionFamily, outcomes)
+
     #Data without a value at all has the values that were read for the sessions, and none of them to be conditioned on
     if distribution_family.data_values !== nothing &&
         distribution_family.values_in_data === nothing
@@ -49,6 +107,8 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
             distribution_family, outcomes
         )
     end
+
+    #Data without a value for some sessions has its values in a DataColumn
     if distribution_family.data_values isa DataColumn
         return turing_distribution_family_with_missing_data(distribution_family, outcomes)
     end
@@ -59,6 +119,26 @@ function model_of_distribution_family(distribution_family::DistributionFamily, o
         return turing_distribution_family_of_other_sessions(distribution_family, outcomes)
     end
     return turing_distribution_family(distribution_family, outcomes)
+end
+
+#A function of its own, since a function written inside the model which used family, a variable that a ~ statement gives its value, would hide the type of the variable from the compiler in the whole model
+"""
+    family_distributions(distribution_family, outcomes, other_parameters)
+
+Return the distribution of the value of every session, in a vector: what
+[`CognitiveModeling.build_family_distribution`](@ref) makes of `distribution_family`, a
+[`DistributionFamily`](@ref), each of `outcomes`, the outcome of the regression for a
+session, and `other_parameters`, the other parameters of the family's distribution, which is
+empty without any. Used by the models of a family, such as
+[`turing_distribution_family`](@ref).
+"""
+function family_distributions(distribution_family, outcomes, other_parameters)
+    return map(
+        regression_outcome -> build_family_distribution(
+            distribution_family, regression_outcome, other_parameters
+        ),
+        outcomes,
+    )
 end
 
 """
@@ -118,6 +198,14 @@ Turing.@model function turing_distribution_family_of_other_sessions(
     return session_values
 end
 
+"""
+    STATUS_OF_MISSING_DATA_VALUE
+
+The [`CognitiveModeling.RowValueStatus`](@ref) of a value that is missing in the data of a
+[`DistributionFamily`](@ref), which is imputed, for [`turing_impute_value`](@ref).
+"""
+const STATUS_OF_MISSING_DATA_VALUE = RowValueStatus{ImputedMissingValue}(VALUE_TO_IMPUTE)
+
 #The sessions with a value in the data are one variable, as when every session has one, so that the model is conditioned on them in the same way, and the others are sampled one by one under their numbers, as the missing actions of a session are under their timesteps
 """
     turing_distribution_family_with_missing_data(distribution_family, outcomes)
@@ -145,7 +233,7 @@ Turing.@model function turing_distribution_family_with_missing_data(
         distributions = family_distributions(distribution_family, outcomes, family)
     end
 
-    #The sessions that have a value in the data
+    #The sessions that have a value in the data, which a family with missing data has in a vector
     sessions_with_data = distribution_family.sessions_with_data::Vector{Int}
     sessions ~ arraydist(distributions[sessions_with_data])
     values_with_data = values_of_sessions(sessions)
@@ -260,14 +348,6 @@ function varname_of_sampled_value(numbers::SessionAndTimestepNumbers, index::Int
 end
 
 """
-    STATUS_OF_MISSING_DATA_VALUE
-
-The [`CognitiveModeling.RowValueStatus`](@ref) of a value that is missing in the data of a
-[`DistributionFamily`](@ref), which is imputed, for [`turing_impute_value`](@ref).
-"""
-const STATUS_OF_MISSING_DATA_VALUE = RowValueStatus{ImputedMissingValue}(VALUE_TO_IMPUTE)
-
-"""
     type_of_session_values(type_in_data, type_of_imputed)
 
 Return the type that holds the value of a session from the data, of `type_in_data`, and an
@@ -294,50 +374,30 @@ end
     conditioned_on_values(model, distribution_family)
 
 Return `model`, the Turing.jl model of `distribution_family`, a [`DistributionFamily`](@ref),
-as [`turing_distribution_family`](@ref) makes it, conditioned on the values of the sessions
-that have one in the data, in the family's field `values_in_data`: its variable `sessions`
-has those values, as [`sessions_as_sampled`](@ref) arranges them, and isn't sampled. A
-family without data leaves the model as it is, and so does one whose data has no value at
-all. One with data whose values weren't read for the sessions is an error. Used by
+as [`model_of_distribution_family`](@ref) chooses it, conditioned on the values of the
+sessions that have one in the data, in the family's field `values_in_data`: its variable
+`sessions` has those values, as [`sessions_as_sampled`](@ref) arranges them, and isn't
+sampled. A family without data leaves the model as it is, and so does one whose data has no
+value at all. One with data whose values weren't read for the sessions is an error. Used by
 [`turing_regression_transformation`](@ref).
 """
-function conditioned_on_values(model, ::DistributionFamily{<:Any,<:Any,<:Any,Nothing})
-    return model
-end
-function conditioned_on_values(
-    model,
-    distribution_family::DistributionFamily{
-        <:Any,
-        <:Any,
-        <:Any,
-        <:Union{Symbol,AbstractVector},
-        <:Any,
-        <:AbstractVector,
-        <:AbstractVector,
-    },
-)
+function conditioned_on_values(model, distribution_family::DistributionFamily)
+
+    #A family without data leaves the model as it is
+    distribution_family.data === nothing && return model
+
+    #The values of the data are read for the sessions when the model is prepared
+    if distribution_family.data_values === nothing
+        throw(
+            ArgumentError(
+                "A DistributionFamily has $(describe_data(distribution_family.data)) as its data, whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with CognitiveModeling.prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
+            ),
+        )
+    end
+
+    #Data without a value at all leaves the model as it is too, with every value sampled
+    distribution_family.values_in_data === nothing && return model
     return model | (; sessions=sessions_as_sampled(distribution_family.values_in_data))
-end
-#Data without a value at all leaves the model as it is too, with every value sampled
-function conditioned_on_values(
-    model,
-    ::DistributionFamily{
-        <:Any,<:Any,<:Any,<:Union{Symbol,AbstractVector},<:Any,<:AbstractVector,Nothing
-    },
-)
-    return model
-end
-function conditioned_on_values(
-    model,
-    distribution_family::DistributionFamily{
-        <:Any,<:Any,<:Any,<:Union{Symbol,AbstractVector},<:Any,Nothing
-    },
-)
-    return throw(
-        ArgumentError(
-            "A DistributionFamily has $(describe_data(distribution_family.data)) as its data, whose values weren't read for the sessions. A HierarchicalRegressionParameters reads them when it is prepared with prepare_parameters_model(parameters_model, sessions_info), as full_model does.",
-        ),
-    )
 end
 
 """
@@ -360,70 +420,3 @@ vectors or matrices one array with the sessions along its last dimension, which
 """
 sessions_as_sampled(values::AbstractVector) = values
 sessions_as_sampled(values::AbstractVector{<:AbstractArray}) = stack(values)
-
-#A submodel is the model that its function makes of the outcomes, with its variables under submodel
-function turing_regression_transformation(regression_submodel::RegressionSubmodel, outcomes)
-    model = regression_submodel.submodel(outcomes)
-    check_is_turing_model(model)
-    return prefix(model, @varname(submodel))
-end
-
-#A function of its own, since a function written inside the model which used family, a variable that a ~ statement gives its value, would hide the type of the variable from the compiler in the whole model
-"""
-    family_distributions(distribution_family, outcomes, other_parameters)
-
-Return the distribution of the value of every session, in a vector: what
-[`CognitiveModeling.build_family_distribution`](@ref) makes of `distribution_family`, a
-[`DistributionFamily`](@ref), each of `outcomes`, the outcome of the regression for a
-session, and `other_parameters`, the other parameters of the family's distribution, which is
-empty without any. Used by [`turing_regression_transformation`](@ref).
-"""
-function family_distributions(distribution_family, outcomes, other_parameters)
-    return map(
-        regression_outcome -> build_family_distribution(
-            distribution_family, regression_outcome, other_parameters
-        ),
-        outcomes,
-    )
-end
-
-"""
-    check_transformed_outcomes(transformed_outcomes)
-
-Throw an informative error if `transformed_outcomes`, what the transformation of a
-[`Regression`](@ref) or a [`CombinedRegressions`](@ref) that is a function gave for
-each session, are distributions or Turing.jl models, as of a distribution that wasn't given
-in a [`DistributionFamily`](@ref), or a function made with `@model` that wasn't given in a
-[`RegressionSubmodel`](@ref). Used by [`turing_regression_transformation`](@ref).
-"""
-check_transformed_outcomes(transformed_outcomes::AbstractVector) = nothing
-function check_transformed_outcomes(distributions::AbstractVector{<:Distribution})
-    return throw(
-        ArgumentError(
-            "The transformation of a parameter's regression gave a distribution for each session, such as $(first(distributions)). A distribution that the values of the sessions are sampled from is given in a DistributionFamily, as in transformation = DistributionFamily(BernoulliLogit).",
-        ),
-    )
-end
-function check_transformed_outcomes(models::AbstractVector{<:DynamicPPL.Model})
-    return throw(
-        ArgumentError(
-            "The transformation of a parameter's regression gave a Turing.jl model for each session. A Turing.jl model which gives the values of the sessions is given in a RegressionSubmodel, as in transformation = RegressionSubmodel(my_model), and takes the outcomes of all sessions.",
-        ),
-    )
-end
-
-"""
-    check_is_turing_model(model)
-
-Throw an informative error if `model`, what the function of a [`RegressionSubmodel`](@ref)
-returned for the outcomes of the sessions, isn't a Turing.jl model. Used by
-[`turing_regression_transformation`](@ref).
-"""
-check_is_turing_model(model::DynamicPPL.Model) = nothing
-function check_is_turing_model(returned)
-    return throw(
-        ArgumentError(
-            "A RegressionSubmodel takes a function which makes a Turing.jl model of the outcomes of the sessions, such as one written with @model, but its function returned a value of type $(typeof(returned)). A function of the outcome of each session is given as the transformation itself, and one of the outcomes of all sessions can be written with @model without any ~.",
-        ),
-    )
-end

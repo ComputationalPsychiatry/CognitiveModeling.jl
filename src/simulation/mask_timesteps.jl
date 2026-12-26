@@ -8,8 +8,8 @@ Return `values_if_true` when `condition` is true and `values_if_false` otherwise
 with `ifelse` one number at a time, through `NamedTuple`s, tuples and arrays, which must
 have the same layout in both. A value of a type that has a single value, such as
 [`NoValue`](@ref), and a whole number that is the same in both, are returned as they are.
-Used by the masking loop, where `condition` can be a traced Bool, which nothing can branch
-on.
+Used by the masking loops of simulations and of fitted sessions, and by a selection of
+models, where `condition` can be a traced Bool, which nothing can branch on.
 """
 function select_values(
     condition, values_if_true::NamedTuple{names}, values_if_false::NamedTuple{names}
@@ -120,11 +120,11 @@ end
 """
     still_valid(parameters_valid, running, timestep_parameters_valid)
 
-Return whether the parameters of both models are still valid after a timestep of the
-masking loop: `parameters_valid` until the timestep, and `false` when the timestep ran, as
-`running` says, and its flag, `timestep_parameters_valid`, is false. With
-[`ValidByDefault`](@ref), `parameters_valid` stays as it is. Used by
-[`count_masked_timestep`](@ref).
+Return whether the parameters of both models are still valid after a timestep of the masking
+loop: `parameters_valid` until the timestep, and `false` when the timestep ran, as `running`
+says, and its flag, `timestep_parameters_valid`, is false. With [`ValidByDefault`](@ref),
+`parameters_valid` stays as it is. Used by [`count_masked_timestep`](@ref), and by the
+masking of fitted sessions.
 """
 still_valid(parameters_valid, _, ::ValidByDefault) = parameters_valid
 function still_valid(parameters_valid, running, timestep_parameters_valid)
@@ -182,8 +182,8 @@ end
 Return what a simulation that is masked from timestep `t` on carries before it, as
 [`masking_after_first_timestep`](@ref) arranges it: it is running, with valid parameters and
 the `t - 1` timesteps before kept, the last of which has the values `timestep_values`. Used
-by [`end_before_timestep`](@ref) when the stopping criterion before timestep `t` must be
-masked.
+by [`simulation_if_stopped_before_timestep`](@ref) when the stopping criterion before
+timestep `t` must be masked.
 """
 function masking_before_timestep(timestep_values, t)
     return (;
@@ -198,7 +198,7 @@ function masking_before_timestep(timestep_values, t)
 end
 
 """
-    masking_from_timestep(previous_timestep_values, timestep_values, t,
+    masking_after_timestep(previous_timestep_values, timestep_values, t,
                           selected_model_stopped)
 
 Return what a masked simulation carries after timestep `t`, whose values are
@@ -206,7 +206,7 @@ Return what a masked simulation carries after timestep `t`, whose values are
 first that must be masked: the timestep counted by [`count_masked_timestep`](@ref) in a
 simulation that was running before it. Used by [`simulate_remaining_timesteps`](@ref).
 """
-function masking_from_timestep(
+function masking_after_timestep(
     previous_timestep_values, timestep_values, t, selected_model_stopped
 )
     #A simulation that was running before the timestep replaces its record with that of the timestep, which stands in for the one before here
@@ -231,7 +231,8 @@ simulation isn't running after it, the number of timesteps kept stays as it was,
 next timestep starts from the values the timestep started from, which
 [`select_values`](@ref) selects. The parameters stay valid when the model that either model
 selected had stopped before the timestep, as `selected_model_stopped` from
-[`selected_model_of_either_had_stopped`](@ref) says. Used by the masking loop.
+[`selected_model_of_either_had_stopped`](@ref) says. Used by the masking loop and by
+[`masking_after_timestep`](@ref).
 """
 function count_masked_timestep(masking, timestep_values, t, selected_model_stopped)
     timestep_valid = parameters_are_valid(timestep_values.parameters_valid)
@@ -262,11 +263,11 @@ end
                                         save_environment_trajectories, observation_map,
                                         action_map, rng, timestep_sizes, n_steps)
 
-Simulate every timestep from `first_timestep` on, also those after the simulation ended,
-and return what [`simulate_all_timesteps`](@ref) returns, with `masked=Val(true)`. It
-continues a simulation from the first timestep whose flag must be masked, as
-[`masks_flag`](@ref) says, such as the traced Bools of a compiler like Reactant.jl, which
-nothing can branch on: the `parameters_valid` of a model, or what its
+Simulate every timestep from `first_timestep` on, also those after the simulation ended, and
+return what [`simulate_all_timesteps`](@ref) returns, with `masked=Val(true)`. It continues
+a simulation from the first timestep whose flag must be masked, as
+[`flag_must_be_masked`](@ref) says, such as the traced Bools of a compiler like Reactant.jl,
+which nothing can branch on: the `parameters_valid` of a model, or what its
 [`stopping_criterion`](@ref) returned.
 
 Instead of stopping, the simulation carries `masking`, as
@@ -279,7 +280,7 @@ the last timestep that was kept, and nothing of it counts, as
 `last_record` are what the stopping loop returns. The vectors in `storage` keep every
 timestep, so those after `n_timesteps` hold what the timesteps after the end gave, which
 belongs to no simulation. Used by [`simulate_all_timesteps`](@ref),
-[`simulate_remaining_timesteps`](@ref) and [`end_before_timestep`](@ref).
+[`simulate_remaining_timesteps`](@ref) and [`simulation_if_stopped_before_timestep`](@ref).
 """
 function simulate_remaining_timesteps_masked(
     storage,
@@ -326,7 +327,7 @@ function simulate_remaining_timesteps_masked(
             observation_map,
             action_map,
             rng,
-            get_timestep_size(timestep_sizes, t),
+            size_of_timestep(timestep_sizes, t),
             masking.previous,
         )
 

@@ -233,8 +233,8 @@ with `value` added to those values when `is_known` says that it is one: the log 
 [`JointlyMixedOutput`](@ref), is added to the model's, starting from the logarithms of the
 weights of the mixture when no value was known, which `nothing` says. What any other model
 gave for an output leaves them as they are. Used by [`add_known_values`](@ref), and by
-[`turing_impute_missing_values`](@ref) for a value that was sampled, so that the values after
-it are imputed given it too.
+[`turing_impute_missing_values`](@ref) and [`turing_impute_values_in_turn`](@ref) for a
+value that was sampled, so that the values after it are imputed given it too.
 """
 add_known_value(log_weights, is_known::Bool, value, output) = log_weights
 function add_known_value(::Nothing, is_known::Bool, value, output::JointlyMixedOutput)
@@ -261,7 +261,8 @@ with the weights of the models given those values, from `log_weights`, as
 value is known, which `nothing` says. It is what [`conditional_distribution`](@ref) gives
 for the output of the [`JointMixtureOfOutputs`](@ref) of the timestep, with the outputs
 whose values aren't known marginalized. Otherwise it is `output` as it is. Used by
-[`turing_impute_value`](@ref).
+[`turing_impute_missing_values`](@ref) and [`turing_impute_values_in_turn`](@ref), which
+give it to [`turing_impute_value`](@ref).
 """
 distribution_to_impute_from(output, log_weights) = output
 function distribution_to_impute_from(output::JointlyMixedOutput, ::Nothing)
@@ -277,13 +278,14 @@ end
 """
     turing_impute_value(status, distribution)
 
-Turing.jl model for one value that is missing in the data, whose
-[`RowValueStatus`](@ref) is `status`, with `distribution`, what the model gave for it, as
+Turing.jl model for one value that is missing in the data, whose [`RowValueStatus`](@ref) is
+`status`, with `distribution`, what the model gave for it, as
 [`distribution_to_impute_from`](@ref) gives it. The value is a latent variable with the
 distribution, named `imputed`, or `simulated` when [`is_value_to_simulate`](@ref) says so,
-the value of a [`Deterministic`](@ref), with nothing to sample, or the marker itself when the
-model gives [`NoValue`](@ref) on that timestep. Used by
-[`turing_impute_missing_values`](@ref) and [`turing_impute_values_in_turn`](@ref).
+the value of a [`Deterministic`](@ref), with nothing to sample, or the marker itself when
+the model gives [`NoValue`](@ref) on that timestep. Used by
+[`turing_impute_missing_values`](@ref) and [`turing_impute_values_in_turn`](@ref), and by
+the models of a [`DistributionFamily`](@ref) whose data has missing values.
 """
 Turing.@model function turing_impute_value(status, distribution)
     #A value to simulate has another name than an imputed value, so that a chain of a fit, which has the imputed values under their names, never gives it a value

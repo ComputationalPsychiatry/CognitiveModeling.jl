@@ -1,18 +1,38 @@
 ### CORRELATED VARYING EFFECTS ###
 
 """
-    turing_correlation_block(name, block)
+    correlation_blocks_with_distributions(correlations)
+
+Return the correlated varying effects of each name in `correlations`, the field of a
+[`HierarchicalRegressionParameters`](@ref) that was prepared for the sessions, in the form
+that the Turing.jl models take, as [`correlation_block_with_distribution`](@ref) makes it,
+in a `NamedTuple` under their names. Used by `turing_parameters_model` of a
+`HierarchicalRegressionParameters` and `turing_downstream_model` of a
+`RegressionDownstreamModel`.
+"""
+function correlation_blocks_with_distributions(correlations::NamedTuple)
+    return NamedTuple{keys(correlations)}(
+        map(correlation_block_with_distribution, keys(correlations), values(correlations))
+    )
+end
+
+"""
+    correlation_block_with_distribution(name, block)
 
 Return `block`, the correlated varying effects `name` of a
-[`HierarchicalRegressionParameters`](@ref), as its field `correlations` has them, with the
-distribution of their correlation matrix, `distribution`, which
-[`distribution_of_correlations`](@ref) makes of their prior, in the place of the prior, with
-the names of the coefficients of each regression, `coefficients_of_regressions`, and the
-`levels`, as they are, and with the name that the variables of each regression are under,
-`names_of_regressions`, from [`variable_name_of_place`](@ref). Used by
-`turing_parameters_model` of a `HierarchicalRegressionParameters`.
+[`HierarchicalRegressionParameters`](@ref), as its field `correlations` has them, in the
+form that the Turing.jl models take, a `NamedTuple` with:
+- `distribution`: the distribution of their correlation matrix, which
+  [`distribution_of_correlations`](@ref) makes of their prior.
+- `coefficients_of_regressions`: the names of the coefficients of each regression, as they
+  are.
+- `names_of_regressions`: the name that the variables of each regression are under, from
+  [`variable_name_of_place`](@ref).
+- `levels`: their levels, as they are.
+
+Used by [`correlation_blocks_with_distributions`](@ref).
 """
-function turing_correlation_block(name::Symbol, block::NamedTuple)
+function correlation_block_with_distribution(name::Symbol, block::NamedTuple)
     return (;
         distribution=distribution_of_correlations(
             block.prior,
@@ -31,14 +51,15 @@ end
     distribution_of_correlations(prior, groups, n_coefficients, coefficient_paths, name)
 
 Return the distribution that the correlation matrix of the varying effects `name` is sampled
-from: what [`correlation_distribution`](@ref) makes of `prior`, and when the levels are
+from: what [`lkj_cholesky_of_prior`](@ref) makes of `prior`, and when the levels are
 grouped, in `groups`, a product of what it makes of the prior of each group, which `prior`
-then has under the symbol name of the group. Used by [`turing_correlation_block`](@ref).
+then has under the symbol name of the group. Used by
+[`correlation_block_with_distribution`](@ref).
 """
 function distribution_of_correlations(
     prior, ::Nothing, n_coefficients::Integer, coefficient_paths, name::Symbol
 )
-    return correlation_distribution(prior, n_coefficients, coefficient_paths, name)
+    return lkj_cholesky_of_prior(prior, n_coefficients, coefficient_paths, name)
 end
 function distribution_of_correlations(
     priors::NamedTuple,
@@ -49,15 +70,14 @@ function distribution_of_correlations(
 )
     return product_distribution(
         map(
-            prior ->
-                correlation_distribution(prior, n_coefficients, coefficient_paths, name),
+            prior -> lkj_cholesky_of_prior(prior, n_coefficients, coefficient_paths, name),
             priors,
         ),
     )
 end
 
 """
-    correlation_distribution(prior, n_coefficients, coefficient_paths, name)
+    lkj_cholesky_of_prior(prior, n_coefficients, coefficient_paths, name)
 
 Return the distribution of the correlation matrix of the varying effects `name`, which have
 `n_coefficients` coefficients, of the parameters and with the names in `coefficient_paths`:
@@ -65,12 +85,12 @@ Return the distribution of the correlation matrix of the varying effects `name`,
 `LKJCholesky` as it is, which must have one row for each coefficient. Any other prior is an
 error. Used by [`distribution_of_correlations`](@ref).
 """
-function correlation_distribution(
+function lkj_cholesky_of_prior(
     prior::LKJCholeskyPrior, n_coefficients::Integer, coefficient_paths, name::Symbol
 )
     return LKJCholesky(n_coefficients, prior.eta)
 end
-function correlation_distribution(
+function lkj_cholesky_of_prior(
     prior::LKJCholesky, n_coefficients::Integer, coefficient_paths, name::Symbol
 )
     if first(size(prior)) != n_coefficients
@@ -82,7 +102,7 @@ function correlation_distribution(
     end
     return prior
 end
-function correlation_distribution(
+function lkj_cholesky_of_prior(
     prior, n_coefficients::Integer, coefficient_paths, name::Symbol
 )
     return throw(
@@ -97,7 +117,7 @@ end
 
 Return the parameters and the names of the coefficients in `coefficient_paths` as text, such
 as `learning_rate.intercept, inverse_temperature.intercept`, for the errors. Used by
-[`correlation_distribution`](@ref).
+[`lkj_cholesky_of_prior`](@ref).
 """
 function describe_coefficient_paths(coefficient_paths)
     return join(
@@ -109,7 +129,8 @@ end
     turing_correlated_varying_effects(correlation_blocks)
 
 Turing.jl model which samples the correlated varying effects of each name in
-`correlation_blocks`, as [`turing_correlation_block`](@ref) makes them: the correlation
+`correlation_blocks`, as [`correlation_blocks_with_distributions`](@ref) makes them: the
+correlation
 matrix as a variable named like `varying_effects.participant.correlation`, from
 [`turing_correlation_matrix`](@ref), and a standard normal value of each coefficient for
 every level, under the name the coefficient's variable has without correlations, such as
@@ -119,7 +140,8 @@ effects, the standard normal values correlated by [`correlate_standard_normals`]
 matrix with a row for each coefficient and a column for each level, in a `NamedTuple`. Each
 name has statements of its own, in a method for each number of names up to
 [`MOST_CORRELATED_WRITTEN_OUT`](@ref), and with more names the first is taken off until
-that many are left. Used by [`turing_regression_parameters_model`](@ref).
+that many are left. Used by [`turing_regressions_of_parameters`](@ref) and
+[`turing_regressions_of_measurements`](@ref).
 """
 Turing.@model function turing_correlated_varying_effects(
     correlation_blocks::NamedTuple{names}

@@ -147,7 +147,7 @@ Outputs: reward
 """
 abstract type AbstractEnvironmentModel <: AbstractTimestepModel end
 
-## Types for cases where there is no observation or action ##
+## Markers for a value that isn't there ##
 
 """
     AbstractNoValue
@@ -275,7 +275,7 @@ the other two, which a simulation or a fitted session passes on from its own `wh
 """
 struct UnknownWhoStarts end
 
-## What a timestep receives and returns ##
+## What a model receives and returns ##
 
 """
     ModelContext(; input, previous_state, previous_output, parameters, timestep_size=1,
@@ -650,11 +650,8 @@ end
     as_tuple(values)
 
 Return `values` as a `Tuple`: a tuple as it is, a vector as a tuple, and anything else in a
-tuple of one. Used for the arguments that take one value or several: the names given to
-[`ModelAttributes`](@ref), [`SaveTrajectories`](@ref), [`MultipleSessionsInfo`](@ref),
-[`HierarchicalGroupedParameters`](@ref) and [`HierarchicalRegressionParameters`](@ref),
-which are then asserted to be `Symbol`s, and the values that stand for a missing value in
-[`SessionInfo`](@ref).
+tuple of one. Used wherever an argument takes one value or several, such as the names given
+to [`ModelAttributes`](@ref), which are then asserted to be `Symbol`s.
 """
 as_tuple(values::Tuple) = values
 as_tuple(values::AbstractVector) = Tuple(values)
@@ -666,7 +663,8 @@ as_tuple(value) = (value,)
 Throw an `ArgumentError` if a name in `attributes`, a [`ModelAttributes`](@ref), is used for
 more than one attribute, within a kind or across the kinds, and return nothing otherwise.
 Whether the names are unique is decided by [`unique_names`](@ref), and the message is only
-made when they aren't. Used by the constructor of `ModelAttributes`.
+made when they aren't. Used by the constructor of `ModelAttributes` and by
+[`check_submodels`](@ref).
 """
 function check_unique_attribute_names(attributes::ModelAttributes)
     all_names = (
@@ -1127,10 +1125,10 @@ end
 """
     is_discrete(domain)
 
-Return whether a parameter with `domain`, a [`Domain`](@ref), is discrete: when it
-has possible values, or when its type, or the type of its elements when it is an array type
-or a tuple type, is a type of whole numbers, or isn't a type of real numbers. Used by
-[`discrete_parameter_names`](@ref) and by the display of a model.
+Return whether a parameter with `domain`, a [`Domain`](@ref), is discrete: when it has
+possible values, or when its type, or the type of its elements when it is an array type or a
+tuple type, is a type of whole numbers, or isn't a type of real numbers. Used by
+[`discrete_parameter_names`](@ref).
 """
 function is_discrete(
     ::Domain{Ttype,Telement,Tlower,Tupper,Tpossible_values}
