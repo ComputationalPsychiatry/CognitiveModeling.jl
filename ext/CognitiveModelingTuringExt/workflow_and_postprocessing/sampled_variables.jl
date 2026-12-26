@@ -264,8 +264,7 @@ end
 Return a matrix with what `model` returns for every sample of `chain`, as
 [`returned_for_samples`](@ref) does, together with the values of the variables of the model
 in that sample, as a pair of the two, with the values in a vector of pairs of the names of
-the variables and their values. Used by `sampled_parameters_model` for a copy of a full
-model for a new table.
+the variables and their values. Used by `sampled_parameters_model`.
 """
 function returned_and_values_for_samples(
     model::DynamicPPL.Model,
@@ -281,8 +280,12 @@ function returned_and_values_for_samples(
         sample_new_variables,
         () -> DynamicPPL.OnlyAccsVarInfo((DynamicPPL.RawValueAccumulator(false),)),
     )
+    #The values are pairs of a name and any value, also for a model without variables
     return map(runs) do (returned_value, varinfo)
-        return (returned_value, collect(pairs(DynamicPPL.get_raw_values(varinfo))))
+        values = Pair{VarName,Any}[
+            name => value for (name, value) in pairs(DynamicPPL.get_raw_values(varinfo))
+        ]
+        return (returned_value, values)
     end
 end
 
@@ -372,7 +375,7 @@ end
 
 ### THE VARIABLES OF THE PARAMETER MODELS AND OF THE DOWNSTREAM MODEL, READ FROM A CHAIN ###
 
-#Reads the variables of the parameter model of a full model from the chain, which has them under parameters_model, and adds what the parameter model computed beside the parameters, when it computed anything, unless that is left out. A copy of the model for a new table can have other variables than the chain: the values of its sessions under the numbers that they have in the model, and those of what the model doesn't have, such as a new participant, which it has when it runs on every sample of the chain
+#Runs the parameter model of a full model alone on every sample of the chain, under the name that the full model gives it, so that the variables are those of the model that it is given: those of the fit for the model that the chain was sampled from, and for a copy of the model for a new table those of the copy, such as the values of its sessions under the numbers that they have in the model and the deviations of a new participant. What the parameter model computed beside the parameters comes from the same runs, unless it is left out
 function CognitiveModeling.sampled_parameters_model(
     model::DynamicPPL.Model,
     chain::Turing.FlexiChains.FlexiChain;
@@ -381,130 +384,44 @@ function CognitiveModeling.sampled_parameters_model(
     rng::AbstractRNG=default_rng(),
 )
     check_is_full_model(model, "sampled_parameters_model")
-    parameters_model = model.args.prepared_full_model.parameters_model
+    prepared_full_model = model.args.prepared_full_model::PreparedFullModel
 
-    #The downstream model comes after the parameter model, so the model runs without it
-    model_without_downstream = without_downstream_model(model)
-    if !isempty(Turing.FlexiChains.iter_indices(chain)) &&
-        !has_parameters_model_variables_of_chain(
-        model_without_downstream, chain, sample_new_variables, rng
+    #The parameter model alone, with its variables under the name that they have in the full model
+    parameters_model_alone = prefix(
+        turing_parameters_model(
+            prepared_full_model.parameters_model, prepared_full_model.sessions_info
+        ),
+        @varname(parameters_model),
     )
-        runs = returned_and_values_for_samples(
-            model_without_downstream, chain; sample_new_variables, rng
-        )
-        additional_outputs = if with_additional_output
-            additional_outputs_of(map(first, runs))
-        else
-            nothing
-        end
-        return CognitiveModeling.variables_of_parameters_model(
-            map(last, runs),
-            parameters_model,
-            additional_outputs;
-            sample_numbering(chain)...,
-        )
-    end
+
+    #Run it on every sample, which gives the values of its variables and the ParametersModelOutput that it returns
+    runs = returned_and_values_for_samples(
+        parameters_model_alone, chain; sample_new_variables, rng
+    )
     additional_outputs = if with_additional_output
-        additional_outputs_of_samples(model, chain; sample_new_variables, rng)
+        additional_outputs_of(map(first, runs))
     else
         nothing
     end
     return CognitiveModeling.variables_of_parameters_model(
-        chain, parameters_model, additional_outputs
+        map(last, runs),
+        prepared_full_model.parameters_model,
+        additional_outputs;
+        sample_numbering(chain)...,
     )
 end
 
-#Whether a model has the variables of the chain is seen on the first sample, with a copy of the random number generator, so that what is sampled afterwards is what the other functions sample with the same generator
 """
-    has_parameters_model_variables_of_chain(model, chain, sample_new_variables, rng)
+    additional_outputs_of(parameters_model_outputs)
 
-Return whether the variables of the parameter model of `model`, a Turing.jl model made by
-`turing_full_model`, are those that `chain` has under `parameters_model`, as they are for
-the model that the chain was sampled from, which is seen by running the model on the first
-sample of the chain, with a copy of `rng`. A copy of the model for a new table can have
-others: the values of its sessions under the numbers that they have in the model, and the
-deviations of levels of varying effects that the model doesn't have. Used by
+Return what the parameter model computed beside the parameters in each of
+`parameters_model_outputs`, the [`ParametersModelOutput`](@ref) that it returned for every
+sample, the `additional_output` of each, or `nothing` when it computed nothing else. Used by
 `sampled_parameters_model`.
 """
-function has_parameters_model_variables_of_chain(
-    model::DynamicPPL.Model,
-    chain::Turing.FlexiChains.FlexiChain,
-    sample_new_variables::Bool,
-    rng::AbstractRNG,
-)
-    prefix = VarName{:parameters_model}()
-    first_sample = chain[iter = 1:1, chain = 1:1]
-    values_of_model = last(
-        only(
-            returned_and_values_for_samples(
-                model, first_sample; sample_new_variables, rng=copy(rng)
-            ),
-        ),
-    )
-    names_of_model = Set(
-        name for (name, value) in values_of_model if DynamicPPL.subsumes(prefix, name)
-    )
-    names_of_chain = Set(
-        name for
-        name in Turing.FlexiChains.parameters(chain) if DynamicPPL.subsumes(prefix, name)
-    )
-    return names_of_model == names_of_chain
-end
-
-"""
-    additional_outputs_of_samples(model, chain; sample_new_variables=false,
-                                  rng=default_rng())
-
-Return what the parameter model of `model`, a Turing.jl model made by `turing_full_model`,
-computed beside the parameters, for every sample of `chain`, the `additional_output` of the
-`parameters_model_output` that the model returns, or `nothing` when it computed nothing else.
-The model is rerun without its downstream model, first on one sample, which says whether
-there is anything to read, and only then on every sample, with `sample_new_variables` and
-`rng` as [`returned_for_samples`](@ref) takes them. Used by `sampled_parameters_model`.
-"""
-function additional_outputs_of_samples(
-    model::DynamicPPL.Model,
-    chain::Turing.FlexiChains.FlexiChain;
-    sample_new_variables::Bool=false,
-    rng::AbstractRNG=default_rng(),
-)
-    #A chain without samples has nothing to read
-    isempty(Turing.FlexiChains.iter_indices(chain)) && return nothing
-
-    #The downstream model comes after the parameter model, so what that computed is the same without it
-    model_without_downstream = without_downstream_model(model)
-
-    #Rerun the model on the first sample, which says whether the parameter model computed anything else
-    first_sample = chain[iter = 1:1, chain = 1:1]
-    first_returned_value = first(
-        returned_for_samples(
-            model_without_downstream, first_sample; sample_new_variables, rng
-        ),
-    )
-    isempty(first_returned_value.parameters_model_output.additional_output) &&
-        return nothing
-
-    #Rerun it on every sample, and take what the parameter model computed in each
-    return additional_outputs_of(
-        returned_for_samples(model_without_downstream, chain; sample_new_variables, rng)
-    )
-end
-
-"""
-    additional_outputs_of(returned_values)
-
-Return what the parameter model computed beside the parameters in each of `returned_values`,
-what a model made by `turing_full_model` returned for every sample, the `additional_output`
-of each `parameters_model_output`, or `nothing` when it computed nothing else. Used by
-[`additional_outputs_of_samples`](@ref) and `sampled_parameters_model`.
-"""
-function additional_outputs_of(returned_values::AbstractMatrix)
-    isempty(first(returned_values).parameters_model_output.additional_output) &&
-        return nothing
-    return map(
-        returned_value -> returned_value.parameters_model_output.additional_output,
-        returned_values,
-    )
+function additional_outputs_of(parameters_model_outputs::AbstractMatrix)
+    isempty(first(parameters_model_outputs).additional_output) && return nothing
+    return map(output -> output.additional_output, parameters_model_outputs)
 end
 
 #Reads the variables of the downstream model of a full model from the chain, which has them under downstream_model

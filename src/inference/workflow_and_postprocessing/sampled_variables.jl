@@ -169,20 +169,21 @@ the full model `model`. They are named as the parameter model names them, such a
 `environment__mean_reward.shared` for a parameter of the environment model with an
 [`IdenticalParameters`](@ref).
 
+The parameter model runs alone on every sample, with the values of the sample, and the
+variables are those that it has. For a copy of the full model for a new table, from
+[`condition_sessions`](@ref), they are those of the copy: the values of its sessions, under
+the numbers that they have in the model, and the deviations of the levels of varying effects
+that the model doesn't have, such as a new participant. A variable that the chain has no
+value for is an error, and with `sample_new_variables = true` it is sampled from the model
+with `rng`, given the values of the sample for the others, as for
+[`sampled_session_parameters`](@ref).
+
 When the parameter model computes something beside the parameters, the `additional_output`
 of its [`ParametersModelOutput`](@ref), the chain has a variable for each of its entries
 too, under `additional_output`, as in `additional_output.predicted_learning_rate`, with
-whatever the entry holds. They are read by running the model again on every sample, without
-its downstream model, and `with_additional_output = false` leaves them out. A parameter
-model that computes nothing else, as those that come with the package, adds nothing.
-
-For a copy of the full model for a new table, from [`condition_sessions`](@ref), the
-variables are those of the copy, which it has when it runs on every sample with the values
-of the sample: the values of its sessions, under the numbers that they have in the model,
-and the deviations of the levels of varying effects that the model doesn't have, such as a
-new participant. A variable that the chain has no value for is an error, and with
-`sample_new_variables = true` it is sampled from the model with `rng`, given the values of
-the sample for the others, as for [`sampled_session_parameters`](@ref).
+whatever the entry holds, from the same runs. `with_additional_output = false` leaves them
+out. A parameter model that computes nothing else, as those that come with the package, adds
+nothing.
 
 A full model whose parameter model samples nothing, such as [`FixedParameters`](@ref), and
 adds nothing, is an error. The chain has the values of the variables only, without the

@@ -41,10 +41,11 @@ by [`full_model`](@ref) and the `FlexiChain` that `sample` gives for it. The ful
 the variables of its parameter model under `parameters_model`, where those of the
 environment's parameters have their names with the prefix `environment__`, and those of its
 downstream model under `downstream_model`, and the two functions give them without these
-names. When the parameter model computes something beside the parameters, the
-`additional_output` of its [`ParametersModelOutput`](@ref), `sampled_parameters_model` adds
-a variable for each of its entries under `additional_output`, for which it runs the model
-again on every sample, unless it is given `with_additional_output = false`.
+names. `sampled_parameters_model` runs the parameter model alone on every sample, with
+the values of the sample. When the parameter model computes something beside the
+parameters, the `additional_output` of its [`ParametersModelOutput`](@ref),
+`sampled_parameters_model` adds a variable for each of its entries under
+`additional_output`, unless it is given `with_additional_output = false`.
 
 ```julia
 parameters_model_variables = sampled_parameters_model(model, chain)
