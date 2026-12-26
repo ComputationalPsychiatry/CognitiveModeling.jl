@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Predicting for other data · CognitiveModeling.jl</title><meta name="title" content="Predicting for other data · CognitiveModeling.jl"/><meta property="og:title" content="Predicting for other data · CognitiveModeling.jl"/><meta property="twitter:title" content="Predicting for other data · CognitiveModeling.jl"/><meta name="description" content="Documentation for CognitiveModeling.jl."/><meta property="og:description" content="Documentation for CognitiveModeling.jl."/><meta property="twitter:description" content="Documentation for CognitiveModeling.jl."/><meta property="og:url" content="https://ComputationalPsychiatry.github.io/CognitiveModeling.jl/generated/predicting_for_other_data/"/><meta property="twitter:url" content="https://ComputationalPsychiatry.github.io/CognitiveModeling.jl/generated/predicting_for_other_data/"/><link rel="canonical" href="https://ComputationalPsychiatry.github.io/CognitiveModeling.jl/generated/predicting_for_other_data/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">CognitiveModeling.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../getting_started/">Getting started</a></li><li><a class="tocitem" href="../custom_turing_models/">Custom Turing.jl models</a></li><li><a class="tocitem" href="../predictive_checks_and_parameter_recovery/">Predictive checks and parameter recovery</a></li><li><a class="tocitem" href="../regressions_on_parameters/">Regressions on parameters</a></li><li class="is-active"><a class="tocitem" href>Predicting for other data</a><ul class="internal"><li><a class="tocitem" href="#The-model-and-the-data"><span>The model and the data</span></a></li><li><a class="tocitem" href="#Other-values-of-the-predictors"><span>Other values of the predictors</span></a></li><li><a class="tocitem" href="#Sessions-that-are-yet-to-be-run"><span>Sessions that are yet to be run</span></a></li><li><a class="tocitem" href="#New-participants"><span>New participants</span></a></li><li><a class="tocitem" href="#What-the-copy-keeps,-and-what-it-takes-from-the-other-table"><span>What the copy keeps, and what it takes from the other table</span></a></li></ul></li><li><a class="tocitem" href="../regressions_of_measurements/">Regressing measurements on what a model did</a></li><li><a class="tocitem" href="../discrete_parameters/">Discrete parameters</a></li><li><a class="tocitem" href="../models_with_submodels/">Models with submodels</a></li><li><a class="tocitem" href="../selecting_between_models/">Selecting between models</a></li><li><a class="tocitem" href="../cognitive_abm_with_agents/">Cognitive agent-based modeling with Agents.jl</a></li><li><a class="tocitem" href="../interfacing_with_common_rl/">Interfacing with CommonRLInterface.jl</a></li><li><a class="tocitem" href="../interfacing_with_reinforcement_learning/">Models from ReinforcementLearning.jl as cognitive models</a></li><li><a class="tocitem" href="../interfacing_with_pomdps/">Models from POMDPs.jl as cognitive models</a></li><li><a class="tocitem" href="../interfacing_with_juliacontrol/">Models from control theory as cognitive models</a></li><li><a class="tocitem" href="../interfacing_with_actr_models/">Models from ACTRModels.jl as cognitive models</a></li><li><a class="tocitem" href="../interfacing_with_sequential_sampling_models/">Models from SequentialSamplingModels.jl as cognitive models</a></li><li><a class="tocitem" href="../compiling_with_reactant/">Compiling simulations with Reactant.jl</a></li></ul></li><li><a class="tocitem" href="../../ad_and_reactant/">Automatic differentiation and Reactant</a></li><li><a class="tocitem" href="../../gpus/">GPUs</a></li><li><a class="tocitem" href="../../trimming/">Trimming</a></li><li><span class="tocitem">API</span><ul><li><a class="tocitem" href="../../api/">Overview</a></li><li><a class="tocitem" href="../../api/defining_models/">Defining models</a></li><li><a class="tocitem" href="../../api/simulation/">Simulation</a></li><li><a class="tocitem" href="../../api/saving_trajectories/">Saving trajectories</a></li><li><a class="tocitem" href="../../api/fitting/">Fitting</a></li><li><a class="tocitem" href="../../api/parameter_models/">Parameter models</a></li><li><a class="tocitem" href="../../api/regressions/">Regression parameter models</a></li><li><a class="tocitem" href="../../api/downstream_models/">Downstream models</a></li><li><a class="tocitem" href="../../api/fitting_with_turing/">Fitting with Turing.jl</a></li></ul></li><li><span class="tocitem">Internals</span><ul><li><a class="tocitem" href="../../internals/">Overview</a></li><li><a class="tocitem" href="../../internals/defining_models/">Defining models</a></li><li><a class="tocitem" href="../../internals/submodels/">Models with submodels</a></li><li><a class="tocitem" href="../../internals/model_selection/">Selections of models</a></li><li><a class="tocitem" href="../../internals/simulation/">Simulation</a></li><li><a class="tocitem" href="../../internals/saving_trajectories/">Saving trajectories</a></li><li><input class="collapse-toggle" id="menuitem-7-7" type="checkbox"/><label class="tocitem" for="menuitem-7-7"><span class="docs-label">Fitting</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../internals/fitting/">Sessions</a></li><li><a class="tocitem" href="../../internals/parameter_models/">Parameter models</a></li><li><input class="collapse-toggle" id="menuitem-7-7-3" type="checkbox"/><label class="tocitem" for="menuitem-7-7-3"><span class="docs-label">Regressions</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../internals/regressions/">Terms and regressions</a></li><li><a class="tocitem" href="../../internals/regression_parameters/">The parameter model</a></li><li><a class="tocitem" href="../../internals/regression_units/">Units</a></li><li><a class="tocitem" href="../../internals/regression_designs/">Designs</a></li></ul></li><li><a class="tocitem" href="../../internals/downstream_models/">Downstream models</a></li><li><a class="tocitem" href="../../internals/preparing_models/">Preparing models</a></li><li><a class="tocitem" href="../../internals/preparing_full_models/">Preparing full models</a></li><li><a class="tocitem" href="../../internals/within_models/">Within models</a></li><li><a class="tocitem" href="../../internals/workflow_and_postprocessing/">Workflow and postprocessing</a></li></ul></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li class="is-active"><a href>Predicting for other data</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Predicting for other data</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/ComputationalPsychiatry/CognitiveModeling.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/ComputationalPsychiatry/CognitiveModeling.jl/blob/dev/docs/literate/predicting_for_other_data.jl" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Predicting-for-other-data"><a class="docs-heading-anchor" href="#Predicting-for-other-data">Predicting for other data</a><a id="Predicting-for-other-data-1"></a><a class="docs-heading-anchor-permalink" href="#Predicting-for-other-data" title="Permalink"></a></h1><p>A fitted model can say what it expects for data that it wasn&#39;t fitted to: the same sessions under another treatment, sessions that are yet to be run, or participants that it has never seen. The steps are the same every time. The model is fitted to the table of the data, <a href="../../api/fitting/#CognitiveModeling.condition_sessions"><code>condition_sessions</code></a> gives a copy of the model for another table, and the chain of the fit is read with the copy. This page fits a regression on the learning rate of a model, and predicts with it in each of those ways.</p><pre><code class="language-julia hljs">using CognitiveModeling
+using CognitiveModeling: Regression
+using LogExpFunctions: logistic
+using Random: Xoshiro
+using StatsModels: @formula
+using Statistics: mean, quantile
+using Turing</code></pre><h2 id="The-model-and-the-data"><a class="docs-heading-anchor" href="#The-model-and-the-data">The model and the data</a><a id="The-model-and-the-data-1"></a><a class="docs-heading-anchor-permalink" href="#The-model-and-the-data" title="Permalink"></a></h2><p>The Rescorla-Wagner model learns the expected reward of an option from the rewards it gets, and chooses the option with a probability that grows with its expected reward:</p><pre><code class="language-julia hljs">struct RescorlaWagner &lt;: AbstractCognitiveModel end
+
+function CognitiveModeling.initialize_state(
+    model::RescorlaWagner, context::InitializationContext
+)
+    return (; expected_reward=0.5)
+end
+
+function CognitiveModeling.timestep_model(model::RescorlaWagner, context::ModelContext)
+    #The expected reward before this timestep, and after its reward
+    V₋₁ = context.previous_state.expected_reward
+    Vₜ = V₋₁ + context.parameters.learning_rate * (context.input.reward - V₋₁)
+
+    #The higher the expected reward, the more likely the option is chosen
+    Pₜ = BernoulliLogit(context.parameters.inverse_temperature * (Vₜ - 0.5))
+    return ModelOutput((; choice=Pₜ), (; expected_reward=Vₜ))
+end
+
+function CognitiveModeling.attribute_names(model::RescorlaWagner)
+    return ModelAttributes(;
+        parameters=(:learning_rate, :inverse_temperature),
+        states=:expected_reward,
+        inputs=:reward,
+        outputs=:choice,
+    )
+end</code></pre><p>Thirty participants each do the task twice, once after a placebo and once after a drug, in sessions of 50 timesteps. On the scale of its logit, the learning rate of a session falls by 1 with the drug, and each participant differs from the others by a deviation of their own, in both of their sessions. The rewards of a session are in the data, a reward on about seven of ten timesteps:</p><pre><code class="language-julia hljs">rng = Xoshiro(11)
+participants = [&quot;P$number&quot; for number in 1:30]
+deviations = 0.7 .* randn(rng, 30)
+
+function simulate_rows(participant, treatment, deviation, rng)
+    learning_rate = logistic(-0.5 - 1.0 * (treatment == &quot;drug&quot;) + deviation)
+    rewards = float.(rand(rng, 50) .&lt; 0.7)
+    simulated = simulate_session(
+        RescorlaWagner(),
+        FixedObservationsEnvironment((; reward=rewards));
+        who_starts=EnvironmentStarts(),
+        n_steps=50,
+        cognitive_parameters=(; learning_rate, inverse_temperature=5.0),
+        environment_parameters=(;),
+        action_map=NameMap(),
+        save_cognitive_trajectories=SaveTrajectories(;
+            outputs=:choice, save_initial_timestep=false
+        ),
+        rng,
+    )
+    return (;
+        session=fill(&quot;$(participant)_$treatment&quot;, 50),
+        participant=fill(participant, 50),
+        treatment=fill(treatment, 50),
+        reward=rewards,
+        choice=[action.choice for action in simulated.actions],
+    )
+end
+
+#The rows of several sessions as one table
+function table_of(rows_of_sessions)
+    columns = keys(first(rows_of_sessions))
+    return NamedTuple{columns}(
+        map(column -&gt; reduce(vcat, getproperty.(rows_of_sessions, column)), columns)
+    )
+end
+
+table = table_of([
+    simulate_rows(participant, treatment, deviation, rng) for
+    (participant, deviation) in zip(participants, deviations) for
+    treatment in (&quot;placebo&quot;, &quot;drug&quot;)
+])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(session = [&quot;P1_placebo&quot;, &quot;P1_placebo&quot;, &quot;P1_placebo&quot;, &quot;P1_placebo&quot;, &quot;P1_placebo&quot;, &quot;P1_placebo&quot;, &quot;P1_placebo&quot;, &quot;P1_placebo&quot;, &quot;P1_placebo&quot;, &quot;P1_placebo&quot;  …  &quot;P30_drug&quot;, &quot;P30_drug&quot;, &quot;P30_drug&quot;, &quot;P30_drug&quot;, &quot;P30_drug&quot;, &quot;P30_drug&quot;, &quot;P30_drug&quot;, &quot;P30_drug&quot;, &quot;P30_drug&quot;, &quot;P30_drug&quot;], participant = [&quot;P1&quot;, &quot;P1&quot;, &quot;P1&quot;, &quot;P1&quot;, &quot;P1&quot;, &quot;P1&quot;, &quot;P1&quot;, &quot;P1&quot;, &quot;P1&quot;, &quot;P1&quot;  …  &quot;P30&quot;, &quot;P30&quot;, &quot;P30&quot;, &quot;P30&quot;, &quot;P30&quot;, &quot;P30&quot;, &quot;P30&quot;, &quot;P30&quot;, &quot;P30&quot;, &quot;P30&quot;], treatment = [&quot;placebo&quot;, &quot;placebo&quot;, &quot;placebo&quot;, &quot;placebo&quot;, &quot;placebo&quot;, &quot;placebo&quot;, &quot;placebo&quot;, &quot;placebo&quot;, &quot;placebo&quot;, &quot;placebo&quot;  …  &quot;drug&quot;, &quot;drug&quot;, &quot;drug&quot;, &quot;drug&quot;, &quot;drug&quot;, &quot;drug&quot;, &quot;drug&quot;, &quot;drug&quot;, &quot;drug&quot;, &quot;drug&quot;], reward = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0  …  1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0], choice = Bool[0, 0, 1, 0, 0, 0, 0, 1, 1, 1  …  0, 1, 0, 0, 0, 0, 0, 0, 0, 0])</code></pre><p>The learning rate of a session is a regression on its treatment, with a varying intercept for its participant, as the tutorial on regressions on parameters describes:</p><pre><code class="language-julia hljs">sessions_info = MultipleSessionsInfo(
+    RescorlaWagner(),
+    table;
+    observation_columns=:reward,
+    action_columns=:choice,
+    session_columns=:session,
+    who_starts=EnvironmentStarts(),
+)
+parameters_model = HierarchicalRegressionParameters(
+    Regression(
+        @formula(learning_rate ~ 1 + treatment + (1 | participant));
+        categorical_predictors=CategoricalPredictor(:treatment; reference_level=&quot;placebo&quot;),
+        transformation=logistic,
+    ),
+    Regression(@formula(inverse_temperature ~ 1); transformation=exp);
+    default_priors=DefaultRegressionPriors(;
+        intercept=Normal(0, 1.5),
+        categorical_predictor=Normal(0, 1),
+        varying_intercept=Exponential(1),
+    ),
+)
+model = full_model(TuringBackend(), sessions_info, parameters_model)
+chain = sample(Xoshiro(1), model, NUTS(), 300; progress=false)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr90">╭─</span><span class="sgr1">FlexiChain (300 iterations, 1 chain)</span><span class="sgr90"> ────────────────────────────────────────╮</span>
+<span class="sgr90">│</span> <span class="sgr38_5" style="color:#ff875f">↓ iter  = 151:450</span>                                                            <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr38_5" style="color:#0087d7">→ chain = 1:1</span>                                                                <span class="sgr90">│</span>
+<span class="sgr90">│</span>                                                                              <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr1">Parameters (4)</span><span class="sgr90"> ── AbstractPPL.VarName</span>                                        <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">@NamedTuple{intercept::Float64, treatme…</span>  parameters_model.learning_rate.coef <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Float64                                 </span>  parameters_model.learning_rate.participant.intercept.sd <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Vector{Float64}                         </span>  parameters_model.learning_rate.participant.intercept.deviation_z <span class="sgr37">(30,)</span> <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">@NamedTuple{intercept::Float64}         </span>  parameters_model.inverse_temperature.coef <span class="sgr90">│</span>
+<span class="sgr90">│</span>                                                                              <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr1">Extras (14)</span>                                                                  <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Int64  </span>  n_steps, tree_depth                                                <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Bool   </span>  is_accept, numerical_error                                         <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Float64</span>  acceptance_rate, log_density, hamiltonian_energy                   <span class="sgr90">│</span>
+<span class="sgr90">│</span>           hamiltonian_energy_error, max_hamiltonian_energy_error, step_size  <span class="sgr90">│</span>
+<span class="sgr90">│</span>           nom_step_size, logprior, loglikelihood, logjoint                   <span class="sgr90">│</span>
+<span class="sgr90">╰──────────────────────────────────────────────────────────────────────────────╯</span></code></pre><h2 id="Other-values-of-the-predictors"><a class="docs-heading-anchor" href="#Other-values-of-the-predictors">Other values of the predictors</a><a id="Other-values-of-the-predictors-1"></a><a class="docs-heading-anchor-permalink" href="#Other-values-of-the-predictors" title="Permalink"></a></h2><p>What would the learning rates have been if every session had been after the drug? The table of that question is the table of the data with another column of treatments. <a href="../../api/fitting/#CognitiveModeling.condition_sessions"><code>condition_sessions</code></a> reads it with the settings that read the data, and returns a copy of the model with its sessions:</p><pre><code class="language-julia hljs">everyone_on_drug = merge(table, (; treatment=fill(&quot;drug&quot;, length(table.treatment))))
+model_on_drug = condition_sessions(model, everyone_on_drug);</code></pre><p>The copy has the variables of the model, so the chain of the fit has a value for each, and <a href="../../api/fitting/#CognitiveModeling.sampled_session_parameters"><code>sampled_session_parameters</code></a> gives the learning rate of every session for every sample, with the drug. The same with a placebo for everyone shows what the drug changes for these participants:</p><pre><code class="language-julia hljs">function mean_learning_rate(model_of_table, chain)
+    parameters = sampled_session_parameters(model_of_table, chain)
+    sessions = Symbol.(unique(table.session))
+    return mean(mean(parameters[@varname($session.learning_rate)]) for session in sessions)
+end
+everyone_on_placebo = merge(table, (; treatment=fill(&quot;placebo&quot;, length(table.treatment))))
+model_on_placebo = condition_sessions(model, everyone_on_placebo)
+learning_rates_by_treatment = (;
+    on_drug=mean_learning_rate(model_on_drug, chain),
+    on_placebo=mean_learning_rate(model_on_placebo, chain),
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(on_drug = 0.24022948363635704, on_placebo = 0.4214282128926019)</code></pre><p>Each of these tables has one treatment only. The copy keeps the levels of the model&#39;s categorical predictors with their reference levels, and the levels of its varying effects, so a session gets the coefficients and the deviations that were estimated for its levels, whichever of them the other table has and in whichever order.</p><h2 id="Sessions-that-are-yet-to-be-run"><a class="docs-heading-anchor" href="#Sessions-that-are-yet-to-be-run">Sessions that are yet to be run</a><a id="Sessions-that-are-yet-to-be-run-1"></a><a class="docs-heading-anchor-permalink" href="#Sessions-that-are-yet-to-be-run" title="Permalink"></a></h2><p>The sessions of another table are those of the model with the same data identifiers. A table can have some of them only, in any order, and it can have sessions that the model doesn&#39;t have. A session of the model keeps the names of its variables, so what the fit sampled for it is read from the chain: its parameters, and a choice that the fit imputed and that is missing in the other table too. A choice that the fit had as data and that is missing in the other table is sampled, and a session that should have everything sampled needs an identifier of its own. Here the first two participants come back for a third session, after the drug again. The choices of a session that hasn&#39;t been run aren&#39;t known, so the table has <code>missing</code> in their column, which the sessions read as choices to sample:</p><pre><code class="language-julia hljs">function rows_to_predict(session, participant, treatment, rng)
+    return (;
+        session=fill(session, 50),
+        participant=fill(participant, 50),
+        treatment=fill(treatment, 50),
+        reward=float.(rand(rng, 50) .&lt; 0.7),
+        choice=fill(missing, 50),
+    )
+end
+third_sessions = table_of([
+    rows_to_predict(&quot;P1_again&quot;, &quot;P1&quot;, &quot;drug&quot;, rng),
+    rows_to_predict(&quot;P2_again&quot;, &quot;P2&quot;, &quot;drug&quot;, rng),
+])
+model_of_third_sessions = condition_sessions(model, third_sessions);</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr36"><span class="sgr1">[ Info: </span></span>The table has 2 sessions that the model doesn&#39;t have: &quot;P1_again&quot; and &quot;P2_again&quot;. Nothing was estimated for a session that the model doesn&#39;t have, so what a chain of the model has no values for is sampled from the model for it, with the values of each sample for everything else, as for a new session.</code></pre><p>An info message names the sessions that the model doesn&#39;t have, <code>&quot;P1_again&quot;</code> and <code>&quot;P2_again&quot;</code> here, so that a misspelled identifier shows. The chain has no values for the choices of these sessions, so <a href="../../api/fitting/#CognitiveModeling.sampled_session_parameters"><code>sampled_session_parameters</code></a>, which reads what was sampled, is an error with this copy. With <code>sample_new_variables = true</code>, it samples what the chain lacks from the model, with the values of each sample for everything else, as the other functions that read a fit do. The participants are those of the model, so each session has the deviation that was estimated for its participant, and with it the learning rate that the fit gave the participant&#39;s session after the drug:</p><pre><code class="language-julia hljs">predicted_parameters = sampled_session_parameters(
+    model_of_third_sessions, chain; sample_new_variables=true, rng=Xoshiro(2)
+)
+fitted_parameters = sampled_session_parameters(model, chain)
+learning_rates_of_first_participant = (;
+    third_session=mean(predicted_parameters[@varname(P1_again.learning_rate)]),
+    session_after_drug=mean(fitted_parameters[@varname(P1_drug.learning_rate)]),
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(third_session = 0.19821268652319932, session_after_drug = 0.19821268652319932)</code></pre><p>The choices are simulated with the parameters of each sample, by the sessions of the copy after <a href="../../api/fitting/#CognitiveModeling.decondition_sessions-Tuple{SessionInfo}"><code>decondition_sessions</code></a>, which gives how often each participant is expected to choose the option in their third session:</p><pre><code class="language-julia hljs">predicted_trajectories = sampled_session_trajectories(
+    decondition_sessions(model_of_third_sessions),
+    chain;
+    sample_new_variables=true,
+    rng=Xoshiro(3),
+    save_cognitive_trajectories=SaveTrajectories(;
+        outputs=:choice, save_initial_timestep=false
+    ),
+)
+shares_of_choices = [
+    (;
+        session,
+        share_of_choices=mean(mean.(predicted_trajectories[@varname($session.choice)])),
+    ) for session in (:P1_again, :P2_again)
+]</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">2-element Vector{@NamedTuple{session::Symbol, share_of_choices::Float64}}:
+ (session = :P1_again, share_of_choices = 0.6619999999999999)
+ (session = :P2_again, share_of_choices = 0.6348666666666666)</code></pre><p>A table without the column of the choices is an error, which says to add the column with a value that the sessions read as a missing choice in every row.</p><h2 id="New-participants"><a class="docs-heading-anchor" href="#New-participants">New participants</a><a id="New-participants-1"></a><a class="docs-heading-anchor-permalink" href="#New-participants" title="Permalink"></a></h2><p>A participant that the model doesn&#39;t have is a new level of the varying effects. Nothing was estimated for it, so its deviation is sampled from the distribution of the deviations of the participants, with the standard deviation that each sample has. A second info message names the new levels, <code>P99</code> here:</p><pre><code class="language-julia hljs">new_participant = rows_to_predict(&quot;P99_drug&quot;, &quot;P99&quot;, &quot;drug&quot;, rng)
+model_of_new_participant = condition_sessions(model, new_participant)
+parameters_of_new_participant = sampled_session_parameters(
+    model_of_new_participant, chain; sample_new_variables=true, rng=Xoshiro(4)
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr90">╭─</span><span class="sgr1">FlexiChain (300 iterations, 1 chain)</span><span class="sgr90"> ────────────────────────────────────────╮</span>
+<span class="sgr90">│</span> <span class="sgr38_5" style="color:#ff875f">↓ iter  = 151:450</span>                                                            <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr38_5" style="color:#0087d7">→ chain = 1:1</span>                                                                <span class="sgr90">│</span>
+<span class="sgr90">│</span>                                                                              <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr1">Parameters (2)</span><span class="sgr90"> ── AbstractPPL.VarName</span>                                        <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Float64</span>  P99_drug.learning_rate, P99_drug.inverse_temperature               <span class="sgr90">│</span>
+<span class="sgr90">│</span>                                                                              <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr1">Extras (0)</span>                                                                   <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr90"> (none)</span>                                                                      <span class="sgr90">│</span>
+<span class="sgr90">╰──────────────────────────────────────────────────────────────────────────────╯</span></code></pre><p>The learning rate of the new participant is as uncertain as the participants differ from each other, where that of a participant of the model is known from their choices:</p><pre><code class="language-julia hljs">interval(values) = quantile(vec(values), [0.05, 0.95])
+intervals_of_learning_rates = (;
+    new_participant=interval(
+        parameters_of_new_participant[@varname(P99_drug.learning_rate)]
+    ),
+    participant_of_the_model=interval(
+        predicted_parameters[@varname(P1_again.learning_rate)]
+    ),
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(new_participant = [0.092186988689237, 0.4697509535466473], participant_of_the_model = [0.1178686550207249, 0.29562400268948763])</code></pre><h2 id="What-the-copy-keeps,-and-what-it-takes-from-the-other-table"><a class="docs-heading-anchor" href="#What-the-copy-keeps,-and-what-it-takes-from-the-other-table">What the copy keeps, and what it takes from the other table</a><a id="What-the-copy-keeps,-and-what-it-takes-from-the-other-table-1"></a><a class="docs-heading-anchor-permalink" href="#What-the-copy-keeps,-and-what-it-takes-from-the-other-table" title="Permalink"></a></h2><ul><li>The levels of categorical predictors, with their reference levels and their coefficients, are those of the model. A level that the model doesn&#39;t have is an error, since it has no coefficient.</li><li>The levels of varying effects are those of the model, and one that the model doesn&#39;t have is a new level, as above. When the levels are grouped, a new level is in one of the groups of the model, whose standard deviation its deviation is sampled with.</li><li>The groups of a <a href="../../api/parameter_models/#CognitiveModeling.HierarchicalGroupedParameters"><code>HierarchicalGroupedParameters</code></a> are those of the model, and a group that the model doesn&#39;t have is an error. A session that the model doesn&#39;t have is sampled from the distribution of its group, and with <a href="../../api/parameter_models/#CognitiveModeling.IndependentParameters"><code>IndependentParameters</code></a> from the priors.</li><li>The values of the predictors are those of the other table, which must have every column that the parameter model reads. A <code>preprocessing</code> of a whole column, such as one that standardizes the ages, is applied to the column of the other table, so it uses the mean and the standard deviation of the ages there.</li><li>The sessions without a predictor are left out of the other table as they are left out of the data, unless <code>drop_missing_predictor_rows</code> is <code>false</code>, which makes them an error.</li></ul><p>Every parameter model of the package takes the sessions of another table in this way, except a regression with a <a href="../../api/regressions/#CognitiveModeling.RegressionSubmodel"><code>RegressionSubmodel</code></a>, whose Turing.jl model samples the values of the sessions in its own way. It takes the sessions that it was made with, in their order, with other values of their predictors. A parameter model of one&#39;s own does the same, unless it samples the values of its sessions with <a href="../../api/fitting_with_turing/#CognitiveModeling.turing_session_values"><code>CognitiveModeling.turing_session_values</code></a> and says that it takes other sessions, with a method of <a href="../../api/parameter_models/#CognitiveModeling.supports_other_tables"><code>CognitiveModeling.supports_other_tables</code></a>.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../regressions_on_parameters/">« Regressions on parameters</a><a class="docs-footer-nextpage" href="../regressions_of_measurements/">Regressing measurements on what a model did »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 26 December 2026 14:36">Saturday 26 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
