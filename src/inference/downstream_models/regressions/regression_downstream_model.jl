@@ -41,10 +41,11 @@ that it gave on it, or a parameter of the session.
   several, as in `ContinuousPredictor((:reward, :expected_reward), Normal(0, 1);
   name = :surprise, preprocessing = (rewards, expected_rewards) ->
   abs.(rewards .- expected_rewards))`.
-- A [`CategoricalPredictor`](@ref) of one column can be what the sessions give when the
-  cognitive model gives the values that it can take, the possible values of its
-  [`Domain`](@ref), as `state_domains` gives those of a state. They are its levels, in
-  their order.
+- A [`CategoricalPredictor`](@ref) can be what the sessions give, with the levels that it
+  is given as `levels`, also with a preprocessing or of several columns, of the table and
+  of the sessions. Without them, a predictor of one column has the possible values of its
+  [`Domain`](@ref) as its levels, in their order, when the cognitive model gives them, as
+  `state_domains` gives those of a state.
 - The levels of [`VaryingEffects`](@ref) and their groups are read from columns of the
   table.
 - The states of a submodel are under the name of the submodel, in a `NamedTuple`, which

@@ -164,6 +164,7 @@ function with_default_settings(
         coding=default_settings.coding,
         name=predictor.name,
         preprocessing=predictor.preprocessing,
+        levels=predictor.levels,
     )
 end
 function with_default_settings(
@@ -280,6 +281,7 @@ function with_prior(term::CategoricalPredictor, prior)
         coding=term.coding,
         name=term.name,
         preprocessing=term.preprocessing,
+        levels=term.levels,
     )
 end
 function with_prior(term::Interaction, prior)

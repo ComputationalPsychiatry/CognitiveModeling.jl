@@ -241,10 +241,11 @@ correlation_with_data = cor(
 
 # ## Other predictors
 #
-# - A categorical predictor can be what the sessions give too, when the cognitive model
-#   says which values it can take, with
-#   [`state_domains`](@ref CognitiveModeling.state_domains) for a state: the possible values
-#   are its levels.
+# - A categorical predictor can be what the sessions give too, with the levels that it is
+#   given as `levels`, or without them the possible values that the cognitive model says it
+#   can take, with [`state_domains`](@ref CognitiveModeling.state_domains) for a state.
+#   With `levels`, it can also have a preprocessing, or read several columns, of the table
+#   and of the sessions.
 # - A predictor can be what a function makes of several columns, of the table and of the
 #   sessions, such as how far the reward of a timestep is from the expected reward after
 #   it: `ContinuousPredictor((:reward, :expected_reward); name = :surprise, preprocessing =

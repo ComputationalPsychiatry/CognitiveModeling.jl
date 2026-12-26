@@ -142,7 +142,7 @@ end
 
 """
     CategoricalPredictor(columns, prior=nothing; reference_level=nothing, coding=nothing,
-                         name, preprocessing=identity)
+                         name, preprocessing=identity, levels=nothing)
 
 A categorical predictor of a [`Regression`](@ref): a coefficient for each level
 other than the reference level, or for every level with the coding `:full_dummy`, with
@@ -156,8 +156,9 @@ effects, and `prior` is the prior of the standard deviation of the deviations.
 # Keyword arguments
 - `reference_level=nothing`: the reference level, such as `"control"`, or a `NamedTuple` of
   values for several columns, such as `(; diagnosis = "control", site = 1)`. With `nothing`,
-  it is the level of the first session. A reference level that isn't among the levels is an
-  error, which lists them. The coding `:full_dummy` has no reference level.
+  it is the first level, which is the level of the first session unless `levels` are given.
+  A reference level that isn't among the levels is an error, which lists them. The coding
+  `:full_dummy` has no reference level.
 - `coding=nothing`: how the coefficients are coded, `:dummy`, `:effects` or `:full_dummy`,
   or with `nothing` the regression's default coding, from its
   [`DefaultRegressionSettings`](@ref), which is `:dummy` unless another is given. With
@@ -182,6 +183,15 @@ effects, and `prior` is the prior of the standard deviation of the deviations.
   its place, with a level for each session, such as
   `sites -> ifelse.(sites .== 1, "main site", "other sites")`, which puts levels together.
   The reference level is one of the levels that it returns.
+- `levels=nothing`: the levels in their order, in a tuple, such as `("control", "clinical")`,
+  or with `nothing` the values of the columns after the preprocessing, in the order of their
+  first session. A session with a value that isn't among the levels is an error, and so is a
+  level that no session of the table has. A column that the sessions give when the model
+  runs, such as a state of the cognitive model, has its values only then: without `levels`,
+  the levels of a predictor of such a column are the possible values that the cognitive
+  model gives it, and a predictor of it with a preprocessing, or of it and other columns,
+  needs `levels`, the values that the preprocessing can return or the `NamedTuple`s of the
+  values of the columns.
 
 Each argument is kept in a field of the same name, with `columns` as a tuple of names.
 
@@ -191,10 +201,13 @@ julia> using Distributions: Normal
 
 julia> CategoricalPredictor((:diagnosis, :site), Normal(0, 1); coding = :effects).name
 :diagnosis__site
+
+julia> CategoricalPredictor(:diagnosis; levels = ["control", "clinical"]).levels
+("control", "clinical")
 ```
 """
 struct CategoricalPredictor{
-    Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_level,Tpreprocessing
+    Tcolumns<:Tuple{Vararg{Symbol}},Tprior,Treference_level,Tpreprocessing,Tlevels
 } <: AbstractRegressionTerm
     columns::Tcolumns
     prior::Tprior
@@ -202,8 +215,9 @@ struct CategoricalPredictor{
     coding::Union{Nothing,Symbol}
     name::Symbol
     preprocessing::Tpreprocessing
+    levels::Tlevels
 
-    #Takes one column or several, the prior and the settings, checks the coding when it is given, and is named after the columns unless another name is given
+    #Takes one column or several, the prior and the settings, checks the coding and the levels when they are given, and is named after the columns unless another name is given
     function CategoricalPredictor(
         columns,
         prior=nothing;
@@ -211,6 +225,7 @@ struct CategoricalPredictor{
         coding::Union{Nothing,Symbol}=nothing,
         name::Union{Nothing,Symbol}=nothing,
         preprocessing=identity,
+        levels=nothing,
     )
         columns_tuple = as_tuple(columns)::Tuple{Vararg{Symbol}}
         check_has_columns(columns_tuple, "A CategoricalPredictor")
@@ -225,15 +240,73 @@ struct CategoricalPredictor{
             )
         end
         predictor_name = something(name, name_of_columns(columns_tuple))
+
+        #Levels that are given are kept in a tuple
+        levels_tuple = given_levels(levels, reference_level, predictor_name)
         return new{
             typeof(columns_tuple),
             typeof(prior),
             typeof(reference_level),
             typeof(preprocessing),
+            typeof(levels_tuple),
         }(
-            columns_tuple, prior, reference_level, coding, predictor_name, preprocessing
+            columns_tuple,
+            prior,
+            reference_level,
+            coding,
+            predictor_name,
+            preprocessing,
+            levels_tuple,
         )
     end
+end
+
+"""
+    given_levels(levels, reference_level, name)
+
+Return `levels`, the levels given to the [`CategoricalPredictor`](@ref) named `name`, as a
+tuple, or `nothing` when none are given. It is an error when they aren't a tuple or a
+vector, when there are none, when one of them is given more than once, and when
+`reference_level`, the reference level given to the predictor, isn't among them. Used by
+the constructor of `CategoricalPredictor`.
+"""
+given_levels(::Nothing, reference_level, name::Symbol) = nothing
+function given_levels(levels::Union{Tuple,AbstractVector}, reference_level, name::Symbol)
+    levels_tuple = Tuple(levels)
+    if isempty(levels_tuple)
+        throw(
+            ArgumentError(
+                "The levels of the CategoricalPredictor $name are given in a tuple of one level or more, such as (\"control\", \"clinical\"), but it was given none.",
+            ),
+        )
+    end
+
+    #Each level has one coefficient, so it is given once
+    if !allunique(levels_tuple)
+        repeated_levels = unique(
+            level for level in levels_tuple if count(isequal(level), levels_tuple) > 1
+        )
+        throw(
+            ArgumentError(
+                "The levels of the CategoricalPredictor $name are each given once, but it was given $(join(map(repr, repeated_levels), ", ")) more than once.",
+            ),
+        )
+    end
+    if reference_level !== nothing && !any(isequal(reference_level), levels_tuple)
+        throw(
+            ArgumentError(
+                "The reference level of the CategoricalPredictor $name is one of its levels, $levels_tuple, but it was given the reference level $(repr(reference_level)).",
+            ),
+        )
+    end
+    return levels_tuple
+end
+function given_levels(levels, reference_level, name::Symbol)
+    return throw(
+        ArgumentError(
+            "The levels of the CategoricalPredictor $name are given in a tuple, such as (\"control\", \"clinical\"), but it was given $(repr(levels)).",
+        ),
+    )
 end
 
 """

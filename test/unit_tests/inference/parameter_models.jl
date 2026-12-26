@@ -229,6 +229,10 @@ end
             in_decades
         @test CategoricalPredictor(:site; preprocessing=in_decades).preprocessing ===
             in_decades
+        #Levels that are given are kept in a tuple, and without them a predictor has none of its own
+        @test diagnosis.levels === nothing
+        @test CategoricalPredictor(:diagnosis; levels=["control", "clinical"]).levels ===
+            ("control", "clinical")
         #Several columns give a name like the symbol name of a session, and an interaction is named after its predictors
         cell = CategoricalPredictor(
             [:diagnosis, :site],
@@ -907,6 +911,19 @@ end
             (), 1
         )
         @test_throws TypeError CategoricalPredictor("diagnosis", 1)
+        #Levels that are given are a tuple or a vector of one level or more, each once, with the reference level among them
+        @test_throws "The levels of the CategoricalPredictor diagnosis are given in a tuple, such as (\"control\", \"clinical\"), but it was given \"control\"." CategoricalPredictor(
+            :diagnosis, 1; levels="control"
+        )
+        @test_throws "The levels of the CategoricalPredictor diagnosis are given in a tuple of one level or more, such as (\"control\", \"clinical\"), but it was given none." CategoricalPredictor(
+            :diagnosis, 1; levels=()
+        )
+        @test_throws "The levels of the CategoricalPredictor diagnosis are each given once, but it was given \"control\" more than once." CategoricalPredictor(
+            :diagnosis, 1; levels=("control", "clinical", "control")
+        )
+        @test_throws "The reference level of the CategoricalPredictor diagnosis is one of its levels, (\"control\", \"clinical\"), but it was given the reference level \"healthy\"." CategoricalPredictor(
+            :diagnosis, 1; levels=("control", "clinical"), reference_level="healthy"
+        )
         #Varying effects need terms, which aren't varying effects themselves
         @test_throws "The varying effects participant have no terms. VaryingEffects takes the terms whose coefficients deviate for each level, such as VaryingEffects(:participant, Intercept(Exponential(1)))." VaryingEffects(
             :participant
@@ -1388,8 +1405,8 @@ end
         @test_throws "RegressionDownstreamModel predicts rating from n_timesteps, which is both a column of the table and a state of the cognitive model. Rename the column of the table, so that the name says which of the two is meant." CognitiveModeling.build_regression_design(
             with_state_column, Regression(ContinuousPredictor(:n_timesteps, 2)), :rating
         )
-        #The levels of a categorical predictor of several columns and of varying effects are read from the table
-        @test_throws "RegressionDownstreamModel predicts rating from choice, which is an action of the cognitive model, where a column of the table is needed. What the sessions give when the model runs can be a continuous predictor, or a categorical predictor of its own, and the levels of a categorical predictor of several columns, the levels of varying effects and their groups are read from columns of the table." CognitiveModeling.build_regression_design(
+        #A categorical predictor of several columns of which the sessions give one needs its levels, and the levels of varying effects are read from the table
+        @test_throws "RegressionDownstreamModel predicts rating from diagnosis and choice as a categorical predictor, but choice is an action of the cognitive model, whose values are only known when the model runs, so the levels of the predictor aren't known when the model is made. Give them as levels: a tuple of the NamedTuples of the values of the columns that the predictor can have, or of the values that its preprocessing can return." CognitiveModeling.build_regression_design(
             timesteps, Regression(CategoricalPredictor((:diagnosis, :choice), 2)), :rating
         )
         @test_throws "RegressionDownstreamModel has varying effects of rating for each value of n_timesteps, which is a state of the cognitive model, where a column of the table is needed." CognitiveModeling.build_regression_design(
@@ -1936,6 +1953,88 @@ end
             id_S3=[-1.0, 0.0, 1.0, 0.0],
             id_S4=[-1.0, 0.0, 0.0, 1.0],
             site_2=[0.0, 0.0, 1.0, 1.0],
+        )
+    end
+
+    @testset "A categorical predictor can be given its levels, which are then its only levels, in their order" begin
+        sessions_info = grouped_sessions(REGRESSION_TABLE)
+        function design_of(terms...)
+            return CognitiveModeling.build_regression_design(
+                units_of(sessions_info), Regression(terms...), :probability
+            )
+        end
+        #The levels set the order of the coefficients, and the first is the reference level unless another is given
+        by_site = design_of(CategoricalPredictor(:site, 2; levels=(2, 1)))
+        @test by_site.design_columns == (; site_1=[1.0, 1.0, 0.0, 0.0])
+        @test by_site.reference_levels == (; site=2)
+        @test by_site.levels_of_predictors == (; site=[2, 1])
+        every_level = design_of(
+            CategoricalPredictor(
+                :diagnosis, 2; coding=:full_dummy, levels=("control", "clinical")
+            ),
+        )
+        @test keys(every_level.design_columns) == (:diagnosis_control, :diagnosis_clinical)
+        with_reference = design_of(
+            CategoricalPredictor(
+                :diagnosis,
+                2;
+                coding=:effects,
+                levels=("control", "clinical"),
+                reference_level="clinical",
+            ),
+        )
+        @test with_reference.design_columns == (; diagnosis_control=[-1.0, 1.0, -1.0, 1.0])
+        #The levels are those after the preprocessing, and those of several columns are the NamedTuples of their values
+        site_names(sites) = ifelse.(sites .== 1, "first", "second")
+        named_sites = design_of(
+            CategoricalPredictor(
+                :site, 2; preprocessing=site_names, levels=("second", "first")
+            ),
+        )
+        @test named_sites.design_columns == (; site_first=[1.0, 1.0, 0.0, 0.0])
+        cells = (
+            (; diagnosis="control", site=2),
+            (; diagnosis="clinical", site=1),
+            (; diagnosis="control", site=1),
+            (; diagnosis="clinical", site=2),
+        )
+        by_cell = design_of(CategoricalPredictor((:diagnosis, :site), 2; levels=cells))
+        @test keys(by_cell.design_columns) == (
+            :diagnosis_clinical__site_1,
+            :diagnosis_control__site_1,
+            :diagnosis_clinical__site_2,
+        )
+        @test by_cell.reference_levels ==
+            (; diagnosis__site=(; diagnosis="control", site=2))
+        #A predictor that an interaction was given itself keeps its levels
+        @test design_of(
+            Interaction(
+                (ContinuousPredictor(:age), CategoricalPredictor(:site; levels=(2, 1))), 3
+            ),
+        ).design_columns == (; age_by_site_1=[30.0, 40.0, 0.0, 0.0])
+        #The default priors and settings of a HierarchicalRegressionParameters keep the levels
+        prepared = CognitiveModeling.prepare_parameters_model(
+            HierarchicalRegressionParameters(
+                (; probability=Regression(CategoricalPredictor(:site; levels=(2, 1))));
+                default_priors=DefaultRegressionPriors(; categorical_predictor=3),
+                default_settings=DefaultRegressionSettings(; coding=:effects),
+            ),
+            sessions_info,
+        )
+        @test prepared.designs.probability.coefficient_priors === (; site_1=3)
+        @test prepared.designs.probability.design_columns ==
+            (; site_1=[1.0, 1.0, -1.0, -1.0])
+        #A session with a value that isn't among the levels is an error, and so is a level that no session has
+        @test_throws "The categorical predictor diagnosis of probability was given the levels (\"control\", \"healthy\"), but the session \"S1\" has the value \"clinical\" in the column diagnosis, which isn't one of them. Give every level that the predictor has in its levels." design_of(
+            CategoricalPredictor(:diagnosis, 2; levels=("control", "healthy"))
+        )
+        @test_throws "The categorical predictor site of probability was given the levels (\"first\", \"third\"), but the session \"S3\" has the value \"second\" in the column site after its preprocessing, which isn't one of them. Give every level that the predictor has in its levels." design_of(
+            CategoricalPredictor(
+                :site, 2; preprocessing=site_names, levels=("first", "third")
+            ),
+        )
+        @test_throws "The categorical predictor diagnosis of probability was given the levels (\"control\", \"clinical\", \"healthy\"), but no session has the value \"healthy\" in the column diagnosis, so the data say nothing about it. Give only the levels that the sessions have." design_of(
+            CategoricalPredictor(:diagnosis, 2; levels=("control", "clinical", "healthy"))
         )
     end
 
