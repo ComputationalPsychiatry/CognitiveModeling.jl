@@ -762,11 +762,8 @@ end
         @test CognitiveModeling.names_from_table(prepared_again) ==
             CognitiveModeling.names_from_table(prepared)
 
-        #A reference level that isn't a possible value is a warning, and the first possible value is the reference level
-        with_other_reference = @test_logs (
-            :warn,
-            "The reference level of the categorical predictor strategy of rating is :sleep, which isn't one of the possible values that the cognitive model gives strategy. Its possible values are [:explore, :exploit, :rest]. The first of them, :explore, is the reference level instead, so the coefficients of the other levels are their differences from it.",
-        ) CognitiveModeling.prepare_downstream_model(
+        #A reference level that isn't a possible value is an error, which lists them
+        @test_throws "The reference level of the categorical predictor strategy of rating is :sleep, which isn't one of the possible values that the cognitive model gives strategy. Its possible values are [:explore, :exploit, :rest]: give one of them as reference_level." CognitiveModeling.prepare_downstream_model(
             RegressionDownstreamModel(
                 Regression(
                     CategoricalPredictor(:strategy, 3; reference_level=:sleep);
@@ -776,8 +773,6 @@ end
             ),
             strategy_sessions,
         )
-        @test with_other_reference.regressions.designs.rating.reference_levels.strategy ===
-            :explore
 
         #In a regression with a row for each session, a parameter is a categorical predictor, and a state isn't
         of_sessions(predictor) = CognitiveModeling.prepare_downstream_model(
