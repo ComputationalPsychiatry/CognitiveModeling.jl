@@ -193,9 +193,9 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
         @test logjoint(model, values) ≈
             log_prior_of_coefficients + choices_by_hand(probabilities_by_hand)
 
-        #Or each session has probabilities of its own, from a Dirichlet distribution around them
+        #Or each session has probabilities of its own, from a Dirichlet distribution which is densest at them. Every concentration is above 1, since a sample from smaller ones can have a probability so close to 0 that Bijectors.jl's transform of it, which a fit begins with, throws a DomainError from rounding
         around_softmax(outcomes, concentration) =
-            Dirichlet(concentration .* probabilities_with_reference(outcomes))
+            Dirichlet(1 .+ concentration .* probabilities_with_reference(outcomes))
         model = model_with(
             DistributionFamily(
                 around_softmax, (; outcomes=RegressionOutcome(), concentration=Gamma(2, 5))
@@ -217,7 +217,7 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
             log_prior_of_coefficients +
               logpdf(Gamma(2, 5), 8.0) +
               sum(
-                  logpdf(Dirichlet(8.0 .* around), p) for
+                  logpdf(Dirichlet(1 .+ 8.0 .* around), p) for
                   (around, p) in zip(probabilities_by_hand, CHOICE_PROBABILITIES)
               ) +
               choices_by_hand(CHOICE_PROBABILITIES)
