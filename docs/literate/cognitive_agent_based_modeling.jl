@@ -273,3 +273,18 @@ average_before = mean(contributions[1:10, 1])
     error_of_estimates=mean(abs, estimated .- lost_contributions),
     error_of_average_before=mean(abs, average_before .- lost_contributions),
 )
+
+# ## When only an aggregate was recorded
+#
+# *The two examples of this section are still to be written.* Often what each player gave
+# isn't in the data at all, only something about the group, such as how much it gave in
+# total in every round. The game can still be fitted, in one of two ways:
+#
+# - With Markov chain Monte Carlo, as above. If the players only react to what was recorded,
+#   the distribution of the total follows from the distributions of what each player gives.
+#   Otherwise what each player gave is a variable in every round, as the lost contributions
+#   are above.
+# - With [NeuralEstimators.jl](https://msainsburydale.github.io/NeuralEstimators.jl/dev/),
+#   which trains a neural network on simulated games to estimate the parameters from what
+#   was recorded. It only needs to simulate the game, so it also works with too many players
+#   to sample what each of them gave, and with discrete choices, which NUTS can't sample.
