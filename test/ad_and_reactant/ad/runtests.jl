@@ -90,11 +90,6 @@ isempty(SELECTED_BACKENDS) && throw(
 # differentiation lists the same bugs, so update both together.
 const KNOWN_FAILURES = [
     (;
-        bug="Enzyme reverse gives wrong gradients, with no error, through a loop that samples from a Xoshiro",
-        backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
-        cases=["Choices and rewards sampled from a Xoshiro for 30 timesteps, agent starts"],
-    ),
-    (;
         bug="Enzyme with runtime activity gives wrong gradients (forward) or throws (reverse) when a state read from an untyped field starts as a constant, as an agent's does",
         backends=["Enzyme forward, runtime activity", "Enzyme reverse, runtime activity"],
         cases=[

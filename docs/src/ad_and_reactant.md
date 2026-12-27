@@ -67,7 +67,6 @@ up as an unexpected pass. Last checked with Julia 1.13.4, ReverseDiff 1.18.16, E
 
 | Backend | When | What happens | Status |
 |---|---|---|---|
-| Enzyme reverse, with and without runtime activity | `simulate_session` when the agent starts, actions and rewards are sampled from one seeded `Xoshiro`, and the number of timesteps is a constant | wrong gradient, no error | reported as Enzyme.jl issue 3912 |
 | Enzyme forward with runtime activity | `simulate_session!` of an agent with an environment, when the model's state starts as a constant such as `(; expected_reward = 0.5)` | wrong gradient, no error | reported as Enzyme.jl issue 3911 |
 | Enzyme reverse with runtime activity | the same | throws a `MethodError` from `create_shadow_ret` | reported as Enzyme.jl issue 3911 |
 | Enzyme forward and reverse without runtime activity | `simulate_session` with a [`FixedObservationsEnvironment`](@ref) whose observations have two types, such as a reward that is `NoValue` on some timesteps, or are vectors | throws an `EnzymeRuntimeActivityError` | a limitation of Enzyme without runtime activity, with which it is right, but for the row below. Observations that are numbers pass, and so do missing ones that have a prior |
