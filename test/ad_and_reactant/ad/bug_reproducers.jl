@@ -1,5 +1,6 @@
 #Cases that reproduce a bug in a backend which the shared simulation cases don't hit, kept so that a fix shows up as an
-#unexpected pass of its known failure. Their models are written here, since the bug depends on their exact code
+#unexpected pass of its known failure, and a fixed bug that comes back as a failed test. Their models are written here,
+#since the bug depends on their exact code
 
 #A choice that is sampled: true with a probability, and false otherwise
 struct SampledChoice{T}
@@ -64,9 +65,9 @@ function CognitiveModeling.attribute_names(environment::SampledRewards)
 end
 
 #A simulation of 30 timesteps where the agent starts, and its choices and the rewards are sampled from one seeded
-#Xoshiro, with the parameters from a vector, as the sum of the expected rewards. Enzyme reverse gives wrong gradients here,
-#with no error, which Enzyme.jl issue 3912 reports. The number of timesteps is a constant because that's part of what
-#triggers it
+#Xoshiro, with the parameters from a vector, as the sum of the expected rewards. Enzyme reverse gave wrong gradients here,
+#with no error, before Enzyme 0.13.234, as Enzyme.jl issue 3912 reports. The number of timesteps is a constant because
+#that's part of what triggered it
 function simulate_sampled_for_30_timesteps(x)
     simulation = simulate_session(
         LearnsRewards{SampledChoice}(),

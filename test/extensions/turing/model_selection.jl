@@ -2394,15 +2394,16 @@ end
         )
         initialize = CognitiveModeling.initialize_output_distributions_for_conditioning
         store = CognitiveModeling.store_output_distributions_for_conditioning
+        to_score = CognitiveModeling.output_distributions_to_score
         kept_type(output) = extension.JointlyMixedOutputForConditioning{typeof(output)}
 
-        #An empty vector for each output, of what the mixture gave for it as it is kept
+        #A vector for each output, of what the mixture gave for it as it is kept, with a place for each timestep and nothing kept yet
         first_timestep = outputs_with_values(-0.5, 1.0)
-        kept = initialize(first_timestep)
-        @test kept.choice isa Vector{kept_type(first_timestep.choice)} &&
-            isempty(kept.choice)
-        @test kept.rating isa Vector{kept_type(first_timestep.rating)} &&
-            isempty(kept.rating)
+        stored = initialize(first_timestep, 4)
+        @test stored.vectors.choice isa Vector{kept_type(first_timestep.choice)}
+        @test stored.vectors.rating isa Vector{kept_type(first_timestep.rating)}
+        @test map(length, stored.vectors) === (; choice=4, rating=4)
+        @test stored.n_stored === (; choice=0, rating=0)
 
         #A timestep where both outputs have a value to condition on, one where only the rating has, one where neither has, which isn't kept, and one where only the choice has
         timesteps = (
@@ -2412,8 +2413,9 @@ end
             (outputs_with_values(-0.2, 0.7), (; choice=true, rating=false)),
         )
         for (outputs, to_condition_on) in timesteps
-            kept = @inferred store(kept, outputs, to_condition_on)
+            stored = @inferred store(stored, outputs, to_condition_on)
         end
+        kept = @inferred to_score(stored)
         @test length(kept.choice) == length(kept.rating) == 3
         @test [output.to_condition_on for output in kept.choice] == [true, false, true]
         @test [output.to_condition_on for output in kept.rating] == [true, true, false]
@@ -2460,7 +2462,9 @@ end
 
         #Without a timestep kept, the values are none, with a log density of zero
         no_values = (; choice=Bool[], rating=Float64[])
-        nothing_kept = extension.product_of_outputs(initialize(first_timestep), no_values)
+        nothing_kept = extension.product_of_outputs(
+            to_score(initialize(first_timestep, 4)), no_values
+        )
         @test logpdf(nothing_kept, no_values) == 0
         @test rand(Xoshiro(1), nothing_kept) == (; choice=[], rating=[])
         @test extension.PartitionedDistributions.pointwise_conditional_logpdfs(
@@ -2469,10 +2473,11 @@ end
 
         #An output that no model gave on a timestep is kept as its marker, so that the vectors still have the same timesteps, and adds nothing
         without_rating = (; choice=timesteps[2][1].choice, rating=NoValue())
-        kept = initialize(without_rating)
-        @test kept.rating isa Vector{Union{}}
-        kept = store(kept, without_rating, (; choice=true, rating=false))
-        kept = store(kept, first_timestep, (; choice=true, rating=true))
+        stored = initialize(without_rating, 2)
+        @test stored.vectors.rating isa Vector{Union{}}
+        stored = store(stored, without_rating, (; choice=true, rating=false))
+        stored = store(stored, first_timestep, (; choice=true, rating=true))
+        kept = to_score(stored)
         @test kept.rating == [
             NoValue(),
             extension.JointlyMixedOutputForConditioning(first_timestep.rating, true),
@@ -2499,7 +2504,7 @@ end
             ),
             EveryOutputGiven(),
         )
-        kept = store(initialize(points), points, (; side=true, rating=true))
+        kept = to_score(store(initialize(points, 1), points, (; side=true, rating=true)))
         values = (; side=[3.0], rating=[0.2])
         product = extension.product_of_outputs(kept, values)
         @test logpdf(product, values) == -Inf
@@ -2511,11 +2516,12 @@ end
             [log(likelihood_of_choice_and_rating(weights, nothing, 0.2))]
 
         #The outputs of any other model have the type of those of a mixture on a timestep where it gives none of them: nothing is kept of it, as before, and vectors that never got a type score no values as zero
-        untyped = initialize((; choice=NoValue()))
-        @test untyped.choice isa Vector{Union{}}
+        untyped = initialize((; choice=NoValue()), 1)
+        @test untyped.vectors.choice isa Vector{Union{}}
         @test store(untyped, (; choice=NoValue()), (; choice=false)) === untyped
         @test logpdf(
-            extension.product_of_outputs(untyped, (; choice=Bool[])), (; choice=Bool[])
+            extension.product_of_outputs(to_score(untyped), (; choice=Bool[])),
+            (; choice=Bool[]),
         ) == 0
     end
 

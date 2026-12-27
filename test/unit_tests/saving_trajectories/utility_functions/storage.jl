@@ -13,12 +13,8 @@
         @test wider[1] == 0.5 && wider[2] == 0.25 && wider[3] === NoValue()
     end
 
-    @testset "A value is added at the end, and the first one gives an empty storage its type" begin
-        storage = CognitiveModeling.push_value!(Vector{Union{}}(), 0.5)
-        @test storage isa Vector{Float64} && storage == [0.5]
-        @test CognitiveModeling.push_value!(storage, 0.25) === storage
-        wider = CognitiveModeling.push_value!(storage, NoValue())
-        @test wider isa Vector{Union{Float64,NoValue}} && length(wider) == 3
-        @test wider[3] === NoValue()
+    @testset "The first value stored gives a storage without a type its type" begin
+        storage = CognitiveModeling.store_value!(Vector{Union{}}(undef, 3), 0.5, 1)
+        @test storage isa Vector{Float64} && length(storage) == 3 && storage[1] == 0.5
     end
 end
