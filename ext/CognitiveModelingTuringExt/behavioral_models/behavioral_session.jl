@@ -343,12 +343,14 @@ Turing.@model function turing_run_all_timesteps(
     #Score the actions in the data, and the observations in the data with an environment, against the distributions of their timesteps, all at once as observed values, in a product of the outputs, each with the product of distributions that takes its kind of values
     if !isempty(session_info.actions_to_condition_on)
         session_info.actions_to_condition_on ~ product_of_outputs(
-            stored_distributions.actions, session_info.actions_to_condition_on
+            output_distributions_to_score(stored_distributions.actions),
+            session_info.actions_to_condition_on,
         )
     end
     if has_environment(session_info) && !isempty(session_info.observations_to_condition_on)
         session_info.observations_to_condition_on ~ product_of_outputs(
-            stored_distributions.observations, session_info.observations_to_condition_on
+            output_distributions_to_score(stored_distributions.observations),
+            session_info.observations_to_condition_on,
         )
     end
 

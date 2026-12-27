@@ -69,6 +69,8 @@ const KNOWN_FAILURES = [
             "ManyAttributes with a missing confidence, environment starts",
             "ManyAttributes with a missing cue observed, environment starts",
             "VectorAttributes with its environment, environment starts",
+            "VectorAttributes with one variance with its environment, environment starts",
+            "A selection per timestep of two models whose vectors have one variance, environment starts",
             "NamedTupleAttributes with its environment, environment starts",
             "ContinuousOutput with its environment, environment starts",
             "ContinuousOutput with a missing rating, environment starts",

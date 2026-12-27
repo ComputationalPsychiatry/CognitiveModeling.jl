@@ -106,25 +106,46 @@ function find_outputs_to_condition_on(
 end
 
 """
-    initialize_output_distributions_for_conditioning(distributions_of_timestep)
+    initialize_output_distributions_for_conditioning(distributions_of_timestep, n_timesteps)
 
-Return an empty vector for the distributions of each output that has values to condition on
-in a session, typed by its distribution in `distributions_of_timestep`, what the model gave
-on the first timestep, so that the vectors keep one type through the session when every
-timestep gives the same type. An output the model doesn't give on the first timestep gets a
-`Vector{Union{}}()`, which the first distribution kept sets the type of, as for
-[`push_value!`](@ref). Used by fitted sessions, after their first timestep.
+Return what the distributions of the outputs that have values to condition on in a session
+are stored in: a `NamedTuple` with `vectors`, a vector for each output with a place for each
+of the `n_timesteps` timesteps of the session, and `n_stored`, how many of the places of
+each are filled, which is none yet. Each vector is typed by the output's distribution in
+`distributions_of_timestep`, what the model gave on the first timestep, as
+[`vector_of_output_distributions`](@ref) makes it, so that the vectors keep one type through
+the session when every timestep gives the same type. Used by fitted sessions, after their
+first timestep.
 """
 function initialize_output_distributions_for_conditioning(
-    distributions_of_timestep::NamedTuple
+    distributions_of_timestep::NamedTuple, n_timesteps
 )
-    return map(
-        distribution -> if distribution isa AbstractNoValue
-            Vector{Union{}}()
-        else
-            Vector{typeof(distribution)}()
-        end, distributions_of_timestep
+
+    #The vectors have their places from the start, since one that grew would move the distributions in it, whose derivatives Enzyme.jl's reverse mode then loses without an error when a distribution holds a vector and a number, such as MvNormal(means, noise^2 * I) (Enzyme.jl issue 4143)
+    return (;
+        vectors=map(
+            distribution -> vector_of_output_distributions(distribution, n_timesteps),
+            distributions_of_timestep,
+        ),
+        n_stored=map(Returns(0), distributions_of_timestep),
     )
+end
+
+"""
+    vector_of_output_distributions(distribution, n_timesteps)
+
+Return a vector for the distributions of an output, with a place for each of `n_timesteps`
+timesteps and nothing in them, typed by `distribution`, what the model gave for the output
+on the first timestep. An output the model doesn't give on the first timestep gets a
+`Vector{Union{}}`, which the first distribution stored sets the type of, as for
+[`store_value!`](@ref). Used by
+[`initialize_output_distributions_for_conditioning`](@ref).
+"""
+function vector_of_output_distributions(distribution, n_timesteps)
+    return Vector{typeof(distribution)}(undef, n_timesteps)
+end
+function vector_of_output_distributions(::AbstractNoValue, n_timesteps)
+    return Vector{Union{}}(undef, n_timesteps)
 end
 
 """
@@ -132,27 +153,48 @@ end
                                                 distributions_of_timestep,
                                                 outputs_to_condition_on)
 
-Add `distributions_of_timestep`, what a model gave on one timestep for the outputs that have
-values to condition on in the session, to the vectors in `stored_distributions`, one for
-each of those outputs, for the outputs to condition on at the timestep, which
-`outputs_to_condition_on` says, and return the vectors. A distribution of another type than
-its vector widens the vector, as for [`push_value!`](@ref). Used by fitted sessions, on
-every timestep.
+Put `distributions_of_timestep`, what a model gave on one timestep for the outputs that have
+values to condition on in the session, in the next places of the vectors in
+`stored_distributions`, from [`initialize_output_distributions_for_conditioning`](@ref), for
+the outputs to condition on at the timestep, which `outputs_to_condition_on` says, and
+return the vectors with how many of their places are filled, in the same form. A
+distribution of another type than its vector widens the vector, as for
+[`store_value!`](@ref). Used by fitted sessions, on every timestep.
 """
 function store_output_distributions_for_conditioning(
-    stored_distributions::NamedTuple{names},
+    stored_distributions::NamedTuple,
     distributions_of_timestep::NamedTuple,
     outputs_to_condition_on::NamedTuple,
-) where {names}
+)
+    (; vectors, n_stored) = stored_distributions
+    names = keys(vectors)
+
+    #An output to condition on at the timestep fills one more place
+    to_condition_on = NamedTuple{names}(outputs_to_condition_on)
+    n_stored_with_timestep = map(+, n_stored, to_condition_on)
 
     #Go through the values of each output, in the order of the vectors, so that each keeps its own types
-    return NamedTuple{names}(
-        map(
-            (vector, distribution, to_condition_on) ->
-                to_condition_on ? push_value!(vector, distribution) : vector,
-            values(stored_distributions),
-            values(NamedTuple{names}(distributions_of_timestep)),
-            values(NamedTuple{names}(outputs_to_condition_on)),
+    return (;
+        vectors=map(
+            (vector, distribution, is_to_condition_on, place) ->
+                is_to_condition_on ? store_value!(vector, distribution, place) : vector,
+            vectors,
+            NamedTuple{names}(distributions_of_timestep),
+            to_condition_on,
+            n_stored_with_timestep,
         ),
+        n_stored=n_stored_with_timestep,
     )
+end
+
+"""
+    output_distributions_to_score(stored_distributions)
+
+Return the distributions that a session stored for the outputs that have values to condition
+on, a `NamedTuple` with a vector for each output: the `vectors` of `stored_distributions`,
+from [`store_output_distributions_for_conditioning`](@ref), shortened in place to the places
+that are filled. Used by fitted sessions, at their end.
+"""
+function output_distributions_to_score(stored_distributions::NamedTuple)
+    return map(resize!, stored_distributions.vectors, stored_distributions.n_stored)
 end

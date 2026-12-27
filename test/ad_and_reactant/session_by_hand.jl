@@ -44,6 +44,7 @@ using CognitiveModeling:
     find_outputs_to_condition_on,
     initialize_output_distributions_for_conditioning,
     store_output_distributions_for_conditioning,
+    output_distributions_to_score,
     select_timestep_values_to_save,
     select_initial_timestep_values_to_save,
     with_empty_environment_trajectories,
@@ -732,10 +733,14 @@ function finish_session_by_hand(
     n_timesteps,
     evaluation,
 )
-    score_by_hand(distributions.actions, session_info.actions_to_condition_on, evaluation)
+    score_by_hand(
+        output_distributions_to_score(distributions.actions),
+        session_info.actions_to_condition_on,
+        evaluation,
+    )
     if has_environment(session_info)
         score_by_hand(
-            distributions.observations,
+            output_distributions_to_score(distributions.observations),
             session_info.observations_to_condition_on,
             evaluation,
         )
@@ -761,12 +766,14 @@ function initialize_distributions_by_hand(session_info, timestep_values)
                 timestep_values.action_distribution,
                 action_names_to_condition_on(session_info),
             ),
+            session_info.n_timesteps,
         ),
         observations=initialize_output_distributions_for_conditioning(
             select_names(
                 observation_distribution_by_hand(session_info, timestep_values),
                 observation_names_to_condition_on(session_info),
             ),
+            session_info.n_timesteps,
         ),
     )
 end

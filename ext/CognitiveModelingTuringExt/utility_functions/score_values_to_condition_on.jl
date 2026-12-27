@@ -141,11 +141,11 @@ end
 
 Keep the distributions that the values to condition on of a session are scored against: the
 cognitive model's for the actions, and the environment's for the observations when the
-environment runs, in a `NamedTuple` with `actions` and `observations`, each a `NamedTuple`
-with a vector for each name to condition on, as
+environment runs, in a `NamedTuple` with `actions` and `observations`, each as
 [`initialize_output_distributions_for_conditioning`](@ref) and
 [`store_output_distributions_for_conditioning`](@ref) make them from the values of a
-timestep. A [`Deterministic`](@ref) is kept as the point mass which scores it, see
+timestep, which [`output_distributions_to_score`](@ref) gives as a vector for each name to
+condition on. A [`Deterministic`](@ref) is kept as the point mass which scores it, see
 [`scorable_distribution`](@ref). Used by [`turing_run_all_timesteps`](@ref).
 """
 function initialize_distributions_for_conditioning(
@@ -159,6 +159,7 @@ function initialize_distributions_for_conditioning(
                     action_names_to_condition_on(session_info),
                 ),
             ),
+            session_info.n_timesteps,
         ),
         observations=initialize_output_distributions_for_conditioning(
             scorable_distribution_of_each(
@@ -167,6 +168,7 @@ function initialize_distributions_for_conditioning(
                     observation_names_to_condition_on(session_info),
                 ),
             ),
+            session_info.n_timesteps,
         ),
     )
 end

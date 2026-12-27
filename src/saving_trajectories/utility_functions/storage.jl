@@ -40,30 +40,6 @@ function store_value!(storage::Vector{T}, value, t) where {T}
     return wider_storage
 end
 
-"""
-    push_value!(storage, value)
-
-Add `value` at the end of `storage`, and return the vector. As for [`store_value!`](@ref), a
-value that doesn't fit the type of `storage` moves the values so far to a wider vector,
-which is returned instead. Starting from `Vector{Union{}}()` lets the first value set the
-type. Used by fitted sessions.
-"""
-function push_value!(storage::Vector{T}, value) where {T}
-
-    #If it has the type of the vector, add it
-    if value isa T
-        push!(storage, value)
-        return storage
-    end
-
-    #Otherwise, move the values so far to a wider vector which can hold both types
-    wider_storage = Vector{Union{T,typeof(value)}}(undef, length(storage) + 1)
-    copyto!(wider_storage, 1, storage, 1, length(storage))
-    wider_storage[end] = value
-
-    return wider_storage
-end
-
 #The function and the number of NamedTuples are type parameters, since Julia doesn't specialize on varargs which are only passed on, and boxes them otherwise
 #Always inlined, since Enzyme can't prove the types of the vectors it creates otherwise, and throws an EnzymeNoTypeError
 """

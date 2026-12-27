@@ -140,34 +140,57 @@
         )
     end
 
-    @testset "The vectors of distributions are typed by the first timestep, and widened when a later one differs" begin
-        initial = CognitiveModeling.initialize_output_distributions_for_conditioning((;
-            choice=NormalByHand(0.0, 1.0), bet=NoValue()
-        ))
-        @test initial.choice isa Vector{NormalByHand{Float64}} && isempty(initial.choice)
-        @test initial.bet isa Vector{Union{}}
+    @testset "The distributions are stored in vectors typed by the first timestep, which are widened when a later one differs" begin
+        to_score = CognitiveModeling.output_distributions_to_score
+        initial = CognitiveModeling.initialize_output_distributions_for_conditioning(
+            (; choice=NormalByHand(0.0, 1.0), bet=NoValue()), 3
+        )
+        @test initial.vectors.choice isa Vector{NormalByHand{Float64}} &&
+            initial.vectors.bet isa Vector{Union{}}
+        @test initial.n_stored === (; choice=0, bet=0)
         stored = CognitiveModeling.store_output_distributions_for_conditioning(
             initial,
             (; choice=NormalByHand(0.0, 1.0), bet=NoValue()),
             (; choice=true, bet=false),
         )
-        @test stored.choice == [NormalByHand(0.0, 1.0)] && isempty(stored.bet)
+        @test stored.vectors.choice[1] == NormalByHand(0.0, 1.0)
+        @test stored.n_stored === (; choice=1, bet=0)
         stored = CognitiveModeling.store_output_distributions_for_conditioning(
             stored,
             (; choice=NormalByHand(1.0, 1.0), bet=NormalByHand(2.0, 0.5)),
             (; choice=false, bet=true),
         )
-        @test stored.choice == [NormalByHand(0.0, 1.0)] &&
-            stored.bet == [NormalByHand(2.0, 0.5)] &&
-            stored.bet isa Vector{NormalByHand{Float64}}
+        @test stored.vectors.bet isa Vector{NormalByHand{Float64}} &&
+            stored.vectors.bet[1] == NormalByHand(2.0, 0.5)
+        @test stored.n_stored === (; choice=1, bet=1)
         #A distribution of another type widens the vector
         stored = CognitiveModeling.store_output_distributions_for_conditioning(
             stored,
             (; choice=NormalByHand(1.0f0, 1.0f0), bet=NormalByHand(2.0, 0.5)),
             (; choice=true, bet=false),
         )
-        @test stored.choice isa
-              Vector{Union{NormalByHand{Float64},NormalByHand{Float32}}} &&
-            length(stored.choice) == 2
+
+        #Only the distributions that were stored are scored
+        distributions = to_score(stored)
+        @test distributions.choice isa
+            Vector{Union{NormalByHand{Float64},NormalByHand{Float32}}}
+        @test distributions.choice == [NormalByHand(0.0, 1.0), NormalByHand(1.0f0, 1.0f0)]
+        @test distributions.bet == [NormalByHand(2.0, 0.5)]
+        @test isempty(to_score(initial).bet)
+    end
+
+    @testset "The vectors of distributions have a place for every timestep, so that storing them never moves a vector" begin
+        distributions = (; choice=NormalByHand(0.0, 1.0))
+        stored = CognitiveModeling.initialize_output_distributions_for_conditioning(
+            distributions, 100
+        )
+        vector = stored.vectors.choice
+        for _ in 1:100
+            stored = CognitiveModeling.store_output_distributions_for_conditioning(
+                stored, distributions, (; choice=true)
+            )
+        end
+        distributions_to_score = CognitiveModeling.output_distributions_to_score(stored)
+        @test distributions_to_score.choice === vector && length(vector) == 100
     end
 end
