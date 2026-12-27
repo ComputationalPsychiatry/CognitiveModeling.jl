@@ -8,14 +8,14 @@ using Turing.DynamicPPL:
     InitFromPrior,
     VarInfo
 using Random: Xoshiro
-#For the values of correlation matrices, which are Cholesky factors
-using LinearAlgebra: Cholesky
+#For the values of correlation matrices, which are Cholesky factors, and for the covariance of a vector with one variance
+using LinearAlgebra: Cholesky, I
 
 #The code that the suites share, the package in test/common, whose extension for Turing.jl loads with Turing.jl above
 #and gives the distributions of Distributions.jl. The simulation cases give real_numbers and with_real_numbers, which make
 #the parameters of a case variables, and the full models that only this suite has are made as those of the shared cases are
 using CommonTestFunctionality
-using CommonTestFunctionality: full_model_case
+using CommonTestFunctionality: full_model_case, session_case
 
 # Test cases for the log density of Turing.jl models of sessions and of full models, which only this suite runs, since
 # Turing.jl isn't loaded by the AD and Reactant suites of the package itself, in test/ad_and_reactant/ad and
@@ -25,7 +25,7 @@ using CommonTestFunctionality: full_model_case
 # continuous, since a gradient can't go through a discrete one, such as an imputed choice: every model with its
 # environment, the imputed values of each continuous kind, sessions with continuous imputed values, and every parameter
 # model, on sessions without missing values. Beside them, a selection of a model whose parameters turn invalid, which the
-# selection then keeps at its last valid state
+# selection then keeps at its last valid state, and sessions whose vectors have one variance for every element
 
 #A model of the sessions of a case, whose real parameters are variables with flat priors, so that its log density is the
 #sessions' own, and the gradient is that of the parameters and of the latent values. The environment's parameters are
@@ -143,6 +143,58 @@ const SHRINKING_SELECTION_CASES = [
     shrinking_selection_case(
         "A selection per session of a model whose parameters turn invalid as its level falls, which gives its choice without its update once it is ruled out",
         ShrinksUntilInvalidWithoutUpdate(),
+    ),
+]
+
+#The distributions of Distributions.jl, with one variance for every element of a vector, as MvNormal(means, noise^2 * I)
+#has, which holds a vector and a number, where that of the shared cases holds a vector and a matrix. Enzyme.jl's reverse
+#mode loses derivatives, without an error, when a vector that grows moves distributions of this form (Enzyme.jl issue
+#4143), so a session sets aside room for the distributions of every timestep
+struct DistributionsJlWithOneVariance end
+function CommonTestFunctionality.categorical(
+    ::DistributionsJlWithOneVariance, probabilities
+)
+    return Categorical(probabilities)
+end
+function CommonTestFunctionality.independent_normals(
+    ::DistributionsJlWithOneVariance, means, standard_deviation
+)
+    return MvNormal(means, standard_deviation^2 * I)
+end
+
+#A session whose actions and observations both have such a distribution, and one of a selection per timestep of two
+#models whose actions have one, whose outputs a fit keeps and scores together
+const ONE_VARIANCE_CASES = [
+    session_case(
+        "VectorAttributes with one variance with its environment, environment starts",
+        DistributionsJlWithOneVariance();
+        pair=pair_named("VectorAttributes"),
+        who_starts=EnvironmentStarts(),
+        include_environment=true,
+    ),
+    session_case(
+        "A selection per timestep of two models whose vectors have one variance, environment starts",
+        DistributionsJlWithOneVariance();
+        pair=(;
+            name="ModelSelection per timestep of VectorAttributes",
+            model=distributions -> ModelSelection(
+                (;
+                    careful=VectorAttributes(distributions),
+                    hasty=VectorAttributes(distributions),
+                ),
+                SelectedPerTimestep(),
+            ),
+            environment=VectorAttributesEnvironment,
+            cognitive_parameters=(;
+                selection_probabilities=[1 // 4, 3 // 4],
+                careful__learning_rates=[0.2, 0.3, 0.4],
+                careful__noise=0.2,
+                hasty__learning_rates=[0.7, 0.8, 0.6],
+                hasty__noise=0.4,
+            ),
+            environment_parameters=(; payoffs=[0.4, 0.6, 0.8], noise=0.1),
+        ),
+        who_starts=EnvironmentStarts(),
     ),
 ]
 
@@ -400,8 +452,8 @@ function turing_cases()
         )
         push!(cases, log_density_case(case.name, "full_models", model, InitFromPrior()))
     end
-    #The selections with a model whose parameters turn invalid
-    for case in SHRINKING_SELECTION_CASES
+    #The selections with a model whose parameters turn invalid, and the sessions whose vectors have one variance
+    for case in [SHRINKING_SELECTION_CASES; ONE_VARIANCE_CASES]
         push!(
             cases,
             log_density_case(

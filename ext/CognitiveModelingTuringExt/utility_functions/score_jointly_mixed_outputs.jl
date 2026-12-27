@@ -10,7 +10,7 @@ and whose models give more than one output gave for one of them on a timestep, w
 timestep. A session keeps the outputs of a timestep together, also those without a value to
 condition on, so that the vectors of its outputs have the same timesteps, and the outputs of
 each timestep are scored together. Used by the methods of
-[`initialize_output_distributions_for_conditioning`](@ref) and
+[`vector_of_output_distributions`](@ref) and
 [`store_output_distributions_for_conditioning`](@ref) for those outputs.
 """
 struct JointlyMixedOutputForConditioning{Toutput<:JointlyMixedOutput}
@@ -45,36 +45,30 @@ function has_value_to_condition_on(kept_output::JointlyMixedOutputForConditionin
 end
 has_value_to_condition_on(::AbstractNoValue) = false
 
-#The vector of each output of a mixture of models with more than one output holds what the mixture gave for it as it is kept for scoring, and an output that no model gives on the first timestep has a vector whose type the first one kept sets, as for any outputs
-function CognitiveModeling.initialize_output_distributions_for_conditioning(
-    distributions_of_timestep::JointlyMixedOutputs
+#The vector of each output of a mixture of models with more than one output holds what the mixture gave for it as it is kept for scoring
+function CognitiveModeling.vector_of_output_distributions(
+    output::JointlyMixedOutput, n_timesteps
 )
-    return map(
-        output -> if output isa AbstractNoValue
-            Vector{Union{}}()
-        else
-            Vector{JointlyMixedOutputForConditioning{typeof(output)}}()
-        end,
-        distributions_of_timestep,
-    )
+    return Vector{JointlyMixedOutputForConditioning{typeof(output)}}(undef, n_timesteps)
 end
 
 #The outputs of a timestep of a mixture of models with more than one output are kept together: when any of them has a value to condition on, each is kept, with whether it has one, so that entry t of every vector is from the same timestep, and a timestep without a value to condition on is left out. The outputs of another model on a timestep where it gives none have no values to condition on either, so its vectors stay as they are, as with the method for any outputs
 function CognitiveModeling.store_output_distributions_for_conditioning(
-    stored_distributions::NamedTuple{names},
+    stored_distributions::NamedTuple,
     distributions_of_timestep::JointlyMixedOutputs,
     outputs_to_condition_on::NamedTuple,
-) where {names}
-    whether_to_condition_on = values(NamedTuple{names}(outputs_to_condition_on))
-    any(whether_to_condition_on) || return stored_distributions
-    return NamedTuple{names}(
+)
+    names = keys(stored_distributions.vectors)
+    to_condition_on = NamedTuple{names}(outputs_to_condition_on)
+    any(to_condition_on) || return stored_distributions
+    return store_output_distributions_for_conditioning(
+        stored_distributions,
         map(
-            (vector, output, to_condition_on) ->
-                push_value!(vector, output_for_conditioning(output, to_condition_on)),
-            values(stored_distributions),
-            values(NamedTuple{names}(distributions_of_timestep)),
-            whether_to_condition_on,
+            output_for_conditioning,
+            NamedTuple{names}(distributions_of_timestep),
+            to_condition_on,
         ),
+        map(Returns(true), to_condition_on),
     )
 end
 

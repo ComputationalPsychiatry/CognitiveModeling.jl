@@ -60,6 +60,7 @@ using CognitiveModeling:
 using CognitiveModeling:
     initialize_output_distributions_for_conditioning,
     store_output_distributions_for_conditioning,
+    output_distributions_to_score,
     groups_of_every_level,
     fill_designs,
     PreparedHierarchicalRegressionParameters,
@@ -116,7 +117,7 @@ using CognitiveModeling:
 using CognitiveModeling: bundle_parameters, submodel_states_of
 using CognitiveModeling: complete_initial_state, submodels, submodel_state_names
 using CognitiveModeling: with_selection_states_saved
-using CognitiveModeling: push_value!, is_value_to_condition_on
+using CognitiveModeling: is_value_to_condition_on
 using CognitiveModeling: RowValueStatus, is_value_to_sample, is_value_to_simulate
 using CognitiveModeling: DataColumn, VALUE_TO_IMPUTE
 using CognitiveModeling:
