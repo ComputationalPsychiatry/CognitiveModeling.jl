@@ -101,7 +101,7 @@ makedocs(;
             "generated/discrete_parameters.md",
             "generated/models_with_submodels.md",
             "generated/selecting_between_models.md",
-            "generated/cognitive_abm_with_agents.md",
+            "generated/cognitive_agent_based_modeling.md",
             "generated/interfacing_with_common_rl.md",
             "generated/interfacing_with_reinforcement_learning.md",
             "generated/interfacing_with_pomdps.md",

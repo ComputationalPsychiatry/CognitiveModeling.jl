@@ -1,4 +1,5 @@
 [deps]
+Agents = "46ada45e-f475-11e8-01d0-f70cc89e6671"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 CognitiveModeling = "fb591072-6176-4d65-bab3-e9e4c4edc80d"
 CommonRLInterface = "d842c3ba-07a1-494f-bbec-f5741b0a3e98"
@@ -18,6 +19,7 @@ Turing = "fce5fe82-541a-59a6-adf8-730c64b5f9a0"
 CognitiveModeling = {path = ".."}
 
 [compat]
+Agents = "7"
 CairoMakie = "0.15"
 CommonRLInterface = "0.3"
 DataFrames = "1"
