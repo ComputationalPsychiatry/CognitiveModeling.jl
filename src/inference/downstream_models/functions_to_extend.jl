@@ -57,7 +57,9 @@ nothing, so that the sessions save what they were made to save.
 ```jldoctest
 julia> struct ReadsExpectedReward <: AbstractDownstreamModel end
 
-julia> function CognitiveModeling.trajectories_to_save(::ReadsExpectedReward, sessions_info)
+julia> function CognitiveModeling.trajectories_to_save(
+           ::ReadsExpectedReward, sessions_info::MultipleSessionsInfo
+       )
            return (;
                save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward),
                save_environment_trajectories = SaveTrajectories(),
