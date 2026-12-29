@@ -18,5 +18,6 @@ Pages = [
     "inference/downstream_models/regressions/utility_functions/measurements.jl",
     "inference/downstream_models/regressions/utility_functions/units_without_predictors.jl",
     "inference/downstream_models/regressions/utility_functions/fill_designs.jl",
+    "inference/downstream_models/composite_downstream_model.jl",
 ]
 ```

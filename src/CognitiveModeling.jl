@@ -105,6 +105,7 @@ include(
     "inference/downstream_models/regressions/utility_functions/units_without_predictors.jl"
 )
 include("inference/downstream_models/regressions/utility_functions/fill_designs.jl")
+include("inference/downstream_models/composite_downstream_model.jl")
 include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
 include("inference/preparing_models/prepare_full_model.jl")
@@ -182,6 +183,7 @@ export AbstractParametersModel,
     LKJCholeskyPrior,
     CompositeParameters
 export AbstractDownstreamModel, NoDownstreamModel, RegressionDownstreamModel
+export CompositeDownstreamModel
 export SerialSessions, ParallelSessions
 export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model

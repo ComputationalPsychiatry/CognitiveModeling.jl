@@ -389,6 +389,32 @@ const TURING_FULL_MODEL_CASES = [
             ),
         ),
     ),
+    #Two downstream models in a NamedTuple, which run one after the other, each with its variables under its name
+    full_model_case(
+        "Two downstream models in a NamedTuple, for each timestep and for each session, without missing values",
+        DistributionsJl();
+        pair=pair_named("Baseline"),
+        missing_values=false,
+        parameters_model=PARAMETERS_MODEL_OF_DOWNSTREAM_CASES,
+        downstream_model=(;
+            by_timestep=RegressionDownstreamModel((;
+                measured_inverse_temperature=Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:expected_reward, Normal(0, 1));
+                    transformation=FAMILY_OF_DOWNSTREAM_CASES,
+                ),
+            )),
+            by_session=RegressionDownstreamModel(;
+                per_session=(;
+                    age=Regression(
+                        Intercept(Normal(0, 1)),
+                        ContinuousPredictor(:learning_rate, Normal(0, 1));
+                        transformation=FAMILY_OF_DOWNSTREAM_CASES,
+                    ),
+                ),
+            ),
+        ),
+    ),
 ]
 
 #Every case whose variables are continuous, and which has variables

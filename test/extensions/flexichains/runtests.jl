@@ -829,4 +829,42 @@ end
         @test values_of_rows((; symptoms=[5.0, 6.0]), :symptoms, [2], nothing) == 6.0
         @test values_of_rows(nothing, :rating, [2, 3], [1, 1, 2]) === nothing
     end
+
+    @testset "What the parts of a CompositeDownstreamModel returned are the entries of each part, under the name of the part" begin
+        #What two downstream models of one's own returned, in three iterations of two chains, with a sample whose parameters turned invalid in a session, for which no downstream model runs
+        returned = Matrix{Any}([
+            (; slopes=(; slope=iteration + 10 * chain), counts=iteration) for
+            iteration in 1:3, chain in 1:2
+        ])
+        returned[2, 1] = nothing
+        chain = sampled_downstream_values(
+            returned,
+            CompositeDownstreamModel(;
+                slopes=NoDownstreamModel(), counts=NoDownstreamModel()
+            ),
+            chain_sessions();
+            iter_indices=11:13,
+            chain_indices=[4, 7],
+        )
+        @test entry_names(chain) == ["slopes.downstream_values", "counts.downstream_values"]
+        @test entry(chain, "slopes.downstream_values")[3, 2] == (; slope=23)
+        @test entry(chain, "slopes.downstream_values")[2, 1] === nothing
+        @test entry(chain, "counts.downstream_values")[:, 2] == [1, 2, 3]
+        @test entry(chain, "counts.downstream_values")[2, 1] === nothing
+        @test FlexiChains.iter_indices(chain) == 11:13
+        @test FlexiChains.chain_indices(chain) == [4, 7]
+        #A part that is a composite itself has its entries under both names
+        nested = sampled_downstream_values(
+            [(; outer=(; inner=iteration)) for iteration in 1:3, chain in 1:2],
+            CompositeDownstreamModel(;
+                outer=CompositeDownstreamModel(; inner=NoDownstreamModel())
+            ),
+            chain_sessions(),
+        )
+        @test entry_names(nested) == ["outer.inner.downstream_values"]
+        @test entry(nested, "outer.inner.downstream_values")[:, 1] == [1, 2, 3]
+        #What a part returned for one sample, which is nothing when the downstream model didn't run
+        @test extension.value_of_part((; counts=3), :counts) == 3
+        @test extension.value_of_part(nothing, :counts) === nothing
+    end
 end

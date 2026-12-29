@@ -70,6 +70,19 @@ function CognitiveModeling.trajectories_to_save(
     return SaveTrajectories(; states=:n_timesteps)
 end
 
+#A downstream model of one's own which reads the choices of the sessions, and is prepared as it is
+struct ReadsChoices <: AbstractDownstreamModel end
+function CognitiveModeling.trajectories_to_save(
+    ::ReadsChoices, sessions_info::MultipleSessionsInfo
+)
+    return (;
+        save_cognitive_trajectories=SaveTrajectories(;
+            outputs=:choice, save_initial_timestep=false
+        ),
+        save_environment_trajectories=SaveTrajectories(; save_initial_timestep=false),
+    )
+end
+
 #Whether the sessions of a prepared full model, which come without their table, are those of the sessions it was given:
 #the same data identifiers, and in each session the same data and the same settings of what it saves and runs
 function has_sessions_of(prepared_sessions_info, sessions_info)
@@ -797,6 +810,145 @@ end
             save_environment_trajectories=SaveTrajectories(; outputs=:reward),
         )) ==
             "of the cognitive model, the states n_timesteps; of the environment model, the outputs reward"
+    end
+end
+
+@testset "Several downstream models in a CompositeDownstreamModel" begin
+    sampled = IndependentParameters((; probability=1))
+    counts_and_choices = CompositeDownstreamModel(;
+        counts=ReadsCountAndSites(), choices=ReadsChoices()
+    )
+    saved_counts_and_choices = SaveTrajectories(;
+        states=:n_timesteps, outputs=:choice, save_initial_timestep=false
+    )
+
+    @testset "It keeps its parts under their names, in the order they are given" begin
+        @test counts_and_choices isa AbstractDownstreamModel
+        @test counts_and_choices.parts ===
+            (; counts=ReadsCountAndSites(), choices=ReadsChoices())
+        @test CompositeDownstreamModel((; choices=ReadsChoices())).parts ===
+            (; choices=ReadsChoices())
+        @test_throws ArgumentError(
+            "The part priors of CompositeDownstreamModel is of type $(typeof(sampled)), but every part must be a downstream model, a subtype of AbstractDownstreamModel.",
+        ) CompositeDownstreamModel(; counts=ReadsCountAndSites(), priors=sampled)
+        @test_throws ArgumentError(
+            "A CompositeDownstreamModel needs at least one part, such as CompositeDownstreamModel(; rating = RegressionDownstreamModel(regression)). A full model without a downstream model has NoDownstreamModel().",
+        ) CompositeDownstreamModel()
+    end
+
+    @testset "A NamedTuple of downstream models is made into one, and a tuple of them is refused" begin
+        @test CognitiveModeling.as_downstream_model((; choices=ReadsChoices())) ===
+            CompositeDownstreamModel(; choices=ReadsChoices())
+        #A downstream model is returned as it is, and so is anything else, for prepare_full_model to check
+        @test CognitiveModeling.as_downstream_model(ReadsChoices()) === ReadsChoices()
+        @test CognitiveModeling.as_downstream_model(:none) === :none
+        @test_throws ArgumentError(
+            "Several downstream models are given in a NamedTuple, each under a name, such as downstream_model = (; rating = rating_model, symptoms = symptoms_model), so that the variables of each are named under its name, but they were given in a tuple of 2.",
+        ) CognitiveModeling.as_downstream_model((ReadsCountAndSites(), ReadsChoices()))
+    end
+
+    @testset "The sessions save what any of its parts reads" begin
+        sessions_info = sessions_to_prepare()
+        @test CognitiveModeling.trajectories_to_save(counts_and_choices, sessions_info) ===
+            (;
+            save_cognitive_trajectories=saved_counts_and_choices,
+            save_environment_trajectories=SaveTrajectories(),
+        )
+        #A part that reads nothing leaves what the others read as it is
+        @test CognitiveModeling.trajectories_to_save(
+            CompositeDownstreamModel(; none=NoDownstreamModel(), choices=ReadsChoices()),
+            sessions_info,
+        ).save_cognitive_trajectories ===
+            SaveTrajectories(; outputs=:choice, save_initial_timestep=false)
+        #What a part returns is checked as that of a downstream model which isn't a part
+        @test_throws ArgumentError(
+            "trajectories_to_save of a downstream model of type ReturnsOneSaveTrajectories returned $(repr(SaveTrajectories(; states=:n_timesteps))), but it must return a NamedTuple with a SaveTrajectories for each model, such as (; save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward), save_environment_trajectories = SaveTrajectories()).",
+        ) CognitiveModeling.trajectories_to_save(
+            CompositeDownstreamModel(;
+                choices=ReadsChoices(), wrong=ReturnsOneSaveTrajectories()
+            ),
+            sessions_info,
+        )
+    end
+
+    @testset "Each part is prepared for the sessions, and prepared again for those of a new table" begin
+        prepared = CognitiveModeling.prepare_downstream_model(
+            counts_and_choices, sessions_to_prepare()
+        )
+        @test prepared isa CompositeDownstreamModel
+        @test keys(prepared.parts) === (:counts, :choices)
+        @test prepared.parts.counts.sites == [1, 1, 2, 2]
+        @test prepared.parts.choices === ReadsChoices()
+        other_sites = merge(GROUPS_TABLE, (; site=[3, 3, 4, 4, 5, 6]))
+        again = CognitiveModeling.prepare_downstream_model_again(
+            counts_and_choices, prepared, grouped_sessions(other_sites)
+        )
+        @test keys(again.parts) === (:counts, :choices)
+        @test again.parts.counts.sites == [3, 4, 5, 6]
+        @test again.parts.choices === ReadsChoices()
+    end
+
+    @testset "It supports new tables when every part does, and the names that a part took from the table have the name of the part in their place" begin
+        table = merge(GROUPS_TABLE, (; rating=[0.9, 0.5, 0.4, 0.6, 0.8, 0.7]))
+        #Pair stands in for a distribution, with first for the outcome of the regression and second for its other parameter
+        regression_model = RegressionDownstreamModel(
+            Regression(
+                Intercept(1),
+                CategoricalPredictor(:diagnosis, 4);
+                name=:rating,
+                transformation=DistributionFamily(
+                    Pair, (; first=RegressionOutcome(), second=5)
+                ),
+            ),
+        )
+        @test CognitiveModeling.supports_new_tables(
+            CompositeDownstreamModel(; none=NoDownstreamModel(), ratings=regression_model)
+        )
+        @test !CognitiveModeling.supports_new_tables(
+            CompositeDownstreamModel(; ratings=regression_model, choices=ReadsChoices())
+        )
+        prepared_regression = CognitiveModeling.prepare_downstream_model(
+            regression_model, grouped_sessions(table)
+        )
+        names_of_part = CognitiveModeling.names_from_table(prepared_regression)
+        @test !isempty(names_of_part)
+        @test CognitiveModeling.names_from_table(
+            CompositeDownstreamModel(; ratings=prepared_regression, choices=ReadsChoices())
+        ) == [(:ratings, place...) => names for (place, names) in names_of_part]
+    end
+
+    @testset "A full model takes them in a NamedTuple, prepares each part, and has its sessions save what they read" begin
+        sessions_info = sessions_to_prepare()
+        prepared = @test_logs (
+            :warn,
+            "The downstream model, a CompositeDownstreamModel, reads trajectories that the sessions weren't made to save, so the sessions of the full model save them too: of the cognitive model, the states n_timesteps and the outputs choice. Saving adds a cost to each gradient. Sessions that are made to save them, with save_cognitive_trajectories and save_environment_trajectories, give no warning.",
+        ) CognitiveModeling.prepare_full_model(
+            sessions_info,
+            sampled;
+            downstream_model=(; counts=ReadsCountAndSites(), choices=ReadsChoices()),
+        )
+        @test prepared.downstream_model isa CompositeDownstreamModel
+        @test prepared.downstream_model.parts.counts.sites == [1, 1, 2, 2]
+        @test prepared.downstream_model.parts.choices === ReadsChoices()
+        @test prepared.unprepared_downstream_model === counts_and_choices
+        @test all(
+            session -> session.save_cognitive_trajectories === saved_counts_and_choices,
+            prepared.sessions_info.sessions,
+        )
+        #For the sessions of a new table, each part is prepared again
+        other_sites = merge(GROUPS_TABLE, (; site=[3, 3, 4, 4, 5, 6]))
+        again = @test_logs CognitiveModeling.prepare_full_model_again(
+            prepared, condition_sessions(prepared.sessions_info, other_sites)
+        )
+        @test again.downstream_model.parts.counts.sites == [3, 4, 5, 6]
+        @test again.unprepared_downstream_model === counts_and_choices
+        #A tuple has no names for the variables of its parts, and every part must be a downstream model
+        @test_throws "Several downstream models are given in a NamedTuple, each under a name" CognitiveModeling.prepare_full_model(
+            sessions_info, sampled; downstream_model=(ReadsCountAndSites(), ReadsChoices())
+        )
+        @test_throws "The part priors of CompositeDownstreamModel is of type" CognitiveModeling.prepare_full_model(
+            sessions_info, sampled; downstream_model=(; priors=sampled)
+        )
     end
 end
 

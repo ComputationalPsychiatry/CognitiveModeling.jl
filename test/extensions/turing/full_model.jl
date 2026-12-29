@@ -713,6 +713,95 @@ end
         @test logjoint(from_named_tuple, named_values) ≈ logjoint(composite, values)
     end
 
+    @testset "A NamedTuple of downstream models runs them one after the other, each with its variables under its name" begin
+        sessions_info = sessions_for_test(;
+            impute_missing_actions=false,
+            save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
+        )
+        symptoms = [0.4, 0.6, 0.5]
+        ratings = [0.1, 0.9, 0.3]
+        model = full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=(;
+                symptoms=MeasurementRegression(symptoms),
+                ratings=MeasurementRegression(ratings),
+            ),
+        )
+        @test model.args.prepared_full_model.downstream_model isa CompositeDownstreamModel
+        @test Set(keys(rand(Xoshiro(1), model))) == Set([
+            @varname(parameters_model.learning_rate.sessions),
+            @varname(parameters_model.inverse_temperature.sessions),
+            @varname(downstream_model.symptoms.slope),
+            @varname(downstream_model.ratings.slope),
+        ])
+        given = Dict(
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
+            @varname(downstream_model.symptoms.slope) => 0.8,
+            @varname(downstream_model.ratings.slope) => -0.5,
+        )
+        #It returns what each part returns, under the name of the part
+        returned_value = returned(model, given)
+        @test returned_value.downstream_values === (; symptoms=0.8, ratings=-0.5)
+        #The log joint is that of the parameter model and the sessions, and of both downstream models, each regressed on the last expected reward of each session with its own slope
+        last_expected_rewards = [
+            saved.states[end].expected_reward for saved in returned_value.saved_trajectories
+        ]
+        @test logjoint(model, given) ≈
+            sum(logpdf.(Beta(2, 2), [0.2, 0.3, 0.4])) +
+              sum(logpdf.(LogNormal(0, 0.5), [1.0, 2.0, 3.0])) +
+              sessions_by_hand(FULL_TABLE, [0.2, 0.3, 0.4], [1.0, 2.0, 3.0]) +
+              logpdf(Normal(0, 1), 0.8) +
+              logpdf(MvNormal(0.8 .* last_expected_rewards, 1.0), symptoms) +
+              logpdf(Normal(0, 1), -0.5) +
+              logpdf(MvNormal(-0.5 .* last_expected_rewards, 1.0), ratings)
+        #Given as a CompositeDownstreamModel, it is the same model
+        composite = full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=CompositeDownstreamModel(;
+                symptoms=MeasurementRegression(symptoms),
+                ratings=MeasurementRegression(ratings),
+            ),
+        )
+        @test logjoint(composite, given) ≈ logjoint(model, given)
+        #One part alone has the log joint of the downstream model on its own, with its variable one name further down
+        alone = full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=MeasurementRegression(symptoms),
+        )
+        one_part = full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=(; symptoms=MeasurementRegression(symptoms)),
+        )
+        session_values = Dict(
+            @varname(parameters_model.learning_rate.sessions) => [0.2, 0.3, 0.4],
+            @varname(parameters_model.inverse_temperature.sessions) => [1.0, 2.0, 3.0],
+        )
+        @test logjoint(
+            one_part,
+            merge(session_values, Dict(@varname(downstream_model.symptoms.slope) => 0.8)),
+        ) ≈ logjoint(
+            alone, merge(session_values, Dict(@varname(downstream_model.slope) => 0.8))
+        )
+        #A tuple of downstream models has no names for their variables
+        @test_throws "Several downstream models are given in a NamedTuple, each under a name" full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=(
+                MeasurementRegression(symptoms), MeasurementRegression(ratings)
+            ),
+        )
+    end
+
     @testset "The environment parameters and the kinds of the parts are checked" begin
         sessions_info = sessions_for_test(; impute_missing_actions=false)
         #The parts are checked when the model is made

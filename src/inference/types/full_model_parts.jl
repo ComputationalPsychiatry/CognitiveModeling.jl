@@ -115,7 +115,7 @@ end
 Supertype for downstream models: the final submodel of a full model, which is run after the
 sessions with the trajectories they saved, such as for correlations with other kinds of
 data, or a regression of a measurement on a state. [`NoDownstreamModel`](@ref) is the
-default.
+default, and a [`CompositeDownstreamModel`](@ref) runs several, one after the other.
 
 # Implementation
 Create a subtype, and for each inference backend it is used with, add a method of that
