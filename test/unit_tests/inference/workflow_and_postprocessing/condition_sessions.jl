@@ -3,7 +3,7 @@
         session_info = SessionInfo(
             SessionCounter(),
             COUNTER_REWARDS,
-            (; choice=fill(SimulatedMissingValue(), 3));
+            (; choice=fill(SimulatedValue(), 3));
             who_starts=AgentStarts(),
             check_parameter_domains=false,
         )
@@ -26,50 +26,39 @@
     end
 
     @testset "cut_after_last_timestep_with_data leaves out the timesteps after the last one with data" begin
-        observations = (;
-            reward=Any[1.0, 0.0, SimulatedMissingValue(), SimulatedMissingValue()]
-        )
+        observations = (; reward=Any[1.0, 0.0, SimulatedValue(), SimulatedValue()])
         actions = (;
-            choice=Any[
-                true,
-                SimulatedMissingValue(),
-                SimulatedMissingValue(),
-                SimulatedMissingValue(),
-            ],
+            choice=Any[true, SimulatedValue(), SimulatedValue(), SimulatedValue()],
         )
         #The second timestep is the last with a value, the reward, so the action without a value on it stays
         data = CognitiveModeling.cut_after_last_timestep_with_data(observations, actions)
         @test data.observations == (; reward=Any[1.0, 0.0])
-        @test data.actions == (; choice=Any[true, SimulatedMissingValue()])
+        @test data.actions == (; choice=Any[true, SimulatedValue()])
         #A value that is imputed isn't data either, and any other marker is, since it says that the timestep happened
-        with_markers = (;
-            choice=Any[true, NoValue(), ImputedMissingValue(), SimulatedMissingValue()]
-        )
+        with_markers = (; choice=Any[true, NoValue(), ImputedValue(), SimulatedValue()])
         @test CognitiveModeling.cut_after_last_timestep_with_data(
-            (; reward=fill(SimulatedMissingValue(), 4)), with_markers
+            (; reward=fill(SimulatedValue(), 4)), with_markers
         ).actions == (; choice=Any[true, NoValue()])
         #Data with a value on its last timestep, and data without any value, keep every timestep
         full = (; choice=Any[true, false, true, false])
         @test CognitiveModeling.cut_after_last_timestep_with_data(observations, full) ==
             (; observations, actions=full)
-        nothing_given = (; choice=fill(SimulatedMissingValue(), 4))
+        nothing_given = (; choice=fill(SimulatedValue(), 4))
         uncut = CognitiveModeling.cut_after_last_timestep_with_data(
-            (; reward=fill(SimulatedMissingValue(), 4)), nothing_given
+            (; reward=fill(SimulatedValue(), 4)), nothing_given
         )
         @test uncut.actions === nothing_given
     end
 
     @testset "with_common_element_types gives the columns of a name the types of their entries in every session" begin
         columns_of_sessions = [
-            (; choice=Any[true, SimulatedMissingValue()], bet=Any[1.0, 2.0]),
+            (; choice=Any[true, SimulatedValue()], bet=Any[1.0, 2.0]),
             (; choice=Any[false, true], bet=Any[3, 4.0]),
         ]
         typed = CognitiveModeling.with_common_element_types(columns_of_sessions)
-        @test all(
-            columns -> columns.choice isa Vector{Union{SimulatedMissingValue,Bool}}, typed
-        )
+        @test all(columns -> columns.choice isa Vector{Union{SimulatedValue,Bool}}, typed)
         @test all(columns -> columns.bet isa Vector{Union{Int,Float64}}, typed)
-        @test typed[1].choice == [true, SimulatedMissingValue()] && typed[2].bet == [3, 4.0]
+        @test typed[1].choice == [true, SimulatedValue()] && typed[2].bet == [3, 4.0]
         #Columns whose entries have one type in every session get that type
         @test only(
             CognitiveModeling.with_common_element_types([(; choice=Any[true, false])])
@@ -118,9 +107,7 @@ end
         @test conditioned.sessions[1].observations.reward == [0.0]
         @test conditioned.sessions[2].observations.reward == [1.0, 0.0, 1.0]
         #A missing value is imputed, as when the sessions were made
-        @test isequal(
-            conditioned.sessions[2].actions.choice, [true, ImputedMissingValue(), false]
-        )
+        @test isequal(conditioned.sessions[2].actions.choice, [true, ImputedValue(), false])
         @test conditioned.sessions[1].who_starts === EnvironmentStarts() &&
             conditioned.sessions[1].save_cognitive_trajectories ===
               SaveTrajectories(; states=:n_timesteps)
@@ -213,7 +200,7 @@ end
         with_missing_choices = merge(without_choices, (; choice=[missing, missing]))
         @test isequal(
             condition_sessions(sessions_info, with_missing_choices).sessions[1].actions.choice,
-            [ImputedMissingValue()],
+            [ImputedValue()],
         )
         #Sessions made with another value for a missing action are told that value, since missing is a value like any other for them
         describe = CognitiveModeling.describe_missing_action_value
@@ -224,7 +211,7 @@ end
         @test describe((isnothing, "none")) ==
             "\"none\" in every row, which the sessions were made to read as a missing action, with missing_action_values = (isnothing, \"none\")"
         @test describe(()) ==
-            "ImputedMissingValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
+            "ImputedValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
         @test describe((isnothing,)) == describe(())
     end
 
@@ -241,7 +228,7 @@ end
         )
         @test conditioned.n_timesteps == 2
         @test conditioned.observations.reward == [0.0, 1.0]
-        @test conditioned.actions.choice[2] === ImputedMissingValue()
+        @test conditioned.actions.choice[2] === ImputedValue()
         @test conditioned.who_starts === AgentStarts() &&
             conditioned.check_parameter_domains === false
     end

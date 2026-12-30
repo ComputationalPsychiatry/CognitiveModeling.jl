@@ -467,7 +467,7 @@ end
         )
 
         #A choice that isn't recorded is left out of the likelihood of every model
-        left_out = [true, false, UnimputedMissingValue(), true, true, false]
+        left_out = [true, false, UnimputedValue(), true, true, false]
         recorded = [t for t in 1:6 if t != 3]
         @test logjoint(
             turing_session_of_combined_model(
@@ -530,7 +530,7 @@ end
 
     @testset "A missing choice of a ModelSelection per session which a fit sums out is imputed from the mixture with the posterior probabilities of the models, and then updates them as a choice in the data" begin
         selection = ModelSelection(learner_and_reactive)
-        choices = [true, false, ImputedMissingValue(), true, true, false]
+        choices = [true, false, ImputedValue(), true, true, false]
         imputed = @varname(timesteps[3].choice.imputed)
         model = turing_session_of_combined_model(
             selection,
@@ -739,7 +739,7 @@ end
         with_missing = session_of(
             ModelSelection(learner_and_invalid),
             3;
-            choices=[true, false, true, true, ImputedMissingValue(), false],
+            choices=[true, false, true, true, ImputedValue(), false],
         )
         for value in (true, false)
             filled = [true, false, true, true, value, false]
@@ -1180,7 +1180,7 @@ end
         with_missing = turing_session_of_combined_model(
             of_family(ModelSelection(learner_and_reactive)),
             merge(family_parameters, (; family__reactive__inverse_temperature=1.5));
-            choices=[true, false, ImputedMissingValue(), true, true, false],
+            choices=[true, false, ImputedValue(), true, true, false],
         )
         for value in (true, false)
             filled = [true, false, value, true, true, false]
@@ -1263,9 +1263,7 @@ end
         @test isempty(JET.get_reports(result))
 
         #Models which give more than one output, of different types, a choice and a rating: the outputs of each timestep of a selection which a fit sums out are kept and scored together. Also with a rating that isn't recorded on some timesteps
-        some_ratings = [
-            0.2, UnimputedMissingValue(), 1.1, 0.7, UnimputedMissingValue(), -0.1
-        ]
+        some_ratings = [0.2, UnimputedValue(), 1.1, 0.7, UnimputedValue(), -0.1]
         for (model, parameters, ratings) in (
             (
                 per_timestep(raters),
@@ -1320,7 +1318,7 @@ end
                 ),
                 (;
                     choice=[true, false, true, true],
-                    confidence=[0.6, ImputedMissingValue(), 0.7, 0.5],
+                    confidence=[0.6, ImputedValue(), 0.7, 0.5],
                     report=[1.0, 0.0, 1.0, 1.0],
                 );
                 who_starts=EnvironmentStarts(),
@@ -1368,7 +1366,7 @@ end
     end
 
     @testset "A missing choice is a latent variable with the distribution of the selection" begin
-        choices = [true, false, ImputedMissingValue(), true, true, false]
+        choices = [true, false, ImputedValue(), true, true, false]
         imputed = @varname(timesteps[3].choice.imputed)
         mixture_model = turing_session_of_combined_model(
             per_timestep(learner_and_reactive),
@@ -1502,7 +1500,7 @@ end
 
     @testset "An output of a ModelSelection per timestep which isn't recorded on a timestep is left out of the likelihood of that timestep" begin
         mixture = per_timestep(raters)
-        left_out = UnimputedMissingValue()
+        left_out = UnimputedValue()
         recorded(values) = [value === left_out ? nothing : value for value in values]
 
         #The rating of the second timestep and the choice of the third aren't recorded, and neither is on the fifth, which adds nothing
@@ -1539,8 +1537,8 @@ end
             turing_session_of_raters(
                 mixture,
                 (; selection_probabilities=[0.3, 0.7]);
-                choices=Union{Bool,UnimputedMissingValue}[left_out for _ in 1:6],
-                ratings=Union{Float64,UnimputedMissingValue}[left_out for _ in 1:6],
+                choices=Union{Bool,UnimputedValue}[left_out for _ in 1:6],
+                ratings=Union{Float64,UnimputedValue}[left_out for _ in 1:6],
             ),
             (;),
         ) == 0
@@ -1567,7 +1565,7 @@ end
         ) ≈ by_hand
 
         #A missing rating on a timestep where no model rates stays the marker of the models, and isn't a latent variable
-        with_missing = [0.2, ImputedMissingValue(), 1.1, 0.7, NoValue(), -0.1]
+        with_missing = [0.2, ImputedValue(), 1.1, 0.7, NoValue(), -0.1]
         model = turing_session_of_raters(
             mixture, (; selection_probabilities=[0.3, 0.7]); ratings=with_missing
         )
@@ -1700,7 +1698,7 @@ end
         #A missing rating beside a recorded choice: the session has the log density of all its outputs together with the value of the latent variable, whose own log density is that of the rating given the choice
         rating = @varname(timesteps[3].rating.imputed)
         model = turing_session_of_raters(
-            mixture, parameters; ratings=[0.2, -0.4, ImputedMissingValue(), 0.7, 0.9, -0.1]
+            mixture, parameters; ratings=[0.2, -0.4, ImputedValue(), 0.7, 0.9, -0.1]
         )
         @test collect(keys(rand(Xoshiro(1), model))) == [rating]
         for value in (0.45, -1.3)
@@ -1714,9 +1712,7 @@ end
         #A missing choice beside a recorded rating, whose two values have probabilities given the rating that sum to one
         choice = @varname(timesteps[2].choice.imputed)
         model = turing_session_of_raters(
-            mixture,
-            parameters;
-            choices=[true, ImputedMissingValue(), true, true, true, false],
+            mixture, parameters; choices=[true, ImputedValue(), true, true, true, false]
         )
         @test collect(keys(rand(Xoshiro(1), model))) == [choice]
         @test rand(Xoshiro(1), model)[choice] isa Bool
@@ -1736,8 +1732,8 @@ end
         model = turing_session_of_raters(
             mixture,
             parameters;
-            choices=[true, false, true, ImputedMissingValue(), true, false],
-            ratings=[0.2, -0.4, 1.1, ImputedMissingValue(), 0.9, -0.1],
+            choices=[true, false, true, ImputedValue(), true, false],
+            ratings=[0.2, -0.4, 1.1, ImputedValue(), 0.9, -0.1],
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set([choice, rating])
         values = Dict(choice => false, rating => 0.3)
@@ -1752,8 +1748,8 @@ end
         model = turing_session_of_raters(
             mixture,
             parameters;
-            choices=[ImputedMissingValue(), false, true, true, true, false],
-            ratings=[UnimputedMissingValue(), -0.4, 1.1, 0.7, 0.9, -0.1],
+            choices=[ImputedValue(), false, true, true, true, false],
+            ratings=[UnimputedValue(), -0.4, 1.1, 0.7, 0.9, -0.1],
         )
         @test collect(keys(rand(Xoshiro(1), model))) == [choice]
         @test logprior(model, Dict(choice => true)) ≈
@@ -1767,8 +1763,8 @@ end
         model = turing_session_of_raters(
             mixture,
             parameters;
-            choices=[SimulatedMissingValue(), false, true, true, true, false],
-            ratings=[SimulatedMissingValue(), -0.4, 1.1, 0.7, 0.9, -0.1],
+            choices=[SimulatedValue(), false, true, true, true, false],
+            ratings=[SimulatedValue(), -0.4, 1.1, 0.7, 0.9, -0.1],
         )
         @test Set(keys(rand(Xoshiro(1), model))) == Set([choice, rating])
         @test logjoint(model, Dict(choice => true, rating => 0.2)) ≈
@@ -1793,7 +1789,7 @@ end
             is_missing_output(index) = index in (2, n_outputs)
             data = NamedTuple{names}(
                 ntuple(
-                    index -> is_missing_output(index) ? ImputedMissingValue() : index / 2,
+                    index -> is_missing_output(index) ? ImputedValue() : index / 2,
                     n_outputs,
                 ),
             )

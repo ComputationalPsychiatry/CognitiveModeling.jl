@@ -16,13 +16,13 @@ function simulated_data(pair, who_starts; n_steps=10, seed=1)
     return observations, actions, length(simulation.actions) - 1
 end
 
-#The columns with ImputedMissingValue() on the timesteps given for each name, in a NamedTuple of names and timesteps
+#The columns with ImputedValue() on the timesteps given for each name, in a NamedTuple of names and timesteps
 function with_missing(columns::NamedTuple{names}, timesteps_by_name) where {names}
     return NamedTuple{names}(
         map(names) do name
             column = Vector{Any}(columns[name])
             for t in get(timesteps_by_name, name, ())
-                column[t] = ImputedMissingValue()
+                column[t] = ImputedValue()
             end
             return identity.(column)
         end,
@@ -49,15 +49,15 @@ before_first_timestep(names) = NamedTuple{names}(map(_ -> NoInitialValue(), name
 
 ### THE LOG DENSITY OF A SESSION BY HAND ###
 #The values of a row of the data, with the value of the variable of each missing value that is imputed, named by
-#`imputed_name`, and UnimputedMissingValue() for each that isn't
+#`imputed_name`, and UnimputedValue() for each that isn't
 function filled_row(
     columns::NamedTuple{names}, t, imputes, imputed_name, variable
 ) where {names}
     return NamedTuple{names}(
         map(names) do name
             value = columns[name][t]
-            value isa ImputedMissingValue || return value
-            return imputes ? variable(imputed_name(name)) : UnimputedMissingValue()
+            value isa ImputedValue || return value
+            return imputes ? variable(imputed_name(name)) : UnimputedValue()
         end,
     )
 end
@@ -71,8 +71,7 @@ function with_fixed_observations(
     return NamedTuple{names}(
         map(names) do name
             return [
-                value isa ImputedMissingValue ? fixed_value : value for
-                (value, fixed_value) in
+                value isa ImputedValue ? fixed_value : value for (value, fixed_value) in
                 zip(observations[name], environment.observations[name])
             ]
         end,
@@ -383,8 +382,8 @@ end
 #The parameters of session i, from a NamedTuple with a vector for each parameter
 parameters_of_session(parameters::NamedTuple, i) = map(values -> values[i], parameters)
 
-#Julia's missing for ImputedMissingValue(), as a table has it
-as_table_value(value::ImputedMissingValue) = missing
+#Julia's missing for ImputedValue(), as a table has it
+as_table_value(value::ImputedValue) = missing
 as_table_value(value) = value
 
 #A case of several sessions of a pair, in one table with a session column and a column for each observation and action,

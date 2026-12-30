@@ -7,7 +7,7 @@ Return the values to condition on of each action or observation in `columns`, a 
 with one vector per name, as a `NamedTuple` of vectors in the order of the timesteps.
 Fitting scores these against the distributions the model gave on the same timesteps: the
 actions against the cognitive model's, and the observations against the environment's. Each
-vector has the element type of its column without [`ImputedMissingValue`](@ref) and the
+vector has the element type of its column without [`ImputedValue`](@ref) and the
 other markers, so that a session without values to condition on for a name gets an empty
 vector of the same type as other sessions, which scores nothing. A name whose column can
 only hold those markers is left out, which is decided by its type, so that it is the same
@@ -33,7 +33,7 @@ end
 
 Return `column` with the types it holds as its element type, when its element type is `Any`
 or another abstract type that isn't a `Union`, and `column` itself otherwise. A vector
-written as `[true, ImputedMissingValue(), true]` has the element type `Any`, since only
+written as `[true, ImputedValue(), true]` has the element type `Any`, since only
 `missing` is promoted to a `Union`, and an `Any` in the data makes every timestep run with
 its types unknown. Used by [`mark_missing_values`](@ref), [`build_column`](@ref) and
 [`mark_missing_entries`](@ref).
@@ -79,23 +79,23 @@ matches_missing_value(missing_value::Function, value) = missing_value(value) ===
     missing_value_marker(impute)
 
 Return the marker which the missing values in the data of a session become:
-[`ImputedMissingValue`](@ref) when they are imputed, and [`UnimputedMissingValue`](@ref)
+[`ImputedValue`](@ref) when they are imputed, and [`UnimputedValue`](@ref)
 when `impute` is `false`. Used by [`mark_missing_values`](@ref), [`build_column`](@ref) and
 [`mark_missing_entries`](@ref).
 """
 function missing_value_marker(impute::Bool)
-    return impute ? ImputedMissingValue() : UnimputedMissingValue()
+    return impute ? ImputedValue() : UnimputedValue()
 end
 
 """
     is_missing_data_value(value, missing_values)
 
-Return whether `value` is missing in the data: [`ImputedMissingValue`](@ref) itself, or
+Return whether `value` is missing in the data: [`ImputedValue`](@ref) itself, or
 matched by one of `missing_values`, as [`matches_missing_value`](@ref) says. Used by
 [`build_column`](@ref), for a value which is built from several columns.
 """
 function is_missing_data_value(value, missing_values::Tuple)
-    return value isa ImputedMissingValue ||
+    return value isa ImputedValue ||
            any(missing_value -> matches_missing_value(missing_value, value), missing_values)
 end
 
@@ -148,9 +148,9 @@ end
 
 Return `columns`, a `NamedTuple` with one vector per name, or a single vector, with every
 value which is matched by one of `missing_values`, as [`matches_missing_value`](@ref) says,
-replaced by the marker for a missing value: [`ImputedMissingValue`](@ref) when `impute` is
-`true`. When it is `false`, the marker is [`UnimputedMissingValue`](@ref), which every
-`ImputedMissingValue()` that is in the data already becomes too. The arrays in the values
+replaced by the marker for a missing value: [`ImputedValue`](@ref) when `impute` is
+`true`. When it is `false`, the marker is [`UnimputedValue`](@ref), which every
+`ImputedValue()` that is in the data already becomes too. The arrays in the values
 that are kept are narrowed to the types they hold, by [`narrow_arrays_in_values`](@ref).
 
 A column gets the type of the marker in its element type when its element type allows one of
@@ -174,7 +174,7 @@ function mark_missing_values(column::AbstractVector, missing_values::Tuple, impu
     marker = missing_value_marker(impute)
 
     #Without imputation, a value which is marked as missing in the data already isn't imputed either
-    values = impute ? missing_values : (missing_values..., ImputedMissingValue())
+    values = impute ? missing_values : (missing_values..., ImputedValue())
 
     #Only the values that the column can hold are replaced in it
     replaced_values = filter(value -> column_can_hold(column, value), values)
@@ -206,7 +206,7 @@ mark_missing_values(x, missing_values::Tuple, impute::Bool) = x
 
 Return, for each row of `marked`, the columns of the observations or of the actions with
 their missing values marked by [`mark_missing_values`](@ref), how many of its values are
-[`ImputedMissingValue`](@ref): the values that were replaced by the marker of a value to
+[`ImputedValue`](@ref): the values that were replaced by the marker of a value to
 impute, and those that were given as the marker. Data that isn't a `NamedTuple` of vectors
 of one length has none, and is left for the checks of the data. Used by
 [`prepare_session`](@ref) and [`imputed_in_sessions`](@ref).
@@ -219,7 +219,7 @@ function imputed_in_rows(marked::NamedTuple)
     columns_fit || return Int[]
     n_imputed = zeros(Int, length(first(marked)))
     for marked_column in values(marked), row in eachindex(n_imputed)
-        n_imputed[row] += marked_column[row] isa ImputedMissingValue
+        n_imputed[row] += marked_column[row] isa ImputedValue
     end
     return n_imputed
 end
@@ -294,7 +294,7 @@ function wording_of_imputed_values(::ObservationKind, is_one::Bool)
         values=is_one ? "observation" : "observations",
         as_what=" by the environment model",
         keyword="impute_missing_observations",
-        otherwise="give the models UnimputedMissingValue() in $(is_one ? "its" : "their") place",
+        otherwise="give the models UnimputedValue() in $(is_one ? "its" : "their") place",
     )
 end
 
@@ -355,7 +355,7 @@ end
 
 Throw an informative error if a session can't run with `environment`: without one, it takes
 no `observation_map` or `action_map`, and no observation in the data can be
-[`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), since nothing imputes or
+[`ImputedValue`](@ref) or [`SimulatedValue`](@ref), since nothing imputes or
 simulates it, and with one, the names of the two models must fit, directly or through the
 maps, as [`check_names_fit`](@ref) checks. Used by [`prepare_session`](@ref).
 """
@@ -376,7 +376,7 @@ function check_environment_fits(
     if has_entries_to_sample(observations)
         throw(
             ArgumentError(
-                "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedMissingValue(), with impute_missing_observations = false.",
+                "The observations have entries that are ImputedValue() or SimulatedValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedValue(), with impute_missing_observations = false.",
             ),
         )
     end
@@ -428,16 +428,16 @@ end
     marker_of_unmapped_outputs(observations, actions)
 
 Return the marker of the outputs of the environment that the observation map doesn't pass
-on, on every timestep of a session: [`SimulatedMissingValue`](@ref) when a column of
+on, on every timestep of a session: [`SimulatedValue`](@ref) when a column of
 `observations` or `actions` can hold one, so that they are simulated, and
-[`ImputedMissingValue`](@ref) otherwise, so that they are imputed. Used by
+[`ImputedValue`](@ref) otherwise, so that they are imputed. Used by
 [`prepare_session`](@ref), with [`map_to_environment_outputs`](@ref).
 """
 function marker_of_unmapped_outputs(observations::NamedTuple, actions::NamedTuple)
     if can_hold_simulated_value(observations, actions)
-        return SimulatedMissingValue()
+        return SimulatedValue()
     else
-        return ImputedMissingValue()
+        return ImputedValue()
     end
 end
 
@@ -466,7 +466,7 @@ Throw an `ArgumentError` if a value in `observations` or in `actions`, each a `N
 of vectors under the names of `cognitive_model`, is outside its domain: an observation
 outside the domain of its input in [`input_domains`](@ref), and an action outside the domain
 of its output in [`output_domains`](@ref), as [`check_value_in_domain`](@ref) checks them.
-Markers, such as [`ImputedMissingValue`](@ref) and [`NoValue`](@ref), aren't checked. The
+Markers, such as [`ImputedValue`](@ref) and [`NoValue`](@ref), aren't checked. The
 error names the row of the table when `in_table` is `true`, and the timestep of the session
 otherwise. Used by [`prepare_session`](@ref), and by [`MultipleSessionsInfo`](@ref) for a
 whole table.
@@ -495,7 +495,7 @@ end
 Check each value of each column in `columns` that has a domain in `domains` with
 [`check_value_in_domain`](@ref), as a [`DataValue`](@ref) of `kind`, `:observation` or
 `:action`, at its index in the column. A column without a domain, a domain without a column,
-and a marker such as [`ImputedMissingValue`](@ref) or [`NoValue`](@ref) aren't checked. Used
+and a marker such as [`ImputedValue`](@ref) or [`NoValue`](@ref) aren't checked. Used
 by [`check_data_in_domains`](@ref).
 """
 function check_columns_in_domains(
@@ -520,7 +520,7 @@ end
     last_timestep_with_data(columns)
 
 Return the last timestep on which any column in `columns`, a `NamedTuple` of vectors, has a
-value that isn't [`ImputedMissingValue`](@ref) or [`SimulatedMissingValue`](@ref), and 0
+value that isn't [`ImputedValue`](@ref) or [`SimulatedValue`](@ref), and 0
 when none has. Any other marker counts as data, since it says that the timestep happened.
 Used by [`SessionInfo`](@ref), which keeps it for [`data_continues_after`](@ref).
 """

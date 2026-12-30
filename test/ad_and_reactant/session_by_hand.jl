@@ -1082,20 +1082,18 @@ const CHOICES_BY_HAND = (;
     choice=[true, false, true, true, false, false, true, true, false, true]
 )
 const CONTINUOUS_CHOICES_BY_HAND = (;
-    choice=[
-        0.3, 0.6, ImputedMissingValue(), 0.4, 0.7, ImputedMissingValue(), 0.5, 0.2, 0.8, 0.6
-    ]
+    choice=[0.3, 0.6, ImputedValue(), 0.4, 0.7, ImputedValue(), 0.5, 0.2, 0.8, 0.6]
 )
 const MISSING_REWARDS_BY_HAND = (;
     reward=[
-        ImputedMissingValue(),
+        ImputedValue(),
         0.0,
-        ImputedMissingValue(),
+        ImputedValue(),
         1.0,
-        ImputedMissingValue(),
+        ImputedValue(),
         1.0,
         0.0,
-        ImputedMissingValue(),
+        ImputedValue(),
         1.0,
         1.0,
     ]
@@ -1197,8 +1195,8 @@ end
 function ending_session_by_hand()
     session_info = SessionInfo(
         LearnsRewards{AroundMean}(),
-        (; reward=fill(ImputedMissingValue(), 10)),
-        (; choice=[0.3, 0.6, 0.4, 0.7, fill(ImputedMissingValue(), 6)...]);
+        (; reward=fill(ImputedValue(), 10)),
+        (; choice=[0.3, 0.6, 0.4, 0.7, fill(ImputedValue(), 6)...]);
         who_starts=EnvironmentStarts(),
         environment=NoisyRewardsUntilEnd(),
         save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
@@ -1328,8 +1326,8 @@ end
 function masked_ending_session_by_hand()
     session_info = SessionInfo(
         StopsAboveMaskedByHand(),
-        (; reward=[1.0, 0.0, 1.0, 1.0, fill(ImputedMissingValue(), 6)...]),
-        (; choice=[0.3, 0.6, 0.4, 0.7, fill(ImputedMissingValue(), 6)...]);
+        (; reward=[1.0, 0.0, 1.0, 1.0, fill(ImputedValue(), 6)...]),
+        (; choice=[0.3, 0.6, 0.4, 0.7, fill(ImputedValue(), 6)...]);
         who_starts=EnvironmentStarts(),
         environment=NoisyRewardsFollowActions(),
         impute_missing_observations=true,

@@ -282,7 +282,7 @@ the outputs in the same way.
 The data of a fitted session is checked against the domains of its cognitive model once,
 when it is read: the observations against the input domains, and the actions against the
 output domains. A value outside its domain throws an `ArgumentError` that names its row in
-the table, or its timestep in the session, and markers such as [`ImputedMissingValue`](@ref)
+the table, or its timestep in the session, and markers such as [`ImputedValue`](@ref)
 aren't checked. A domain under a name that isn't one of the model's inputs, or one of its
 outputs for `output_domains`, throws an `ArgumentError` when the model is first used, as
 [`CognitiveModeling.check_model`](@ref) describes. The display of a model shows

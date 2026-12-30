@@ -9,9 +9,9 @@ and `VALUE_IN_DATA` for anything else. Used by [`as_data_column`](@ref),
 [`row_value_status`](@ref) and [`status_at`](@ref).
 """
 status_of_value(value) = VALUE_IN_DATA
-status_of_value(::ImputedMissingValue) = VALUE_TO_IMPUTE
-status_of_value(::SimulatedMissingValue) = VALUE_TO_SIMULATE
-status_of_value(::UnimputedMissingValue) = VALUE_NOT_IMPUTED
+status_of_value(::ImputedValue) = VALUE_TO_IMPUTE
+status_of_value(::SimulatedValue) = VALUE_TO_SIMULATE
+status_of_value(::UnimputedValue) = VALUE_NOT_IMPUTED
 status_of_value(::NoValue) = VALUE_NOT_GIVEN
 
 """
@@ -22,9 +22,9 @@ Return the marker that `status`, a [`ValueStatus`](@ref), stands for, of
 Used by a [`DataColumn`](@ref), for its entry on a timestep without a value in the data.
 """
 function marker_of_status(status::ValueStatus)
-    status === VALUE_TO_IMPUTE && return ImputedMissingValue()
-    status === VALUE_TO_SIMULATE && return SimulatedMissingValue()
-    status === VALUE_NOT_IMPUTED && return UnimputedMissingValue()
+    status === VALUE_TO_IMPUTE && return ImputedValue()
+    status === VALUE_TO_SIMULATE && return SimulatedValue()
+    status === VALUE_NOT_IMPUTED && return UnimputedValue()
     status === VALUE_NOT_GIVEN && return NoValue()
     return throw(ArgumentError("The status of a value in the data stands for no marker."))
 end

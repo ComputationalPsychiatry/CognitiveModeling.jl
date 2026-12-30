@@ -196,7 +196,7 @@ end
 The [`CognitiveModeling.RowValueStatus`](@ref) of a value that is missing in the data of a
 [`DistributionFamily`](@ref), which is imputed, for [`turing_impute_value`](@ref).
 """
-const STATUS_OF_MISSING_DATA_VALUE = RowValueStatus{ImputedMissingValue}(VALUE_TO_IMPUTE)
+const STATUS_OF_MISSING_DATA_VALUE = RowValueStatus{ImputedValue}(VALUE_TO_IMPUTE)
 
 #The values with data are one variable, as when every value has one, so that the model is conditioned on them in the same way, and the others are sampled one by one under their numbers, as the missing actions of a session are under their timesteps
 """

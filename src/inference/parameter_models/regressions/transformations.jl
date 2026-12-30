@@ -56,7 +56,7 @@ distribution of vectors or matrices, such as `Dirichlet` or `MvNormal`, each ses
 one. The data is kept in `data` as it was given, and the values that stand for a missing
 one in `missing_data_values`, as a tuple. The values of the sessions that the family is
 prepared for are in `data_values`, which is `nothing` before that, with
-[`ImputedMissingValue`](@ref) for a session whose value is missing. Beside them it keeps
+[`ImputedValue`](@ref) for a session whose value is missing. Beside them it keeps
 the values of the sessions that have one in `values_in_data`, and the numbers of the
 sessions with a value and of those without one in `sessions_with_data` and
 `sessions_without_data`, which are `nothing` before it is prepared too.
@@ -201,7 +201,7 @@ struct DistributionFamily{
         Tsession_numbers,
     }
         sessions_without_data = findall(
-            session -> data_values[session] isa ImputedMissingValue, eachindex(data_values)
+            session -> data_values[session] isa ImputedValue, eachindex(data_values)
         )
         sessions_with_data = setdiff(eachindex(data_values), sessions_without_data)
 

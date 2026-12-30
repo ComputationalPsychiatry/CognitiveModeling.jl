@@ -133,14 +133,14 @@ end
         )
         conditioned = condition_sessions(deconditioned, values_of_second_session)
         sessions = conditioned.args.prepared_full_model.sessions_info.sessions
-        @test all(==(SimulatedMissingValue()), sessions[1].actions.choice)
-        @test all(==(SimulatedMissingValue()), sessions[3].actions.choice)
+        @test all(==(SimulatedValue()), sessions[1].actions.choice)
+        @test all(==(SimulatedValue()), sessions[3].actions.choice)
         @test sessions[2].actions.choice == [
             one_sample[@varname(simulated_sessions[2].timesteps[t].choice.simulated)] for
             t in 1:2
         ]
         @test all(
-            session -> eltype(session.actions.choice) == Union{SimulatedMissingValue,Bool},
+            session -> eltype(session.actions.choice) == Union{SimulatedValue,Bool},
             sessions,
         )
         samples = @test_logs match_mode = :any sample(
@@ -167,7 +167,7 @@ end
         )
         sessions = conditioned.args.prepared_full_model.sessions_info.sessions
         @test sessions[3].actions.choice[5] === true
-        @test sessions[2].actions.choice[2] === ImputedMissingValue()
+        @test sessions[2].actions.choice[2] === ImputedValue()
     end
 
     @testset "With an environment, the simulated observations are data too, and the scores of the environment are what differs from Turing.jl's condition" begin
@@ -273,7 +273,7 @@ end
             deconditioned_with_environment, only_a_late_choice
         ).args.prepared_full_model.sessions_info.sessions[3]
         @test with_late_choice.n_timesteps == 3
-        @test with_late_choice.actions.choice[1:2] == fill(SimulatedMissingValue(), 2)
+        @test with_late_choice.actions.choice[1:2] == fill(SimulatedValue(), 2)
         #A single session ends after its last timestep with data too
         session_info = SessionInfo(
             WithDefaultParameters(DistributionsJl()),

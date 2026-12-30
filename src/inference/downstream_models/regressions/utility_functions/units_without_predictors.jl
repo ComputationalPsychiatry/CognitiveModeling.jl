@@ -123,7 +123,7 @@ function units_without_value(
         session = every_unit.session_of_each_unit[unit]
         timestep = every_unit.timestep_of_each_unit[unit]
         data = data_of_kind(kind, sessions_info.sessions[session])
-        return getproperty(data, name)[timestep] isa UnimputedMissingValue
+        return getproperty(data, name)[timestep] isa UnimputedValue
     end
     return "$(describe_kind_with_the(kind)) $name" => units_of_regression[is_missing]
 end

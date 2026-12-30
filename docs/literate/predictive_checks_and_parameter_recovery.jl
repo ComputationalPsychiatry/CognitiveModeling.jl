@@ -127,7 +127,7 @@ model = full_model(
 
 # ## Prior predictive checks
 #
-# The sessions of [`decondition_sessions`](@ref) have [`SimulatedMissingValue`](@ref) in
+# The sessions of [`decondition_sessions`](@ref) have [`SimulatedValue`](@ref) in
 # place of every choice, so that the model simulates each choice as a variable. They have
 # the rewards of the data, since they have no environment that could simulate the rewards:
 

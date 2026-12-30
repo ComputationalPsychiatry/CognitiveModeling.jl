@@ -6,7 +6,7 @@
 Return the measurement of `regression`, the regression of the measurement `name` in a
 [`RegressionDownstreamModel`](@ref), from the table of the sessions, in a `NamedTuple`: what
 it is read from, `data`, its value for every unit in `every_unit`, every timestep of every
-session or every session, with [`ImputedMissingValue`](@ref) in the place of a value that is
+session or every session, with [`ImputedValue`](@ref) in the place of a value that is
 missing, `marked_values`, and the units that the regression can have a row for,
 `units_of_regression`. The measurement is the column named `name`, or the column or the
 vector that the family has as its `data`, and a value that is one of the family's
@@ -33,7 +33,7 @@ function read_measurement(
     if impute_missing_data === true
         return (; data, marked_values, units_of_regression=collect(eachindex(values)))
     end
-    units_with_value = findall(value -> !(value isa ImputedMissingValue), marked_values)
+    units_with_value = findall(value -> !(value isa ImputedValue), marked_values)
     if isempty(units_with_value)
         throw(
             ArgumentError(
@@ -139,7 +139,7 @@ Return `family`, the [`DistributionFamily`](@ref) of a regression in a
 [`RegressionDownstreamModel`](@ref), with the values of `measurement`, as
 [`read_measurement`](@ref) read it, for `units`, the units that the regression has a row
 for, whose places among every unit are `units_of_regression`: its data values, with
-[`ImputedMissingValue`](@ref) for a value that is missing, which the family samples. The
+[`ImputedValue`](@ref) for a value that is missing, which the family samples. The
 family names the values that it samples after the numbers that
 [`numbers_of_units`](@ref) gives the units. Used by
 [`units_and_family_of_regression`](@ref).

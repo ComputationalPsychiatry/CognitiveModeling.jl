@@ -5,8 +5,8 @@
     is_value_to_condition_on(status, value)
 
 Return whether a single action or observation in the data is a value to condition on:
-neither [`ImputedMissingValue`](@ref), [`SimulatedMissingValue`](@ref) nor an
-[`AbstractNoValue`](@ref), such as [`UnimputedMissingValue`](@ref) or [`NoValue`](@ref).
+neither [`ImputedValue`](@ref), [`SimulatedValue`](@ref) nor an
+[`AbstractNoValue`](@ref), such as [`UnimputedValue`](@ref) or [`NoValue`](@ref).
 With `status`, the [`RowValueStatus`](@ref) of the timestep in its column, `value` is what
 a fitted session reads there, from [`row_value`](@ref), which is such a value only when the
 status is that of a value in the data. Used by [`collect_values_to_condition_on`](@ref) and

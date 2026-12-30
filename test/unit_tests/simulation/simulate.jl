@@ -2163,7 +2163,7 @@ end
     @testset "The markers for nothing there share a supertype, and the one for before the first timestep is its own" begin
         @test NoValue() isa AbstractNoValue && NoInitialValue() isa AbstractNoValue
         @test !(NoInitialValue() isa NoValue)
-        @test !(ImputedMissingValue() isa AbstractNoValue)
+        @test !(ImputedValue() isa AbstractNoValue)
     end
 
     @testset "A state isn't prepared for saving when none of it is saved, also in the initial timestep" begin

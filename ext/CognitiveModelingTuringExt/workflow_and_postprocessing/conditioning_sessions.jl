@@ -224,7 +224,7 @@ end
 
 Return the observations and the actions in the data of `session_info`, a `SessionInfo`, each
 a `NamedTuple` with a `Vector{Any}` for each name, in which every entry that is
-`ImputedMissingValue()` or `SimulatedMissingValue()` is the value in `values_by_name` of its
+`ImputedValue()` or `SimulatedValue()` is the value in `values_by_name` of its
 variable, when there is one, with [`value_of_entry`](@ref). The variable of an action is
 named after `prefix`, such as `simulated_sessions[2].`, and its timestep, as in
 `simulated_sessions[2].timesteps[3].choice.simulated`, and that of an observation after the
@@ -277,7 +277,7 @@ end
     value_of_entry(entry, name_of_value, values_by_name, used_names)
 
 Return the value in `values_by_name` of the variable of `entry`, an action or an observation
-in the data, when it is `ImputedMissingValue()` or `SimulatedMissingValue()` and has one,
+in the data, when it is `ImputedValue()` or `SimulatedValue()` and has one,
 and add the variable's name to `used_names`. The variable is named `name_of_value` followed
 by `imputed` or `simulated`. Any other entry, and one whose variable has no value, is
 returned as it is. Used by `columns_with_values`.
@@ -289,7 +289,7 @@ function value_of_entry(
     values_by_name::Dict{String,Any},
     used_names::Set{String},
 )
-    variable_name = "$name_of_value.$(entry isa SimulatedMissingValue ? "simulated" : "imputed")"
+    variable_name = "$name_of_value.$(entry isa SimulatedValue ? "simulated" : "imputed")"
     haskey(values_by_name, variable_name) || return entry
     push!(used_names, variable_name)
     return values_by_name[variable_name]

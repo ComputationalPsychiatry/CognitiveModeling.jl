@@ -145,7 +145,7 @@ include("extensions/turing/turing_models.jl")
 #What users work with directly
 export AbstractCognitiveModel, AbstractEnvironmentModel, AbstractSubmodel
 export AbstractNoValue, NoValue, NoInitialValue
-export ImputedMissingValue, UnimputedMissingValue, SimulatedMissingValue
+export ImputedValue, UnimputedValue, SimulatedValue
 export ModelContext, InitializationContext, ModelOutput, ModelAttributes, Deterministic
 export ValidByDefault, EveryOutputGiven, NoStoppingCriterion
 export Domain, ParameterDomainError

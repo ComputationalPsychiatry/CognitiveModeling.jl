@@ -20,7 +20,7 @@ struct RowType{T} end
 Return the union of the types of the rows of `columns`, a `NamedTuple` with one vector for
 each name, on each of `n_timesteps` timesteps, as [`select_row_values`](@ref) gives them,
 which is `Union{}` without timesteps. A row of columns which hold a marker that a model
-receives on some timesteps, [`UnimputedMissingValue`](@ref) or [`NoValue`](@ref), can have
+receives on some timesteps, [`UnimputedValue`](@ref) or [`NoValue`](@ref), can have
 one type for each combination of the markers, and only those that occur are kept. A value
 that is imputed or simulated has the type of the values of its [`DataColumn`](@ref) in the
 row, so it adds no type. Used by [`prepare_session`](@ref), for the fields

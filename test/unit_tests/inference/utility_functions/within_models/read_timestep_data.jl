@@ -6,13 +6,13 @@
             (; reward=1.0)
         @test CognitiveModeling.select_row((;), 1) === (;)
         #A column that holds two types gives a NamedTuple with a concrete field, of one of two types, which a call is split over
-        column = Vector{Union{ImputedMissingValue,Float64}}([1.0, ImputedMissingValue()])
+        column = Vector{Union{ImputedValue,Float64}}([1.0, ImputedValue()])
         @test CognitiveModeling.select_row((; choice=column), 1) === (; choice=1.0)
         @test CognitiveModeling.select_row((; choice=column), 2) ===
-            (; choice=ImputedMissingValue())
+            (; choice=ImputedValue())
         row_of(t) = CognitiveModeling.select_row((; choice=column, cue=[1, 2]), t)
         @test Base.return_types(row_of, Tuple{Int})[1] === Union{
-            NamedTuple{(:choice, :cue),Tuple{ImputedMissingValue,Int}},
+            NamedTuple{(:choice, :cue),Tuple{ImputedValue,Int}},
             NamedTuple{(:choice, :cue),Tuple{Float64,Int}},
         }
         #Written out, such a NamedTuple has no definite type
@@ -29,13 +29,11 @@
         third_of_four(t) = CognitiveModeling.select_row(four_columns, t)
         @test Base.return_types(third_of_four, Tuple{Int})[1] === Union{
             NamedTuple{
-                (:reward, :cue, :choice, :bet),
-                Tuple{Float64,Int,ImputedMissingValue,Float64},
+                (:reward, :cue, :choice, :bet),Tuple{Float64,Int,ImputedValue,Float64}
             },
             NamedTuple{(:reward, :cue, :choice, :bet),Tuple{Float64,Int,Float64,Float64}},
         }
-        @test third_of_four(2) ===
-            (; reward=0.0, cue=2, choice=ImputedMissingValue(), bet=0.25)
+        @test third_of_four(2) === (; reward=0.0, cue=2, choice=ImputedValue(), bet=0.25)
         @test (@allocated third_of_four(2)) == 0
         #Arguments of types that aren't known give a NamedTuple
         @test all(
@@ -48,8 +46,7 @@
         @test CognitiveModeling.read_row_entries(([1.0, 0.0], [1, 2]), 2) === (0.0, 2)
         @test CognitiveModeling.read_row_entries((), 1) === ()
         @test CognitiveModeling.prepend_value(1.0, (2, true)) === (1.0, 2, true)
-        @test CognitiveModeling.prepend_value(ImputedMissingValue(), ()) ===
-            (ImputedMissingValue(),)
+        @test CognitiveModeling.prepend_value(ImputedValue(), ()) === (ImputedValue(),)
     end
 
     @testset "An entry is one of two NamedTuples when its value can have two types" begin
@@ -87,69 +84,48 @@
             )
         end
         column = CognitiveModeling.as_data_column(
-            Union{
-                ImputedMissingValue,
-                SimulatedMissingValue,
-                UnimputedMissingValue,
-                NoValue,
-                Float64,
-            }[
-                ImputedMissingValue(),
-                0.2,
-                SimulatedMissingValue(),
-                UnimputedMissingValue(),
-                NoValue(),
+            Union{ImputedValue,SimulatedValue,UnimputedValue,NoValue,Float64}[
+                ImputedValue(), 0.2, SimulatedValue(), UnimputedValue(), NoValue()
             ],
         )
         @test value_read(column, 2) === 0.2
         @test value_read(column, 1) === 0.2 && value_read(column, 3) === 0.2
-        @test value_read(column, 4) === UnimputedMissingValue() &&
+        @test value_read(column, 4) === UnimputedValue() &&
             value_read(column, 5) === NoValue()
 
         #A column whose missing values are all sampled gives values of one type, beside the marker that a column without values gives
         imputed = CognitiveModeling.as_data_column(
-            Union{ImputedMissingValue,Float64}[0.5, ImputedMissingValue()]
+            Union{ImputedValue,Float64}[0.5, ImputedValue()]
         )
         @test value_read(imputed, 2) === 0.5
         @test Base.return_types(value_read, (typeof(imputed), Int)) ==
-            [Union{ImputedMissingValue,Float64}]
+            [Union{ImputedValue,Float64}]
         not_imputed = CognitiveModeling.as_data_column(
-            Union{UnimputedMissingValue,Float64}[0.5, UnimputedMissingValue()]
+            Union{UnimputedValue,Float64}[0.5, UnimputedValue()]
         )
         @test Base.return_types(value_read, (typeof(not_imputed), Int)) ==
-            [Union{UnimputedMissingValue,Float64}]
+            [Union{UnimputedValue,Float64}]
 
         #A column without values gives the marker itself for a value that is sampled, also when its type could hold values
-        simulated = CognitiveModeling.as_data_column(fill(SimulatedMissingValue(), 2))
-        @test value_read(simulated, 1) === SimulatedMissingValue()
-        @test Base.return_types(value_read, (typeof(simulated), Int)) ==
-            [SimulatedMissingValue]
+        simulated = CognitiveModeling.as_data_column(fill(SimulatedValue(), 2))
+        @test value_read(simulated, 1) === SimulatedValue()
+        @test Base.return_types(value_read, (typeof(simulated), Int)) == [SimulatedValue]
         typed_without_values = CognitiveModeling.as_data_column(
-            Union{ImputedMissingValue,Float64}[ImputedMissingValue()]
+            Union{ImputedValue,Float64}[ImputedValue()]
         )
-        @test value_read(typed_without_values, 1) === ImputedMissingValue()
+        @test value_read(typed_without_values, 1) === ImputedValue()
 
         #Any other vector gives its entry
-        plain = Union{ImputedMissingValue,Float64}[0.5, ImputedMissingValue()]
-        @test value_read(plain, 1) === 0.5 && value_read(plain, 2) === ImputedMissingValue()
+        plain = Union{ImputedValue,Float64}[0.5, ImputedValue()]
+        @test value_read(plain, 1) === 0.5 && value_read(plain, 2) === ImputedValue()
         @test value_read([0.5, 0.25], 2) === 0.25
     end
 
     @testset "The status of what is read has in its type which values its column can hold that are sampled" begin
         RowValueStatus = CognitiveModeling.RowValueStatus
         column = CognitiveModeling.as_data_column(
-            Union{
-                ImputedMissingValue,
-                SimulatedMissingValue,
-                UnimputedMissingValue,
-                NoValue,
-                Float64,
-            }[
-                ImputedMissingValue(),
-                0.2,
-                SimulatedMissingValue(),
-                UnimputedMissingValue(),
-                NoValue(),
+            Union{ImputedValue,SimulatedValue,UnimputedValue,NoValue,Float64}[
+                ImputedValue(), 0.2, SimulatedValue(), UnimputedValue(), NoValue()
             ],
         )
         @test map(t -> CognitiveModeling.row_value_status(column, t), 1:5) == [
@@ -164,23 +140,23 @@
 
         #A column that can only hold values to impute, one that can only hold values to simulate, and one that can hold neither, each with a type that the compiler knows
         imputed = CognitiveModeling.as_data_column(
-            Union{ImputedMissingValue,Float64}[0.5, ImputedMissingValue()]
+            Union{ImputedValue,Float64}[0.5, ImputedValue()]
         )
-        simulated = CognitiveModeling.as_data_column(fill(SimulatedMissingValue(), 2))
+        simulated = CognitiveModeling.as_data_column(fill(SimulatedValue(), 2))
         not_imputed = CognitiveModeling.as_data_column(
-            Union{UnimputedMissingValue,Float64}[0.5, UnimputedMissingValue()]
+            Union{UnimputedValue,Float64}[0.5, UnimputedValue()]
         )
         @test CognitiveModeling.row_value_status(imputed, 2) ===
-            RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE)
+            RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_TO_IMPUTE)
         @test CognitiveModeling.row_value_status(simulated, 2) ===
-            RowValueStatus{SimulatedMissingValue}(CognitiveModeling.VALUE_TO_SIMULATE)
+            RowValueStatus{SimulatedValue}(CognitiveModeling.VALUE_TO_SIMULATE)
         @test CognitiveModeling.row_value_status(not_imputed, 2) ===
             RowValueStatus{Union{}}(CognitiveModeling.VALUE_NOT_IMPUTED)
         @test CognitiveModeling.row_value_status([0.5, 0.25], 2) ===
             RowValueStatus{Union{}}(CognitiveModeling.VALUE_IN_DATA)
         for (column, markers) in (
-            (imputed, ImputedMissingValue),
-            (simulated, SimulatedMissingValue),
+            (imputed, ImputedValue),
+            (simulated, SimulatedValue),
             (not_imputed, Union{}),
             ([0.5, 0.25], Union{}),
             (column, CognitiveModeling.LatentValueMarker),
@@ -191,9 +167,9 @@
         end
 
         #Any other vector has the status of its entry
-        plain = Union{ImputedMissingValue,Float64}[0.5, ImputedMissingValue()]
+        plain = Union{ImputedValue,Float64}[0.5, ImputedValue()]
         @test CognitiveModeling.row_value_status(plain, 2) ===
-            RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE)
+            RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_TO_IMPUTE)
         @test CognitiveModeling.status_at(plain, 1) === CognitiveModeling.VALUE_IN_DATA &&
             CognitiveModeling.status_at(plain, 2) === CognitiveModeling.VALUE_TO_IMPUTE &&
             CognitiveModeling.status_at(imputed, 2) === CognitiveModeling.VALUE_TO_IMPUTE
@@ -212,13 +188,12 @@
         @test !folds(CognitiveModeling.row_value_status, typeof(imputed), Int)
         @test CognitiveModeling.latent_markers_in(Any) ==
               CognitiveModeling.LatentValueMarker &&
-            CognitiveModeling.latent_markers_in(
-            Union{UnimputedMissingValue,NoValue,Float64}
-        ) == Union{}
+            CognitiveModeling.latent_markers_in(Union{UnimputedValue,NoValue,Float64}) ==
+              Union{}
 
         #A value is sampled by its status, where its column can hold such a value, or by being the marker itself
-        to_impute = RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE)
-        in_data = RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_IN_DATA)
+        to_impute = RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_TO_IMPUTE)
+        in_data = RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_IN_DATA)
         either_to_impute = RowValueStatus{CognitiveModeling.LatentValueMarker}(
             CognitiveModeling.VALUE_TO_IMPUTE
         )
@@ -233,11 +208,11 @@
         @test is_value_to_sample(to_impute, 0.5) &&
             is_value_to_sample(either_to_impute, 0.5) &&
             is_value_to_sample(either_to_simulate, 0.5)
-        @test is_value_to_sample(to_impute, ImputedMissingValue()) &&
-            is_value_to_sample(either_to_simulate, SimulatedMissingValue())
+        @test is_value_to_sample(to_impute, ImputedValue()) &&
+            is_value_to_sample(either_to_simulate, SimulatedValue())
         @test !is_value_to_sample(in_data, 0.5) &&
             !is_value_to_sample(never, 0.5) &&
-            !is_value_to_sample(never, UnimputedMissingValue()) &&
+            !is_value_to_sample(never, UnimputedValue()) &&
             !is_value_to_sample(not_given, NoValue())
 
         #A NoInitialValue is among the values of its column, so it can be the filler of a value that is sampled
@@ -249,7 +224,7 @@
             !CognitiveModeling.is_value_to_simulate(either_to_impute) &&
             CognitiveModeling.is_value_to_simulate(either_to_simulate) &&
             CognitiveModeling.is_value_to_simulate(
-                RowValueStatus{SimulatedMissingValue}(CognitiveModeling.VALUE_TO_SIMULATE)
+                RowValueStatus{SimulatedValue}(CognitiveModeling.VALUE_TO_SIMULATE)
             )
 
         #The compiler knows the answer beforehand where the types say it: never for a column that can hold no value to sample, always for the marker itself, and which of the two for a column that can only hold one of them
@@ -257,19 +232,17 @@
             only(Base.return_types((arguments...) -> f(arguments...) ? 1 : 1.0, types))
         @test answer_known(is_value_to_sample, RowValueStatus{Union{}}, Float64) == Float64
         @test answer_known(
-            is_value_to_sample, RowValueStatus{ImputedMissingValue}, ImputedMissingValue
+            is_value_to_sample, RowValueStatus{ImputedValue}, ImputedValue
         ) == Int
+        @test answer_known(is_value_to_sample, RowValueStatus{ImputedValue}, Float64) ==
+            Union{Float64,Int}
+        @test answer_known(is_value_to_sample, RowValueStatus{ImputedValue}, NoValue) ==
+            Float64
         @test answer_known(
-            is_value_to_sample, RowValueStatus{ImputedMissingValue}, Float64
-        ) == Union{Float64,Int}
-        @test answer_known(
-            is_value_to_sample, RowValueStatus{ImputedMissingValue}, NoValue
+            CognitiveModeling.is_value_to_simulate, RowValueStatus{ImputedValue}
         ) == Float64
         @test answer_known(
-            CognitiveModeling.is_value_to_simulate, RowValueStatus{ImputedMissingValue}
-        ) == Float64
-        @test answer_known(
-            CognitiveModeling.is_value_to_simulate, RowValueStatus{SimulatedMissingValue}
+            CognitiveModeling.is_value_to_simulate, RowValueStatus{SimulatedValue}
         ) == Int
     end
 
@@ -278,24 +251,24 @@
         columns = (;
             choice=[true, false],
             confidence=CognitiveModeling.as_data_column(
-                Union{ImputedMissingValue,Float64}[0.5, ImputedMissingValue()]
+                Union{ImputedValue,Float64}[0.5, ImputedValue()]
             ),
             report=CognitiveModeling.as_data_column(
-                Union{UnimputedMissingValue,Float64}[UnimputedMissingValue(), 1.0]
+                Union{UnimputedValue,Float64}[UnimputedValue(), 1.0]
             ),
         )
         statuses_of(t) = CognitiveModeling.statuses_of_row(columns, t)
         row_of(t) = CognitiveModeling.select_row_values(columns, statuses_of(t), t)
-        @test row_of(1) === (; choice=true, confidence=0.5, report=UnimputedMissingValue())
+        @test row_of(1) === (; choice=true, confidence=0.5, report=UnimputedValue())
         @test row_of(2) === (; choice=false, confidence=0.5, report=1.0)
         @test statuses_of(1) === (
             RowValueStatus{Union{}}(CognitiveModeling.VALUE_IN_DATA),
-            RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_IN_DATA),
+            RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_IN_DATA),
             RowValueStatus{Union{}}(CognitiveModeling.VALUE_NOT_IMPUTED),
         )
         @test statuses_of(2) === (
             RowValueStatus{Union{}}(CognitiveModeling.VALUE_IN_DATA),
-            RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE),
+            RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_TO_IMPUTE),
             RowValueStatus{Union{}}(CognitiveModeling.VALUE_IN_DATA),
         )
         @test CognitiveModeling.select_row_values((;), (), 1) === (;) &&
@@ -305,14 +278,14 @@
 
         #The entries of the same timestep are the markers
         @test CognitiveModeling.select_row(columns, 2) ===
-            (; choice=false, confidence=ImputedMissingValue(), report=1.0)
+            (; choice=false, confidence=ImputedValue(), report=1.0)
 
         #Something is to be sampled on a timestep by its statuses, or by a marker in the row
         @test CognitiveModeling.has_value_to_sample(statuses_of(2), row_of(2)) &&
             !CognitiveModeling.has_value_to_sample(statuses_of(1), row_of(1))
         @test CognitiveModeling.has_value_to_sample(
-            (RowValueStatus{SimulatedMissingValue}(CognitiveModeling.VALUE_TO_SIMULATE),),
-            (; choice=SimulatedMissingValue()),
+            (RowValueStatus{SimulatedValue}(CognitiveModeling.VALUE_TO_SIMULATE),),
+            (; choice=SimulatedValue()),
         )
         @test !CognitiveModeling.has_value_to_sample((), (;))
     end
@@ -330,18 +303,18 @@
         #Nothing is to be sampled in a row of columns that can't hold a value to sample
         @test answer_known(
             Tuple{RowValueStatus{Union{}},RowValueStatus{Union{}}},
-            typeof((; choice=true, report=UnimputedMissingValue())),
+            typeof((; choice=true, report=UnimputedValue())),
         ) == Float64
 
         #A row with the marker of a column without values always has something to sample
         @test answer_known(
-            Tuple{RowValueStatus{Union{}},RowValueStatus{SimulatedMissingValue}},
-            typeof((; choice=true, report=SimulatedMissingValue())),
+            Tuple{RowValueStatus{Union{}},RowValueStatus{SimulatedValue}},
+            typeof((; choice=true, report=SimulatedValue())),
         ) == Int
 
         #A row of a column that can hold a value to impute has something to sample on some timesteps
         @test answer_known(
-            Tuple{RowValueStatus{Union{}},RowValueStatus{ImputedMissingValue}},
+            Tuple{RowValueStatus{Union{}},RowValueStatus{ImputedValue}},
             typeof((; choice=true, report=1.0)),
         ) == Union{Float64,Int}
     end

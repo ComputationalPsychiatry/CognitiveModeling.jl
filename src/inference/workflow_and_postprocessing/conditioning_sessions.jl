@@ -6,7 +6,7 @@
     decondition_sessions(model)
 
 Return a copy of a [`SessionInfo`](@ref), or of every session in a
-[`MultipleSessionsInfo`](@ref), where every action is [`SimulatedMissingValue`](@ref), and
+[`MultipleSessionsInfo`](@ref), where every action is [`SimulatedValue`](@ref), and
 every observation too when the session has an environment model that it can include, so that
 an inference backend's model of the copy simulates them instead of fitting to them. Given an
 inference backend's model of fitted sessions, return a copy of the model whose sessions are
@@ -18,7 +18,7 @@ same number of timesteps at most, the same settings and the same environment, an
 [`condition_sessions`](@ref) puts simulated values back in the data. The observations of a
 session without an environment stay those in the data, as for an experiment whose
 observations are fixed in advance. Every action is simulated, whatever it was in the data,
-also one that was [`UnimputedMissingValue`](@ref) or [`NoValue`](@ref). The copy checks the
+also one that was [`UnimputedValue`](@ref) or [`NoValue`](@ref). The copy checks the
 [`stopping_criterion`](@ref) of the models before every timestep, as every session does, and
 has no data that a criterion met earlier would contradict, so that it can end before the
 data did, as a simulation does.
@@ -40,21 +40,16 @@ julia> CognitiveModeling.attribute_names(::Counter) = ModelAttributes(; paramete
 julia> session_info = SessionInfo(Counter(), [1.0, 0.0, 1.0], [true, false, true]; who_starts = EnvironmentStarts());
 
 julia> decondition_sessions(session_info).actions
-(choice = [SimulatedMissingValue(), SimulatedMissingValue(), SimulatedMissingValue()],)
+(choice = [SimulatedValue(), SimulatedValue(), SimulatedValue()],)
 ```
 """
 function decondition_sessions(session_info::SessionInfo)
 
     #Every action is simulated, and every observation too when there is an environment to give them
-    actions = map(
-        column -> fill(SimulatedMissingValue(), length(column)), session_info.actions
-    )
+    actions = map(column -> fill(SimulatedValue(), length(column)), session_info.actions)
     observations =
         if has_environment(session_info) && session_info.include_environment !== false
-            map(
-                column -> fill(SimulatedMissingValue(), length(column)),
-                session_info.observations,
-            )
+            map(column -> fill(SimulatedValue(), length(column)), session_info.observations)
         else
             session_info.observations
         end
@@ -73,7 +68,7 @@ end
 
 Return a copy of `model`, an inference backend's model of fitted sessions, whose sessions
 have `values` as data, and which is otherwise the same. Each action or observation that is
-[`SimulatedMissingValue`](@ref) or [`ImputedMissingValue`](@ref) in the data of the
+[`SimulatedValue`](@ref) or [`ImputedValue`](@ref) in the data of the
 sessions, so that the model samples it as a variable, is the value that `values` has for
 that variable, if it has one. A value of any other variable, such as a parameter, is an
 error. This can be used for parameter recovery: a sample from the prior of the model that
@@ -141,7 +136,7 @@ read as a missing action, such as `missing`.
 
 The third form gives a single session `observations` and `actions`, in the forms that
 [`SessionInfo`](@ref) takes them. In both, the values that stand for a missing one, by
-default `missing`, become [`ImputedMissingValue`](@ref), as when the sessions were made.
+default `missing`, become [`ImputedValue`](@ref), as when the sessions were made.
 
 The same forms take a `MultipleSessionsInfo` or a `SessionInfo` in place of `model`, and
 return the sessions with the data. A table which isn't a `NamedTuple` of columns needs

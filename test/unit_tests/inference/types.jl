@@ -123,34 +123,34 @@ CognitiveModeling.output_domains(::OutputDomainsNotDomains) = (; choice=(1, 2))
 
 @testset "Types for data" begin
     @testset "The marker for a missing value is its own type, apart from the one for nothing happening" begin
-        @test ImputedMissingValue() === ImputedMissingValue()
-        @test ImputedMissingValue() !== NoValue()
-        @test !(ImputedMissingValue() isa AbstractNoValue)
-        @test isbitstype(ImputedMissingValue)
+        @test ImputedValue() === ImputedValue()
+        @test ImputedValue() !== NoValue()
+        @test !(ImputedValue() isa AbstractNoValue)
+        @test isbitstype(ImputedValue)
     end
 
     @testset "The marker for a missing value that isn't imputed is passed on like those for nothing happening" begin
-        @test UnimputedMissingValue() === UnimputedMissingValue()
-        @test UnimputedMissingValue() isa AbstractNoValue
-        @test UnimputedMissingValue() !== ImputedMissingValue()
-        @test isbitstype(UnimputedMissingValue)
-        @test_throws MethodError UnimputedMissingValue() + 1
+        @test UnimputedValue() === UnimputedValue()
+        @test UnimputedValue() isa AbstractNoValue
+        @test UnimputedValue() !== ImputedValue()
+        @test isbitstype(UnimputedValue)
+        @test_throws MethodError UnimputedValue() + 1
     end
 
     @testset "The marker for a value to simulate is its own type, apart from the one for a missing value" begin
-        @test SimulatedMissingValue() === SimulatedMissingValue()
-        @test SimulatedMissingValue() !== ImputedMissingValue()
-        @test !(SimulatedMissingValue() isa AbstractNoValue)
-        @test isbitstype(SimulatedMissingValue)
-        @test_throws MethodError SimulatedMissingValue() + 1
+        @test SimulatedValue() === SimulatedValue()
+        @test SimulatedValue() !== ImputedValue()
+        @test !(SimulatedValue() isa AbstractNoValue)
+        @test isbitstype(SimulatedValue)
+        @test_throws MethodError SimulatedValue() + 1
     end
 
     @testset "It can stand in for one entry of the actions and observations" begin
-        action = (; choice=ImputedMissingValue(), bet=1.0)
-        @test action.choice isa ImputedMissingValue && action.bet == 1.0
+        action = (; choice=ImputedValue(), bet=1.0)
+        @test action.choice isa ImputedValue && action.bet == 1.0
         #Unlike missing, it doesn't pass through arithmetic without an error
-        @test_throws MethodError ImputedMissingValue() + 1
-        @test_throws MethodError ImputedMissingValue() * 2.0
+        @test_throws MethodError ImputedValue() + 1
+        @test_throws MethodError ImputedValue() * 2.0
     end
 end
 
@@ -197,7 +197,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         @test_throws "The SaveTrajectories selects the outputs (:cue,), but the outputs in the attributes of an environment model of type GivesReward" SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, ImputedMissingValue(), 1.0]),
+            (; reward=[1.0, ImputedValue(), 1.0]),
             COUNTER_CHOICES;
             impute_missing_observations=true,
             who_starts=AgentStarts(),
@@ -209,7 +209,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
     @testset "With maps of names, the environment's data and start are in its own names" begin
         session_info = SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, ImputedMissingValue(), 0.0]),
+            (; reward=[1.0, ImputedValue(), 0.0]),
             COUNTER_CHOICES;
             impute_missing_observations=true,
             who_starts=AgentStarts(),
@@ -223,9 +223,9 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test keys(session_info.observations) == (:reward,)
         #The environment's data has its own names, and the cue, which isn't passed on, is imputed on every timestep
         @test isequal(
-            session_info.environment_observations.payoff, [1.0, ImputedMissingValue(), 0.0]
+            session_info.environment_observations.payoff, [1.0, ImputedValue(), 0.0]
         )
-        @test session_info.environment_observations.cue == fill(ImputedMissingValue(), 3)
+        @test session_info.environment_observations.cue == fill(ImputedValue(), 3)
         @test session_info.previous_environment_observation ===
             (; payoff=NoInitialValue(), cue=NoInitialValue())
         #The observations to condition on are in the environment's names
@@ -240,11 +240,11 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         #In the deconditioned copy, the cue is simulated like the observations, also in a copy of the copy, which is
         #prepared again
         deconditioned = decondition_sessions(session_info)
-        @test deconditioned.environment_observations.cue == fill(SimulatedMissingValue(), 3)
+        @test deconditioned.environment_observations.cue == fill(SimulatedValue(), 3)
         @test SessionInfo(
             deconditioned;
             save_cognitive_trajectories=SaveTrajectories(; states=:n_timesteps),
-        ).environment_observations.cue == fill(SimulatedMissingValue(), 3)
+        ).environment_observations.cue == fill(SimulatedValue(), 3)
     end
 
     @testset "Maps of names must fit the models, and need an environment" begin
@@ -276,7 +276,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
     @testset "The settings are kept as given" begin
         session_info = SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, ImputedMissingValue(), 1.0]),
+            (; reward=[1.0, ImputedValue(), 1.0]),
             COUNTER_CHOICES;
             impute_missing_observations=true,
             who_starts=AgentStarts(),
@@ -371,27 +371,26 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test last_timesteps(counter_session(COUNTER_REWARDS, COUNTER_CHOICES)) == (3, 3)
         @test last_timesteps(
             counter_session(
-                (; reward=fill(ImputedMissingValue(), 3)),
-                (; choice=fill(ImputedMissingValue(), 3)),
+                (; reward=fill(ImputedValue(), 3)), (; choice=fill(ImputedValue(), 3))
             ),
         ) == (0, 0)
         #Each kind has its own, a marker for nothing happening is data, and a value to simulate isn't
         @test last_timesteps(
             counter_session(
-                (; reward=[1.0, ImputedMissingValue(), ImputedMissingValue()]),
-                (; choice=[true, false, ImputedMissingValue()]),
+                (; reward=[1.0, ImputedValue(), ImputedValue()]),
+                (; choice=[true, false, ImputedValue()]),
             ),
         ) == (1, 2)
         @test last_timesteps(
             counter_session(
-                (; reward=[1.0, SimulatedMissingValue(), SimulatedMissingValue()]),
-                (; choice=[true, false, SimulatedMissingValue()]),
+                (; reward=[1.0, SimulatedValue(), SimulatedValue()]),
+                (; choice=[true, false, SimulatedValue()]),
             ),
         ) == (1, 2)
         #The data continues after a timestep with an action after it, and with an observation after it only when the session includes its environment, which scores the observations
         included = counter_session(
-            (; reward=[1.0, ImputedMissingValue(), NoValue()]),
-            (; choice=[true, ImputedMissingValue(), ImputedMissingValue()]),
+            (; reward=[1.0, ImputedValue(), NoValue()]),
+            (; choice=[true, ImputedValue(), ImputedValue()]),
         )
         @test last_timesteps(included) == (3, 1) && included.includes_environment
         @test CognitiveModeling.data_continues_after(included, 2) &&
@@ -405,8 +404,8 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
     @testset "A value to simulate is sampled as a missing one is: it isn't conditioned on, and the environment runs for it" begin
         session_info = SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, SimulatedMissingValue(), 1.0]),
-            (; choice=[true, SimulatedMissingValue(), true]);
+            (; reward=[1.0, SimulatedValue(), 1.0]),
+            (; choice=[true, SimulatedValue(), true]);
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
         )
@@ -414,15 +413,15 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test session_info.actions_to_condition_on.choice == [true, true]
         @test session_info.observations_to_condition_on.reward == [1.0, 1.0]
         #Without an environment, a value to simulate among the observations is an error, as a missing one is
-        @test_throws "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them." SessionInfo(
+        @test_throws "The observations have entries that are ImputedValue() or SimulatedValue(), but no environment was given to impute or simulate them." SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, SimulatedMissingValue(), 1.0]),
+            (; reward=[1.0, SimulatedValue(), 1.0]),
             COUNTER_CHOICES;
             who_starts=EnvironmentStarts(),
         )
     end
 
-    @testset "A missing in the data becomes ImputedMissingValue by default" begin
+    @testset "A missing in the data becomes ImputedValue by default" begin
         session_info = @test_logs (:warn, r"^1 observation is missing in the session") (
             :warn, r"^1 action is missing in the session"
         ) SessionInfo(
@@ -432,12 +431,12 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
         )
-        @test session_info.observations.reward == [1.0, ImputedMissingValue(), 1.0] &&
+        @test session_info.observations.reward == [1.0, ImputedValue(), 1.0] &&
             session_info.observations.reward isa
-              CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
-        @test session_info.actions.choice == [true, ImputedMissingValue(), true] &&
+              CognitiveModeling.DataColumn{Float64,ImputedValue}
+        @test session_info.actions.choice == [true, ImputedValue(), true] &&
             session_info.actions.choice isa
-              CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
+              CognitiveModeling.DataColumn{Bool,ImputedValue}
         @test session_info.actions_to_condition_on == (; choice=[true, true])
         #The markers can also be in the data already, and the original columns aren't changed
         rewards = (; reward=[1.0, missing, 1.0])
@@ -465,21 +464,19 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             "1 action is missing in the session and is imputed: it is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute it without this warning, or false to leave it unscored.",
         )
         warned = @test_logs one_action make([true, missing, false])
-        @test isequal(warned.actions.choice, [true, ImputedMissingValue(), false])
+        @test isequal(warned.actions.choice, [true, ImputedValue(), false])
         #With true it is imputed without the warning, and with false it isn't imputed
         silent = @test_logs make([true, missing, false]; impute_missing_actions=true)
         @test isequal(silent.actions.choice, warned.actions.choice)
         unimputed = @test_logs make([true, missing, false]; impute_missing_actions=false)
-        @test isequal(unimputed.actions.choice, [true, UnimputedMissingValue(), false])
+        @test isequal(unimputed.actions.choice, [true, UnimputedValue(), false])
         #A value that is given as the marker is imputed like one that was replaced by it, so it is counted, and the flags are for it too
-        @test_logs one_action make([true, ImputedMissingValue(), false])
-        @test_logs make([true, ImputedMissingValue(), false]; impute_missing_actions=true)
+        @test_logs one_action make([true, ImputedValue(), false])
+        @test_logs make([true, ImputedValue(), false]; impute_missing_actions=true)
         given_as_marker = @test_logs make(
-            [true, ImputedMissingValue(), false]; impute_missing_actions=false
+            [true, ImputedValue(), false]; impute_missing_actions=false
         )
-        @test isequal(
-            given_as_marker.actions.choice, [true, UnimputedMissingValue(), false]
-        )
+        @test isequal(given_as_marker.actions.choice, [true, UnimputedValue(), false])
         #Nothing warns for data without a missing value
         @test_logs make([true, false, false])
         #The same session with other SaveTrajectories is prepared again from data that has its markers, without the warning
@@ -496,7 +493,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             "3 actions are missing in the session and are imputed: each is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute them without this warning, or false to leave them unscored.",
         )
         @test_logs three_actions make(
-            [missing, ImputedMissingValue(), -1]; missing_action_values=(missing, -1)
+            [missing, ImputedValue(), -1]; missing_action_values=(missing, -1)
         )
 
         #A missing observation is imputed by the environment, with a warning of its own
@@ -510,7 +507,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         one_observation = (
             :warn,
-            "1 observation is missing in the session and is imputed: it is sampled as a latent variable by the environment model. Set impute_missing_observations = true to impute it without this warning, or false to give the models UnimputedMissingValue() in its place.",
+            "1 observation is missing in the session and is imputed: it is sampled as a latent variable by the environment model. Set impute_missing_observations = true to impute it without this warning, or false to give the models UnimputedValue() in its place.",
         )
         @test_logs one_observation with_environment()
         @test_logs with_environment(; impute_missing_observations=true)
@@ -521,17 +518,17 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         session_info = SessionInfo(
             SessionCounter(),
             (; reward=[1.0, missing, 1.0]),
-            (; choice=[true, ImputedMissingValue(), true]);
+            (; choice=[true, ImputedValue(), true]);
             who_starts=EnvironmentStarts(),
             impute_missing_observations=false,
             impute_missing_actions=false,
         )
-        @test session_info.observations.reward == [1.0, UnimputedMissingValue(), 1.0] &&
+        @test session_info.observations.reward == [1.0, UnimputedValue(), 1.0] &&
             session_info.observations.reward isa
-              CognitiveModeling.DataColumn{Float64,UnimputedMissingValue}
-        @test session_info.actions.choice == [true, UnimputedMissingValue(), true] &&
+              CognitiveModeling.DataColumn{Float64,UnimputedValue}
+        @test session_info.actions.choice == [true, UnimputedValue(), true] &&
             session_info.actions.choice isa
-              CognitiveModeling.DataColumn{Bool,UnimputedMissingValue}
+              CognitiveModeling.DataColumn{Bool,UnimputedValue}
         @test session_info.actions_to_condition_on == (; choice=[true, true])
         #Such a timestep has data
         @test session_info.last_timestep_with_action == 3 &&
@@ -555,16 +552,16 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
     end
 
     @testset "A column written with a marker in it has the element type Any, and is narrowed to the types it holds" begin
-        @test [true, ImputedMissingValue(), true] isa Vector{Any}
+        @test [true, ImputedValue(), true] isa Vector{Any}
         session_info = SessionInfo(
             SessionCounter(),
             (; reward=Any[1.0, 0.0, 1.0]),
-            (; choice=[true, ImputedMissingValue(), true]);
+            (; choice=[true, ImputedValue(), true]);
             impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
         )
         @test session_info.actions.choice isa
-            CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
+            CognitiveModeling.DataColumn{Bool,ImputedValue}
         @test session_info.observations.reward isa Vector{Float64}
         @test SessionInfo(
             SessionCounter(),
@@ -577,7 +574,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
     @testset "The environment runs only when an observation or an action is missing, and is kept either way" begin
         with_missing_reward = SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, ImputedMissingValue(), 1.0]),
+            (; reward=[1.0, ImputedValue(), 1.0]),
             COUNTER_CHOICES;
             impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
@@ -588,7 +585,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test SessionInfo(
             SessionCounter(),
             COUNTER_REWARDS,
-            (; choice=[true, ImputedMissingValue(), true]);
+            (; choice=[true, ImputedValue(), true]);
             impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
@@ -597,7 +594,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         with_fixed_rewards(rewards; keywords...) = SessionInfo(
             SessionCounter(),
             rewards,
-            (; choice=[true, ImputedMissingValue(), true]);
+            (; choice=[true, ImputedValue(), true]);
             impute_missing_actions=true,
             impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
@@ -609,12 +606,12 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         @test !with_fixed_rewards(COUNTER_REWARDS).includes_environment
         @test with_fixed_rewards(COUNTER_REWARDS; include_environment=true).includes_environment
-        @test with_fixed_rewards((; reward=[1.0, ImputedMissingValue(), 1.0])).includes_environment
+        @test with_fixed_rewards((; reward=[1.0, ImputedValue(), 1.0])).includes_environment
         #A missing action that isn't imputed leaves nothing for the observations to inform, and neither does a missing observation that isn't
         @test !SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, UnimputedMissingValue(), 1.0]),
-            (; choice=[true, ImputedMissingValue(), true]);
+            (; reward=[1.0, UnimputedValue(), 1.0]),
+            (; choice=[true, ImputedValue(), true]);
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
             impute_missing_actions=false,
@@ -669,7 +666,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         left_out = SessionInfo(
             SessionCounter(),
             COUNTER_REWARDS,
-            (; choice=[true, ImputedMissingValue(), true]);
+            (; choice=[true, ImputedValue(), true]);
             impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
             environment=GivesReward(),
@@ -684,9 +681,9 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test predictive.observations === left_out.observations &&
             !predictive.includes_environment
         #What needs the environment is an error without it
-        @test_throws "include_environment = false leaves the environment out of the session, but the data has observations that are ImputedMissingValue() or SimulatedMissingValue(), which only the environment can impute or simulate." SessionInfo(
+        @test_throws "include_environment = false leaves the environment out of the session, but the data has observations that are ImputedValue() or SimulatedValue(), which only the environment can impute or simulate." SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, ImputedMissingValue(), 1.0]),
+            (; reward=[1.0, ImputedValue(), 1.0]),
             COUNTER_CHOICES;
             impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
@@ -734,7 +731,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
                 impute_missing_actions=true,
                 who_starts=EnvironmentStarts(),
             ).actions.choice,
-            [true, ImputedMissingValue(), true],
+            [true, ImputedValue(), true],
         )
         #NamedTuples with the model's names are the data written as a row for each timestep, which is still an error
         @test_throws "must each be a NamedTuple with one vector for each name" SessionInfo(
@@ -770,7 +767,7 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test SessionInfo(
             ChoosesWithinDomains(),
             [0.5, missing],
-            [NoValue(), ImputedMissingValue()];
+            [NoValue(), ImputedValue()];
             impute_missing_actions=true,
             impute_missing_observations=true,
             who_starts=EnvironmentStarts(),
@@ -871,16 +868,16 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             who_starts=EnvironmentStarts(),
         )
         #Without an environment, no observation can be missing
-        @test_throws "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedMissingValue(), with impute_missing_observations = false." SessionInfo(
+        @test_throws "The observations have entries that are ImputedValue() or SimulatedValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedValue(), with impute_missing_observations = false." SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, ImputedMissingValue(), 1.0]),
+            (; reward=[1.0, ImputedValue(), 1.0]),
             COUNTER_CHOICES;
             who_starts=EnvironmentStarts(),
         )
         #The environment must have the same names in its attributes as the model
         @test_throws "The attributes of a cognitive model of type SessionCounter have the observations (:reward,) as inputs, but an environment model of type GivesNoReward gives (). Without a map, the two must have the same observations in their attributes." SessionInfo(
             SessionCounter(),
-            (; reward=[1.0, ImputedMissingValue(), 1.0]),
+            (; reward=[1.0, ImputedValue(), 1.0]),
             COUNTER_CHOICES;
             who_starts=EnvironmentStarts(),
             environment=GivesNoReward(),
@@ -920,11 +917,11 @@ const COUNTER_TABLE = (;
             sessions_info.sessions[1].actions == (; choice=[true, false])
         @test sessions_info.sessions[2].observations == (; reward=[1.0, 1.0, 0.0])
         @test isequal(
-            sessions_info.sessions[2].actions.choice, [true, ImputedMissingValue(), false]
+            sessions_info.sessions[2].actions.choice, [true, ImputedValue(), false]
         )
         #Every session has the same type, since a column which can hold missing gets the marker in its type in every session
         @test sessions_info.sessions[1].actions.choice isa
-            CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
+            CognitiveModeling.DataColumn{Bool,ImputedValue}
         @test isconcretetype(eltype(sessions_info.sessions))
         @test !CognitiveModeling.has_environment(first(sessions_info.sessions))
         #Several session columns give a NamedTuple as the data identifier
@@ -1006,9 +1003,9 @@ const COUNTER_TABLE = (;
         )
         @test sessions_info.sessions[1].actions.choice ==
             [(; choice=true, rt=0.5), (; choice=false, rt=0.7)]
-        @test sessions_info.sessions[2].actions.choice == [ImputedMissingValue()] &&
+        @test sessions_info.sessions[2].actions.choice == [ImputedValue()] &&
             sessions_info.sessions[2].actions.choice isa CognitiveModeling.DataColumn{
-            @NamedTuple{choice::Bool,rt::Float64},ImputedMissingValue
+            @NamedTuple{choice::Bool,rt::Float64},ImputedValue
         }
         @test sessions_info.sessions[1].actions_to_condition_on ==
             (; choice=[(; choice=true, rt=0.5), (; choice=false, rt=0.7)])
@@ -1055,15 +1052,13 @@ const COUNTER_TABLE = (;
             missing_action_values=(missing, -1),
         )
         #A missing observation that isn't imputed needs no environment, and every session has the marker in its type
-        @test sessions_info.sessions[1].observations.reward ==
-            [1.0, UnimputedMissingValue()]
+        @test sessions_info.sessions[1].observations.reward == [1.0, UnimputedValue()]
         @test sessions_info.sessions[2].observations.reward isa
-            CognitiveModeling.DataColumn{Float64,UnimputedMissingValue}
+            CognitiveModeling.DataColumn{Float64,UnimputedValue}
         #A missing value in any column that an attribute is built from makes the whole value missing
         @test sessions_info.sessions[1].actions.choice ==
             [(; choice=1, rt=0.5), (; choice=0, rt=0.7)]
-        @test sessions_info.sessions[2].actions.choice ==
-            [ImputedMissingValue(), ImputedMissingValue()]
+        @test sessions_info.sessions[2].actions.choice == [ImputedValue(), ImputedValue()]
         @test isconcretetype(eltype(sessions_info.sessions))
         #A value which is equal to one of them without having its type is marked too, and every session then has the marker in its type
         with_code = MultipleSessionsInfo(
@@ -1077,9 +1072,9 @@ const COUNTER_TABLE = (;
             missing_observation_values=(-1,),
             impute_missing_observations=false,
         )
-        @test with_code.sessions[2].observations.reward == [UnimputedMissingValue()] &&
+        @test with_code.sessions[2].observations.reward == [UnimputedValue()] &&
             with_code.sessions[1].observations.reward isa
-              CognitiveModeling.DataColumn{Float64,UnimputedMissingValue}
+              CognitiveModeling.DataColumn{Float64,UnimputedValue}
         #Without values that stand for a missing one, missing stays in the data as a value
         kept = MultipleSessionsInfo(
             SessionCounter(),
@@ -1114,24 +1109,20 @@ const COUNTER_TABLE = (;
             "3 actions are missing in 2 sessions and are imputed: each is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute them without this warning, or false to leave them unscored.",
         )
         warned = @test_logs three_actions make(table)
-        @test isequal(warned.sessions[2].actions.choice, fill(ImputedMissingValue(), 2))
+        @test isequal(warned.sessions[2].actions.choice, fill(ImputedValue(), 2))
         #The settings keep what was done, so that a new table is read in the same way, without the warning
         @test warned.column_settings.impute_missing_actions === true
         @test warned.column_settings.impute_missing_observations === true
         other = merge(table, (; choice=[missing, missing, true, false, missing]))
         conditioned = @test_logs condition_sessions(warned, other)
-        @test isequal(
-            conditioned.sessions[1].actions.choice, fill(ImputedMissingValue(), 2)
-        )
+        @test isequal(conditioned.sessions[1].actions.choice, fill(ImputedValue(), 2))
 
         #With true they are imputed without the warning, and with false they aren't imputed
         silent = @test_logs make(table; impute_missing_actions=true)
         @test silent.column_settings.impute_missing_actions === true
         unimputed = @test_logs make(table; impute_missing_actions=false)
         @test unimputed.column_settings.impute_missing_actions === false
-        @test isequal(
-            unimputed.sessions[2].actions.choice, fill(UnimputedMissingValue(), 2)
-        )
+        @test isequal(unimputed.sessions[2].actions.choice, fill(UnimputedValue(), 2))
 
         #A value given as the marker is counted with the missing ones, here one of each in two sessions, and one value alone is said as one
         two_actions = (
@@ -1139,14 +1130,14 @@ const COUNTER_TABLE = (;
             "2 actions are missing in 2 sessions and are imputed: each is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute them without this warning, or false to leave them unscored.",
         )
         @test_logs two_actions make(
-            merge(table, (; choice=[true, missing, ImputedMissingValue(), false, true]))
+            merge(table, (; choice=[true, missing, ImputedValue(), false, true]))
         )
         one_action = (
             :warn,
             "1 action is missing in 1 session and is imputed: it is sampled as a latent variable, a discrete one for a choice. Set impute_missing_actions = true to impute it without this warning, or false to leave it unscored.",
         )
         @test_logs one_action make(
-            merge(table, (; choice=[true, false, ImputedMissingValue(), false, true]))
+            merge(table, (; choice=[true, false, ImputedValue(), false, true]))
         )
 
         #An action built from two columns is missing when one of them is, and is counted once
@@ -1198,8 +1189,7 @@ const COUNTER_TABLE = (;
                 sessions_info; save_cognitive_trajectories=SaveTrajectories()
             ).sessions,
         )
-        @test sessions_info.sessions[2].actions.choice ==
-            [true, UnimputedMissingValue(), false]
+        @test sessions_info.sessions[2].actions.choice == [true, UnimputedValue(), false]
     end
 
     @testset "An environment runs only in the sessions where an observation or an action is missing" begin
@@ -1413,7 +1403,7 @@ const COUNTER_TABLE = (;
         other_type = SessionInfo(
             SessionCounter(),
             COUNTER_REWARDS,
-            (; choice=[true, ImputedMissingValue(), true]);
+            (; choice=[true, ImputedValue(), true]);
             impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
         )

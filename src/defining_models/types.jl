@@ -159,7 +159,7 @@ abstract type AbstractEnvironmentModel <: AbstractTimestepModel end
 Supertype for what stands in for a value that isn't there: [`NoValue`](@ref) for an
 observation or an action on a timestep, [`NoInitialValue`](@ref) for a state, an observation
 or an action that has no value yet, and in the data of a fitted session
-[`UnimputedMissingValue`](@ref). A model which treats them all the same can check for
+[`UnimputedValue`](@ref). A model which treats them all the same can check for
 it, as in `context.input.reward isa AbstractNoValue`.
 """
 abstract type AbstractNoValue end

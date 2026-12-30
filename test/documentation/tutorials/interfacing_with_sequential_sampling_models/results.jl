@@ -43,7 +43,7 @@ end
 
 @testset "A response with a missing column is missing, and left out" begin
     responses = first(sessions_info_with_missing.sessions).actions.response
-    is_left_out(response) = response isa CognitiveModeling.UnimputedMissingValue
+    is_left_out(response) = response isa CognitiveModeling.UnimputedValue
     @test count(is_left_out, responses) == 1
     @test is_left_out(responses[5])
 end
@@ -86,7 +86,7 @@ end
         impute_missing_actions=false,
     )
     @test first(both_missing.sessions).actions.response[1] isa
-        CognitiveModeling.UnimputedMissingValue
+        CognitiveModeling.UnimputedValue
 
     #The fit recovers the drift rates as the first one does
     parameters_with_parts = sampled_session_parameters(model_with_parts, chain_with_parts)

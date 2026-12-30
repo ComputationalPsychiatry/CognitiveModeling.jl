@@ -73,12 +73,12 @@ model runs as a submodel with the prefix `timesteps[t]`, so a model which sample
 timestep has its own variables for each timestep, such as `timesteps[3].noise`, and an
 environment model runs with the prefix `timesteps[t].environment`. The outputs of each, the
 actions and the observations, are then taken from the data where they are recorded, and
-where the data has [`ImputedMissingValue`](@ref) they are imputed from what the model gave:
+where the data has [`ImputedValue`](@ref) they are imputed from what the model gave:
 as a latent variable with that distribution, named `timesteps[3].choice.imputed` or
 `timesteps[3].environment.reward.imputed`, or as the value itself if it is a
-[`Deterministic`](@ref). Where the data has [`SimulatedMissingValue`](@ref), as in a session
+[`Deterministic`](@ref). Where the data has [`SimulatedValue`](@ref), as in a session
 from [`decondition_sessions`](@ref), they are simulated in the same way, as latent variables
-named `timesteps[3].choice.simulated`. Where the data has [`UnimputedMissingValue`](@ref),
+named `timesteps[3].choice.simulated`. Where the data has [`UnimputedValue`](@ref),
 or a marker for nothing happening, the models receive the marker as it is, and nothing is
 sampled or scored for it. The actions in the data are scored at the end as observed values,
 in one product over every action and timestep, against the distributions the cognitive model
@@ -92,7 +92,7 @@ be, so a value in the data that the model gives as another kind of `Deterministi
 error, and so is one where the model gave nothing, [`NoValue`](@ref). When the session
 doesn't include its environment, as the `include_environment` of `session_info` decides,
 which by default is when no observation in the data, and no action that the environment
-receives, is `ImputedMissingValue()` or `SimulatedMissingValue()`, and the environment's
+receives, is `ImputedValue()` or `SimulatedValue()`, and the environment's
 trajectories aren't saved, the session is the same as one without an environment, with the
 same variables. The [`stopping_criterion`](@ref) of the models is checked before every
 timestep, as [`SessionInfo`](@ref) describes, so that a session from
@@ -159,7 +159,7 @@ CognitiveModeling.default_parameters(model::RescorlaWagner) = (; initial_value =
 session_info = SessionInfo(
     RescorlaWagner(),
     (; reward = [1.0, 0.0, 1.0, 1.0]),
-    (; choice = [true, false, ImputedMissingValue(), true]);
+    (; choice = [true, false, ImputedValue(), true]);
     who_starts = EnvironmentStarts(),
     impute_missing_actions = true,
     save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward),

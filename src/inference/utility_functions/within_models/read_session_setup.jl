@@ -52,7 +52,7 @@ end
     simulates_values(sessions_info)
 
 Return whether the data of a [`SessionInfo`](@ref), or of every session of a
-[`MultipleSessionsInfo`](@ref), can hold [`SimulatedMissingValue`](@ref), as that of a
+[`MultipleSessionsInfo`](@ref), can hold [`SimulatedValue`](@ref), as that of a
 session from [`decondition_sessions`](@ref) does, so that its model simulates the values
 instead of being fitted to them. Used by the inference backends' models of several sessions,
 which name the variables of such sessions apart from those of fitted ones, and by the
@@ -69,7 +69,7 @@ end
     can_hold_simulated_value(observations, actions)
 
 Return whether a column of `observations` or `actions`, the data of a session, can hold
-[`SimulatedMissingValue`](@ref), which the element types of the columns say. Used by
+[`SimulatedValue`](@ref), which the element types of the columns say. Used by
 [`simulates_values`](@ref) and [`marker_of_unmapped_outputs`](@ref).
 """
 function can_hold_simulated_value(observations::NamedTuple, actions::NamedTuple)
@@ -83,11 +83,11 @@ end
     any_column_can_hold_simulated_value(columns)
 
 Return whether any of `columns`, a tuple of vectors, has an element type which
-[`SimulatedMissingValue`](@ref) belongs to. Used by [`can_hold_simulated_value`](@ref).
+[`SimulatedValue`](@ref) belongs to. Used by [`can_hold_simulated_value`](@ref).
 """
 any_column_can_hold_simulated_value(::Tuple{}) = false
 function any_column_can_hold_simulated_value(columns::Tuple)
-    return SimulatedMissingValue <: eltype(first(columns)) ||
+    return SimulatedValue <: eltype(first(columns)) ||
            any_column_can_hold_simulated_value(Base.tail(columns))
 end
 

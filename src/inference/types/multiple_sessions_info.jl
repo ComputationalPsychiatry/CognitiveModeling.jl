@@ -100,9 +100,9 @@ The first form splits a table into sessions. `table` is a `NamedTuple` with one 
 each column, or any other table that Tables.jl can read, such as a `DataFrame` or a
 `CSV.File`, whose columns are read when Tables.jl is loaded, as it is with DataFrames.jl and
 CSV.jl. The values of a column that stand for a missing observation or action become
-[`ImputedMissingValue`](@ref), as for [`SessionInfo`](@ref): by default those that are
+[`ImputedValue`](@ref), as for [`SessionInfo`](@ref): by default those that are
 `missing`. As for [`SessionInfo`](@ref), a session includes its environment where an
-observation, or an action that the environment receives, is `ImputedMissingValue()`, where
+observation, or an action that the environment receives, is `ImputedValue()`, where
 `save_environment_trajectories` saves anything, and in an inference backend's full model
 that estimates the environment's parameters, unless `include_environment` says otherwise.
 The table is kept in the field `table`, without being copied, with the rows of each session
@@ -203,7 +203,7 @@ julia> sessions_info.session_ids
  "S2"
 
 julia> sessions_info.sessions[2].actions
-(choice = Union{ImputedMissingValue, Bool}[true, ImputedMissingValue(), false],)
+(choice = Union{ImputedValue, Bool}[true, ImputedValue(), false],)
 ```
 
 A `DataFrame` is given in the same way:
@@ -216,7 +216,7 @@ julia> data = DataFrame(id = ["S1", "S1", "S2", "S2"], reward = [1.0, 0.0, 1.0, 
 julia> sessions_info = MultipleSessionsInfo(Counter(), data; observation_columns = :reward, action_columns = :choice, session_columns = :id, who_starts = EnvironmentStarts(), impute_missing_actions = true);
 
 julia> sessions_info.sessions[1].actions
-(choice = Union{ImputedMissingValue, Bool}[true, ImputedMissingValue()],)
+(choice = Union{ImputedValue, Bool}[true, ImputedValue()],)
 ```
 """
 struct MultipleSessionsInfo{

@@ -4,20 +4,18 @@
     MarkerInData
 
 The markers that a column of the data of a session keeps as a status of the timestep, in a
-[`DataColumn`](@ref), and not among its values: [`ImputedMissingValue`](@ref),
-[`SimulatedMissingValue`](@ref), [`UnimputedMissingValue`](@ref) and [`NoValue`](@ref).
+[`DataColumn`](@ref), and not among its values: [`ImputedValue`](@ref),
+[`SimulatedValue`](@ref), [`UnimputedValue`](@ref) and [`NoValue`](@ref).
 """
-const MarkerInData = Union{
-    ImputedMissingValue,SimulatedMissingValue,UnimputedMissingValue,NoValue
-}
+const MarkerInData = Union{ImputedValue,SimulatedValue,UnimputedValue,NoValue}
 
 """
     ValueStatus
 
 What a column of the data of a session has for one timestep, in a [`DataColumn`](@ref):
 `VALUE_IN_DATA` for a value in the data, `VALUE_TO_IMPUTE` for
-[`ImputedMissingValue`](@ref), `VALUE_TO_SIMULATE` for [`SimulatedMissingValue`](@ref),
-`VALUE_NOT_IMPUTED` for [`UnimputedMissingValue`](@ref) and `VALUE_NOT_GIVEN` for
+[`ImputedValue`](@ref), `VALUE_TO_SIMULATE` for [`SimulatedValue`](@ref),
+`VALUE_NOT_IMPUTED` for [`UnimputedValue`](@ref) and `VALUE_NOT_GIVEN` for
 [`NoValue`](@ref).
 """
 @enum ValueStatus::UInt8 begin
@@ -35,7 +33,7 @@ end
 The status of what a fitted session reads from a column of data on one timestep, from
 [`row_value_status`](@ref): `value_status`, the [`ValueStatus`](@ref) of the timestep, with
 `L`, the union of the markers of a value to sample that the column can hold, of
-[`ImputedMissingValue`](@ref) and [`SimulatedMissingValue`](@ref), as
+[`ImputedValue`](@ref) and [`SimulatedValue`](@ref), as
 [`latent_markers_in`](@ref) gives it, which is `Union{}` for a column whose values are never
 sampled.
 """
@@ -51,9 +49,9 @@ A column of the data of a session that can hold a marker: the observations or th
 one name, with one entry for each timestep, as a [`SessionInfo`](@ref) keeps them. It is a
 vector whose entry is the value in the data on that timestep, or the marker that the data
 has for it, so it reads as the column it was made from: `column[2]` can be `true` or
-`ImputedMissingValue()`. `T` is the type of its values, and `M` the union of the markers it
-can hold, of [`ImputedMissingValue`](@ref), [`SimulatedMissingValue`](@ref),
-[`UnimputedMissingValue`](@ref) and [`NoValue`](@ref), so its element type is
+`ImputedValue()`. `T` is the type of its values, and `M` the union of the markers it
+can hold, of [`ImputedValue`](@ref), [`SimulatedValue`](@ref),
+[`UnimputedValue`](@ref) and [`NoValue`](@ref), so its element type is
 `Union{T,M}`. A column that can't hold a marker stays the vector it is.
 
 `values` is a `Vector{T}` with the value of each timestep, and `statuses` a vector with the
@@ -74,9 +72,9 @@ julia> CognitiveModeling.attribute_names(::Counter) = ModelAttributes(; paramete
 julia> session_info = SessionInfo(Counter(), [1.0, 0.0, 1.0], [true, missing, false]; who_starts = EnvironmentStarts(), impute_missing_actions = true);
 
 julia> column = session_info.actions.choice
-3-element CognitiveModeling.DataColumn{Bool, ImputedMissingValue}:
+3-element CognitiveModeling.DataColumn{Bool, ImputedValue}:
   true
-      ImputedMissingValue()
+      ImputedValue()
  false
 
 julia> column.values, column.statuses

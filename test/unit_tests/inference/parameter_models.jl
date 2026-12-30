@@ -1637,8 +1637,8 @@ end
         with_missing =
             prepared_probability(DistributionFamily(tuple; data=[0.1, 0.2, missing, 0.4])).transformation
         @test with_missing.data_values isa
-            CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
-        @test with_missing.data_values[3] === ImputedMissingValue()
+            CognitiveModeling.DataColumn{Float64,ImputedValue}
+        @test with_missing.data_values[3] === ImputedValue()
         @test with_missing.data_values[[1, 2, 4]] == [0.1, 0.2, 0.4]
         @test with_missing.values_in_data == [0.1, 0.2, 0.4]
         @test with_missing.sessions_with_data == [1, 2, 4] &&

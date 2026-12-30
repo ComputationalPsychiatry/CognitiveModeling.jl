@@ -181,7 +181,7 @@ end
 Return a description of a value that sessions made with `missing_action_values`, the values
 that stand for a missing action in their column settings, read as a missing action, for the
 error of a table without actions: `missing` when it is among them, otherwise the first of
-them that is a value and not a function, and [`ImputedMissingValue`](@ref) itself, which
+them that is a value and not a function, and [`ImputedValue`](@ref) itself, which
 always marks one, when they have neither. Used by [`check_has_action_columns`](@ref).
 """
 function describe_missing_action_value(missing_action_values)
@@ -191,7 +191,7 @@ function describe_missing_action_value(missing_action_values)
     end
     index = findfirst(value -> !(value isa Function), missing_values)
     if index === nothing
-        return "ImputedMissingValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
+        return "ImputedValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
     end
     return "$(repr(missing_values[index])) in every row, which the sessions were made to read as a missing action, with missing_action_values = $(repr(missing_action_values))"
 end

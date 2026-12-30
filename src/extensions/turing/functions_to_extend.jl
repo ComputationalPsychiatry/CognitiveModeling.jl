@@ -14,7 +14,7 @@ else differently in a Turing.jl model. It samples with `~` instead of from `cont
 since the model otherwise has a different log density each time it is evaluated. Such a
 model says that it samples with a method of [`CognitiveModeling.is_stochastic`](@ref), and
 the default then throws an error instead of running it. The same holds for an environment
-model, which fitting uses to fill in observations that are [`ImputedMissingValue`](@ref) in
+model, which fitting uses to fill in observations that are [`ImputedValue`](@ref) in
 the data: what it samples itself, such as a change of its state, must be sampled with `~`,
 while fitting samples the observations from what it returns. A variable that is sampled on
 some timesteps only must be chosen by the timestep or the data, and not by the parameters or

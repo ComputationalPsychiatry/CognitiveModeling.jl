@@ -152,9 +152,9 @@ using CognitiveModeling:
 
         #A value that would be sampled becomes NoValue, and a marker that a model receives stays
         value_left_out = CognitiveModeling.value_left_out
-        for value in (0.5, ImputedMissingValue(), SimulatedMissingValue(), NoValue())
+        for value in (0.5, ImputedValue(), SimulatedValue(), NoValue())
             @test value_left_out(value) === NoValue()
         end
-        @test value_left_out(UnimputedMissingValue()) === UnimputedMissingValue()
+        @test value_left_out(UnimputedValue()) === UnimputedValue()
     end
 end

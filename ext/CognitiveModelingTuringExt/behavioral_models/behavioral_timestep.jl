@@ -169,9 +169,9 @@ environment model: `model` runs on `context` with [`turing_timestep_model`](@ref
 outputs are then taken from row `t` of `data_columns`, the data for them, read with the
 status of each of its values, from [`statuses_of_row`](@ref), as one of the types of its
 rows in `row_type`, the [`RowType`](@ref) from the session's [`SessionInfo`](@ref), where it
-has values, imputed from what the model gave where they are [`ImputedMissingValue`](@ref),
+has values, imputed from what the model gave where they are [`ImputedValue`](@ref),
 as [`turing_impute_missing_values`](@ref) does, and are the marker that the data has for
-them otherwise, such as `UnimputedMissingValue()` or `NoValue()`. It returns the output, the
+them otherwise, such as `UnimputedValue()` or `NoValue()`. It returns the output, the
 model's new state, the distribution it gave for the output, with the `no_output` of its
 [`ModelOutput`](@ref), and which outputs to condition on at the timestep, as
 [`find_outputs_to_condition_on`](@ref) gives it, so that their values can be scored against
