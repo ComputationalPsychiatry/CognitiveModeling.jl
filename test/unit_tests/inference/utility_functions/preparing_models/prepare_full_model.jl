@@ -70,6 +70,48 @@ function CognitiveModeling.trajectories_to_save(
     return SaveTrajectories(; states=:n_timesteps)
 end
 
+#A parameter model and a downstream model of one's own whose methods take the sessions without their type, also those for the sessions of a new table, which add 100 to the sites so that the tests see which method ran
+struct ReadsSitesOfUntypedSessions <: AbstractParametersModel end
+function CognitiveModeling.prepare_parameters_model(
+    ::ReadsSitesOfUntypedSessions, sessions_info
+)
+    return HasSitesOfSessions(
+        map(first, CognitiveModeling.session_column_values(sessions_info, :site))
+    )
+end
+function CognitiveModeling.prepare_parameters_model(
+    ::ReadsSitesOfUntypedSessions, sessions_info, previous_model
+)
+    return HasSitesOfSessions(
+        map(first, CognitiveModeling.session_column_values(sessions_info, :site)) .+ 100
+    )
+end
+struct ReadsCountOfUntypedSessions <: AbstractDownstreamModel end
+function CognitiveModeling.trajectories_to_save(
+    ::ReadsCountOfUntypedSessions, sessions_info
+)
+    return (;
+        save_cognitive_trajectories=SaveTrajectories(;
+            states=:n_timesteps, save_initial_timestep=false
+        ),
+        save_environment_trajectories=SaveTrajectories(; save_initial_timestep=false),
+    )
+end
+function CognitiveModeling.prepare_downstream_model(
+    ::ReadsCountOfUntypedSessions, sessions_info
+)
+    return HasSitesToRegressOn(
+        map(first, CognitiveModeling.session_column_values(sessions_info, :site))
+    )
+end
+function CognitiveModeling.prepare_downstream_model(
+    ::ReadsCountOfUntypedSessions, sessions_info, previous_model
+)
+    return HasSitesToRegressOn(
+        map(first, CognitiveModeling.session_column_values(sessions_info, :site)) .+ 100
+    )
+end
+
 #Whether the sessions of a prepared full model, which come without their table, are those of the sessions it was given:
 #the same data identifiers, and in each session the same data and the same settings of what it saves and runs
 function has_sessions_of(prepared_sessions_info, sessions_info)
@@ -762,6 +804,43 @@ end
         @test CognitiveModeling.prepare_downstream_model_again(
             ReadsCountAndSites(), prepared, grouped_sessions(other_sites)
         ).sites == [3, 4, 5, 6]
+    end
+
+    @testset "Methods of one's own can take the sessions without their type, as the defaults do" begin
+        prepared = @test_logs (
+            :warn, r"^The downstream model, a ReadsCountOfUntypedSessions"
+        ) CognitiveModeling.prepare_full_model(
+            sessions_to_prepare(),
+            ReadsSitesOfUntypedSessions();
+            downstream_model=ReadsCountOfUntypedSessions(),
+        )
+        @test prepared.parameters_model isa HasSitesOfSessions
+        @test prepared.parameters_model.sites == [1, 1, 2, 2]
+        @test prepared.downstream_model isa HasSitesToRegressOn
+        @test prepared.downstream_model.sites == [1, 1, 2, 2]
+        @test all(
+            session -> session.save_cognitive_trajectories === saved_counts,
+            prepared.sessions_info.sessions,
+        )
+
+        #For the sessions of a new table, their methods with a third argument are the ones that run
+        other_sites = merge(GROUPS_TABLE, (; site=[3, 3, 4, 4, 5, 6]))
+        @test CognitiveModeling.prepare_parameters_model_again(
+            ReadsSitesOfUntypedSessions(),
+            prepared.parameters_model,
+            grouped_sessions(other_sites),
+        ).sites == [103, 104, 105, 106]
+        @test CognitiveModeling.prepare_downstream_model_again(
+            ReadsCountOfUntypedSessions(),
+            prepared.downstream_model,
+            grouped_sessions(other_sites),
+        ).sites == [103, 104, 105, 106]
+
+        #The defaults give a model without methods of its own as it is, whatever the sessions are given as
+        @test CognitiveModeling.prepare_parameters_model(sampled, nothing) === sampled
+        @test CognitiveModeling.prepare_downstream_model(
+            ReturnsOneSaveTrajectories(), nothing
+        ) === ReturnsOneSaveTrajectories()
     end
 
     @testset "What trajectories_to_save returns must be a NamedTuple with a SaveTrajectories for each model" begin
