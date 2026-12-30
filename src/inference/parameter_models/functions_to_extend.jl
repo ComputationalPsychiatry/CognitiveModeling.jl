@@ -74,6 +74,7 @@ true
 """
 supports_new_tables(model) = false
 
+#The defaults take the sessions without their type, so that a method of one's own is the more specific one whether it is written with the type of the sessions or without it
 """
     prepare_parameters_model(parameters_model, sessions_info)
 
@@ -102,17 +103,14 @@ model that the inference backends have methods for. A full model runs its sessio
 their table, so a parameter model that reads a column reads it here, and keeps its values.
 The default returns `parameters_model` as it is. The default with a third argument prepares
 the model as for any sessions, and the names that it takes from the table must then be
-those that it took before.
+those that it took before. A method can take `sessions_info` with its type,
+[`MultipleSessionsInfo`](@ref), or without it.
 """
-function prepare_parameters_model(
-    parameters_model::AbstractParametersModel, sessions_info::MultipleSessionsInfo
-)
+function prepare_parameters_model(parameters_model::AbstractParametersModel, sessions_info)
     return parameters_model
 end
 
 #A parameter model without a method for the sessions of a new table is prepared for them as for any sessions
-function prepare_parameters_model(
-    parameters_model, sessions_info::MultipleSessionsInfo, previous_model
-)
+function prepare_parameters_model(parameters_model, sessions_info, previous_model)
     return prepare_parameters_model(parameters_model, sessions_info)
 end

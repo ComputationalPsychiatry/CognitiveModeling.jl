@@ -1,5 +1,6 @@
 ### FUNCTIONS THAT A DOWNSTREAM MODEL CAN EXTEND ###
 
+#The defaults take the sessions without their type, so that a method of one's own is the more specific one whether it is written with the type of the sessions or without it
 """
     prepare_downstream_model(downstream_model, sessions_info)
 
@@ -24,18 +25,15 @@ downstream model that the inference backends have methods for. A full model runs
 sessions without their table, so a downstream model that reads a column reads it here, and
 keeps its values. The default returns `downstream_model` as it is. The default with a third
 argument prepares the model as for any sessions, and the names that it takes from the table
-must then be those that it took before.
+must then be those that it took before. A method can take `sessions_info` with its type,
+[`MultipleSessionsInfo`](@ref), or without it.
 """
-function prepare_downstream_model(
-    downstream_model::AbstractDownstreamModel, sessions_info::MultipleSessionsInfo
-)
+function prepare_downstream_model(downstream_model::AbstractDownstreamModel, sessions_info)
     return downstream_model
 end
 
 #A downstream model without a method for the sessions of a new table is prepared for them as for any sessions
-function prepare_downstream_model(
-    downstream_model, sessions_info::MultipleSessionsInfo, previous_model
-)
+function prepare_downstream_model(downstream_model, sessions_info, previous_model)
     return prepare_downstream_model(downstream_model, sessions_info)
 end
 
@@ -51,7 +49,8 @@ save already, and warns when they then save more than they were made to. Used by
 
 # Implementation
 A downstream model of one's own can add a method of this function. The default selects
-nothing, so that the sessions save what they were made to save.
+nothing, so that the sessions save what they were made to save. A method can take
+`sessions_info` with its type, [`MultipleSessionsInfo`](@ref), or without it.
 
 # Examples
 ```jldoctest
@@ -65,9 +64,7 @@ julia> function CognitiveModeling.trajectories_to_save(::ReadsExpectedReward, se
        end;
 ```
 """
-function trajectories_to_save(
-    downstream_model::AbstractDownstreamModel, sessions_info::MultipleSessionsInfo
-)
+function trajectories_to_save(downstream_model::AbstractDownstreamModel, sessions_info)
     return (;
         save_cognitive_trajectories=SaveTrajectories(),
         save_environment_trajectories=SaveTrajectories(),

@@ -164,6 +164,23 @@ struct ModelWithoutMethods <: AbstractCognitiveModel end
 struct ParametersModelWithoutMethod <: AbstractParametersModel end
 struct DownstreamModelWithoutMethod <: AbstractDownstreamModel end
 
+#A parameter model and a downstream model of one's own whose Turing.jl models take the sessions without their type
+struct ParametersModelOfUntypedSessions <: AbstractParametersModel end
+Turing.@model function CognitiveModeling.turing_parameters_model(
+    ::ParametersModelOfUntypedSessions, sessions_info
+)
+    return ParametersModelOutput((;))
+end
+struct DownstreamModelOfUntypedSessions <: AbstractDownstreamModel end
+Turing.@model function CognitiveModeling.turing_downstream_model(
+    ::DownstreamModelOfUntypedSessions,
+    sessions_info,
+    parameters_model_output,
+    saved_trajectories,
+)
+    return CognitiveModeling.n_sessions(sessions_info)
+end
+
 @testset "turing_initialize_state" begin
     @testset "The default gives what initialize_state returns, for both kinds of model, and has no variables" begin
         empty_context = InitializationContext((;))
@@ -260,6 +277,33 @@ end
             ),
         ),
     )
+end
+
+@testset "The Turing.jl models of the parts of a full model can take the sessions without their type" begin
+    sessions_info = MultipleSessionsInfo(
+        OnlyNormalFunction(),
+        (; id=[1, 1, 2], reward=[1.0, 0.0, 1.0], choice=[true, false, true]);
+        observation_columns=:reward,
+        action_columns=:choice,
+        session_columns=:id,
+        who_starts=EnvironmentStarts(),
+    )
+    @test CognitiveModeling.turing_parameters_model(
+        ParametersModelOfUntypedSessions(), sessions_info
+    )() isa ParametersModelOutput
+    @test CognitiveModeling.turing_downstream_model(
+        DownstreamModelOfUntypedSessions(), sessions_info, ParametersModelOutput((;)), []
+    )() == 2
+
+    #A full model runs with both, and scores the three choices
+    model = full_model(
+        TuringBackend(),
+        sessions_info,
+        ParametersModelOfUntypedSessions();
+        downstream_model=DownstreamModelOfUntypedSessions(),
+    )
+    @test returned(model, (;)).downstream_values == 2
+    @test logjoint(model, (;)) ≈ 3 * log(0.5)
 end
 
 @testset "turing_timestep_model" begin
