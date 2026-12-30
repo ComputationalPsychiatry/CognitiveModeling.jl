@@ -231,15 +231,16 @@ function sampled_downstream_model end
 
 Return what the downstream model of a full model returned, for every sample, as a
 `FlexiChain` from FlexiChains.jl with the same samples as the fit. The measurements of a
-[`RegressionDownstreamModel`](@ref) are an entry for each measurement of each session, named
-after the session, such as `P1.rating`, which holds for every sample the values of the
-session's rows: a vector over the timesteps with a value of the measurement for a regression
-with a row for each timestep, and the value of the session for a regression with a row for
-each session. What another downstream model returns is one entry, `downstream_values`. What
-the parts of a [`CompositeDownstreamModel`](@ref) return are the entries of each part, under
-the name of the part, such as `rating.P1.rating`. A sample whose parameters turned invalid
-in a session has `nothing`, since the downstream model doesn't run for it. This needs
-FlexiChains.jl to be loaded.
+[`RegressionDownstreamModel`](@ref) or of a [`MeasurementDownstreamModel`](@ref) are an
+entry for each measurement of each session, named after the session, such as `P1.rating`,
+which holds for every sample the values of the session's rows: a vector over the timesteps
+with a value of the measurement, for a regression with a row for each timestep and for a
+measured column, and the value of the session for a regression with a row for each session.
+What another downstream model returns is one entry, `downstream_values`. What the parts of
+a [`CompositeDownstreamModel`](@ref) return are the entries of each part, under the name of
+the part, such as `rating.P1.rating`. A sample whose parameters turned invalid in a session
+has `nothing`, since the downstream model doesn't run for it. This needs FlexiChains.jl to
+be loaded.
 
 `downstream_values` is a matrix with what the downstream model returned for each sample,
 iterations down and chains across, `downstream_model` the downstream model as it was
@@ -249,12 +250,12 @@ with its downstream model, and numbers the samples as the chain does, with a met
 inference backend for its own full models, which needs its package to be loaded.
 `sample_new_variables` and `rng` are as for [`sampled_session_trajectories`](@ref). Given a
 copy of the model for a new table in which the measurement is missing, from
-[`condition_sessions`](@ref), a [`RegressionDownstreamModel`](@ref) with
-`impute_missing_data = true` has a row for every timestep, and `sample_new_variables = true`
-samples the measurement of every row from its regression, with the coefficients of each
-sample: for the sessions of the fit, as in a posterior predictive check, and for the
-sessions that the model doesn't have, whose parameters are sampled too, as
-[`sampled_session_parameters`](@ref) samples them.
+[`condition_sessions`](@ref), a [`RegressionDownstreamModel`](@ref) or a
+[`MeasurementDownstreamModel`](@ref) with `impute_missing_data = true` has a row for every
+timestep, and `sample_new_variables = true` samples the measurement of every row from its
+regression or its family, with the variables of each sample: for the sessions of the fit,
+as in a posterior predictive check, and for the sessions that the model doesn't have, whose
+parameters are sampled too, as [`sampled_session_parameters`](@ref) samples them.
 
 # Examples
 ```julia

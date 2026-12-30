@@ -67,6 +67,9 @@ using CognitiveModeling:
     UnpreparedHierarchicalRegressionParameters,
     PreparedRegressionDownstreamModel,
     UnpreparedRegressionDownstreamModel,
+    PreparedMeasurementDownstreamModel,
+    UnpreparedMeasurementDownstreamModel,
+    read_measured_values,
     select_row,
     select_row_values,
     statuses_of_row,
@@ -182,6 +185,9 @@ include("parameter_models/composite_parameters.jl")
 
 #The downstream model that regresses data on what the sessions did, which runs the regressions of the parameter models above
 include("downstream_models/regression_downstream_model.jl")
+
+#The downstream model that scores measured values around what the sessions did, with the family of such a regression
+include("downstream_models/measurement_downstream_model.jl")
 
 #Several downstream models, one after the other, each with its variables under its name
 include("downstream_models/composite_downstream_model.jl")

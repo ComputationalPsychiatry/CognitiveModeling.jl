@@ -1,6 +1,6 @@
 using CognitiveModeling
 #The regression of one parameter, which is public but not exported
-using CognitiveModeling: Regression
+using CognitiveModeling: Regression, Measurement
 using Test
 using ADTypes
 using DifferentiationInterface: DifferentiationInterface as DI
@@ -62,7 +62,7 @@ isempty(SELECTED_BACKENDS) && throw(
 
 const KNOWN_FAILURES = [
     (;
-        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on the full models with a regression, of a parameter or of a downstream model, with a parameter that is a vector or with a selection of models, but those of the two entries below, and on many sessions: those with missing values, imputed or not, of models whose outputs are numbers from a normal distribution, vectors or NamedTuples, with an environment which samples within a timestep, with fixed observations that are vectors or NamedTuples, or come from their prior where they are missing, and of models that leave every output out on some timesteps with one no_output flag. Turing.jl's own tests run Enzyme only with runtime activity. The other full models pass, and so do the sessions of the baseline and of most models whose outputs are choices",
+        bug="Enzyme without runtime activity throws an EnzymeRuntimeActivityError on the full models with a regression, of a parameter or of a downstream model, with a downstream model of measured values, with a parameter that is a vector or with a selection of models, but those of the two entries below, and on many sessions: those with missing values, imputed or not, of models whose outputs are numbers from a normal distribution, vectors or NamedTuples, with an environment which samples within a timestep, with fixed observations that are vectors or NamedTuples, or come from their prior where they are missing, and of models that leave every output out on some timesteps with one no_output flag. Turing.jl's own tests run Enzyme only with runtime activity. The other full models pass, and so do the sessions of the baseline and of most models whose outputs are choices",
         backends=["Enzyme forward", "Enzyme reverse"],
         cases=[
             "ManyAttributes with its environment, environment starts",
@@ -108,6 +108,7 @@ const KNOWN_FAILURES = [
             "Downstream regression on a parameter for each session, with a sampled measurement, without missing values",
             "Downstream regressions for each timestep and for each session, with varying effects, without missing values",
             "Two downstream models in a NamedTuple, for each timestep and for each session, without missing values",
+            "A measured state for each timestep, without missing values",
         ],
     ),
     (;

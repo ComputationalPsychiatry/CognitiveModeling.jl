@@ -2,7 +2,8 @@
 
 How a [`RegressionDownstreamModel`](@ref) keeps its regressions, reads the measurement of
 each from the table of the sessions, and gives its designs the columns that the sessions
-give when the model runs. The designs themselves are built as those of the regressions of
+give when the model runs, and how a [`MeasurementDownstreamModel`](@ref) reads its columns
+and what was measured. The designs themselves are built as those of the regressions of
 parameters, on the page [Designs](regression_designs.md).
 
 ```@index
@@ -18,6 +19,8 @@ Pages = [
     "inference/downstream_models/regressions/utility_functions/measurements.jl",
     "inference/downstream_models/regressions/utility_functions/units_without_predictors.jl",
     "inference/downstream_models/regressions/utility_functions/fill_designs.jl",
+    "inference/downstream_models/measurements/measurement_downstream_model.jl",
+    "inference/downstream_models/measurements/prepare_for_sessions.jl",
     "inference/downstream_models/composite_downstream_model.jl",
 ]
 ```

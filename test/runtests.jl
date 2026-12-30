@@ -1,6 +1,6 @@
 using CognitiveModeling
-#The regression of one parameter, which is public but not exported
-using CognitiveModeling: Regression
+#The regression of one parameter and one measurement of a downstream model, which are public but not exported
+using CognitiveModeling: Regression, Measurement
 using Test
 
 #Packages that trigger extensions. CommonRLInterface.jl exports a reset! of its own, so only its name is brought in.

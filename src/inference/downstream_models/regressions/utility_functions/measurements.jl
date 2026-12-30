@@ -1,28 +1,32 @@
 ### THE MEASUREMENT OF A REGRESSION OF A DOWNSTREAM MODEL ###
 
 """
-    read_measurement(every_unit, regression, name, impute_missing_data)
+    read_measurement(every_unit, family, name, impute_missing_data, left_out_of)
 
-Return the measurement of `regression`, the regression of the measurement `name` in a
-[`RegressionDownstreamModel`](@ref), from the table of the sessions, in a `NamedTuple`: what
-it is read from, `data`, its value for every unit in `every_unit`, every timestep of every
+Return the measurement `name` of a downstream model, a [`RegressionDownstreamModel`](@ref)
+or a [`MeasurementDownstreamModel`](@ref), whose distribution `family` gives, a
+[`DistributionFamily`](@ref), from the table of the sessions, in a `NamedTuple`: what it is
+read from, `data`, its value for every unit in `every_unit`, every timestep of every
 session or every session, with [`ImputedValue`](@ref) in the place of a value that is
-missing, `marked_values`, and the units that the regression can have a row for,
+missing, `marked_values`, and the units that the measurement can have a row for,
 `units_of_regression`. The measurement is the column named `name`, or the column or the
 vector that the family has as its `data`, and a value that is one of the family's
-`missing_data_values` is missing. When `impute_missing_data` is `true`, the regression can
+`missing_data_values` is missing. When `impute_missing_data` is `true`, the measurement can
 have a row for every unit. Otherwise it can have one for the units with a value, with a
 warning that says how many units have none when `impute_missing_data` is `nothing`, and a
-measurement without a value for any unit is an error. Used by
-[`units_and_family_of_regression`](@ref).
+measurement without a value for any unit is an error. The messages name the model as
+`every_unit` names it, and `left_out_of` says what the units without a value are left out
+of, such as `"its regression"`. Used by [`units_and_family_of_regression`](@ref) and
+[`prepare_measurement`](@ref).
 """
 function read_measurement(
     every_unit::RegressionUnits,
-    regression::Regression,
+    family::DistributionFamily,
     name::Symbol,
     impute_missing_data::Union{Nothing,Bool},
+    left_out_of::String,
 )
-    family = regression.transformation
+    model_name = every_unit.model_name
     data = family.data === nothing ? name : family.data
     values = values_of_measurement(every_unit, data, name, family.missing_data_values)
 
@@ -37,13 +41,13 @@ function read_measurement(
     if isempty(units_with_value)
         throw(
             ArgumentError(
-                "RegressionDownstreamModel reads the measurement $name from $(describe_measurement(data)), which has no value for any $(unit_names(every_unit).one). With impute_missing_data = true, the model samples the measurement of every $(unit_names(every_unit).one) without one, as a prediction of it.",
+                "$model_name reads the measurement $name from $(describe_measurement(data)), which has no value for any $(unit_names(every_unit).one). With impute_missing_data = true, the model samples the measurement of every $(unit_names(every_unit).one) without one, as a prediction of it.",
             ),
         )
     end
     n_without_value = length(values) - length(units_with_value)
     if impute_missing_data === nothing && n_without_value > 0
-        @warn "RegressionDownstreamModel has no value of the measurement $name, from $(describe_measurement(data)), for $n_without_value of the $(length(values)) $(unit_names(every_unit).several), which are left out of its regression. Set impute_missing_data = false to leave them out without this warning, or true to sample the measurement of each of them."
+        @warn "$model_name has no value of the measurement $name, from $(describe_measurement(data)), for $n_without_value of the $(length(values)) $(unit_names(every_unit).several), which are left out of $left_out_of. Set impute_missing_data = false to leave them out without this warning, or true to sample the measurement of each of them."
     end
     return (; data, marked_values, units_of_regression=units_with_value)
 end
@@ -68,7 +72,7 @@ function values_of_measurement(
     if table isa NamedTuple && !haskey(table, column)
         throw(
             ArgumentError(
-                "RegressionDownstreamModel reads the measurement $name from the column $column, which the table that the sessions were split from doesn't have: its columns are $(keys(table)). A table that the measurement is predicted for has the column with a value that stands for a missing one in every row, one of $(missing_data_values), and a model with impute_missing_data = true samples the measurement of every $one.",
+                "$(every_unit.model_name) reads the measurement $name from the column $column, which the table that the sessions were split from doesn't have: its columns are $(keys(table)). A table that the measurement is predicted for has the column with a value that stands for a missing one in every row, one of $(missing_data_values), and a model with impute_missing_data = true samples the measurement of every $one.",
             ),
         )
     end
@@ -84,7 +88,7 @@ function values_of_measurement(
         (; one, several) = unit_names(every_unit)
         throw(
             ArgumentError(
-                "RegressionDownstreamModel was given the measurement $name as a vector of $(length(values)) values, but there are $(n_units(every_unit)) $several. The data of a DistributionFamily in a RegressionDownstreamModel has the value of every $one, in the order of the sessions.",
+                "$(every_unit.model_name) was given the measurement $name as a vector of $(length(values)) values, but there are $(n_units(every_unit)) $several. The data of a DistributionFamily in a $(every_unit.model_name) has the value of every $one, in the order of the sessions.",
             ),
         )
     end
@@ -116,7 +120,7 @@ function values_of_column_for_units(
     return read_one_value_of_each_session(
         every_unit.sessions_info,
         column,
-        "RegressionDownstreamModel reads the measurement $name of each session from";
+        "$(every_unit.model_name) reads the measurement $name of each session from";
         missing_allowed=true,
         sessions=every_unit.session_of_each_unit,
     )

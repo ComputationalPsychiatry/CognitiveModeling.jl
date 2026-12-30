@@ -5,8 +5,8 @@ using CognitiveModeling:
 #that every inference backend has make them
 using CognitiveModeling:
     turing_behavioral_session, turing_multiple_behavioral_sessions, turing_full_model
-#The regression of one parameter, which is public but not exported too
-using CognitiveModeling: Regression
+#The regression of one parameter and one measurement of a downstream model, which are public but not exported too
+using CognitiveModeling: Regression, Measurement
 using Test
 using JET: JET
 using Random: Random, Xoshiro
@@ -77,6 +77,7 @@ end
         include("decondition_sessions.jl")
         include("condition_sessions.jl")
         include("regression_downstream_model.jl")
+        include("measurement_downstream_model.jl")
         include("discrete_and_continuous_variables.jl")
         include("vector_parameters.jl")
         include("multivariate_attributes.jl")
