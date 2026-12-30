@@ -66,7 +66,6 @@ function saved_by_session(
         actions[2:end],
         action_distributions[2:end],
         after_initial_timestep(environment),
-        fill(1, n_timesteps),
         initial_timestep_of(
             (; states, observations, actions, action_distributions), environment
         ),
@@ -263,7 +262,6 @@ end
             fill((;), length(expected_values)),
             fill((;), length(expected_values)),
             NoEnvironment(),
-            fill(1, length(expected_values)),
             nothing,
             ValidByDefault(),
             length(expected_values),

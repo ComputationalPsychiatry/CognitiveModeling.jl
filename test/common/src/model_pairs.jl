@@ -135,14 +135,6 @@ const MODEL_PAIRS = [
         environment_parameters=(; reward_probability=0.8),
     ),
     (;
-        name="UsesTimestepSize",
-        model=UsesTimestepSize,
-        environment=BaselineEnvironment,
-        cognitive_parameters=(; learning_rate=0.3, inverse_temperature=2.0),
-        environment_parameters=(; reward_probability=0.8),
-        keywords=(; timestep_sizes=collect(range(0.5, 1.5; length=10))),
-    ),
-    (;
         name="InitialStateFromParameter",
         model=InitialStateFromParameter,
         environment=BaselineEnvironment,
@@ -380,7 +372,6 @@ const MODEL_PAIRS = [
             drift_noise=0.05,
         ),
         keywords=(;
-            timestep_sizes=collect(range(0.5, 1.5; length=10)),
             action_map=NameMap(:choice => :choice, :rating => :rating, :option => :option),
         ),
     ),
@@ -402,7 +393,6 @@ const MODEL_PAIRS = [
             cue_mean=0.5,
             drift_noise=0.05,
         ),
-        keywords=(; timestep_sizes=collect(range(0.5, 1.5; length=10))),
     ),
 ]
 
@@ -512,30 +502,17 @@ end
 
 #The timesteps of a simulation as the log likelihoods by hand take them, from the inputs received on each timestep, and
 #the outputs saved with timestep 0 first
-function timesteps_of(inputs, outputs, timestep_sizes)
-    return [
-        (; input=inputs[t], output=outputs[t + 1], timestep_size=timestep_sizes[t]) for
-        t in eachindex(inputs)
-    ]
+function timesteps_of(inputs, outputs)
+    return [(; input=inputs[t], output=outputs[t + 1]) for t in eachindex(inputs)]
 end
 
-#The size of each timestep that was simulated, from the keywords of a simulation
-function sizes_of_timesteps(keywords, n_timesteps)
-    sizes = get(keywords, :timestep_sizes, 1)
-    return sizes isa AbstractVector ? sizes[1:n_timesteps] : fill(sizes, n_timesteps)
-end
-
-#Simulates a pair with a kind of distributions, saving everything of both models, with as many of the pair's sizes of
-#timesteps as there are timesteps, and with any other keywords of simulate_session. Returns the fields of the
-#trajectories with the initial timestep in front of each vector, as with_initial_timestep gives them, so that timestep 0
-#is first, which is how the helpers above take what was saved
+#Simulates a pair with a kind of distributions, saving everything of both models, and with any other keywords of
+#simulate_session. Returns the fields of the trajectories with the initial timestep in front of each vector, as
+#with_initial_timestep gives them, so that timestep 0 is first, which is how the helpers above take what was saved
 function simulate_pair(
     pair, distributions, who_starts; n_steps=10, rng=Xoshiro(1), simulation_keywords...
 )
     keywords = get(pair, :keywords, (;))
-    if haskey(keywords, :timestep_sizes)
-        keywords = merge(keywords, (; timestep_sizes=sizes_of_timesteps(keywords, n_steps)))
-    end
     return with_initial_timestep(
         simulate_session(
             pair.model(distributions),

@@ -34,7 +34,7 @@ export Baseline, WithoutParameters, WithoutStates, WithoutInputs, WithoutOutputs
 export ManyAttributes,
     VectorAttributes, NamedTupleAttributes, ContinuousOutput, SymbolOutput
 export WithSymbolParameter, WithDiscreteParameter, WithDefaultParameters, WithDomains
-export WithStoppingCriterion, DependsOnPreviousOutput, UsesTimestepSize
+export WithStoppingCriterion, DependsOnPreviousOutput
 export InitialStateFromParameter, SampledInitialState, SamplingWithinTimestep
 export OutputNotEveryTimestep, LeavesOutputsOut, GivesNoValueInstead
 export WithInvalidParameters
@@ -68,7 +68,7 @@ export MODEL_PAIRS, PAIRS_WITH_MEANS, pair_named, simulate_pair
 export SELECTION_PAIR, SAMPLED_SELECTION_PAIR
 export SELECTION_PER_TIMESTEP_PAIR, SAMPLED_SELECTION_PER_TIMESTEP_PAIR
 export SELECTION_WITH_SEVERAL_OUTPUTS_PAIR, SELECTION_PER_TIMESTEP_WITH_SEVERAL_OUTPUTS_PAIR
-export inputs_received, timesteps_of, sizes_of_timesteps, columns, WHO_STARTS
+export inputs_received, timesteps_of, columns, WHO_STARTS
 
 #What the models sampled in a session of an inference backend, read by the names of its variables
 export latents_from_variables, variables_of

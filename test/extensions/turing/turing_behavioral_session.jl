@@ -24,26 +24,23 @@ function CognitiveModeling.attribute_names(model::TwoContinuousActions)
     )
 end
 
-#Acts only on every second timestep, and saves the timestep size
+#Acts only on every second timestep
 struct ActsEverySecondTimestep <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(
     model::ActsEverySecondTimestep, context::InitializationContext
 )
-    return (; n_timesteps=0, timestep_size=0)
+    return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
     model::ActsEverySecondTimestep, context::ModelContext
 )
     n_timesteps = context.previous_state.n_timesteps + 1
     choice = iseven(n_timesteps) ? Bernoulli(context.parameters.probability) : NoValue()
-    return ModelOutput((; choice), (; n_timesteps, timestep_size=context.timestep_size))
+    return ModelOutput((; choice), (; n_timesteps))
 end
 function CognitiveModeling.attribute_names(model::ActsEverySecondTimestep)
     return ModelAttributes(;
-        parameters=:probability,
-        states=(:n_timesteps, :timestep_size),
-        inputs=(),
-        outputs=:choice,
+        parameters=:probability, states=:n_timesteps, inputs=(), outputs=:choice
     )
 end
 
@@ -505,9 +502,6 @@ end
             [(; reward=1.0)],
             [(; choice=true)],
         )
-        @test_throws "timestep_sizes must have one size for each timestep, but it has 2 sizes and the data has 5 timesteps." session_for_test(;
-            timestep_sizes=[1.0, 2.0]
-        )
         @test_throws "The previous output is (bet = true,), but it must be a NamedTuple with the outputs in the attributes of a cognitive model of type WithDefaultParameters{DistributionsJl}" logjoint(
             session_for_test(; previous_action=(; bet=true)), (;)
         )
@@ -711,61 +705,7 @@ end
         )
     end
 
-    @testset "The sizes of the timesteps are returned when anything is saved, and are empty otherwise" begin
-        #They start with NoInitialValue for timestep 0
-        @test isequal(
-            with_initial_timestep(
-                returned(
-                    session_for_test(;
-                        save_cognitive_trajectories=SaveTrajectories(;
-                            states=:expected_reward
-                        ),
-                    ),
-                    (;),
-                ).saved_trajectories,
-            ).timestep_sizes,
-            [NoInitialValue(); fill(1, 5)],
-        )
-        @test isequal(
-            with_initial_timestep(
-                returned(
-                    session_for_test(;
-                        timestep_sizes=0.5,
-                        save_cognitive_trajectories=SaveTrajectories(;
-                            outputs=SaveEverything()
-                        ),
-                    ),
-                    (;),
-                ).saved_trajectories,
-            ).timestep_sizes,
-            [NoInitialValue(); fill(0.5, 5)],
-        )
-        sizes = [0.5, 1.0, 1.5, 2.0, 2.5]
-        @test isequal(
-            with_initial_timestep(
-                returned(
-                    session_for_test(;
-                        timestep_sizes=sizes,
-                        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-                    ),
-                    (;),
-                ).saved_trajectories,
-            ).timestep_sizes,
-            [NoInitialValue(); sizes],
-        )
-        @test returned(
-            session_for_test(;
-                timestep_sizes=sizes,
-                save_cognitive_trajectories=SaveTrajectories(
-                    SaveEverything(); save_initial_timestep=false
-                ),
-            ),
-            (;),
-        ).saved_trajectories.timestep_sizes == sizes
-        #Nothing is saved by default
-        @test returned(session_for_test(), (;)).saved_trajectories.timestep_sizes == Int[]
-        @test returned(session_for_test(; timestep_sizes=sizes), (;)).saved_trajectories.timestep_sizes ==
-            Float64[]
+    @testset "The trajectories are a SessionTrajectories without an environment, and have the action distributions when they are selected" begin
         #The trajectories are a SessionTrajectories, without an environment, with the number of timesteps that ran
         without_environment = returned(session_for_test(), (;)).saved_trajectories
         @test without_environment isa SessionTrajectories
@@ -1814,7 +1754,6 @@ end
         saved = @test_logs match_mode = :any returned(predictive, values).saved_trajectories
         @test length(saved.states) == 3 && length(saved.actions) == 3
         @test with_initial_timestep(saved).environment.states == [(; pulls=t) for t in 0:3]
-        @test saved.timestep_sizes == [1, 1, 1]
         #A cognitive model's criterion ends it too: with every reward 1, it is sure after two timesteps, so a third never runs
         sure = session_for_test(
             StopsWhenSure(),
@@ -1998,7 +1937,7 @@ end
             V
     end
 
-    @testset "NoValue in the data or from the model isn't scored, and both get the timestep sizes" begin
+    @testset "NoValue in the data or from the model isn't scored" begin
         #The model acts on even timesteps, and the data has NoValue on the odd ones
         actions = (; choice=[NoValue(), true, NoValue(), false])
         model = session_for_test(
@@ -2006,7 +1945,6 @@ end
             (; probability=0.7),
             (;),
             actions;
-            timestep_sizes=[0.5, 1.0, 1.5, 2.0],
             save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
         )
         @test logjoint(model, (;)) ≈
@@ -2015,10 +1953,6 @@ end
         @test with_initial_timestep(trajectories).actions[2:end] == [
             (; choice=NoValue()), (; choice=true), (; choice=NoValue()), (; choice=false)
         ]
-        @test [
-            state.timestep_size for
-            state in with_initial_timestep(trajectories).states[2:end]
-        ] == [0.5, 1.0, 1.5, 2.0]
         @test with_initial_timestep(trajectories).observations == fill((;), 5)
         #The data can also have NoValue where the model acts, which isn't scored either
         @test logjoint(
@@ -2056,29 +1990,6 @@ end
             ),
             (;),
         )
-        #The sizes of the timesteps are returned with what is saved
-        @test isequal(
-            with_initial_timestep(trajectories).timestep_sizes,
-            [NoInitialValue(), 0.5, 1.0, 1.5, 2.0],
-        )
-        #With a single size, every timestep gets it
-        @test [
-            state.timestep_size for state in with_initial_timestep(
-                returned(
-                    session_for_test(
-                        ActsEverySecondTimestep(),
-                        (; probability=0.7),
-                        (;),
-                        actions;
-                        timestep_sizes=0.25,
-                        save_cognitive_trajectories=SaveTrajectories(;
-                            states=:timestep_size
-                        ),
-                    ),
-                    (;),
-                ).saved_trajectories,
-            ).states[2:end]
-        ] == fill(0.25, 4)
     end
 
     @testset "A session whose models leave outputs out with no_output is the same as one whose models give NoValue for them: its log density and gradient, its variables and what it saves" begin

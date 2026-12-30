@@ -81,7 +81,6 @@ table.
   of the environment that the map doesn't pass on isn't in the data, so it is imputed on
   every timestep, or simulated when the data can hold `SimulatedMissingValue()`. Each
   model's trajectories are in its own names.
-- `timestep_sizes=1`: how much time each timestep covers, as in `simulate_session`.
 - `save_cognitive_trajectories::SaveTrajectories=SaveTrajectories()`: which states, inputs,
   outputs and output distributions of `cognitive_model` a fitted session returns, by name,
   and whether the initial timestep is, as a [`SaveTrajectories`](@ref) in the model's own
@@ -136,8 +135,7 @@ that occur, which a fitted session reads its rows as, alike in every session of 
 [`MultipleSessionsInfo`](@ref), `previous_environment_observation`, the observation the
 environment starts from in its own names, `actions_to_condition_on` and
 `observations_to_condition_on`, the values in the data of each name, which fitting
-conditions on, with the observations in the environment's names, `n_timesteps`,
-`saved_timestep_sizes`, the sizes a fitted session returns with what it saves, and
+conditions on, with the observations in the environment's names, `n_timesteps`, and
 `last_timestep_with_action` and `last_timestep_with_observation`, the last timestep where an
 action or an observation in the data isn't `ImputedMissingValue()` or
 `SimulatedMissingValue()`, and 0 when there is none.
@@ -201,8 +199,6 @@ struct SessionInfo{
     Tactions_to_condition_on,
     Tobservations_to_condition_on,
     Twho_starts,
-    Ttimestep_sizes,
-    Tsaved_timestep_sizes,
     Tsave_cognitive_trajectories,
     Tsave_environment_trajectories,
     Tprevious_observation,
@@ -236,8 +232,6 @@ struct SessionInfo{
     observations_to_condition_on::Tobservations_to_condition_on
     n_timesteps::Int
     who_starts::Twho_starts
-    timestep_sizes::Ttimestep_sizes
-    saved_timestep_sizes::Tsaved_timestep_sizes
     save_cognitive_trajectories::Tsave_cognitive_trajectories
     save_environment_trajectories::Tsave_environment_trajectories
     last_timestep_with_action::Int
@@ -274,7 +268,6 @@ function SessionInfo(
         observation_map=session_info.observation_map,
         action_map=session_info.action_map,
         include_environment=session_info.include_environment,
-        timestep_sizes=session_info.timestep_sizes,
         save_cognitive_trajectories,
         save_environment_trajectories,
         check_parameter_domains=session_info.check_parameter_domains,
@@ -300,7 +293,6 @@ function prepare_session(
     observation_map::Union{Nothing,NameMap}=nothing,
     action_map::Union{Nothing,NameMap}=nothing,
     include_environment::Union{Nothing,Bool}=nothing,
-    timestep_sizes=1,
     save_cognitive_trajectories::SaveTrajectories=SaveTrajectories(),
     save_environment_trajectories::SaveTrajectories=SaveTrajectories(),
     check_parameter_domains::Bool=true,
@@ -353,15 +345,6 @@ function prepare_session(
     check_save_trajectories_selection_names(save_cognitive_trajectories, cognitive_model)
     check_save_trajectories_selection_names(save_environment_trajectories, environment)
 
-    #A vector of timestep sizes must have one size for each timestep
-    if timestep_sizes isa AbstractVector && length(timestep_sizes) != n_timesteps
-        throw(
-            DimensionMismatch(
-                "timestep_sizes must have one size for each timestep, but it has $(length(timestep_sizes)) sizes and the data has $n_timesteps timesteps.",
-            ),
-        )
-    end
-
     #Whether the session includes its environment: as it is told, and otherwise only when something is to be imputed, an observation it fills in or an action it receives, which the observations it scores inform, or when its trajectories are saved
     includes_environment = decide_whether_environment_is_included(
         include_environment,
@@ -392,12 +375,9 @@ function prepare_session(
         row_types_that_occur(environment_observations, n_timesteps)
     }()
 
-    #The actions and observations in the data are scored at the end, the observations in the environment's names, and the sizes of the timesteps are returned with what is saved
+    #The actions and observations in the data are scored at the end, the observations in the environment's names
     actions_to_condition_on = collect_values_to_condition_on(actions)
     observations_to_condition_on = collect_values_to_condition_on(environment_observations)
-    saved_sizes = saved_timestep_sizes(
-        timestep_sizes, n_timesteps, save_cognitive_trajectories
-    )
 
     #A stopping criterion met before the last timestep with data means that the parameters can't give the data
     last_action_timestep = last_timestep_with_data(actions)
@@ -420,8 +400,6 @@ function prepare_session(
         observations_to_condition_on,
         n_timesteps,
         who_starts,
-        timestep_sizes,
-        saved_sizes,
         save_cognitive_trajectories,
         save_environment_trajectories,
         last_action_timestep,

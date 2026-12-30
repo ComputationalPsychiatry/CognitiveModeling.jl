@@ -2,7 +2,7 @@
 #Its own function, so that it is compiled for the types in an instantiated model's untyped fields, which makes simulate_timestep! several times faster
 """
     simulate_timestep_one_model(model, input, previous_state, previous_output, parameters,
-                       timestep_size, rng, save_trajectories)
+                       rng, save_trajectories)
 
 Simulate a timestep of `model` on `input`, without the other side of a simulation, and
 return the output sampled from what it gave, its new state, whether its parameters are
@@ -12,14 +12,7 @@ in a `NamedTuple`. The input must have the names in the attributes of `model`.
 [`simulate_timestep`](@ref) and [`simulate_timestep!`](@ref) both use this.
 """
 function simulate_timestep_one_model(
-    model,
-    input,
-    previous_state,
-    previous_output,
-    parameters,
-    timestep_size,
-    rng,
-    save_trajectories,
+    model, input, previous_state, previous_output, parameters, rng, save_trajectories
 )
 
     #Check that the input has the names in the model's attributes
@@ -35,7 +28,6 @@ function simulate_timestep_one_model(
                     previous_state,
                     previous_output,
                     parameters,
-                    timestep_size,
                     rng,
                     UnknownWhoStarts(),
                 ),

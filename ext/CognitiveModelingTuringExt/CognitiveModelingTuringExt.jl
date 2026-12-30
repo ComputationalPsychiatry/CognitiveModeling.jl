@@ -81,8 +81,7 @@ using CognitiveModeling:
     initialize_all_storage,
     store_timestep_values!,
     saved_trajectories,
-    with_empty_environment_trajectories,
-    timestep_sizes_until
+    with_empty_environment_trajectories
 using CognitiveModeling:
     stopping_criterion_of_either_model,
     check_stopping_criterion_not_met,
@@ -125,7 +124,7 @@ using CognitiveModeling:
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
 using CognitiveModeling:
-    select_names, saves_initial_timestep, size_of_timestep, initialize_storage, store_value!
+    select_names, saves_initial_timestep, initialize_storage, store_value!
 using Random: AbstractRNG, default_rng
 using Turing
 using Turing: DynamicPPL

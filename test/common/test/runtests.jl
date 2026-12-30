@@ -10,9 +10,7 @@ using Random: Xoshiro
 #again on each timestep from the state it saved before it, with what it sampled of its own in the simulation. The inputs
 #are those it received on each timestep, and the outputs and the states are saved with timestep 0 first, which holds the
 #output before the first timestep and the initial state
-function log_likelihood_by_running(
-    model, parameters, inputs, outputs, states, timestep_sizes
-)
+function log_likelihood_by_running(model, parameters, inputs, outputs, states)
     latents = latents_from_states(model, states)
     #A model with submodels reads the parameters of each under its name
     parameters = CognitiveModeling.bundle_parameters(model, parameters)
@@ -23,7 +21,6 @@ function log_likelihood_by_running(
             previous_state=deepcopy(states[t]),
             previous_output=outputs[t],
             parameters,
-            timestep_size=timestep_sizes[t],
             rng=Xoshiro(0),
         )
         output = timestep_model_with_latents(model, context, latents, t)
@@ -92,7 +89,6 @@ end
         simulation = simulate_pair(pair, ByHand(), who_starts)
         n_timesteps = length(simulation.actions) - 1
         @test 1 <= n_timesteps <= 10
-        timestep_sizes = sizes_of_timesteps(get(pair, :keywords, (;)), n_timesteps)
 
         #The cognitive model's outputs, by hand and by running it
         model = pair.model(ByHand())
@@ -102,18 +98,10 @@ end
         latents = latents_from_states(model, simulation.states)
         observations = inputs_received(simulation.observations, who_starts isa AgentStarts)
         by_hand = log_likelihood_by_hand(
-            model,
-            parameters,
-            timesteps_of(observations, simulation.actions, timestep_sizes),
-            latents,
+            model, parameters, timesteps_of(observations, simulation.actions), latents
         )
         @test by_hand ≈ log_likelihood_by_running(
-            model,
-            parameters,
-            observations,
-            simulation.actions,
-            simulation.states,
-            timestep_sizes,
+            model, parameters, observations, simulation.actions, simulation.states
         )
         if !isempty(CognitiveModeling.attribute_names(model).outputs)
             @test !iszero(by_hand)
@@ -131,16 +119,11 @@ end
         environment_by_hand = log_likelihood_by_hand(
             environment,
             environment_parameters,
-            timesteps_of(actions, sides.observations, timestep_sizes),
+            timesteps_of(actions, sides.observations),
             environment_latents,
         )
         @test environment_by_hand ≈ log_likelihood_by_running(
-            environment,
-            environment_parameters,
-            actions,
-            sides.observations,
-            sides.states,
-            timestep_sizes,
+            environment, environment_parameters, actions, sides.observations, sides.states
         )
     end
 

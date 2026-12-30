@@ -135,8 +135,6 @@ function with_row_types(
         session_info.observations_to_condition_on,
         session_info.n_timesteps,
         session_info.who_starts,
-        session_info.timestep_sizes,
-        session_info.saved_timestep_sizes,
         session_info.save_cognitive_trajectories,
         session_info.save_environment_trajectories,
         session_info.last_timestep_with_action,

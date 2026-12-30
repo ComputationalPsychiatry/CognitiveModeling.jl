@@ -69,7 +69,7 @@ end
 """
     condition_sessions(model, values)
     condition_sessions(model, table)
-    condition_sessions(model, observations, actions; timestep_sizes=...)
+    condition_sessions(model, observations, actions)
 
 Return a copy of `model`, an inference backend's model of fitted sessions, whose sessions
 have `values` as data, and which is otherwise the same. Each action or observation that is
@@ -140,9 +140,8 @@ a table can be predicted: with the column added, and in every row a value that t
 read as a missing action, such as `missing`.
 
 The third form gives a single session `observations` and `actions`, in the forms that
-[`SessionInfo`](@ref) takes them, with the session's sizes of timesteps unless others are
-given as `timestep_sizes`. In both, the values that stand for a missing one, by default
-`missing`, become [`ImputedMissingValue`](@ref), as when the sessions were made.
+[`SessionInfo`](@ref) takes them. In both, the values that stand for a missing one, by
+default `missing`, become [`ImputedMissingValue`](@ref), as when the sessions were made.
 
 The same forms take a `MultipleSessionsInfo` or a `SessionInfo` in place of `model`, and
 return the sessions with the data. A table which isn't a `NamedTuple` of columns needs
@@ -175,17 +174,11 @@ function condition_sessions(prepared_full_model::PreparedFullModel, table)
 end
 
 #Prepares the session again with the new data, where the values that stand for a missing one are marked as when a session is made
-function condition_sessions(
-    session_info::SessionInfo,
-    observations,
-    actions;
-    timestep_sizes=session_info.timestep_sizes,
-)
+function condition_sessions(session_info::SessionInfo, observations, actions)
     return with_data(
         session_info,
         observations,
         actions;
-        timestep_sizes,
         missing_observation_values=(missing,),
         missing_action_values=(missing,),
     )

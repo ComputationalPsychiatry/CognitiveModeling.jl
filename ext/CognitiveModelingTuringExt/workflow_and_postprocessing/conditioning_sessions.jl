@@ -96,20 +96,11 @@ end
 function CognitiveModeling.condition_sessions(
     model::DynamicPPL.Model,
     observations::Union{NamedTuple,AbstractVector},
-    actions::Union{NamedTuple,AbstractVector};
-    timestep_sizes=nothing,
+    actions::Union{NamedTuple,AbstractVector},
 )
     check_takes_data_of(model, :one, "condition_sessions(model, observations, actions)")
     return with_session_info(
-        model,
-        info -> condition_sessions(
-            info, observations, actions; timestep_sizes=if timestep_sizes === nothing
-                info.timestep_sizes
-            else
-                timestep_sizes
-            end
-        ),
-        "condition_sessions",
+        model, info -> condition_sessions(info, observations, actions), "condition_sessions"
     )
 end
 
@@ -183,14 +174,11 @@ function with_values_in_data(
     )
 
     #The session ends after its last timestep with data
-    data = cut_after_last_timestep_with_data(
-        observations, actions, session_info.timestep_sizes
-    )
+    data = cut_after_last_timestep_with_data(observations, actions)
     return with_data(
         session_info,
         only(with_common_element_types([data.observations])),
-        only(with_common_element_types([data.actions]));
-        timestep_sizes=data.timestep_sizes,
+        only(with_common_element_types([data.actions])),
     )
 end
 
@@ -206,9 +194,7 @@ function with_values_in_data(
         observations, actions = columns_with_values(
             session, session_prefix, values_by_name, used_names
         )
-        return cut_after_last_timestep_with_data(
-            observations, actions, session.timestep_sizes
-        )
+        return cut_after_last_timestep_with_data(observations, actions)
     end
 
     #The columns of a name get the same element type in every session
@@ -217,9 +203,8 @@ function with_values_in_data(
 
     #Each session is prepared again with its new data
     sessions = [
-        with_data(
-            session, observations[i], actions[i]; timestep_sizes=data[i].timestep_sizes
-        ) for (i, session) in enumerate(sessions_info.sessions)
+        with_data(session, observations[i], actions[i]) for
+        (i, session) in enumerate(sessions_info.sessions)
     ]
 
     #The sessions keep their data identifiers and their column settings, and the rows in the table of the timesteps they have left

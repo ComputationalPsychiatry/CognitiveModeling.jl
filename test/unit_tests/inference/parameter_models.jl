@@ -1313,7 +1313,6 @@ end
             [(; choice) for choice in choices],
             (;),
             NoEnvironment(),
-            fill(1, length(counts)),
             NoInitialValue(),
             true,
             length(counts),

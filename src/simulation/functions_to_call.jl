@@ -4,15 +4,14 @@
 
 Simulate `cognitive_model` interacting with `environment`, and return the trajectories that
 were saved, which are what changed over the timesteps, in a [`SessionTrajectories`](@ref):
-`states`, `observations`, `actions` and `action_distributions` of the cognitive model,
+`states`, `observations`, `actions` and `action_distributions` of the cognitive model, and
 `environment` with the `states`, `observations`, `actions` and `observation_distributions`
-of the environment, and `timestep_sizes`. Each is a vector with one element for each
-timestep, so that element `t` is timestep `t`. After them come `initial_timestep`, what was
-saved from before the first timestep, `parameters_valid`, whether the parameters of both
-models stayed valid, `n_timesteps`, the number of timesteps in the trajectories, and
-`last_timestep`, the number of the last timestep that was simulated and whether the
-parameters of each model stayed valid on it, for models that can set `parameters_valid`, and
-`nothing` for others.
+of the environment. Each is a vector with one element for each timestep, so that element
+`t` is timestep `t`. After them come `initial_timestep`, what was saved from before the
+first timestep, `parameters_valid`, whether the parameters of both models stayed valid,
+`n_timesteps`, the number of timesteps in the trajectories, and `last_timestep`, the number
+of the last timestep that was simulated and whether the parameters of each model stayed
+valid on it, for models that can set `parameters_valid`, and `nothing` for others.
 
 Each element is what happened on that timestep, and the states are those after it. The
 observations are those the cognitive model received, and the actions those it gave, and
@@ -31,9 +30,7 @@ each element of each model, which is nothing by default: give
 `SaveTrajectories(SaveEverything())` to keep everything, and
 `SaveTrajectories(SaveEverything(); save_initial_timestep = false)` to leave out the initial
 timestep, so that `initial_timestep` is `nothing`. Whether it is saved follows
-`save_cognitive_trajectories`, for both models. The sizes of the timesteps are returned as
-they were given: a single size as it is, and a vector of sizes with the sizes of the
-timesteps that were simulated.
+`save_cognitive_trajectories`, for both models.
 
 Parameters that aren't given take the values in [`default_parameters`](@ref), if
 `cognitive_model` or `environment` provides defaults for them. The parameters of a model
@@ -67,9 +64,8 @@ can be traced Bools, whose values aren't known when the code is compiled, so not
 branch on them. From the first timestep where one is, the simulation is masked instead of
 stopped: every one of the `n_steps` timesteps is simulated, and once the simulation has
 ended, each starts from the values of the last timestep that was kept. The vectors then
-have every timestep, of which the first `n_timesteps` were kept, and the sizes of the
-timesteps are those of every timestep. `parameters_valid`, `n_timesteps` and
-`last_timestep` are what they are when the simulation stops, as traced
+have every timestep, of which the first `n_timesteps` were kept. `parameters_valid`,
+`n_timesteps` and `last_timestep` are what they are when the simulation stops, as traced
 values. There is no warning, and a stopping criterion that is met before the first timestep
 isn't an error, but leaves no timestep kept. A model whose parameters can turn invalid must
 then keep its values finite on the timestep that turns invalid, as with
@@ -86,10 +82,6 @@ still differentiated.
   has no default, because a wrong choice shifts the model by a timestep without any error.
 - `n_steps::Int`: the number of timesteps to simulate, which must be at least 1. It is the
   most timesteps there can be when a model has a `stopping_criterion`.
-- `timestep_sizes=1`: how much time each timestep covers, which both `cognitive_model` and
-  `environment` receive. A value that isn't a vector, such as a single number, is the size
-  of every timestep. A vector has one size for each timestep, so its length must be
-  `n_steps`.
 - `cognitive_parameters::NamedTuple`: the parameters of `cognitive_model`, with its default
   values for those that aren't given, if it provides any.
 - `environment_parameters::NamedTuple`: the parameters of `environment`, with its default
@@ -214,7 +206,6 @@ function simulate_session(
     environment::AbstractTimestepModel;
     who_starts::Union{AgentStarts,EnvironmentStarts},
     n_steps::Int,
-    timestep_sizes=1,
     cognitive_parameters::NamedTuple,
     environment_parameters::NamedTuple,
     rng::AbstractRNG=default_rng(),
@@ -313,7 +304,6 @@ function simulate_session(
         observation_map,
         action_map,
         rng,
-        timestep_sizes,
         n_steps,
         Val(false),
     )
@@ -325,14 +315,9 @@ function simulate_session(
         warn_of_invalid_parameters(simulation.last_record, cognitive_model, environment)
     end
 
-    #The sizes of the timesteps that were simulated, since a model can stop the simulation early, or of every timestep, which a masked simulation keeps
-    n_timesteps_stored = simulation.masked === Val(true) ? n_steps : simulation.n_timesteps
-    timestep_sizes_stored = returned_timestep_sizes(timestep_sizes, n_timesteps_stored)
-
     #Return the trajectories that were saved, with what was saved from before the first timestep, how the simulation ended and which states hold those of submodels
     return saved_trajectories(
         simulation.storage,
-        timestep_sizes_stored,
         initial_timestep,
         simulation.parameters_valid,
         simulation.n_timesteps,
@@ -348,12 +333,12 @@ end
 Simulate `agent` interacting with `environment` from where they are, update them both, and
 return the trajectories of this call in a [`SessionTrajectories`](@ref), as
 [`simulate_session`](@ref) does, without an initial timestep: what `agent.save_trajectories`
-selects of the states, observations, actions and action distributions on each timestep, what
-`environment.save_trajectories` selects of the environment's under `environment`, and the
-sizes of the timesteps. What the two select is also added to `agent.trajectories` and
-`environment.trajectories`, in each model's own names, together with the sizes of the
-timesteps, unless a selection is empty. The trajectories of an instantiated model have their
-initial timestep from where it started, when its [`SaveTrajectories`](@ref) saves it.
+selects of the states, observations, actions and action distributions on each timestep, and
+what `environment.save_trajectories` selects of the environment's under `environment`. What
+the two select is also added to `agent.trajectories` and `environment.trajectories`, in each
+model's own names, unless a selection is empty. The trajectories of an instantiated model
+have their initial timestep from where it started, when its [`SaveTrajectories`](@ref) saves
+it.
 
 The two models must fit together, as for `simulate_session`, directly or through
 `observation_map` and `action_map`. The agent's trajectories hold the observations as its
@@ -375,9 +360,6 @@ An instantiated model isn't type stable, as [`InstantiatedModel`](@ref) describe
 - `who_starts::Union{AgentStarts, EnvironmentStarts}`: who moves first on each timestep.
 - `n_steps::Int`: the number of timesteps to simulate, which must be at least 1. It is the
   most timesteps there can be when a model has a `stopping_criterion`.
-- `timestep_sizes=1`: how much time each timestep covers. A value that isn't a vector, such
-  as a single number, is the size of every timestep of this call. A vector has one size for
-  each timestep of this call, so its length must be `n_steps`.
 - `rng::AbstractRNG=default_rng()`: the random number generator to sample from.
 - `observation_map::Union{Nothing, NameMap}=nothing`: which observations of the environment
   the agent receives, and under which names, as for `simulate_session`.
@@ -438,7 +420,6 @@ function simulate_session!(
     environment::InstantiatedModel;
     who_starts::Union{AgentStarts,EnvironmentStarts},
     n_steps::Int,
-    timestep_sizes=1,
     rng::AbstractRNG=default_rng(),
     observation_map::Union{Nothing,NameMap}=nothing,
     action_map::Union{Nothing,NameMap}=nothing,
@@ -468,7 +449,6 @@ function simulate_session!(
         observation_map,
         action_map,
         rng,
-        timestep_sizes,
         n_steps,
     )
 
@@ -496,12 +476,8 @@ function simulate_session!(
         environment.previous_output = last_kept_values.environment.observation
     end
 
-    #The sizes of the timesteps that were kept, since a model can stop the simulation early
+    #Count the timesteps that were kept in both, since a model can stop the simulation early
     n_timesteps_kept = simulation.n_timesteps
-    timestep_sizes_kept = returned_timestep_sizes(timestep_sizes, n_timesteps_kept)
-    sizes_for_trajectories = each_timestep_size(timestep_sizes_kept, n_timesteps_kept)
-
-    #Count the timesteps that were kept in both
     agent.n_timesteps += n_timesteps_kept
     environment.n_timesteps += n_timesteps_kept
 
@@ -511,7 +487,6 @@ function simulate_session!(
         append!(agent.trajectories.inputs, storage.observations)
         append!(agent.trajectories.outputs, storage.actions)
         append!(agent.trajectories.output_distributions, storage.action_distributions)
-        append!(agent.trajectories.timestep_sizes, sizes_for_trajectories)
     end
 
     #Add to the environment's trajectories, in its own names
@@ -523,13 +498,11 @@ function simulate_session!(
             environment.trajectories.output_distributions,
             storage.environment.observation_distributions,
         )
-        append!(environment.trajectories.timestep_sizes, sizes_for_trajectories)
     end
 
     #Return the trajectories that were saved, with how the simulation ended and which states hold those of submodels
     return saved_trajectories(
         storage,
-        timestep_sizes_kept,
         nothing,
         simulation.parameters_valid,
         simulation.n_timesteps,
@@ -568,7 +541,6 @@ simulation.
   for a cognitive model. An entry that isn't there is [`NoValue`](@ref).
 - `parameters::NamedTuple`: the parameters of `model`, with its default values for those
   that aren't given, if it provides any.
-- `timestep_size=1`: how much time this timestep covers.
 - `rng::AbstractRNG=default_rng()`: the random number generator to sample from.
 - `previous_state=initialize_state(model, ...)`: the state of `model` before this timestep,
   by default its initial state from the full parameters and `rng`, in an
@@ -626,7 +598,6 @@ state
     model::AbstractTimestepModel,
     input;
     parameters::NamedTuple,
-    timestep_size=1,
     rng::AbstractRNG=default_rng(),
     previous_state=initial_state(
         model,
@@ -656,7 +627,6 @@ state
         previous_state,
         previous_output,
         bundle_parameters(model, parameters),
-        timestep_size,
         rng,
         SaveTrajectories(),
     )
@@ -671,13 +641,12 @@ state
 end
 
 """
-    simulate_timestep!(instantiated_model::InstantiatedModel, input; timestep_size=1,
-                       rng=default_rng(), warn_on_invalid_parameters=true)
+    simulate_timestep!(instantiated_model::InstantiatedModel, input; rng=default_rng(),
+                       warn_on_invalid_parameters=true)
 
 Simulate a single timestep of `instantiated_model` on `input`, update it, and return the
 sampled output. What `instantiated_model.save_trajectories` selects of the state, the input,
-the output and the output distribution is added to `instantiated_model.trajectories`,
-together with the size of the timestep.
+the output and the output distribution is added to `instantiated_model.trajectories`.
 
 When the model sets `parameters_valid` to `false` in its [`ModelOutput`](@ref), the
 instantiated model is left as it was before the timestep, nothing is added to its
@@ -694,7 +663,6 @@ model's attributes, from [`attribute_names`](@ref), or an `ArgumentError` is thr
 - `instantiated_model::InstantiatedModel`: the model to update.
 - `input::NamedTuple`: what the model receives on this timestep, such as `(; reward = 1.0)`
   for a cognitive model. An entry that isn't there is [`NoValue`](@ref).
-- `timestep_size=1`: how much time this timestep covers.
 - `rng::AbstractRNG=default_rng()`: the random number generator to sample from.
 - `warn_on_invalid_parameters::Bool=true`: whether a warning says when the parameters turn
   invalid on the timestep.
@@ -738,7 +706,6 @@ with_initial_timestep(agent.trajectories).states
 function simulate_timestep!(
     instantiated_model::InstantiatedModel,
     input;
-    timestep_size=1,
     rng::AbstractRNG=default_rng(),
     warn_on_invalid_parameters::Bool=true,
 )
@@ -750,7 +717,6 @@ function simulate_timestep!(
         instantiated_model.state,
         instantiated_model.previous_output,
         bundle_parameters(instantiated_model.model, instantiated_model.parameters),
-        timestep_size,
         rng,
         instantiated_model.save_trajectories,
     )
@@ -789,7 +755,6 @@ function simulate_timestep!(
             instantiated_model.trajectories.output_distributions,
             timestep_values.saved.output_distributions,
         )
-        push!(instantiated_model.trajectories.timestep_sizes, timestep_size)
     end
 
     return timestep_values.output

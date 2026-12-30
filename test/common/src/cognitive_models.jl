@@ -1,8 +1,8 @@
 ### COGNITIVE MODELS ###
 #Every model is a learner of a task with rewards, which differs from the baseline in the feature it is named after. Each
 #is followed by the log likelihood of its outputs by hand, written without the model, from a vector of timesteps, each a
-#NamedTuple of the input that the model received, the output it gave, and the size of the timestep. An output that is a
-#marker, such as an action that wasn't recorded, adds nothing. A model that samples within a timestep or when it starts
+#NamedTuple of the input that the model received and the output it gave. An output that is a marker, such as an action
+#that wasn't recorded, adds nothing. A model that samples within a timestep or when it starts
 #takes what it sampled as latents, whose log density is added separately by log_density_of_latents_by_hand
 
 ### HELPERS ###
@@ -771,47 +771,6 @@ function log_likelihood_by_hand(
     return log_likelihood
 end
 
-#The baseline, which learns more on a timestep the more time it covers, also on the first timestep
-struct UsesTimestepSize{Tdistributions} <: AbstractCognitiveModel
-    distributions::Tdistributions
-end
-function CognitiveModeling.initialize_state(
-    model::UsesTimestepSize, context::InitializationContext
-)
-    return (; expected_reward=0.5)
-end
-function CognitiveModeling.timestep_model(model::UsesTimestepSize, context::ModelContext)
-    expected_reward = learn(
-        context.previous_state.expected_reward,
-        1 - exp(-context.parameters.learning_rate * context.timestep_size),
-        context.input.reward,
-    )
-    logit = choice_logit(expected_reward, context.parameters.inverse_temperature)
-    return ModelOutput(
-        (; choice=bernoulli_logit(model.distributions, logit)), (; expected_reward)
-    )
-end
-function CognitiveModeling.attribute_names(model::UsesTimestepSize)
-    return attribute_names(Baseline(model.distributions))
-end
-function log_likelihood_by_hand(model::UsesTimestepSize, parameters, timesteps, latents=(;))
-    expected_reward = 0.5
-    log_likelihood = 0.0
-    for timestep in timesteps
-        if !(timestep.input.reward isa AbstractNoValue)
-            step = 1 - exp(-parameters.learning_rate * timestep.timestep_size)
-            expected_reward += step * (timestep.input.reward - expected_reward)
-        end
-        probability = inv(
-            1 + exp(-parameters.inverse_temperature * (expected_reward - 0.5))
-        )
-        log_likelihood += log_density_if_given(
-            BernoulliByHand(probability), timestep.output.choice
-        )
-    end
-    return log_likelihood
-end
-
 #The baseline, whose expected reward starts at a parameter
 struct InitialStateFromParameter{Tdistributions} <: AbstractCognitiveModel
     distributions::Tdistributions
@@ -1024,7 +983,6 @@ function context_of_other_model(context::ModelContext)
         state_of_other_model(context.previous_state),
         context.previous_output,
         context.parameters,
-        context.timestep_size,
         context.rng,
         context.who_starts,
     )
@@ -1462,8 +1420,8 @@ function log_likelihood_by_hand(
 end
 
 ### EVERY FEATURE ###
-#Two models with every feature at once, which share their methods as a family. Each learns an expected reward, with its
-#learning rate times whether it learns at all and adjusted to the size of the timestep, from a value that starts at a
+#Two models with every feature at once, which share their methods as a family. Each learns an expected reward, with the
+#step that its learning rate gives, times whether it learns at all, from a value that starts at a
 #parameter, and expected rewards of three options in a vector that it changes in place, from the rewards of all three,
 #each with its own learning rate, and it remembers the last cue it saw in a NamedTuple. On two of every three timesteps it
 #chooses, with a probability that grows with the expected reward and the last cue, and with the pull of its previous
@@ -1509,8 +1467,8 @@ function update_with_noise(model::EveryFeatureFamily, context::ModelContext, noi
     previous = context.previous_state
     (; reward, rewards, feedback) = context.input
 
-    #The expected reward, with the learning rate adjusted to the size of the timestep, and the noise
-    step = parameters.learns * (1 - exp(-parameters.learning_rate * context.timestep_size))
+    #The expected reward, with the step that its learning rate gives, and the noise
+    step = parameters.learns * (1 - exp(-parameters.learning_rate))
     expected_reward = learn(previous.expected_reward, step, reward) + noise
 
     #The expected rewards of the options, changed in place, one at a time
@@ -1629,7 +1587,7 @@ function log_likelihood_by_hand(model::EveryFeatureFamily, parameters, timesteps
     for (t, timestep) in enumerate(timesteps)
         (; reward, rewards, feedback) = timestep.input
         if !(reward isa AbstractNoValue) && parameters.learns
-            step = 1 - exp(-parameters.learning_rate * timestep.timestep_size)
+            step = 1 - exp(-parameters.learning_rate)
             expected_reward += step * (reward - expected_reward)
         end
         expected_reward += latents.noise[t]

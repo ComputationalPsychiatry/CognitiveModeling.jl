@@ -328,47 +328,6 @@ function CognitiveModeling.attribute_names(environment::CountsInPlace)
     return ModelAttributes(; parameters=(), states=:counts, inputs=:choice, outputs=:reward)
 end
 
-#Saves the timestep size it gets in its state, and does nothing with the one it observes. The state can't share the
-#name of the observation, since a model uses each name for one attribute
-struct SavesTimestepSize <: AbstractCognitiveModel end
-function CognitiveModeling.initialize_state(
-    model::SavesTimestepSize, context::InitializationContext
-)
-    return (; received_timestep_size=0)
-end
-function CognitiveModeling.timestep_model(model::SavesTimestepSize, context::ModelContext)
-    return ModelOutput(
-        (; choice=ChooseWithProbability(0.5)),
-        (; received_timestep_size=context.timestep_size),
-    )
-end
-function CognitiveModeling.attribute_names(model::SavesTimestepSize)
-    return ModelAttributes(;
-        parameters=(),
-        states=:received_timestep_size,
-        inputs=:timestep_size,
-        outputs=:choice,
-    )
-end
-
-#Gives the timestep size it gets as its observation
-struct ObservesTimestepSize <: AbstractEnvironmentModel end
-function CognitiveModeling.initialize_state(
-    environment::ObservesTimestepSize, context::InitializationContext
-)
-    return (;)
-end
-function CognitiveModeling.timestep_model(
-    environment::ObservesTimestepSize, context::ModelContext
-)
-    return ModelOutput((; timestep_size=Deterministic(context.timestep_size)))
-end
-function CognitiveModeling.attribute_names(environment::ObservesTimestepSize)
-    return ModelAttributes(;
-        parameters=(), states=(), inputs=:choice, outputs=:timestep_size
-    )
-end
-
 #Returns a tuple instead of a ModelOutput
 struct ReturnsTuple <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(
@@ -715,7 +674,6 @@ function cognitive_values(simulation)
         simulation.actions,
         simulation.states,
         simulation.action_distributions,
-        simulation.timestep_sizes,
     )
 end
 
@@ -1343,7 +1301,6 @@ end
             :actions,
             :action_distributions,
             :environment,
-            :timestep_sizes,
             :initial_timestep,
             :parameters_valid,
             :n_timesteps,
@@ -1357,12 +1314,11 @@ end
         @test keys(simulation.environment) ==
             (:states, :observations, :actions, :observation_distributions)
         #The names can be destructured
-        (; observations, actions, states, environment, timestep_sizes) = simulation
+        (; observations, actions, states, environment) = simulation
         @test observations === simulation.observations &&
             actions === simulation.actions &&
             states === simulation.states &&
-            environment === simulation.environment &&
-            timestep_sizes === simulation.timestep_sizes
+            environment === simulation.environment
         @test all(vector -> length(vector) == 3, saved_vectors(simulation))
     end
 
@@ -1806,13 +1762,12 @@ end
             everything_with_actions.environment.observations
         @test simulation.environment.actions == everything_with_actions.environment.actions
         @test simulation.environment.observation_distributions == fill((;), 3)
-        #Nothing at all gives empty NamedTuples of everything, followed by the size of the timesteps
+        #Nothing at all gives empty NamedTuples of everything
         nothing_saved = simulate_with(;
             save_cognitive_trajectories=SaveTrajectories(; save_initial_timestep=false),
             save_environment_trajectories=SaveTrajectories(; save_initial_timestep=false),
         )
         @test all(==(fill((;), 3)), saved_vectors(nothing_saved))
-        @test nothing_saved.timestep_sizes === 1
     end
 
     @testset "Nothing is saved by default, for the initial timestep and each timestep after it" begin
@@ -1878,7 +1833,6 @@ end
             #Everything else is as it was, without the initial timestep itself
             @test in_front.n_timesteps == 3 &&
                 in_front.parameters_valid === true &&
-                in_front.timestep_sizes === 1 &&
                 !haskey(in_front, :initial_timestep)
             #Trajectories without it have nothing to put in front
             @test_throws "The trajectories have no initial timestep" with_initial_timestep(
@@ -2168,8 +2122,6 @@ end
         @test CognitiveModeling.output_before_first_timestep(
             BaselineEnvironment(ByHand())
         ) === (; reward=NoInitialValue())
-        @test CognitiveModeling.output_before_first_timestep(ObservesTimestepSize()) ===
-            (; timestep_size=NoInitialValue())
         @test @inferred(
             CognitiveModeling.output_before_first_timestep(OtherNamesEnvironment(ByHand()))
         ) === (; payoff=NoInitialValue(), timestep_number=NoInitialValue())
@@ -2382,114 +2334,17 @@ end
         end
     end
 
-    @testset "The model and the environment both get the size of each timestep" begin
-        observed_sizes(observations) =
-            [observation.timestep_size for observation in observations]
-        received_sizes(states) = [state.received_timestep_size for state in states]
-        for who_starts in (EnvironmentStarts(), AgentStarts())
-            simulate_with_sizes(; keywords...) = simulate_session(
-                SavesTimestepSize(),
-                ObservesTimestepSize();
-                who_starts,
-                n_steps=3,
-                cognitive_parameters=(;),
-                environment_parameters=(;),
-                rng=Xoshiro(1),
-                save_cognitive_trajectories=EVERY_TIMESTEP,
-                save_environment_trajectories=EVERY_TIMESTEP,
-                keywords...,
-            )
-            #The default is the integer 1
-            (; observations, states) = simulate_with_sizes()
-            @test observed_sizes(observations) == [1, 1, 1] &&
-                eltype(observed_sizes(observations)) === Int
-            @test received_sizes(states) == [1, 1, 1]
-            #A single number is the size of every timestep
-            (; observations, states) = simulate_with_sizes(timestep_sizes=0.5)
-            @test observed_sizes(observations) == [0.5, 0.5, 0.5]
-            @test received_sizes(states) == [0.5, 0.5, 0.5]
-            #A vector has one size for each timestep
-            (; observations, states) = simulate_with_sizes(timestep_sizes=[0.5, 2.0, 0.25])
-            @test observed_sizes(observations) == [0.5, 2.0, 0.25]
-            @test received_sizes(states) == [0.5, 2.0, 0.25]
-            #Any vector can be used, like a range
-            (; observations) = simulate_with_sizes(timestep_sizes=1:3)
-            @test observed_sizes(observations) == [1, 2, 3]
-            #The type of a timestep size isn't restricted
-            (; observations) = simulate_with_sizes(timestep_sizes=(; fast=0.1, slow=10.0))
-            @test observed_sizes(observations) == fill((; fast=0.1, slow=10.0), 3)
-            #A vector with the wrong length isn't accepted
-            @test_throws "it has 2 sizes and n_steps is 3" simulate_with_sizes(
-                timestep_sizes=[0.5, 2.0]
-            )
-        end
-    end
-
-    @testset "Timestep sizes keep the return type known" begin
-        #UsesTimestepSize learns more on a timestep the more time it covers
-        rng = Xoshiro(1)
-        simulate_with(timestep_sizes) = simulate_session(
-            UsesTimestepSize(ByHand()),
-            BaselineEnvironment(ByHand());
-            who_starts=EnvironmentStarts(),
-            n_steps=3,
-            timestep_sizes,
-            cognitive_parameters=BASELINE_PARAMETERS,
-            environment_parameters=REWARDS,
-            rng,
-            save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-            save_environment_trajectories=SaveTrajectories(SaveEverything()),
-        )
-        for timestep_sizes in (1, 0.5, [0.5, 2.0, 0.25], 1:3)
-            @test @inferred(simulate_with(timestep_sizes)) isa SessionTrajectories
-            JET.@test_opt target_modules = (CognitiveModeling,) simulate_with(
-                timestep_sizes
-            )
-        end
-    end
-
-    @testset "The sizes of the timesteps are returned as they were given" begin
-        simulate_with_sizes(timestep_sizes; keywords...) = simulate_for_test(
-            Baseline(ByHand()),
-            BaselineEnvironment(ByHand());
-            n_steps=3,
-            timestep_sizes,
-            keywords...,
-        ).timestep_sizes
-        #One size for every timestep is returned as it is, whatever it is
-        @test simulate_with_sizes(1) === 1
-        @test simulate_with_sizes(0.5) === 0.5
-        @test simulate_with_sizes((; fast=0.1, slow=10.0)) === (; fast=0.1, slow=10.0)
-        #A vector has the size of each timestep
-        @test simulate_with_sizes([0.5, 2.0, 0.25]) == [0.5, 2.0, 0.25]
-        @test simulate_with_sizes(1:3) == 1:3
-        #They are returned whatever is saved
-        @test simulate_with_sizes(
-            0.5;
-            save_cognitive_trajectories=SaveTrajectories(),
-            save_environment_trajectories=SaveTrajectories(),
-        ) === 0.5
-        #The initial timestep has no size, so the sizes are the same when it is saved
-        @test simulate_with_sizes(
-            [0.5, 2.0, 0.25]; save_cognitive_trajectories=SaveTrajectories(SaveEverything())
-        ) == [0.5, 2.0, 0.25]
-        @test simulate_with_sizes(
-            0.5; save_cognitive_trajectories=SaveTrajectories(SaveEverything())
-        ) === 0.5
-    end
-
     @testset "An environment's stopping criterion ends the simulation, and n_steps is the most timesteps there can be" begin
         @test CognitiveModeling.stopping_criterion(
             BaselineEnvironment(ByHand()), (; n_timesteps=0), REWARDS
         ) === NoStoppingCriterion()
         for who_starts in (EnvironmentStarts(), AgentStarts())
             #WithStoppingCriterionEnvironment ends after the timestep that is its last, a parameter
-            simulate_until_end(n_steps; timestep_sizes=1, keywords...) = simulate_for_test(
+            simulate_until_end(n_steps; keywords...) = simulate_for_test(
                 Baseline(ByHand()),
                 WithStoppingCriterionEnvironment(ByHand());
                 who_starts,
                 n_steps,
-                timestep_sizes,
                 environment_parameters=(; REWARDS..., last_timestep=7),
                 keywords...,
             )
@@ -2497,30 +2352,21 @@ end
             simulation = simulate_until_end(20)
             @test all(vector -> length(vector) == 7, saved_vectors(simulation))
             @test simulation.environment.states[end] == (; n_timesteps=7)
-            @test simulation.timestep_sizes === 1
             #The same as a simulation of that many timesteps
             @test simulate_until_end(20) == simulate_until_end(7)
             #Fewer timesteps than it takes to end are simulated in full
             @test length(simulate_until_end(5).observations) == 5
-            #A vector of sizes has one for each timestep there can be, and those of the timesteps that were simulated are returned
-            @test simulate_until_end(20; timestep_sizes=collect(0.5:0.5:10.0)).timestep_sizes ==
-                collect(0.5:0.5:3.5)
-            #With the initial timestep, the vectors have the same timesteps, and with it in front, everything has it too, the
-            #sizes as NoInitialValue
+            #With the initial timestep, the vectors have the same timesteps, and with it in front, everything has it too
             with_initial = simulate_until_end(
                 20;
-                timestep_sizes=collect(0.5:0.5:10.0),
                 save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
                 save_environment_trajectories=SaveTrajectories(SaveEverything()),
             )
             @test all(vector -> length(vector) == 7, saved_vectors(with_initial))
-            @test with_initial.timestep_sizes == collect(0.5:0.5:3.5)
             @test with_initial.initial_timestep.environment.states == (; n_timesteps=0) &&
                 with_initial.environment.states[end] == (; n_timesteps=7)
             in_front = with_initial_timestep(with_initial)
             @test all(vector -> length(vector) == 8, saved_vectors(in_front))
-            @test isequal(in_front.timestep_sizes, [NoInitialValue(); 0.5:0.5:3.5]) &&
-                in_front.timestep_sizes isa Vector{Union{NoInitialValue,Float64}}
             @test in_front.environment.states[1] == (; n_timesteps=0) &&
                 in_front.environment.states[end] == (; n_timesteps=7)
             #The return type is still known
@@ -2662,75 +2508,10 @@ end
                 with_initial_timestep(environment.trajectories).output_distributions,
                 one_simulation.environment.observation_distributions,
             )
-            #The size of the timesteps is returned as it was given
-            @test first_part.timestep_sizes === 1 &&
-                second_part.timestep_sizes === 1 &&
-                one_simulation.timestep_sizes === 1
             @test agent.state == one_simulation.states[end]
             @test agent.previous_output == one_simulation.actions[end]
             @test environment.state == one_simulation.environment.states[end]
             @test environment.previous_output == one_simulation.observations[end]
-        end
-    end
-
-    @testset "Timestep sizes in two simulations in a row give the same as in one long one" begin
-        #UsesTimestepSize learns more on a timestep the more time it covers
-        sizes = [0.5, 2.0, 0.25, 1.5, 3.0]
-        for who_starts in (EnvironmentStarts(), AgentStarts())
-            #With the initial timestep in front of the vectors, as the trajectories of an instantiated model have it
-            one_simulation = with_initial_timestep(
-                simulate_session(
-                    UsesTimestepSize(ByHand()),
-                    BaselineEnvironment(ByHand());
-                    who_starts,
-                    n_steps=5,
-                    timestep_sizes=sizes,
-                    cognitive_parameters=BASELINE_PARAMETERS,
-                    environment_parameters=REWARDS,
-                    rng=Xoshiro(9),
-                    save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-                    save_environment_trajectories=SaveTrajectories(SaveEverything()),
-                ),
-            )
-
-            agent = InstantiatedModel(
-                UsesTimestepSize(ByHand()),
-                BASELINE_PARAMETERS;
-                save_trajectories=SaveTrajectories(SaveEverything()),
-            )
-            environment = InstantiatedModel(
-                BaselineEnvironment(ByHand()),
-                REWARDS;
-                save_trajectories=SaveTrajectories(SaveEverything()),
-            )
-            rng = Xoshiro(9)
-            first_part = simulate_session!(
-                agent, environment; who_starts, n_steps=2, timestep_sizes=sizes[1:2], rng
-            )
-            second_part = simulate_session!(
-                agent, environment; who_starts, n_steps=3, timestep_sizes=sizes[3:5], rng
-            )
-
-            #The vectors, and the sizes of the timesteps that follow them, after timestep 0, which the trajectories of the agent and of the environment have too
-            for (first_vector, second_vector, whole_vector) in zip(
-                saved_vectors(first_part),
-                saved_vectors(second_part),
-                saved_vectors(one_simulation),
-            )
-                @test isequal(vcat(first_vector, second_vector), whole_vector[2:end])
-            end
-            @test isequal(
-                vcat(first_part.timestep_sizes, second_part.timestep_sizes),
-                one_simulation.timestep_sizes[2:end],
-            )
-            @test isequal(
-                with_initial_timestep(agent.trajectories).timestep_sizes,
-                one_simulation.timestep_sizes,
-            )
-            @test isequal(
-                with_initial_timestep(environment.trajectories).timestep_sizes,
-                one_simulation.timestep_sizes,
-            )
         end
     end
 
@@ -3294,22 +3075,12 @@ end
             ).observations,
         ) == 2
         simulation = simulate_session!(
-            agent,
-            environment;
-            who_starts=EnvironmentStarts(),
-            n_steps=10,
-            timestep_sizes=collect(1.0:10.0),
+            agent, environment; who_starts=EnvironmentStarts(), n_steps=10
         )
         @test all(vector -> length(vector) == 2, saved_vectors(simulation))
-        @test simulation.timestep_sizes == [1.0, 2.0]
         @test environment.state == (; n_timesteps=4)
         #The trajectories of both have the timesteps that were simulated, after where they started
-        @test length(with_initial_timestep(agent.trajectories).states) ==
-            length(with_initial_timestep(agent.trajectories).timestep_sizes) ==
-            5
-        @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-            [NoInitialValue(), 1, 1, 1.0, 2.0]
-        @test environment.trajectories.timestep_sizes == agent.trajectories.timestep_sizes
+        @test length(with_initial_timestep(agent.trajectories).states) == 5
         @test length(with_initial_timestep(environment.trajectories).states) == 5
         #It has ended, so it can't be simulated further until it is reset, and the agent and the environment stay as they are
         state_at_the_end = environment.state
@@ -3481,7 +3252,6 @@ end
             (; expected_reward=0.5),
             (; choice=NoValue()),
             BASELINE_PARAMETERS,
-            1,
             Xoshiro(1),
             SaveTrajectories(),
         )
@@ -3507,15 +3277,6 @@ end
         @test_throws "The input is (cue = 1,), but it must be a NamedTuple with the inputs in the attributes of an environment model of type BaselineEnvironment{Means}, (:choice,)." simulate_timestep!(
             environment, (; cue=1)
         )
-    end
-
-    @testset "The model gets the size of the timestep" begin
-        agent = InstantiatedModel(SavesTimestepSize(), (;))
-        #The default is the integer 1
-        simulate_timestep!(agent, (; timestep_size=NoValue()))
-        @test agent.state.received_timestep_size === 1
-        simulate_timestep!(agent, (; timestep_size=NoValue()); timestep_size=0.5)
-        @test agent.state.received_timestep_size === 0.5
     end
 
     @testset "It works without actions, and with several actions" begin
@@ -3638,16 +3399,7 @@ end
         )[2] == (; expected_reward=0.5)
     end
 
-    @testset "The model gets the size of the timestep, and the same seed gives the same action" begin
-        @test simulate_timestep(
-            SavesTimestepSize(), (; timestep_size=NoValue()); parameters=(;)
-        )[2] === (; received_timestep_size=1)
-        @test simulate_timestep(
-            SavesTimestepSize(),
-            (; timestep_size=NoValue());
-            parameters=(;),
-            timestep_size=0.5,
-        )[2] === (; received_timestep_size=0.5)
+    @testset "The same seed gives the same action" begin
         actions_with_seed(seed) = [
             simulate_timestep(
                 Baseline(ByHand()),
@@ -3701,18 +3453,15 @@ end
             output_distributions=(; choice=NoInitialValue()),
         )
         #The vectors are empty until a timestep is simulated, and untyped, since what is saved can change type between timesteps
-        @test isempty(trajectories.states) && isempty(trajectories.timestep_sizes)
-        @test trajectories.states isa Vector{Any} &&
-            trajectories.timestep_sizes isa Vector{Any}
-        #With the initial timestep in front, each vector starts with it, and the sizes with NoInitialValue
+        @test isempty(trajectories.states) && isempty(trajectories.inputs)
+        @test trajectories.states isa Vector{Any} && trajectories.inputs isa Vector{Any}
+        #With the initial timestep in front, each vector starts with it
         in_front = with_initial_timestep(trajectories)
         @test in_front.inputs == [(; reward=NoInitialValue())] &&
             in_front.outputs == [(; choice=NoInitialValue())] &&
             in_front.output_distributions == [(; choice=NoInitialValue())] &&
-            in_front.states == [(; expected_reward=0.5)] &&
-            in_front.timestep_sizes == [NoInitialValue()]
-        @test keys(in_front) ==
-            (:states, :inputs, :outputs, :output_distributions, :timestep_sizes)
+            in_front.states == [(; expected_reward=0.5)]
+        @test keys(in_front) == (:states, :inputs, :outputs, :output_distributions)
         #Also if the state and the previous output are given
         trajectories = InstantiatedModel(
             Baseline(ByHand()),
@@ -3737,9 +3486,7 @@ end
         environment = InstantiatedModel(
             FixedObservationsEnvironment((; reward=[1.0, 0.0])), (;); save_trajectories
         )
-        @test isempty(agent.trajectories.states) &&
-            isempty(agent.trajectories.timestep_sizes) &&
-            isempty(environment.trajectories.states)
+        @test isempty(agent.trajectories.states) && isempty(environment.trajectories.states)
         simulate_session!(
             agent,
             environment;
@@ -3747,12 +3494,11 @@ end
             n_steps=2,
             action_map=NameMap(),
         )
-        simulate_timestep!(agent, (; reward=1.0); timestep_size=0.5)
+        simulate_timestep!(agent, (; reward=1.0))
         @test agent.trajectories.states == [
             (; expected_reward=0.75), (; expected_reward=0.375), (; expected_reward=0.6875)
         ]
         @test agent.trajectories.inputs == [(; reward=1.0), (; reward=0.0), (; reward=1.0)]
-        @test agent.trajectories.timestep_sizes == [1, 1, 0.5]
         @test environment.trajectories.states ==
             [(; n_observations_given=1), (; n_observations_given=2)]
         @test environment.trajectories.outputs == [(; reward=1.0), (; reward=0.0)]
@@ -3760,8 +3506,7 @@ end
             [(; reward=Deterministic(1.0)), (; reward=Deterministic(0.0))]
         #reset! starts it empty again
         reset!(agent)
-        @test isempty(agent.trajectories.states) &&
-            isempty(agent.trajectories.timestep_sizes)
+        @test isempty(agent.trajectories.states) && isempty(agent.trajectories.inputs)
     end
 
     @testset "Nothing is saved by default, and a SaveTrajectories selects what is" begin
@@ -4026,70 +3771,6 @@ end
         states_so_far = copy(agent.trajectories.states)
         simulate_session!(agent, environment; who_starts=EnvironmentStarts(), n_steps=3)
         @test agent.trajectories.states[1:3] == states_so_far
-    end
-
-    @testset "It has the size of each timestep, when anything is saved" begin
-        agent = InstantiatedModel(
-            SavesTimestepSize(), (;); save_trajectories=SaveTrajectories(; outputs=:choice)
-        )
-        environment = InstantiatedModel(
-            ObservesTimestepSize(),
-            (;);
-            save_trajectories=SaveTrajectories(; outputs=SaveEverything()),
-        )
-        #New trajectories start with the marker for before the first timestep, as the rest of them
-        @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-              [NoInitialValue()] &&
-            with_initial_timestep(environment.trajectories).timestep_sizes ==
-              [NoInitialValue()]
-        #A vector of sizes, and one size for every timestep
-        simulate_session!(
-            agent,
-            environment;
-            who_starts=EnvironmentStarts(),
-            n_steps=3,
-            timestep_sizes=[0.5, 2.0, 0.25],
-        )
-        simulate_session!(
-            agent, environment; who_starts=EnvironmentStarts(), n_steps=2, timestep_sizes=4
-        )
-        @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-            [NoInitialValue(), 0.5, 2.0, 0.25, 4, 4]
-        @test with_initial_timestep(environment.trajectories).timestep_sizes ==
-            [NoInitialValue(), 0.5, 2.0, 0.25, 4, 4]
-        #One entry for each entry of the outputs, which start with the previous output
-        @test length(agent.trajectories.outputs) ==
-            length(agent.trajectories.timestep_sizes)
-        #They are the sizes the environment gave the model as observations, its outputs
-        @test [
-            observation.timestep_size for observation in environment.trajectories.outputs
-        ] == agent.trajectories.timestep_sizes
-        #A single input adds the size of its timestep, which is 1 by default
-        simulate_timestep!(agent, (; timestep_size=NoValue()); timestep_size=1.5)
-        simulate_timestep!(agent, (; timestep_size=NoValue()))
-        @test with_initial_timestep(agent.trajectories).timestep_sizes ==
-            [NoInitialValue(), 0.5, 2.0, 0.25, 4, 4, 1.5, 1]
-        #reset! starts from the marker again
-        reset!(agent)
-        @test with_initial_timestep(agent.trajectories).timestep_sizes == [NoInitialValue()]
-        #Nothing is kept when nothing is saved, on either side
-        agent = InstantiatedModel(SavesTimestepSize(), (;))
-        environment = InstantiatedModel(
-            ObservesTimestepSize(),
-            (;);
-            save_trajectories=SaveTrajectories(; outputs=SaveEverything()),
-        )
-        simulate_session!(
-            agent,
-            environment;
-            who_starts=EnvironmentStarts(),
-            n_steps=3,
-            timestep_sizes=[0.5, 2.0, 0.25],
-        )
-        simulate_timestep!(agent, (; timestep_size=1.0); timestep_size=1.5)
-        @test isempty(agent.trajectories.timestep_sizes)
-        @test with_initial_timestep(environment.trajectories).timestep_sizes ==
-            [NoInitialValue(), 0.5, 2.0, 0.25]
     end
 
     @testset "The environment has trajectories too, with the same observations and actions as its outputs and inputs" begin
@@ -4386,11 +4067,6 @@ end
         @test staying_valid.last_timestep ==
             (; timestep=5, parameters_valid=true, environment=(; parameters_valid=true))
         @test typeof(staying_valid) === typeof(simulation)
-        #The sizes of the timesteps are those of the timesteps that were kept
-        with_sizes = simulate_turning_invalid(;
-            timestep_sizes=[1, 2, 3, 4, 5], warn_on_invalid_parameters=false
-        )
-        @test with_sizes.timestep_sizes == [1]
     end
 
     @testset "A first timestep that turns invalid leaves only timestep 0" begin
@@ -4628,7 +4304,6 @@ end
                 save_cognitive_trajectories=SaveTrajectories(
                     SaveEverything(); save_initial_timestep
                 ),
-                timestep_sizes=collect(1.0:10.0),
                 warn_on_invalid_parameters=false,
             )
             stopping = simulate_with(model, environment)
@@ -4638,7 +4313,6 @@ end
             @test length(masked.states) == length(masked.environment.observations) == 10
             @test (masked.initial_timestep === nothing) == !save_initial_timestep
             @test kept_trajectories(masked) == kept_trajectories(stopping)
-            @test masked.timestep_sizes == 1.0:10.0
             push!(ends, stopping.n_timesteps)
         end
         #The sessions ended on the first timestep, on later ones and after the last

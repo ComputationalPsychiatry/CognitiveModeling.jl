@@ -5,7 +5,6 @@
             COUNTER_REWARDS,
             (; choice=[true, missing, true]);
             who_starts=AgentStarts(),
-            timestep_sizes=[1.0, 2.0, 1.0],
             save_cognitive_trajectories=SaveTrajectories(; states=:n_timesteps),
             impute_missing_actions=false,
         )
@@ -20,7 +19,6 @@
         @test !CognitiveModeling.data_continues_after(predictive, 0)
         #Everything else is kept
         @test predictive.who_starts === AgentStarts() && predictive.n_timesteps == 3
-        @test predictive.timestep_sizes == [1.0, 2.0, 1.0]
         @test predictive.save_cognitive_trajectories ===
             session_info.save_cognitive_trajectories
         @test predictive.previous_observation === session_info.previous_observation

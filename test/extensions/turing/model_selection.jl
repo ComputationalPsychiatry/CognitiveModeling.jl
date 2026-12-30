@@ -953,7 +953,6 @@ end
                 )(),
                 CognitiveModeling.output_before_first_timestep(selection),
                 bundled,
-                1,
                 Xoshiro(1),
                 EnvironmentStarts(),
             )

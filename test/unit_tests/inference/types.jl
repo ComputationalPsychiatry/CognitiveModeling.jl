@@ -173,8 +173,6 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test session_info.observations_to_condition_on == (; reward=[1.0, 0.0, 1.0])
         @test session_info.n_timesteps == 3
         @test session_info.who_starts === EnvironmentStarts()
-        @test session_info.timestep_sizes == 1
-        @test session_info.saved_timestep_sizes == Int[]
         @test session_info.save_cognitive_trajectories === SaveTrajectories()
         @test session_info.save_environment_trajectories === SaveTrajectories()
         @test session_info.last_timestep_with_action == 3 &&
@@ -283,7 +281,6 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             impute_missing_observations=true,
             who_starts=AgentStarts(),
             environment=GivesReward(),
-            timestep_sizes=[0.5, 1.0, 1.5],
             save_cognitive_trajectories=SaveTrajectories(; states=:n_timesteps),
             save_environment_trajectories=SaveTrajectories(; outputs=:reward),
             check_parameter_domains=false,
@@ -292,8 +289,6 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         @test session_info.environment === GivesReward() &&
             CognitiveModeling.has_environment(session_info)
         @test session_info.who_starts === AgentStarts()
-        @test session_info.timestep_sizes == [0.5, 1.0, 1.5]
-        @test session_info.saved_timestep_sizes == [0.5, 1.0, 1.5]
         @test session_info.save_cognitive_trajectories ===
             SaveTrajectories(; states=:n_timesteps)
         @test session_info.save_environment_trajectories ===
@@ -318,13 +313,12 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
     end
 
-    @testset "A copy with other SaveTrajectories has the sizes it returns made again, and everything else the same" begin
+    @testset "A copy with other SaveTrajectories has everything else the same" begin
         session_info = SessionInfo(
             SessionCounter(),
             COUNTER_REWARDS,
             COUNTER_CHOICES;
             who_starts=EnvironmentStarts(),
-            timestep_sizes=0.5,
             check_parameter_domains=false,
         )
         copy = SessionInfo(
@@ -333,12 +327,10 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
         )
         @test copy.save_cognitive_trajectories === SaveTrajectories(; states=:n_timesteps)
         @test copy.save_environment_trajectories === SaveTrajectories()
-        @test copy.saved_timestep_sizes == [0.5, 0.5, 0.5] &&
-            session_info.saved_timestep_sizes == Float64[]
         @test copy.observations === session_info.observations &&
             copy.actions === session_info.actions &&
             copy.actions_to_condition_on == session_info.actions_to_condition_on
-        @test copy.who_starts === EnvironmentStarts() && copy.timestep_sizes == 0.5
+        @test copy.who_starts === EnvironmentStarts()
         @test copy.last_timestep_with_action == 3 &&
             copy.last_timestep_with_observation == 3
         @test copy.check_parameter_domains === false
@@ -878,13 +870,6 @@ const COUNTER_CHOICES = (; choice=[true, false, true])
             COUNTER_CHOICES;
             who_starts=EnvironmentStarts(),
         )
-        @test_throws "timestep_sizes must have one size for each timestep, but it has 2 sizes and the data has 3 timesteps." SessionInfo(
-            SessionCounter(),
-            COUNTER_REWARDS,
-            COUNTER_CHOICES;
-            who_starts=EnvironmentStarts(),
-            timestep_sizes=[1.0, 2.0],
-        )
         #Without an environment, no observation can be missing
         @test_throws "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedMissingValue(), with impute_missing_observations = false." SessionInfo(
             SessionCounter(),
@@ -1186,7 +1171,7 @@ const COUNTER_TABLE = (;
         )
     end
 
-    @testset "The settings go to every session, and the sizes of the timesteps can come from a column" begin
+    @testset "The settings go to every session" begin
         sessions_info = MultipleSessionsInfo(
             SessionCounter(),
             COUNTER_TABLE;
@@ -1194,7 +1179,6 @@ const COUNTER_TABLE = (;
             action_columns=:choice,
             session_columns=:id,
             who_starts=AgentStarts(),
-            timestep_sizes=:dt,
             save_cognitive_trajectories=SaveTrajectories(; states=:n_timesteps),
             impute_missing_actions=false,
             check_parameter_domains=false,
@@ -1214,20 +1198,8 @@ const COUNTER_TABLE = (;
                 sessions_info; save_cognitive_trajectories=SaveTrajectories()
             ).sessions,
         )
-        @test sessions_info.sessions[1].timestep_sizes == [1.0, 0.5] &&
-            sessions_info.sessions[2].timestep_sizes == [1.0, 2.0, 1.0]
         @test sessions_info.sessions[2].actions.choice ==
             [true, UnimputedMissingValue(), false]
-        @test MultipleSessionsInfo(
-            SessionCounter(),
-            COUNTER_TABLE;
-            impute_missing_actions=true,
-            observation_columns=:outcome => :reward,
-            action_columns=:choice,
-            session_columns=:id,
-            who_starts=AgentStarts(),
-            timestep_sizes=0.5,
-        ).sessions[1].timestep_sizes == 0.5
     end
 
     @testset "An environment runs only in the sessions where an observation or an action is missing" begin
@@ -1304,15 +1276,6 @@ const COUNTER_TABLE = (;
             action_columns=:choice,
             session_columns=:id,
             who_starts=EnvironmentStarts(),
-        )
-        @test_throws "The table has no column named time." MultipleSessionsInfo(
-            SessionCounter(),
-            COUNTER_TABLE;
-            observation_columns=:outcome => :reward,
-            action_columns=:choice,
-            session_columns=:id,
-            who_starts=EnvironmentStarts(),
-            timestep_sizes=:time,
         )
         @test_throws "Every column of the table must have the same length" MultipleSessionsInfo(
             SessionCounter(),

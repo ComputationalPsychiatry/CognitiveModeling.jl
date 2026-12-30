@@ -331,7 +331,7 @@ end
 
     @testset "The default works for an environment model too" begin
         environment_context = ModelContext(
-            (; choice=true), (; n_timesteps=2), (; reward=0.0), (;), 1
+            (; choice=true), (; n_timesteps=2), (; reward=0.0), (;)
         )
         output = turing_timestep_model(OnlyNormalEnvironment(), environment_context)()
         @test output isa ModelOutput && output.new_state === (; n_timesteps=3)

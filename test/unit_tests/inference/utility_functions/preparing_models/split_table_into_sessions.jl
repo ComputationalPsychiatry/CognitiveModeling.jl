@@ -198,8 +198,6 @@
         ).choice isa CognitiveModeling.DataColumn{Float64,ImputedMissingValue}
         @test CognitiveModeling.build_columns(table, (;), (), true) === (;)
         @test CognitiveModeling.select_rows((;), [1, 2]) === (;)
-        @test CognitiveModeling.select_timestep_sizes(table, :dt, [1, 2]) == [0.5, 1.0]
-        @test CognitiveModeling.select_timestep_sizes(table, 2, [1, 2]) == 2
     end
 
     @testset "The table is checked" begin

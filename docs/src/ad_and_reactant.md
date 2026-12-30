@@ -6,25 +6,25 @@ simulation cases that the test suites share, in `test/common/src/simulation_case
 model of the tests, from the shared package in `test/common`, simulated with its
 environment, with either starting, among them models with submodels, also with one submodel
 within another and with a state that a submodel changes in place, the baseline model with
-each setting of a simulation, such as timestep sizes and gradients of the sizes themselves,
-a selection of what is saved, also of one state of a submodel, an environment of fixed
-observations, given previous states, actions and observations, simulations that end before
-their last timestep, at a timestep that depends on the parameters, by a stopping criterion
-or by parameters that turn invalid, selections of two models, per session and per timestep,
-also with a model that the selection rules out, agents instantiated and simulated with
-`simulate_session!`, also twice and after `reset!`, and models simulated on single
-observations with `simulate_timestep` and `simulate_timestep!`. The models give the means of
-their distributions, so that a simulation is deterministic and the gradient goes all the way
-round its loop, and a few cases also sample from a seeded `Xoshiro`. Reactant compiles the
-cases whose selections sample their model with a `Reactant.ReactantRNG` instead, and
-compares them with a simulation in Julia that samples the same models. The gradient is that
-of the sum of every real number that the simulation saved, and for a simulation that ends
-early, of those of the timesteps it kept, since Reactant masks it instead of stopping it.
-Code in the package's extensions is differentiated in suites of its own, each with its own
-environment, in the extension's folder of `test/extensions`. The one for Turing.jl, in
-`test/extensions/turing/ad`, differentiates the log density of the inference cases that the
-test suites share, in `test/common/src/inference_cases.jl`, the way a sampler does: through
-a `LogDensityFunction`, on the unconstrained values of every variable. The cases are those
+each setting of a simulation, such as a selection of what is saved, also of one state of a
+submodel, an environment of fixed observations, given previous states, actions and
+observations, simulations that end before their last timestep, at a timestep that depends on
+the parameters, by a stopping criterion or by parameters that turn invalid, selections of
+two models, per session and per timestep, also with a model that the selection rules out,
+agents instantiated and simulated with `simulate_session!`, also twice and after `reset!`,
+and models simulated on single observations with `simulate_timestep` and
+`simulate_timestep!`. The models give the means of their distributions, so that a simulation
+is deterministic and the gradient goes all the way round its loop, and a few cases also
+sample from a seeded `Xoshiro`. Reactant compiles the cases whose selections sample their
+model with a `Reactant.ReactantRNG` instead, and compares them with a simulation in Julia
+that samples the same models. The gradient is that of the sum of every real number that the
+simulation saved, and for a simulation that ends early, of those of the timesteps it kept,
+since Reactant masks it instead of stopping it. Code in the package's extensions is
+differentiated in suites of its own, each with its own environment, in the extension's
+folder of `test/extensions`. The one for Turing.jl, in `test/extensions/turing/ad`,
+differentiates the log density of the inference cases that the test suites share, in
+`test/common/src/inference_cases.jl`, the way a sampler does: through a
+`LogDensityFunction`, on the unconstrained values of every variable. The cases are those
 whose variables are all continuous: a session of each model of the tests with its
 environment, also with the agent starting where that changes what is differentiated, a
 session with an imputed action or observation of each continuous kind, several sessions in
@@ -40,14 +40,14 @@ The Turing.jl models can't be compiled with Reactant, so the functions that the 
 session calls within an inference backend are compiled in sessions that are run by hand, in
 `test/ad_and_reactant/session_by_hand.jl`: the log density is added up directly, and
 everything else is done by the package's functions, in the steps of the Turing.jl model of a
-session. They run with the agent or the environment starting, with a reward that isn't
-given on every timestep, with imputed actions, with an environment whose observations are
-imputed, which doesn't run, or which scores every observation, with maps of names, with
-saved trajectories, with a size for each timestep, with a session that ends when a stopping
-criterion is met, with parameters that turn invalid and a criterion met while the data
-continues, which give a log density of `-Inf`, and with several sessions. A session whose
-flags Reactant traces is masked instead of stopped, as a simulation is, and a stand-in for a
-traced flag masks one in plain Julia too, so that the compiled session has a reference.
+session. They run with the agent or the environment starting, with a reward that isn't given
+on every timestep, with imputed actions, with an environment whose observations are imputed,
+which doesn't run, or which scores every observation, with maps of names, with saved
+trajectories, with a session that ends when a stopping criterion is met, with parameters
+that turn invalid and a criterion met while the data continues, which give a log density of
+`-Inf`, and with several sessions. A session whose flags Reactant traces is masked instead
+of stopped, as a simulation is, and a stand-in for a traced flag masks one in plain Julia
+too, so that the compiled session has a reference.
 
 | Backend | Forms tested |
 |---|---|
@@ -76,7 +76,7 @@ up as an unexpected pass. Last checked with Julia 1.13.4, ReverseDiff 1.18.16, E
 | Enzyme, every form | `simulate_session` where a state changes type after the first timestep, such as an integer that is a number from the first reward on when the agent starts, a model that leaves its outputs out on some timesteps with one `no_output` flag, when they are saved, and a model with every feature, whose choice is left out among outputs of other kinds, also when only its states are saved | throws an `IllegalTypeAnalysisException` | related to Enzyme.jl issue 4031; a state that keeps its type from the first timestep on is right, also when it has another type in the initial timestep |
 | Enzyme forward and reverse without runtime activity | `simulate_session` of a [`ModelSelection`](@ref) with a model whose stopping criterion is met, from a given state, and of a `ModelSelection` per timestep that samples its model, with a model that has a stopping criterion or whose parameters can turn invalid, at the store of its state into the saved states, whose flags of `invalid_models`, combined with those of the timestep before, Enzyme can't deduce the type of | throws an `EnzymeRuntimeActivityError` | to be reported; use runtime activity, which is right |
 | ReverseDiff with a compiled tape | `simulate_session` where the model stops once a value passes a threshold, or its parameters turn invalid on a timestep that depends on them, or it samples its choices and rewards from a seeded `Xoshiro`, or a selection rules out a model or stops on such a timestep, and a Turing.jl session whose stopping criterion is met once a value passes a threshold | wrong gradient, no error, at points where the other branch is taken | a limitation of compiled tapes, see the pitfalls below |
-| Enzyme forward and reverse without runtime activity | the log density of a Turing.jl full model with a regression, of a parameter or in a [`RegressionDownstreamModel`](@ref), with a parameter that is a vector or with a [`ModelSelection`](@ref), but for those of the two rows below, and of many sessions: with missing values, imputed or not, of models whose outputs are numbers from a normal distribution, vectors or `NamedTuple`s, of a model which uses the sizes of the timesteps, with an environment which samples within a timestep, with a [`FixedObservationsEnvironment`](@ref) whose observations are vectors or `NamedTuple`s, or come from their prior where they are missing, and of a model that leaves every output out with one `no_output` flag | throws an `EnzymeRuntimeActivityError` | a limitation of Enzyme: use runtime activity, which Turing.jl's own tests run Enzyme with. The other full models pass, and so do the sessions of the baseline and of most models whose outputs are choices |
+| Enzyme forward and reverse without runtime activity | the log density of a Turing.jl full model with a regression, of a parameter or in a [`RegressionDownstreamModel`](@ref), with a parameter that is a vector or with a [`ModelSelection`](@ref), but for those of the two rows below, and of many sessions: with missing values, imputed or not, of models whose outputs are numbers from a normal distribution, vectors or `NamedTuple`s, with an environment which samples within a timestep, with a [`FixedObservationsEnvironment`](@ref) whose observations are vectors or `NamedTuple`s, or come from their prior where they are missing, and of a model that leaves every output out with one `no_output` flag | throws an `EnzymeRuntimeActivityError` | a limitation of Enzyme: use runtime activity, which Turing.jl's own tests run Enzyme with. The other full models pass, and so do the sessions of the baseline and of most models whose outputs are choices |
 | Enzyme, every form | a Turing.jl session where an action or an observation is a vector, missing on one timestep and imputed, and a full model of such sessions: the imputed vector is a view of the parameters, which meets the recorded vectors in the loop over the timesteps | throws an `IllegalTypeAnalysisException` | reported as Enzyme.jl issue 4106. A workaround is possible if it is needed: returning an imputed array as an `Array` of its own makes reverse mode with runtime activity right on the session with a missing vector action and on its full model, though not on the session with a missing vector observation |
 | Enzyme, every form | a Turing.jl session or full model of the model with every feature, whose choice is left out on some timesteps among outputs of other kinds, and a session of a model that leaves outputs out on some timesteps with a `no_output` flag for each of several, so that a value of a timestep has one of several types | throws an `IllegalTypeAnalysisException` | related to Enzyme.jl issue 4031; with runtime activity, one flag for every output is right, and so is a session where a missing value isn't imputed |
 | Enzyme reverse, with and without runtime activity | a Turing.jl session where an output of either model is `NoValue` on some timesteps, or where an observation of a [`FixedObservationsEnvironment`](@ref) is fixed on some timesteps and comes from its prior on the others | throws a `TypeError`, that a `RefValue` was given where a value was expected, or an `EnzymeNoTypeError` when the observation is a vector | the `TypeError` is reported as Enzyme.jl issue 4044, and the `EnzymeNoTypeError` is related to issue 4032; forward mode with runtime activity is right |

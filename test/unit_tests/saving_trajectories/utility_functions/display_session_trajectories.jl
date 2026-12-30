@@ -16,7 +16,6 @@
             fill((;), 2),
             fill((;), 2),
             environment,
-            1,
             (;
                 states=(; expected_reward=0.5),
                 observations=(; reward=NoInitialValue()),
@@ -63,7 +62,6 @@ Parameters valid: true"""
             fill((;), 2),
             fill((;), 2),
             NoEnvironment(),
-            1,
             nothing,
             ValidByDefault(),
             2,
@@ -83,7 +81,6 @@ Parameters valid: true"""
             fill((;), 2),
             fill((;), 2),
             NoEnvironment(),
-            [1, 1],
             nothing,
             ValidByDefault(),
             2,
@@ -122,7 +119,7 @@ Parameters valid: true"""
     @testset "On one line, they show the number of timesteps" begin
         @test repr(trajectories_to_display()) == "SessionTrajectories (2 timesteps)"
         one_timestep = SessionTrajectories(
-            [(;)], [(;)], [(;)], [(;)], NoEnvironment(), 1, nothing, true, 1, nothing
+            [(;)], [(;)], [(;)], [(;)], NoEnvironment(), nothing, true, 1, nothing
         )
         @test repr(one_timestep) == "SessionTrajectories (1 timestep)"
         #As inside a vector
@@ -132,7 +129,7 @@ Parameters valid: true"""
     end
 
     @testset "Trajectories made by hand with other values are still shown" begin
-        @test repr("text/plain", SessionTrajectories(1, 2, 3, 4, 5, 6, nothing, 7, 8, 9)) ==
+        @test repr("text/plain", SessionTrajectories(1, 2, 3, 4, 5, nothing, 7, 8, 9)) ==
             """
 SessionTrajectories
 Timesteps: 8

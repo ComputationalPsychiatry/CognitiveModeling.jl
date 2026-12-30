@@ -104,18 +104,16 @@ they were given, without the default values of the models, and `saved_trajectori
 trajectories that the `SaveTrajectories` of `session_info` select, which `returned(model,
 chain)` gives for each sample. The trajectories are a [`SessionTrajectories`](@ref), as
 [`simulate_session`](@ref) returns: `states`, `observations`, `actions` and
-`action_distributions` of the cognitive model, `environment` with the `states`,
+`action_distributions` of the cognitive model, and `environment` with the `states`,
 `observations`, `actions` and `observation_distributions` of the environment when the
 session has one, which are empty when it didn't run, and [`NoEnvironment`](@ref) when it has
-none, and `timestep_sizes`. Each is a vector with one element for each timestep that ran, so
-that element `t` is timestep `t`. What is saved from before the first timestep is under
-`initial_timestep`: the previous observation and action, which are
-[`NoInitialValue`](@ref) unless others are given, `NoInitialValue()` for every
-distribution, and the initial states, which can depend on the parameters. A
-[`SaveTrajectories`](@ref) with `save_initial_timestep = false` leaves it out, as `nothing`,
-and [`with_initial_timestep`](@ref) puts it in front of the vectors. The returned actions
-and observations are those the models received, with the imputed values. `timestep_sizes`
-has the size of each timestep when anything is selected, and is empty otherwise.
+none. Each is a vector with one element for each timestep that ran, so that element `t` is
+timestep `t`. What is saved from before the first timestep is under `initial_timestep`: the
+previous observation and action, which are [`NoInitialValue`](@ref) unless others are given,
+`NoInitialValue()` for every distribution, and the initial states, which can depend on the
+parameters. A [`SaveTrajectories`](@ref) with `save_initial_timestep = false` leaves it out,
+as `nothing`, and [`with_initial_timestep`](@ref) puts it in front of the vectors. The
+returned actions and observations are those the models received, with the imputed values.
 `n_timesteps` is the number of timesteps that ran, and `last_timestep` is `nothing`.
 `parameters_valid` is a `Bool`, whether the parameters stayed valid, also for models that
 can't set it in their [`ModelOutput`](@ref), since a [`stopping_criterion`](@ref) met while

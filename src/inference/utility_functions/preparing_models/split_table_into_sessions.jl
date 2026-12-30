@@ -379,15 +379,3 @@ Return the rows `rows` of each column in `columns`, a `NamedTuple` of vectors, w
 data of one session. Used by [`MultipleSessionsInfo`](@ref) when it splits a table.
 """
 select_rows(columns::NamedTuple, rows) = map(column -> column[rows], columns)
-
-"""
-    select_timestep_sizes(table, timestep_sizes, rows)
-
-Return the sizes of the timesteps of one session: the column named `timestep_sizes` of
-`table` at the rows `rows`, or `timestep_sizes` itself when it is a size for all. Used by
-[`MultipleSessionsInfo`](@ref) when it splits a table.
-"""
-function select_timestep_sizes(table::NamedTuple, timestep_sizes::Symbol, rows)
-    return getproperty(table, timestep_sizes)[rows]
-end
-select_timestep_sizes(table::NamedTuple, timestep_sizes, rows) = timestep_sizes

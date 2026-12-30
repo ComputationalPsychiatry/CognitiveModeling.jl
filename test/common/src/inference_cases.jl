@@ -125,11 +125,7 @@ function session_log_density_by_hand(
         ]
     end
     cognitive_timesteps = [
-        (;
-            input=cognitive_inputs[t],
-            output=filled_actions[t],
-            timestep_size=case.timestep_sizes[t],
-        ) for t in 1:n_timesteps
+        (; input=cognitive_inputs[t], output=filled_actions[t]) for t in 1:n_timesteps
     ]
     cognitive_latents = latents_from_variables(model, variable, n_timesteps)
     log_density =
@@ -158,11 +154,8 @@ function session_log_density_by_hand(
         observation in filled_observations
     ]
     environment_timesteps = [
-        (;
-            input=environment_inputs[t],
-            output=environment_outputs[t],
-            timestep_size=case.timestep_sizes[t],
-        ) for t in 1:n_timesteps
+        (; input=environment_inputs[t], output=environment_outputs[t]) for
+        t in 1:n_timesteps
     ]
     environment_latents = latents_from_variables(environment, variable, n_timesteps)
     return log_density +
@@ -202,7 +195,6 @@ function session_case(
     keywords = get(pair, :keywords, (;))
     observation_map = get(keywords, :observation_map, nothing)
     action_map = get(keywords, :action_map, nothing)
-    timestep_sizes = sizes_of_timesteps(keywords, n_timesteps)
     model = pair.model(distributions)
     environment = pair.environment(distributions)
     session_info = SessionInfo(
@@ -211,11 +203,6 @@ function session_case(
         actions;
         who_starts,
         environment,
-        timestep_sizes=if get(keywords, :timestep_sizes, 1) isa AbstractVector
-            timestep_sizes
-        else
-            1
-        end,
         observation_map,
         action_map,
         #The missing values of the cases are imputed on purpose, unless a case says otherwise
@@ -232,7 +219,6 @@ function session_case(
         actions,
         who_starts,
         n_timesteps,
-        timestep_sizes,
         observation_map,
         action_map,
         pair.cognitive_parameters,
@@ -433,7 +419,6 @@ function sessions_case(
             observations=with_missing(observations, missing_observations[i]),
             actions=with_missing(actions, missing_actions[i]),
             n_timesteps,
-            timestep_sizes=sizes_of_timesteps(keywords, n_timesteps),
         )
     end
     observation_names = keys(first(sessions).observations)
@@ -446,10 +431,7 @@ function sessions_case(
         return identity.(values)
     end
     table = merge(
-        (;
-            id=[session_ids[i] for i in 1:n_sessions for _ in 1:(sessions[i].n_timesteps)],
-            timestep_size=[size for session in sessions for size in session.timestep_sizes],
-        ),
+        (; id=[session_ids[i] for i in 1:n_sessions for _ in 1:(sessions[i].n_timesteps)],),
         NamedTuple{(observation_names..., action_names...)}(data_columns),
         map(
             values_of_sessions -> [
@@ -467,7 +449,6 @@ function sessions_case(
         session_columns=:id,
         who_starts,
         environment,
-        timestep_sizes=:timestep_size,
         observation_map,
         action_map,
         #The missing values of the cases are imputed on purpose, unless a case says otherwise
@@ -487,7 +468,6 @@ function sessions_case(
             sessions[i].actions,
             who_starts,
             sessions[i].n_timesteps,
-            sessions[i].timestep_sizes,
             observation_map,
             action_map,
             impute_missing_actions=get(sessions_keywords, :impute_missing_actions, true),
@@ -538,7 +518,6 @@ function sessions_cases(distributions)
             "VectorAttributes",
             "NamedTupleAttributes",
             "SamplingWithinTimestep",
-            "UsesTimestepSize",
             "Baseline with OtherNamesEnvironment",
             "EveryFeature",
         ),

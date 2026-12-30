@@ -282,10 +282,10 @@ struct UnknownWhoStarts end
 ### WHAT A MODEL RECEIVES AND RETURNS ###
 
 """
-    ModelContext(; input, previous_state, previous_output, parameters, timestep_size=1,
-                 rng=default_rng(), who_starts=UnknownWhoStarts())
-    ModelContext(input, previous_state, previous_output, parameters, timestep_size=1,
-                 rng=default_rng(), who_starts=UnknownWhoStarts())
+    ModelContext(; input, previous_state, previous_output, parameters, rng=default_rng(),
+                 who_starts=UnknownWhoStarts())
+    ModelContext(input, previous_state, previous_output, parameters, rng=default_rng(),
+                 who_starts=UnknownWhoStarts())
 
 Everything a model needs to run a single timestep, which [`timestep_model`](@ref) receives.
 The arguments can be given by name, which says what each one is, or in this order.
@@ -298,7 +298,8 @@ the input is the action of the cognitive model and the output the observation it
 - `input`: what the model receives on this timestep, in a `NamedTuple` with the names the
   other side gave the entries, as in `context.input.reward`. An entry that isn't there on
   this timestep is [`NoValue`](@ref). On the first timestep, when the other side hasn't
-  moved yet, every entry is [`NoInitialValue`](@ref).
+  moved yet, every entry is [`NoInitialValue`](@ref). A model which uses the time between
+  its timesteps takes it as an entry of its input, from a column of the data.
 - `previous_state`: the state of the model after the previous timestep. On the first
   timestep, this is the output of [`initialize_state`](@ref).
 - `previous_output`: what the model gave on the previous timestep, in a `NamedTuple` with
@@ -306,8 +307,6 @@ the input is the action of the cognitive model and the output the observation it
   timestep, each of them is [`NoInitialValue`](@ref).
 - `parameters`: the parameters of the model, in a `NamedTuple`, with those of each of its
   submodels bundled under the submodel's name, as [`AbstractSubmodel`](@ref) describes.
-- `timestep_size=1`: how much time this timestep covers; the difference between the end of
-  the previous and the end of the current timestep.
 - `rng=default_rng()`: the random number generator to sample from if anything in the model
   is random, so that a simulation can be reproduced.
 - `who_starts=UnknownWhoStarts()`: who moves first on the timestep, [`AgentStarts`](@ref) or
@@ -327,33 +326,28 @@ julia> previous_output = (; choice = NoInitialValue());
 
 julia> parameters = (; learning_rate = 0.1);
 
-julia> ModelContext(; input, previous_state, previous_output, parameters).timestep_size
-1
-
-julia> ModelContext(; input, previous_state, previous_output, parameters, timestep_size = 0.5).timestep_size
-0.5
+julia> ModelContext(; input, previous_state, previous_output, parameters).input
+(reward = 1.0,)
 
 julia> ModelContext(input, previous_state, previous_output, parameters).who_starts
 UnknownWhoStarts()
 ```
 """
-struct ModelContext{Tinput,Tstate,Toutput,Tparameters,Ttimestep_size,Trng,Twho_starts}
+struct ModelContext{Tinput,Tstate,Toutput,Tparameters,Trng,Twho_starts}
     input::Tinput
     previous_state::Tstate
     previous_output::Toutput
     parameters::Tparameters
-    timestep_size::Ttimestep_size
     rng::Trng
     who_starts::Twho_starts
 end
 
-#Sets the timestep size to 1, the generator to the default one and who starts to unknown if they aren't specified
+#Sets the generator to the default one and who starts to unknown if they aren't specified
 function ModelContext(
     input,
     previous_state,
     previous_output,
     parameters,
-    timestep_size=1,
     rng::AbstractRNG=default_rng(),
     who_starts=UnknownWhoStarts(),
 )
@@ -362,11 +356,10 @@ function ModelContext(
         typeof(previous_state),
         typeof(previous_output),
         typeof(parameters),
-        typeof(timestep_size),
         typeof(rng),
         typeof(who_starts),
     }(
-        input, previous_state, previous_output, parameters, timestep_size, rng, who_starts
+        input, previous_state, previous_output, parameters, rng, who_starts
     )
 end
 
@@ -376,13 +369,10 @@ function ModelContext(;
     previous_state,
     previous_output,
     parameters,
-    timestep_size=1,
     rng::AbstractRNG=default_rng(),
     who_starts=UnknownWhoStarts(),
 )
-    return ModelContext(
-        input, previous_state, previous_output, parameters, timestep_size, rng, who_starts
-    )
+    return ModelContext(input, previous_state, previous_output, parameters, rng, who_starts)
 end
 
 """

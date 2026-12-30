@@ -21,8 +21,7 @@ using CognitiveModeling:
     parameters_are_valid,
     flag_must_be_masked,
     must_be_masked,
-    map_names,
-    size_of_timestep
+    map_names
 using CognitiveModeling:
     has_environment,
     check_environment_parameters,
@@ -48,7 +47,6 @@ using CognitiveModeling:
     select_timestep_values_to_save,
     select_initial_timestep_values_to_save,
     with_empty_environment_trajectories,
-    timestep_sizes_until,
     data_continues_after,
     check_stopping_criterion_not_met,
     session_parameters_valid,
@@ -517,14 +515,7 @@ function timesteps_by_hand(
     if !parameters_are_valid(timestep_values.parameters_valid)
         evaluation.log_density += -Inf
         map_saved(vector -> resize!(vector, 0), storage)
-        return saved_trajectories(
-            storage,
-            timestep_sizes_until(session_info.saved_timestep_sizes, 0),
-            initial_saved,
-            false,
-            0,
-            nothing,
-        )
+        return saved_trajectories(storage, initial_saved, false, 0, nothing)
     end
 
     #Run the remaining timesteps, which are in a function of their own so that it is compiled for the types of the first one's values
@@ -584,7 +575,6 @@ function remaining_timesteps_by_hand(
                 evaluation.log_density += -Inf
                 return saved_trajectories(
                     storage,
-                    timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
                     initial_saved,
                     session_parameters_valid(timestep_values.parameters_valid, false),
                     t - 1,
@@ -644,7 +634,6 @@ function remaining_timesteps_by_hand(
             map_saved(vector -> resize!(vector, t - 1), storage)
             return saved_trajectories(
                 storage,
-                timestep_sizes_until(session_info.saved_timestep_sizes, t - 1),
                 initial_saved,
                 session_parameters_valid(timestep_values.parameters_valid, true),
                 t - 1,
@@ -746,12 +735,7 @@ function finish_session_by_hand(
         )
     end
     return saved_trajectories(
-        storage,
-        timestep_sizes_until(session_info.saved_timestep_sizes, n_stored),
-        initial_saved,
-        parameters_valid,
-        n_timesteps,
-        nothing,
+        storage, initial_saved, parameters_valid, n_timesteps, nothing
     )
 end
 
@@ -863,7 +847,6 @@ function run_timestep_both_models_by_hand(
             previous.state,
             previous.action,
             cognitive_parameters,
-            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),
@@ -945,7 +928,6 @@ function cognitive_timestep_by_hand(
             previous.state,
             previous.action,
             cognitive_parameters,
-            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),
@@ -965,7 +947,6 @@ function environment_timestep_by_hand(
             previous.environment.state,
             previous.environment.observation,
             environment_parameters,
-            size_of_timestep(session_info.timestep_sizes, t),
             default_rng(),
             session_info.who_starts,
         ),
@@ -1221,7 +1202,6 @@ function ending_session_by_hand()
         who_starts=EnvironmentStarts(),
         environment=NoisyRewardsUntilEnd(),
         save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
-        timestep_sizes=collect(range(0.5, 1.5; length=10)),
         impute_missing_observations=true,
         impute_missing_actions=true,
     )
@@ -1389,12 +1369,11 @@ const SESSION_BY_HAND_CASES = [
         x=[0.3, 2.0],
     ),
     (;
-        name="session by hand which saves everything, with a size for each timestep",
+        name="session by hand which saves everything",
         f=plain_session_by_hand(
             EnvironmentStarts(),
             REWARDS_BY_HAND;
             save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-            timestep_sizes=collect(range(0.5, 1.5; length=10)),
         ),
         x=[0.3, 2.0],
     ),

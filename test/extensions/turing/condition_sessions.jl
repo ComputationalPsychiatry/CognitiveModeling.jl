@@ -274,14 +274,13 @@ end
         ).args.prepared_full_model.sessions_info.sessions[3]
         @test with_late_choice.n_timesteps == 3
         @test with_late_choice.actions.choice[1:2] == fill(SimulatedMissingValue(), 2)
-        #The sizes of the timesteps are cut with the data
+        #A single session ends after its last timestep with data too
         session_info = SessionInfo(
             WithDefaultParameters(DistributionsJl()),
             (; reward=[1.0, 0.0, 1.0]),
             (; choice=[true, false, true]);
             who_starts=EnvironmentStarts(),
             environment=RewardsAroundMean(),
-            timestep_sizes=[0.5, 1.0, 2.0],
         )
         deconditioned_session = decondition_sessions(
             session_model(
@@ -297,7 +296,7 @@ end
         )
         cut_session =
             condition_sessions(deconditioned_session, first_timestep).args.session_info
-        @test cut_session.n_timesteps == 1 && cut_session.timestep_sizes == [0.5]
+        @test cut_session.n_timesteps == 1
         @test cut_session.actions.choice == [true] &&
             cut_session.observations.reward == [0.4]
     end

@@ -170,7 +170,7 @@ function starting_trajectories(
     save_trajectories::SaveTrajectories,
 )
     if saves_nothing(save_trajectories) || !saves_initial_timestep(save_trajectories)
-        return TrajectoryHistory(Any[], Any[], Any[], Any[], Any[], nothing)
+        return TrajectoryHistory(Any[], Any[], Any[], Any[], nothing)
     end
     initial_timestep = (;
         states=select_state_to_save(model, state, state_selection(save_trajectories)),
@@ -183,7 +183,7 @@ function starting_trajectories(
             output_distribution_selection(save_trajectories),
         ),
     )
-    return TrajectoryHistory(Any[], Any[], Any[], Any[], Any[], initial_timestep)
+    return TrajectoryHistory(Any[], Any[], Any[], Any[], initial_timestep)
 end
 
 """

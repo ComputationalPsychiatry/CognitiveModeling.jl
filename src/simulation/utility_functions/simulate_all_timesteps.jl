@@ -42,7 +42,7 @@ end
                                           cognitive_parameters, environment_parameters,
                                           save_cognitive_trajectories,
                                           save_environment_trajectories, observation_map,
-                                          action_map, rng, timestep_sizes, n_steps)
+                                          action_map, rng, n_steps)
 
 Return what [`simulate_remaining_timesteps`](@ref) returns when the
 [`stopping_criterion`](@ref) of either model is met after timestep `t - 1`, whose values are
@@ -67,7 +67,6 @@ continues the simulation with [`simulate_remaining_timesteps_masked`](@ref) from
     observation_map,
     action_map,
     rng,
-    timestep_sizes,
     n_steps,
 )
     #Whether the stopping criterion of either model is met after the timestep. Without a criterion in either model, nothing is checked
@@ -97,7 +96,6 @@ continues the simulation with [`simulate_remaining_timesteps_masked`](@ref) from
             observation_map,
             action_map,
             rng,
-            timestep_sizes,
             n_steps,
         )
     end
@@ -124,7 +122,7 @@ end
     simulate_remaining_timesteps(storage, timestep_values, who_starts, cognitive_model,
                                  environment, cognitive_parameters, environment_parameters,
                                  save_cognitive_trajectories, save_environment_trajectories,
-                                 observation_map, action_map, rng, timestep_sizes, n_steps,
+                                 observation_map, action_map, rng, n_steps,
                                  keeps_last_values::Val)
 
 Simulate the timesteps after the first, whose values are `timestep_values`, and return what
@@ -150,7 +148,6 @@ function simulate_remaining_timesteps(
     observation_map,
     action_map,
     rng,
-    timestep_sizes,
     n_steps,
     keeps_last_values::Val,
 )
@@ -185,7 +182,6 @@ function simulate_remaining_timesteps(
         observation_map,
         action_map,
         rng,
-        timestep_sizes,
         n_steps,
     )
     stopped_simulation === nothing || return stopped_simulation
@@ -209,7 +205,6 @@ function simulate_remaining_timesteps(
             observation_map,
             action_map,
             rng,
-            size_of_timestep(timestep_sizes, t),
             previous_timestep_values,
         )
 
@@ -241,7 +236,6 @@ function simulate_remaining_timesteps(
                 observation_map,
                 action_map,
                 rng,
-                timestep_sizes,
                 n_steps,
             )
         end
@@ -288,7 +282,6 @@ function simulate_remaining_timesteps(
                 observation_map,
                 action_map,
                 rng,
-                timestep_sizes,
                 n_steps,
             )
             stopped_simulation === nothing || return stopped_simulation
@@ -312,7 +305,7 @@ end
     simulate_all_timesteps(previous_timestep_values, who_starts, cognitive_model,
                            environment, cognitive_parameters, environment_parameters,
                            save_cognitive_trajectories, save_environment_trajectories,
-                           observation_map, action_map, rng, timestep_sizes, n_steps,
+                           observation_map, action_map, rng, n_steps,
                            keeps_last_values::Val=Val(true))
 
 Simulate up to `n_steps` timesteps starting from `previous_timestep_values`, and return in a
@@ -364,22 +357,12 @@ function simulate_all_timesteps(
     observation_map,
     action_map,
     rng,
-    timestep_sizes,
     n_steps,
     keeps_last_values::Val=Val(true),
 )
 
     #The first timestep sets the types of the storage, so there must be at least one
     n_steps >= 1 || throw(ArgumentError("n_steps must be at least 1, but it is $n_steps."))
-
-    #A vector of timestep sizes must have one size for each timestep
-    if timestep_sizes isa AbstractVector && length(timestep_sizes) != n_steps
-        throw(
-            DimensionMismatch(
-                "timestep_sizes must have one size for each timestep, but it has $(length(timestep_sizes)) sizes and n_steps is $n_steps.",
-            ),
-        )
-    end
 
     #No timestep can be simulated when the stopping criterion of either model is met already. A criterion that must be masked can't be checked, and ends a masked simulation before its first timestep instead
     stopped_before_first =
@@ -401,7 +384,6 @@ function simulate_all_timesteps(
         observation_map,
         action_map,
         rng,
-        size_of_timestep(timestep_sizes, 1),
         previous_timestep_values,
     )
 
@@ -436,7 +418,6 @@ function simulate_all_timesteps(
             observation_map,
             action_map,
             rng,
-            timestep_sizes,
             n_steps,
         )
     end
@@ -477,7 +458,6 @@ function simulate_all_timesteps(
         observation_map,
         action_map,
         rng,
-        timestep_sizes,
         n_steps,
         keeps_last_values,
     )

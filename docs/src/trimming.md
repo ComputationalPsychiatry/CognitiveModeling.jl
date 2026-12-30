@@ -20,9 +20,9 @@ code gives in Julia:
   which sample from a seeded `Xoshiro`: each model of the tests simulated with its
   environment by [`simulate_session`](@ref), with either starting, among them models with
   submodels, with domains, with a stopping criterion and with parameters that turn
-  invalid, the baseline model with each setting of a simulation, such as timestep sizes, a
-  selection of what is saved and an environment of fixed observations, selections of two
-  models, per session and per timestep, and models simulated on single observations with
+  invalid, the baseline model with each setting of a simulation, such as a selection of
+  what is saved and an environment of fixed observations, selections of two models, per
+  session and per timestep, and models simulated on single observations with
   [`simulate_timestep`](@ref);
 - the Rescorla-Wagner model of the docstrings, whose choice is a `BernoulliLogit` of
   Distributions.jl, simulated with `simulate_timestep` and with `simulate_session`;

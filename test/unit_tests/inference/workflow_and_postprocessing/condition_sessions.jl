@@ -5,7 +5,6 @@
             COUNTER_REWARDS,
             (; choice=fill(SimulatedMissingValue(), 3));
             who_starts=AgentStarts(),
-            timestep_sizes=[1.0, 2.0, 1.0],
             check_parameter_domains=false,
         )
         with_choices = CognitiveModeling.with_data(
@@ -13,20 +12,17 @@
         )
         @test with_choices.actions.choice == [true, false, true]
         @test with_choices.actions_to_condition_on.choice == [true, false, true]
-        @test with_choices.timestep_sizes == [1.0, 2.0, 1.0]
         @test with_choices.who_starts === AgentStarts()
         @test with_choices.check_parameter_domains === false
         #The last timestep with data is that of the data the copy has
         @test with_choices.last_timestep_with_action == 3
-        #Data with other timesteps is given their sizes
+        #Data with other timesteps gives a session of those timesteps
         with_two_timesteps = CognitiveModeling.with_data(
             session_info,
             map(column -> column[1:2], session_info.observations),
-            (; choice=[true, false]);
-            timestep_sizes=[1.0, 2.0],
+            (; choice=[true, false]),
         )
-        @test with_two_timesteps.n_timesteps == 2 &&
-            with_two_timesteps.timestep_sizes == [1.0, 2.0]
+        @test with_two_timesteps.n_timesteps == 2
     end
 
     @testset "cut_after_last_timestep_with_data leaves out the timesteps after the last one with data" begin
@@ -42,33 +38,25 @@
             ],
         )
         #The second timestep is the last with a value, the reward, so the action without a value on it stays
-        data = CognitiveModeling.cut_after_last_timestep_with_data(
-            observations, actions, [0.5, 1.0, 2.0, 4.0]
-        )
+        data = CognitiveModeling.cut_after_last_timestep_with_data(observations, actions)
         @test data.observations == (; reward=Any[1.0, 0.0])
         @test data.actions == (; choice=Any[true, SimulatedMissingValue()])
-        @test data.timestep_sizes == [0.5, 1.0]
-        #One size for every timestep is kept as it is
-        @test CognitiveModeling.cut_after_last_timestep_with_data(
-            observations, actions, 0.5
-        ).timestep_sizes === 0.5
         #A value that is imputed isn't data either, and any other marker is, since it says that the timestep happened
         with_markers = (;
             choice=Any[true, NoValue(), ImputedMissingValue(), SimulatedMissingValue()]
         )
         @test CognitiveModeling.cut_after_last_timestep_with_data(
-            (; reward=fill(SimulatedMissingValue(), 4)), with_markers, 1
+            (; reward=fill(SimulatedMissingValue(), 4)), with_markers
         ).actions == (; choice=Any[true, NoValue()])
         #Data with a value on its last timestep, and data without any value, keep every timestep
         full = (; choice=Any[true, false, true, false])
-        @test CognitiveModeling.cut_after_last_timestep_with_data(
-            observations, full, [0.5, 1.0, 2.0, 4.0]
-        ) == (; observations, actions=full, timestep_sizes=[0.5, 1.0, 2.0, 4.0])
+        @test CognitiveModeling.cut_after_last_timestep_with_data(observations, full) ==
+            (; observations, actions=full)
         nothing_given = (; choice=fill(SimulatedMissingValue(), 4))
         uncut = CognitiveModeling.cut_after_last_timestep_with_data(
-            (; reward=fill(SimulatedMissingValue(), 4)), nothing_given, [0.5, 1.0, 2.0, 4.0]
+            (; reward=fill(SimulatedMissingValue(), 4)), nothing_given
         )
-        @test uncut.actions === nothing_given && length(uncut.timestep_sizes) == 4
+        @test uncut.actions === nothing_given
     end
 
     @testset "with_common_element_types gives the columns of a name the types of their entries in every session" begin
@@ -98,7 +86,6 @@ end
         observation_columns=:outcome => :reward,
         action_columns=:choice,
         session_columns=:id,
-        timestep_sizes=:dt,
         who_starts=EnvironmentStarts(),
         save_cognitive_trajectories=SaveTrajectories(; states=:n_timesteps),
     )
@@ -107,8 +94,7 @@ end
         settings = sessions_info.column_settings
         @test settings.observation_columns === (:outcome => :reward) &&
             settings.action_columns === :choice &&
-            settings.session_columns === :id &&
-            settings.timestep_sizes === :dt
+            settings.session_columns === :id
         @test isequal(settings.missing_observation_values, (missing,)) &&
             settings.impute_missing_actions === true
         @test decondition_sessions(sessions_info).column_settings === settings
@@ -125,18 +111,16 @@ end
             id=["S1", "S2", "S2", "S2"],
             outcome=[0.0, 1.0, 0.0, 1.0],
             choice=[false, true, missing, false],
-            dt=[2.0, 1.0, 1.0, 0.5],
         )
         conditioned = condition_sessions(sessions_info, other_data)
         @test conditioned.session_ids == ["S1", "S2"]
         @test map(session -> session.n_timesteps, conditioned.sessions) == [1, 3]
         @test conditioned.sessions[1].observations.reward == [0.0]
         @test conditioned.sessions[2].observations.reward == [1.0, 0.0, 1.0]
-        #A missing value is imputed, as when the sessions were made, and the sizes of the timesteps are read from the column
+        #A missing value is imputed, as when the sessions were made
         @test isequal(
             conditioned.sessions[2].actions.choice, [true, ImputedMissingValue(), false]
         )
-        @test conditioned.sessions[2].timestep_sizes == [1.0, 1.0, 0.5]
         @test conditioned.sessions[1].who_starts === EnvironmentStarts() &&
             conditioned.sessions[1].save_cognitive_trajectories ===
               SaveTrajectories(; states=:n_timesteps)
@@ -149,9 +133,7 @@ end
 
     @testset "The sessions of a table are found by their data identifiers, and keep the numbers that they have among the sessions it is read for" begin
         #The sessions in another order
-        other_order = (;
-            id=["S2", "S1"], outcome=[1.0, 0.0], choice=[true, false], dt=[1.0, 1.0]
-        )
+        other_order = (; id=["S2", "S1"], outcome=[1.0, 0.0], choice=[true, false])
         reordered = condition_sessions(sessions_info, other_order)
         @test reordered.session_ids == ["S2", "S1"]
         @test reordered.session_numbers isa CognitiveModeling.PreviousModelSessionNumbers
@@ -162,7 +144,7 @@ end
         @test CognitiveModeling.session_ids_of_previous_model(sessions_info) == ["S1", "S2"]
         #One of the sessions only
         only_second = condition_sessions(
-            sessions_info, (; id=["S2"], outcome=[1.0], choice=[true], dt=[1.0])
+            sessions_info, (; id=["S2"], outcome=[1.0], choice=[true])
         )
         @test only_second.session_numbers.numbers == [2]
 
@@ -172,16 +154,12 @@ end
             "The table has 1 session that the model doesn't have: \"S9\". Nothing was estimated for a session that the model doesn't have, so what a chain of the model has no values for is sampled from the model for it, with the values of each sample for everything else, as for a new session.",
         )
         with_new = @test_logs info condition_sessions(
-            sessions_info,
-            (; id=["S9", "S1"], outcome=[1.0, 0.0], choice=[true, false], dt=[1.0, 1.0]),
+            sessions_info, (; id=["S9", "S1"], outcome=[1.0, 0.0], choice=[true, false])
         )
         @test with_new.session_numbers.numbers == [3, 1]
         #Several of them are named, and counted beyond the first five
         many_new = (;
-            id=["A", "B", "C", "D", "E", "F", "G"],
-            outcome=ones(7),
-            choice=trues(7),
-            dt=ones(7),
+            id=["A", "B", "C", "D", "E", "F", "G"], outcome=ones(7), choice=trues(7)
         )
         @test_logs (
             :info,
@@ -190,7 +168,7 @@ end
 
         #The sessions of another new table are found among those of the first sessions, whose numbers they keep
         once_more = condition_sessions(
-            reordered, (; id=["S1"], outcome=[1.0], choice=[true], dt=[1.0])
+            reordered, (; id=["S1"], outcome=[1.0], choice=[true])
         )
         @test once_more.session_numbers.numbers == [1]
         @test once_more.session_numbers.session_ids_of_previous_model == ["S1", "S2"]
@@ -228,8 +206,8 @@ end
             given, COUNTER_TABLE
         )
         #A table without the column of the actions says how its actions can be predicted
-        without_choices = (; id=["S1", "S2"], outcome=[1.0, 0.0], dt=[1.0, 1.0])
-        @test_throws "The table has no column named choice, which the sessions read their actions from. To predict the actions of a table that has none, add the column with missing in every row. The columns of the table are (:id, :outcome, :dt)." condition_sessions(
+        without_choices = (; id=["S1", "S2"], outcome=[1.0, 0.0])
+        @test_throws "The table has no column named choice, which the sessions read their actions from. To predict the actions of a table that has none, add the column with missing in every row. The columns of the table are (:id, :outcome)." condition_sessions(
             sessions_info, without_choices
         )
         with_missing_choices = merge(without_choices, (; choice=[missing, missing]))
@@ -266,10 +244,5 @@ end
         @test conditioned.actions.choice[2] === ImputedMissingValue()
         @test conditioned.who_starts === AgentStarts() &&
             conditioned.check_parameter_domains === false
-        #Other sizes of the timesteps can be given, as for data with other timesteps
-        sized = SessionInfo(session_info; save_cognitive_trajectories=SaveTrajectories())
-        @test condition_sessions(
-            sized, [0.0, 1.0], [false, true]; timestep_sizes=[0.5, 2.0]
-        ).timestep_sizes == [0.5, 2.0]
     end
 end
