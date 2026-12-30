@@ -184,6 +184,9 @@ include("parameter_models/composite_parameters.jl")
 #The downstream model that regresses data on what the sessions did, which runs the regressions of the parameter models above
 include("downstream_models/regression_downstream_model.jl")
 
+#Several downstream models, one after the other, each with its variables under its name
+include("downstream_models/composite_downstream_model.jl")
+
 #Reading the trajectories and the parameters of fitted sessions from a chain, simulating the sessions again, and taking their data out of them and putting it back
 include("workflow_and_postprocessing/sampled_variables.jl")
 include("workflow_and_postprocessing/conditioning_sessions.jl")

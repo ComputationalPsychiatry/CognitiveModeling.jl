@@ -266,7 +266,9 @@ the prepared parts. This needs Turing.jl to be loaded.
   parameters of one.
 - `downstream_model=NoDownstreamModel()`: a final submodel which is run after the sessions,
   such as for correlations with other kinds of data: a subtype of
-  [`AbstractDownstreamModel`](@ref). The default samples nothing.
+  [`AbstractDownstreamModel`](@ref). The default samples nothing. A `NamedTuple` of
+  downstream models is made into a [`CompositeDownstreamModel`](@ref) of them, which runs
+  them one after the other, each under its name.
 - `fixed_parameters::NamedTuple=(;)`: values which every session gets for the parameters
   they name, such as `(; initial_value = 0.3)`, or `(; environment__reward_probability =
   0.7)` for a parameter of the environment model, while the parameter model gives the
@@ -284,7 +286,9 @@ where `parameters_model.learning_rate.sessions[3]` is the learning rate of the t
 session, and `parameters_model.environment__reward_probability.sessions` for a parameter of
 the environment model. Those of the downstream model are under `downstream_model`, as in
 `downstream_model.slope`. A part of a [`CompositeParameters`](@ref) that is given with a
-name has its variables under that name too. The variables of the sessions are under
+name has its variables under that name too, as in `parameters_model.noise.bias.sessions`,
+and so has each part of a [`CompositeDownstreamModel`](@ref), as in
+`downstream_model.rating.slope`. The variables of the sessions are under
 `sessions[i]`. `rand(model)` shows every variable's name.
 
 The model can be conditioned on values of these variables with Turing.jl's `condition` or
