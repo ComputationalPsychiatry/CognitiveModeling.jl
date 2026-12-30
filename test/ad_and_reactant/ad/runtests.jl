@@ -145,11 +145,6 @@ const KNOWN_FAILURES = [
         ],
     ),
     (;
-        bug="Enzyme forward, with and without runtime activity, gives wrong gradients, with no error, when the cognitive model's action is NoValue on some timesteps and the environment starts. It is right when the agent starts. Enzyme.jl issue 4295 reports a smaller case, which is right with runtime activity",
-        backends=["Enzyme forward", "Enzyme forward, runtime activity"],
-        cases=["OutputNotEveryTimestep, environment starts"],
-    ),
-    (;
         bug="Enzyme reverse, with and without runtime activity, gives wrong gradients, with no error, when a model leaves outputs out on some timesteps with a flag for each of several, and they are saved. It is right when only the states are saved, and wrong in the same way when the model gives NoValue for them instead. Not reported yet",
         backends=["Enzyme reverse", "Enzyme reverse, runtime activity"],
         cases=[
