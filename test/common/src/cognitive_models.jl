@@ -1420,14 +1420,14 @@ function log_likelihood_by_hand(
 end
 
 ### EVERY FEATURE ###
-#Two models with every feature at once, which share their methods as a family. Each learns an expected reward, with the
-#step that its learning rate gives, times whether it learns at all, from a value that starts at a
-#parameter, and expected rewards of three options in a vector that it changes in place, from the rewards of all three,
-#each with its own learning rate, and it remembers the last cue it saw in a NamedTuple. On two of every three timesteps it
-#chooses, with a probability that grows with the expected reward and the last cue, and with the pull of its previous
-#choice, unless its strategy is to guess. It rates the expected reward with noise, and chooses one of the three options
-#in proportion to their expected rewards, on every timestep. It sets parameters_valid to false with a learning rate above
-#0.9, and has domains, defaults, and a stopping criterion, an expected reward above 0.95
+#Two models with every feature at once, which share their methods as a family. Each learns an expected reward with its
+#learning rate, times whether it learns at all, from a value that starts at a parameter, and expected rewards of three
+#options in a vector that it changes in place, from the rewards of all three, each with its own learning rate, and it
+#remembers the last cue it saw in a NamedTuple. On two of every three timesteps it chooses, with a probability that
+#grows with the expected reward and the last cue, and with the pull of its previous choice, unless its strategy is to
+#guess. It rates the expected reward with noise, and chooses one of the three options in proportion to their expected
+#rewards, on every timestep. It sets parameters_valid to false with a learning rate above 0.9, and has domains,
+#defaults, and a stopping criterion, an expected reward above 0.95
 abstract type EveryFeatureFamily <: AbstractCognitiveModel end
 
 #Every feature: it also adds noise to its expected reward on every timestep, samples an offset of where it starts in the
@@ -1467,9 +1467,9 @@ function update_with_noise(model::EveryFeatureFamily, context::ModelContext, noi
     previous = context.previous_state
     (; reward, rewards, feedback) = context.input
 
-    #The expected reward, with the step that its learning rate gives, and the noise
-    step = parameters.learns * (1 - exp(-parameters.learning_rate))
-    expected_reward = learn(previous.expected_reward, step, reward) + noise
+    #The expected reward, learned with the learning rate when the model learns at all, and the noise
+    learning_rate = parameters.learns * parameters.learning_rate
+    expected_reward = learn(previous.expected_reward, learning_rate, reward) + noise
 
     #The expected rewards of the options, changed in place, one at a time
     expected_rewards = previous.expected_rewards
@@ -1587,8 +1587,7 @@ function log_likelihood_by_hand(model::EveryFeatureFamily, parameters, timesteps
     for (t, timestep) in enumerate(timesteps)
         (; reward, rewards, feedback) = timestep.input
         if !(reward isa AbstractNoValue) && parameters.learns
-            step = 1 - exp(-parameters.learning_rate)
-            expected_reward += step * (reward - expected_reward)
+            expected_reward += parameters.learning_rate * (reward - expected_reward)
         end
         expected_reward += latents.noise[t]
         if !(rewards isa AbstractNoValue)

@@ -298,8 +298,7 @@ the input is the action of the cognitive model and the output the observation it
 - `input`: what the model receives on this timestep, in a `NamedTuple` with the names the
   other side gave the entries, as in `context.input.reward`. An entry that isn't there on
   this timestep is [`NoValue`](@ref). On the first timestep, when the other side hasn't
-  moved yet, every entry is [`NoInitialValue`](@ref). A model which uses the time between
-  its timesteps takes it as an entry of its input, from a column of the data.
+  moved yet, every entry is [`NoInitialValue`](@ref).
 - `previous_state`: the state of the model after the previous timestep. On the first
   timestep, this is the output of [`initialize_state`](@ref).
 - `previous_output`: what the model gave on the previous timestep, in a `NamedTuple` with

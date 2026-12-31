@@ -149,8 +149,7 @@ The same sessions with other `SaveTrajectories` for every one, see [`SessionInfo
   `(:choicecol, :rtcol) => ((choice, rt) -> [choice, rt]) => :ssm_action`. When the model
   has only one kind of them in its attributes, the name can be left out of the last two, as
   in `(; choice = :choicecol, rt = :rtcol)`. A missing value in any of the columns makes the
-  whole value missing. A model which uses the time between its timesteps takes it as an
-  input, from one of these columns.
+  whole value missing.
 - `action_columns`: the columns with the actions, in the same forms.
 - `session_columns`: the column or columns which separate sessions, such as `:id` or
   `(:id, :block)`. A session is every row with one combination of their values, in the
