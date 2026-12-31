@@ -108,6 +108,7 @@ const KNOWN_FAILURES = [
             "Downstream regression on a state for each timestep, without missing values",
             "Downstream regression on a parameter for each session, with a sampled measurement, without missing values",
             "Downstream regressions for each timestep and for each session, with varying effects, without missing values",
+            "Two downstream models in a NamedTuple, for each timestep and for each session, without missing values",
         ],
     ),
     (;

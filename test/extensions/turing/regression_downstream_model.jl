@@ -307,6 +307,82 @@ end
             (20, 1)
     end
 
+    @testset "It runs beside another downstream model in a NamedTuple, each with its variables under its name, and a fit is read part by part" begin
+        regression_model = RegressionDownstreamModel(
+            Regression(
+                Intercept(Normal(0, 1)),
+                ContinuousPredictor(:expected_reward, Normal(0, 2));
+                name=:rating,
+                transformation=normal_family,
+            ),
+            ;
+            impute_missing_data=false,
+        )
+        symptoms = [0.4, 0.6, 0.5]
+        #The sessions save the expected reward for the regression, which the other downstream model reads too
+        model = @test_logs (
+            :warn, r"^The downstream model, a CompositeDownstreamModel, reads trajectories"
+        ) full_model(
+            TuringBackend(),
+            sessions_info,
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=(;
+                ratings=regression_model, symptoms=MeasurementRegression(symptoms)
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set([
+            keys(session_values)...,
+            @varname(downstream_model.ratings.rating.coef),
+            @varname(downstream_model.ratings.rating.family),
+            @varname(downstream_model.symptoms.slope),
+        ])
+        coefficients = (; intercept=0.1, expected_reward=1.5)
+        values = merge(
+            session_values,
+            Dict(
+                @varname(downstream_model.ratings.rating.coef) => coefficients,
+                @varname(downstream_model.ratings.rating.family) => (; sd=0.5),
+                @varname(downstream_model.symptoms.slope) => 0.8,
+            ),
+        )
+        #The log joint is that of the sessions, the regression of the ratings and the regression of the symptoms on the last expected reward of each session
+        expected_rewards = expected_rewards_by_hand(learning_rates)
+        means = map(SESSION_OF_RATING, TIMESTEP_OF_RATING) do session, timestep
+            return 0.1 + 1.5 * expected_rewards[session][timestep]
+        end
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means, 0.5), ratings)) +
+              logpdf(Normal(0, 1), 0.8) +
+              logpdf(MvNormal(0.8 .* last.(expected_rewards), 1.0), symptoms)
+        #It returns what each part returns, under the name of the part
+        @test returned(model, values).downstream_values ==
+            (; ratings=(; rating=ratings), symptoms=0.8)
+
+        #The variables of a fit are under the names of the parts, and what the parts returned is read part by part: the ratings of each session, and what the other downstream model returned as one entry
+        chain = sample(Xoshiro(3), model, NUTS(), 20; progress=false)
+        variables = sampled_downstream_model(model, chain)
+        @test Set(Turing.FlexiChains.parameters(variables)) == Set([
+            @varname(ratings.rating.coef),
+            @varname(ratings.rating.family),
+            @varname(symptoms.slope),
+        ])
+        downstream_values = sampled_downstream_values(model, chain)
+        @test Set(Turing.FlexiChains.parameters(downstream_values)) == Set([
+            @varname(ratings.S1.rating),
+            @varname(ratings.S2.rating),
+            @varname(ratings.S3.rating),
+            @varname(symptoms.downstream_values),
+        ])
+        @test size(downstream_values[@varname(symptoms.downstream_values)]) == (20, 1)
+        @test vec(downstream_values[@varname(symptoms.downstream_values)]) ==
+            vec(variables[@varname(symptoms.slope)])
+        @test first(downstream_values[@varname(ratings.S3.rating)]) == ratings[5:8]
+    end
+
     @testset "A copy for a new table keeps the levels of the model, so its rows get what was estimated for their levels" begin
         model = with_downstream(
             RegressionDownstreamModel(

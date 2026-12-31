@@ -18,9 +18,11 @@ model, whose names start with `environment__`, as in `environment__reward_probab
 the full model gives the environment model its own without the prefix. A parameter model can
 be given as a tuple of parameter models, or a `NamedTuple` of them, which is made into a
 [`CompositeParameters`](@ref) of them by [`as_parameters_model`](@ref), with each part of a
-`NamedTuple` under its name. It checks that the parameter model and the downstream model are
-of the right kind, and that no parameter of the cognitive model has a name that starts with
-`environment__`. The values in `fixed_parameters`, such as
+`NamedTuple` under its name. A downstream model can be given as a `NamedTuple` of downstream
+models, which is made into a [`CompositeDownstreamModel`](@ref) of them by
+[`as_downstream_model`](@ref), with each part under its name. It checks that the parameter
+model and the downstream model are of the right kind, and that no parameter of the cognitive
+model has a name that starts with `environment__`. The values in `fixed_parameters`, such as
 `(; initial_value = 0.3, environment__reward_probability = 0.7)`, are given to every session
 for the parameters they name: the parameter model is combined with them in a
 [`CompositeParameters`](@ref), so a parameter is either fixed or given by the parameter
@@ -47,8 +49,9 @@ function prepare_full_model(
     fixed_parameters::NamedTuple=(;),
 )
 
-    #A tuple or a NamedTuple of parameter models is made into a composite of them
+    #A tuple or a NamedTuple of parameter models is made into a composite of them, and so is a NamedTuple of downstream models
     parameters_model = as_parameters_model(parameters_model)
+    downstream_model = as_downstream_model(downstream_model)
 
     #Check that each part is of the right kind
     check_is_parameters_model(parameters_model)

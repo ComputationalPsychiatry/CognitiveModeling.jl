@@ -746,6 +746,61 @@ function CognitiveModeling.sampled_downstream_values(
     )
 end
 
+#What the parts of a CompositeDownstreamModel returned: the entries that each part gives on its own, under the name of the part
+function CognitiveModeling.sampled_downstream_values(
+    downstream_values::AbstractMatrix,
+    downstream_model::CompositeDownstreamModel,
+    sessions_info::MultipleSessionsInfo;
+    iter_indices::AbstractVector{<:Integer}=1:size(downstream_values, 1),
+    chain_indices::AbstractVector{<:Integer}=1:size(downstream_values, 2),
+)
+    entries = empty_entries()
+    for (name, part) in pairs(downstream_model.parts)
+        chain_of_part = CognitiveModeling.sampled_downstream_values(
+            map(
+                values_of_sample -> value_of_part(values_of_sample, name), downstream_values
+            ),
+            part,
+            sessions_info;
+            iter_indices,
+            chain_indices,
+        )
+        prefix_of_part = entry_name(name)
+        for entry in FlexiChains.parameters(chain_of_part)
+            add_entry!(
+                entries,
+                with_prefix(entry, prefix_of_part),
+                Matrix(parent(chain_of_part[entry])),
+            )
+        end
+    end
+    return chain_of_entries(
+        entries, size(downstream_values)...; iter_indices, chain_indices
+    )
+end
+
+"""
+    value_of_part(values_of_sample, name)
+
+Return what the part `name` of a [`CompositeDownstreamModel`](@ref) returned for one sample,
+from `values_of_sample`, what the composite returned for it: a `NamedTuple` with what each
+part returned, or `nothing` for a sample whose parameters turned invalid in a session, since
+the downstream model doesn't run for it. Used by
+[`CognitiveModeling.sampled_downstream_values`](@ref).
+"""
+value_of_part(::Nothing, name::Symbol) = nothing
+function value_of_part(values_of_sample::NamedTuple, name::Symbol)
+    return getproperty(values_of_sample, name)
+end
+
+"""
+    with_prefix(name, prefix)
+
+Return `name`, the name of an entry, under `prefix`, with the `VarName` of the installed
+FlexiChains.jl. Used by [`CognitiveModeling.sampled_downstream_values`](@ref).
+"""
+with_prefix(name::VarName, prefix::VarName) = VarNameFunctions.prefix(name, prefix)
+
 #What another downstream model returned, as one entry
 function CognitiveModeling.sampled_downstream_values(
     downstream_values::AbstractMatrix,

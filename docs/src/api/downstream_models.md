@@ -6,7 +6,9 @@ samples what depends on them, as on the page [Fitting](fitting.md). The package 
 [`RegressionDownstreamModel`](@ref), which regresses measurements in the data on what the
 sessions did, as in the tutorial
 [Regressing measurements on what a model did](../generated/regressions_of_measurements.md).
-A downstream model of one's own is a subtype of
+Several downstream models run after the same sessions when they are given in a `NamedTuple`,
+which makes a [`CompositeDownstreamModel`](@ref) of them. A downstream model of one's own is
+a subtype of
 [`AbstractDownstreamModel`](@ref) with a model of the inference backend, as in the section
 on downstream models of the tutorial
 [Custom Turing.jl models](../generated/custom_turing_models.md).
@@ -34,6 +36,19 @@ Pages = [
     "inference/downstream_models/regressions/utility_functions/units_without_predictors.jl",
     "inference/downstream_models/regressions/utility_functions/fill_designs.jl",
 ]
+```
+
+## Several downstream models
+
+A full model takes several downstream models in a `NamedTuple`, as in
+`downstream_model = (; rating = rating_model, camera = camera_model)`. They run after the
+sessions, one after the other, and the variables of each are named under its name, such as
+`downstream_model.rating.slope`.
+
+```@autodocs
+Modules = [CognitiveModeling]
+Private = false
+Pages = ["inference/downstream_models/composite_downstream_model.jl"]
 ```
 
 ## Functions that a downstream model can implement

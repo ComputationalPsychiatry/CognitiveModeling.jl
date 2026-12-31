@@ -235,9 +235,11 @@ Return what the downstream model of a full model returned, for every sample, as 
 after the session, such as `P1.rating`, which holds for every sample the values of the
 session's rows: a vector over the timesteps with a value of the measurement for a regression
 with a row for each timestep, and the value of the session for a regression with a row for
-each session. What another downstream model returns is one entry, `downstream_values`. A
-sample whose parameters turned invalid in a session has `nothing`, since the downstream
-model doesn't run for it. This needs FlexiChains.jl to be loaded.
+each session. What another downstream model returns is one entry, `downstream_values`. What
+the parts of a [`CompositeDownstreamModel`](@ref) return are the entries of each part, under
+the name of the part, such as `rating.P1.rating`. A sample whose parameters turned invalid
+in a session has `nothing`, since the downstream model doesn't run for it. This needs
+FlexiChains.jl to be loaded.
 
 `downstream_values` is a matrix with what the downstream model returned for each sample,
 iterations down and chains across, `downstream_model` the downstream model as it was

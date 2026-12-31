@@ -375,8 +375,9 @@ coefficients of each regression of a [`HierarchicalRegressionParameters`](@ref),
 include the levels of its categorical predictors, its reference levels, the levels and the
 groups of its varying effects, the groups of each parameter of a
 [`HierarchicalGroupedParameters`](@ref), those of every part of a
-[`CompositeParameters`](@ref), and those of the regressions of a
-[`RegressionDownstreamModel`](@ref). Every other model takes none. Used by
+[`CompositeParameters`](@ref), those of the regressions of a
+[`RegressionDownstreamModel`](@ref), and those of every part of a
+[`CompositeDownstreamModel`](@ref). Every other model takes none. Used by
 [`check_same_names_from_table`](@ref).
 """
 function names_from_table(prepared_parameters_model)
@@ -419,6 +420,12 @@ function collect_names_from_table!(
     names::Vector, place::Tuple, downstream_model::RegressionDownstreamModel
 )
     collect_names_from_table!(names, place, downstream_model.regressions)
+    return names
+end
+function collect_names_from_table!(
+    names::Vector, place::Tuple, downstream_model::CompositeDownstreamModel
+)
+    collect_names_from_table!(names, place, downstream_model.parts)
     return names
 end
 function collect_names_from_table!(names::Vector, place::Tuple, prepared::NamedTuple)
