@@ -15,5 +15,5 @@
 LocalPreferences.toml
 .DS_Store
 .vscode/
-scratch.jl
+/scratch/
 misc
