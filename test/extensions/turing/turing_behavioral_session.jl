@@ -1688,6 +1688,15 @@ end
             ),
             (;),
         )
+        #A session that saves trajectories of its environment always runs it, so what it returns has one type, which the compiler knows, and not also that of a session which leaves its environment out
+        @test isconcretetype(
+            only(
+                Base.return_types(
+                    Turing.DynamicPPL.evaluate!!,
+                    (typeof(model), typeof(Turing.DynamicPPL.VarInfo(Xoshiro(1), model))),
+                ),
+            ),
+        )
         #A session whose environment doesn't run has an empty record of it, and one without an environment has none
         not_running = session_for_test(
             WithDefaultParameters(DistributionsJl()),
