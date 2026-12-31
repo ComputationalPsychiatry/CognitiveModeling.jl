@@ -979,7 +979,7 @@ end
                 inverse_temperature=Regression(
                     Intercept(Normal(0, 0.5));
                     transformation=DistributionFamily(
-                        LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                        LogNormal, (; mean=PredictedValue(), sd=Exponential(1))
                     ),
                 ),
             )),

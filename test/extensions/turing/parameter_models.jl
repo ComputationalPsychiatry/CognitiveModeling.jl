@@ -713,7 +713,7 @@ end
             inverse_temperature=Regression(
                 Intercept(Normal(0, 1));
                 transformation=DistributionFamily(
-                    LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                    LogNormal, (; mean=PredictedValue(), sd=Exponential(1))
                 ),
             ),
             #A distribution with another parameter before the one that the regression gives, which is a function of the outcome
@@ -721,7 +721,7 @@ end
                 Intercept(Normal(0, 1));
                 transformation=DistributionFamily(
                     (mean, log_sd) -> Normal(mean, exp(log_sd)),
-                    (; mean=Normal(0, 2), log_sd=RegressionOutcome()),
+                    (; mean=Normal(0, 2), log_sd=PredictedValue()),
                 ),
             ),
         ))
@@ -749,7 +749,7 @@ end
             bias=[0.2, -0.5, 0.9],
         )
         @test rand(Xoshiro(1), model)[@varname(uses_rewards.sessions)] isa Vector{Bool}
-        #Each is scored against the distribution of its outcome, which is in the place of RegressionOutcome: the ages of the sessions are 20, 30 and 40
+        #Each is scored against the distribution of its outcome, which is in the place of PredictedValue: the ages of the sessions are 20, 30 and 40
         log_odds = 0.5 .- 0.01 .* [20, 30, 40]
         @test logjoint(model, given) ≈
             logpdf(Normal(0, 1), 0.5) +
@@ -772,7 +772,7 @@ end
                 transformation=DistributionFamily(
                     OrderedLogistic,
                     (;
-                        location=RegressionOutcome(),
+                        location=PredictedValue(),
                         cutpoints=Turing.Bijectors.ordered(filldist(Normal(0, 2), 3)),
                     ),
                 ),
@@ -1419,7 +1419,7 @@ end
                 transformation=DistributionFamily(
                     (outcomes, concentration) ->
                         Dirichlet(concentration .* probabilities_with_reference(outcomes)),
-                    (; outcomes=RegressionOutcome(), concentration=Gamma(2, 2)),
+                    (; outcomes=PredictedValue(), concentration=Gamma(2, 2)),
                 ),
             ),
             #Which of three strategies a session uses, a discrete parameter
@@ -1478,7 +1478,7 @@ end
             Intercept(Normal(0, 1)),
             ContinuousPredictor(:age, Normal(0, 0.05));
             transformation=DistributionFamily(
-                Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                Normal, (; mean=PredictedValue(), sd=Exponential(1))
             ),
         )
         with_submodel = Regression(
@@ -1490,7 +1490,7 @@ end
                 [with_noise, with_submodel];
                 transformation=DistributionFamily(
                     (outcomes, sd) -> MvNormal(outcomes, sd^2 * I),
-                    (; outcomes=RegressionOutcome(), sd=Exponential(1)),
+                    (; outcomes=PredictedValue(), sd=Exponential(1)),
                 ),
             ),
         ))
@@ -1719,7 +1719,7 @@ end
                     terms...;
                     transformation=DistributionFamily(
                         LogNormal,
-                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        (; mean=PredictedValue(), sd=Exponential(1));
                         data,
                         missing_data_values,
                     ),
@@ -1843,7 +1843,7 @@ end
                         (outcomes, concentration) -> Dirichlet(
                             concentration .* probabilities_with_reference(outcomes)
                         ),
-                        (; outcomes=RegressionOutcome(), concentration=Gamma(2, 2));
+                        (; outcomes=PredictedValue(), concentration=Gamma(2, 2));
                         data=[
                             measured_probabilities[1], missing, measured_probabilities[3]
                         ],
@@ -1918,14 +1918,14 @@ end
                         terms...;
                         transformation=DistributionFamily(
                             Normal,
-                            (; mean=RegressionOutcome(), sd=Exponential(1));
+                            (; mean=PredictedValue(), sd=Exponential(1));
                             data=:measured,
                         ),
                     ),
                     Regression(
                         Intercept(Normal(0, 2));
                         transformation=DistributionFamily(
-                            Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                            Normal, (; mean=PredictedValue(), sd=Exponential(1))
                         ),
                     ),
                 ]),
@@ -1936,7 +1936,7 @@ end
                         (outcomes, concentration) -> Dirichlet(
                             concentration .* probabilities_with_reference(outcomes)
                         ),
-                        (; outcomes=RegressionOutcome(), concentration=Gamma(2, 2));
+                        (; outcomes=PredictedValue(), concentration=Gamma(2, 2));
                         data=:probabilities,
                     ),
                 ),
@@ -1995,7 +1995,7 @@ end
                     terms...;
                     transformation=DistributionFamily(
                         LogNormal,
-                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        (; mean=PredictedValue(), sd=Exponential(1));
                         data=:measured,
                     ),
                 ),
@@ -2032,7 +2032,7 @@ end
                     terms...;
                     transformation=DistributionFamily(
                         LogNormal,
-                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        (; mean=PredictedValue(), sd=Exponential(1));
                         data=:measured_in_two,
                     ),
                 ),
@@ -2210,7 +2210,7 @@ end
                 inverse_temperature=Regression(
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(
-                        LogNormal, (; mean=RegressionOutcome(), sd=Exponential(1))
+                        LogNormal, (; mean=PredictedValue(), sd=Exponential(1))
                     ),
                 ),
                 uses_rewards=Regression(
@@ -2225,7 +2225,7 @@ end
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(
                         LogNormal,
-                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        (; mean=PredictedValue(), sd=Exponential(1));
                         data=[1.5, 2.0, 2.5],
                     ),
                 ),
@@ -2247,7 +2247,7 @@ end
                     Intercept(Normal(0, 1));
                     transformation=DistributionFamily(
                         LogNormal,
-                        (; mean=RegressionOutcome(), sd=Exponential(1));
+                        (; mean=PredictedValue(), sd=Exponential(1));
                         data=[1.5, missing, 2.5],
                     ),
                 ),

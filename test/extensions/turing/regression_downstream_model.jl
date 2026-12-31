@@ -57,9 +57,7 @@ end
     sessions_info = sessions_for_test(
         WithDefaultParameters(DistributionsJl()), RATING_TABLE
     )
-    normal_family = DistributionFamily(
-        Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
-    )
+    normal_family = DistributionFamily(Normal, (; mean=PredictedValue(), sd=Exponential(1)))
     #The model with the downstream model, whose sessions save what it reads, with a warning
     with_downstream(downstream_model; parameters_model=IndependentParameters(FULL_PRIORS)) =
         @test_logs (
@@ -219,7 +217,7 @@ end
             VaryingEffects(:id, Intercept(Exponential(1)));
             name,
             transformation=DistributionFamily(
-                Normal, (; mean=RegressionOutcome(), sd=Exponential(1)); settings...
+                Normal, (; mean=PredictedValue(), sd=Exponential(1)); settings...
             ),
         )
         model = with_downstream(

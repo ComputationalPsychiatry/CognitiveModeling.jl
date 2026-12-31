@@ -976,7 +976,7 @@ end
                 CategoricalPredictor(:diagnosis, 4);
                 name=:rating,
                 transformation=DistributionFamily(
-                    Pair, (; first=RegressionOutcome(), second=5)
+                    Pair, (; first=PredictedValue(), second=5)
                 ),
             ),
         )

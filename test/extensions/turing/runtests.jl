@@ -6,7 +6,7 @@ using CognitiveModeling:
 using CognitiveModeling:
     turing_behavioral_session, turing_multiple_behavioral_sessions, turing_full_model
 #The regression of one parameter and one measurement of a downstream model, which are public but not exported too
-using CognitiveModeling: Regression, Measurement
+using CognitiveModeling: Regression
 using Test
 using JET: JET
 using Random: Random, Xoshiro

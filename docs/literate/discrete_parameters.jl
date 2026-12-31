@@ -178,7 +178,7 @@ chain = sample(Xoshiro(1), model, sampler, 20; nadapts=10, discard_initial=10)
 # ordinal regression. The cutpoints are other parameters of the distribution, with a prior
 # of their own, and are the same for every session. The `DistributionFamily` then has the
 # parameters of the distribution after it, in the order in which it takes them, with
-# [`RegressionOutcome`](@ref) for the one that the regression gives and a prior for each of
+# [`PredictedValue`](@ref) for the one that the regression gives and a prior for each of
 # the others. The regression has no intercept, since the cutpoints take its place:
 
 planning_steps = Regression(
@@ -186,7 +186,7 @@ planning_steps = Regression(
     transformation=DistributionFamily(
         OrderedLogistic,
         (;
-            location=RegressionOutcome(),
+            location=PredictedValue(),
             cutpoints=Bijectors.ordered(filldist(Normal(0, 2), 3)),
         ),
     ),

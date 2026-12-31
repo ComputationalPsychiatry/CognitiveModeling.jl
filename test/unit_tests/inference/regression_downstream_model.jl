@@ -27,7 +27,7 @@ end
     )
     sessions_info = grouped_sessions(table)
     #Pair stands in for a distribution, with first for the outcome of the regression and second for its other parameter
-    family = DistributionFamily(Pair, (; first=RegressionOutcome(), second=5))
+    family = DistributionFamily(Pair, (; first=PredictedValue(), second=5))
     rating = Regression(
         Intercept(1),
         ContinuousPredictor(:n_timesteps, 2),
@@ -55,7 +55,7 @@ end
         @test terms.intercept.prior === 1 && terms.n_timesteps.prior === 2
 
         #A regression gives the distribution of its measurement, so its transformation is a family
-        @test_throws "The regression of rating in a RegressionDownstreamModel gives the distribution of a measurement, so its transformation is a DistributionFamily, such as DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))) for a normal distribution around the outcome of the regression, but it is exp." RegressionDownstreamModel(
+        @test_throws "The regression of rating in a RegressionDownstreamModel gives the distribution of a measurement, so its transformation is a DistributionFamily, such as DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))) for a normal distribution around the outcome of the regression, but it is exp." RegressionDownstreamModel(
             Regression(Intercept(1); name=:rating, transformation=exp)
         )
         @test_throws "A RegressionDownstreamModel takes one Regression for each measurement, but for rating it was given a CombinedRegressions." RegressionDownstreamModel((;
@@ -74,7 +74,7 @@ end
             (; confidence=rating,); impute_missing_data=false
         )
         #Without the names of the measurements, each regression has a name, and each measurement one regression
-        @test_throws "RegressionDownstreamModel was given a Regression without a name. Give it under the name of its measurement in a NamedTuple, as in (; rating = Regression(Intercept(Normal(0, 1)); transformation = DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))))), or give it the name itself, as in name = :rating, or by the left-hand side of a formula." RegressionDownstreamModel(
+        @test_throws "RegressionDownstreamModel was given a Regression without a name. Give it under the name of its measurement in a NamedTuple, as in (; rating = Regression(Intercept(Normal(0, 1)); transformation = DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))))), or give it the name itself, as in name = :rating, or by the left-hand side of a formula." RegressionDownstreamModel(
             rating,
             Regression(Intercept(1); transformation=family);
             impute_missing_data=false,
@@ -212,7 +212,7 @@ end
                     name=:rating,
                     transformation=DistributionFamily(
                         Pair,
-                        (; first=RegressionOutcome(), second=5);
+                        (; first=PredictedValue(), second=5);
                         data=:confidence,
                         missing_data_values=-1.0,
                     ),
@@ -232,7 +232,7 @@ end
                     name=:rating,
                     transformation=DistributionFamily(
                         Pair,
-                        (; first=RegressionOutcome(), second=5);
+                        (; first=PredictedValue(), second=5);
                         data=[missing, 2.0, missing, 4.0, 5.0, missing],
                     ),
                 ),
@@ -257,7 +257,7 @@ end
                     Intercept(1);
                     name=:rating,
                     transformation=DistributionFamily(
-                        Pair, (; first=RegressionOutcome(), second=5); data=[1.0, 2.0]
+                        Pair, (; first=PredictedValue(), second=5); data=[1.0, 2.0]
                     ),
                 ),
                 ;
@@ -469,9 +469,7 @@ end
                     VaryingEffects(:id, Intercept(2), ContinuousPredictor(:n_timesteps, 3));
                     name=:confidence,
                     transformation=DistributionFamily(
-                        Pair,
-                        (; first=RegressionOutcome(), second=5);
-                        missing_data_values=-1.0,
+                        Pair, (; first=PredictedValue(), second=5); missing_data_values=-1.0
                     ),
                 );
                 impute_missing_data=false,
@@ -528,7 +526,7 @@ end
             VaryingEffects(:id, Intercept(2));
             name,
             transformation=DistributionFamily(
-                Pair, (; first=RegressionOutcome(), second=5); settings...
+                Pair, (; first=PredictedValue(), second=5); settings...
             ),
         )
         correlated(table) = CognitiveModeling.prepare_downstream_model(
@@ -665,7 +663,7 @@ end
                     name=:symptoms,
                     transformation=DistributionFamily(
                         Pair,
-                        (; first=RegressionOutcome(), second=5);
+                        (; first=PredictedValue(), second=5);
                         data=[3.0, missing, 5.0, 7.0],
                     ),
                 ),
@@ -714,7 +712,7 @@ end
                     Intercept(1);
                     name=:symptoms,
                     transformation=DistributionFamily(
-                        Pair, (; first=RegressionOutcome(), second=5); data=collect(1.0:6.0)
+                        Pair, (; first=PredictedValue(), second=5); data=collect(1.0:6.0)
                     ),
                 ),
             ),

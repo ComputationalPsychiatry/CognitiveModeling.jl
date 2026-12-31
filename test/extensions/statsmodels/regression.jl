@@ -421,7 +421,7 @@ end
         value_and_spread(value, spread) = (value, spread)
         for transformation in (
             exp,
-            DistributionFamily(value_and_spread, (; value=RegressionOutcome(), spread=2)),
+            DistributionFamily(value_and_spread, (; value=PredictedValue(), spread=2)),
             RegressionSubmodel(identity),
         )
             from_formula = Regression(

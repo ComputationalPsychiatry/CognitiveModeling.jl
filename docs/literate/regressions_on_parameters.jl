@@ -235,7 +235,7 @@ parameters_model_without_those_sessions = HierarchicalRegressionParameters(
 # goes through first is a part of the distribution. Here the learning rate of a session
 # comes from a Beta distribution around the logistic of its outcome. Its precision is
 # another parameter of the distribution, which is given after it with a prior, and
-# [`RegressionOutcome`](@ref) is in the place of the parameter that the regression gives:
+# [`PredictedValue`](@ref) is in the place of the parameter that the regression gives:
 
 learning_rate_from_beta = Regression(
     @formula(learning_rate ~ 1 + age + treatment);
@@ -243,7 +243,7 @@ learning_rate_from_beta = Regression(
     transformation=DistributionFamily(
         #logistic(-mean) is 1 - logistic(mean)
         (mean, precision) -> Beta(logistic(mean) * precision, logistic(-mean) * precision),
-        (; mean=RegressionOutcome(), precision=Gamma(2, 10)),
+        (; mean=PredictedValue(), precision=Gamma(2, 10)),
     ),
 );
 
@@ -416,7 +416,7 @@ correlated_rewards = CombinedRegressions(
     transformation=DistributionFamily(
         around_outcomes,
         (;
-            outcomes=RegressionOutcome(),
+            outcomes=PredictedValue(),
             sds=filldist(Exponential(0.5), 2),
             correlation=LKJCholesky(2, 2.0),
         ),

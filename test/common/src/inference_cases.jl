@@ -747,7 +747,7 @@ function full_model_cases(distributions; missing_values=true)
                         Intercept(normal(distributions, 0, 1));
                         transformation=DistributionFamily(
                             Base.Fix1(log_normal, distributions),
-                            (; mean=RegressionOutcome(), sd=exponential(distributions, 1)),
+                            (; mean=PredictedValue(), sd=exponential(distributions, 1)),
                         ),
                     ),
                 );
@@ -771,7 +771,7 @@ function full_model_cases(distributions; missing_values=true)
                     ContinuousPredictor(:age, normal(distributions, 0, 1));
                     transformation=DistributionFamily(
                         Base.Fix1(log_normal, distributions),
-                        (; mean=RegressionOutcome(), sd=exponential(distributions, 1));
+                        (; mean=PredictedValue(), sd=exponential(distributions, 1));
                         data=:measured_inverse_temperature,
                     ),
                 ),
@@ -793,7 +793,7 @@ function full_model_cases(distributions; missing_values=true)
                     ContinuousPredictor(:age, normal(distributions, 0, 1));
                     transformation=DistributionFamily(
                         Base.Fix1(log_normal, distributions),
-                        (; mean=RegressionOutcome(), sd=exponential(distributions, 1));
+                        (; mean=PredictedValue(), sd=exponential(distributions, 1));
                         data=:inverse_temperature_measured_in_two,
                     ),
                 ),
@@ -984,7 +984,7 @@ function full_model_cases(distributions; missing_values=true)
                                 concentration .* probabilities_of_options(outcomes),
                             ),
                             (;
-                                outcomes=RegressionOutcome(),
+                                outcomes=PredictedValue(),
                                 concentration=log_normal(distributions, 1, 0.5),
                             ),
                         ),

@@ -278,7 +278,7 @@ const PARAMETERS_MODEL_OF_DOWNSTREAM_CASES = IndependentParameters((;
     learning_rate=Beta(2, 2), inverse_temperature=LogNormal(0, 0.5)
 ))
 const FAMILY_OF_DOWNSTREAM_CASES = DistributionFamily(
-    Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+    Normal, (; mean=PredictedValue(), sd=Exponential(1))
 )
 const TURING_FULL_MODEL_CASES = [
     full_model_case(
@@ -316,8 +316,7 @@ const TURING_FULL_MODEL_CASES = [
                             Intercept(Normal(0, 1)),
                             VaryingEffects(:participant, Intercept(Exponential(1)));
                             transformation=DistributionFamily(
-                                LogitNormal,
-                                (; mean=RegressionOutcome(), sd=Exponential(0.5)),
+                                LogitNormal, (; mean=PredictedValue(), sd=Exponential(0.5))
                             ),
                         ),
                         3,
@@ -423,7 +422,7 @@ const TURING_FULL_MODEL_CASES = [
         missing_values=false,
         parameters_model=PARAMETERS_MODEL_OF_DOWNSTREAM_CASES,
         downstream_model=MeasurementDownstreamModel(
-            Measurement(
+            MeasurementOf(
                 :expected_reward,
                 FAMILY_OF_DOWNSTREAM_CASES;
                 column=:measured_inverse_temperature,
@@ -438,7 +437,7 @@ const TURING_FULL_MODEL_CASES = [
         missing_values=false,
         parameters_model=PARAMETERS_MODEL_OF_DOWNSTREAM_CASES,
         downstream_model=MeasurementDownstreamModel(
-            Measurement(
+            MeasurementOf(
                 :environment__level,
                 FAMILY_OF_DOWNSTREAM_CASES;
                 column=:measured_inverse_temperature,

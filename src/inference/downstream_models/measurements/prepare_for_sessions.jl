@@ -58,7 +58,7 @@ end
 """
     prepare_measurement(measurement, every_unit, impute_missing_data)
 
-Return `measurement`, a [`Measurement`](@ref) of a [`MeasurementDownstreamModel`](@ref),
+Return `measurement`, a [`MeasurementOf`](@ref) of a [`MeasurementDownstreamModel`](@ref),
 prepared for the sessions whose timesteps are `every_unit`, in a `NamedTuple`: the
 `measurement` whose family has the values of its column, as
 [`family_with_measurement`](@ref) gives it, how what was measured is read from what the
@@ -69,7 +69,7 @@ a measured value, or every timestep when `impute_missing_data` is `true`, from
 give what was measured on each. Used by [`prepare_downstream_model`](@ref).
 """
 function prepare_measurement(
-    measurement::Measurement,
+    measurement::MeasurementOf,
     every_unit::TimestepsAsUnits,
     impute_missing_data::Union{Nothing,Bool},
 )
@@ -91,7 +91,7 @@ function prepare_measurement(
         measurement.family, values_of_column, units, units_of_measurement
     )
     return (;
-        measurement=Measurement(measurement, prepared_family),
+        measurement=MeasurementOf(measurement, prepared_family),
         measured_from_sessions,
         units=(;
             session_of_each_unit=units.session_of_each_unit,
@@ -104,12 +104,12 @@ end
 """
     check_is_column_of_its_own(sessions_info, measurement)
 
-Throw an `ArgumentError` if the column of `measurement`, a [`Measurement`](@ref), is a
+Throw an `ArgumentError` if the column of `measurement`, a [`MeasurementOf`](@ref), is a
 column that the sessions in `sessions_info` read an observation or an action from, as
 [`columns_of_session_data`](@ref) lists them. Used by [`prepare_measurement`](@ref).
 """
 function check_is_column_of_its_own(
-    sessions_info::MultipleSessionsInfo, measurement::Measurement
+    sessions_info::MultipleSessionsInfo, measurement::MeasurementOf
 )
     for (column, described) in columns_of_session_data(sessions_info)
         column === measurement.column || continue
@@ -125,7 +125,7 @@ end
 """
     find_measured_in_sessions(every_unit, measurement)
 
-Return how what `measurement` measures, a [`Measurement`](@ref) of a
+Return how what `measurement` measures, a [`MeasurementOf`](@ref) of a
 [`MeasurementDownstreamModel`](@ref), is read from what the sessions give when the model
 runs, as a [`ColumnFromSessions`](@ref): a state, an observation or an action of the
 cognitive model, or, with [`ENVIRONMENT_PARAMETER_PREFIX`](@ref), a state of the
@@ -136,7 +136,7 @@ and the state of one model of a selection whose selected model a fit sums out, a
 [`check_state_is_of_session`](@ref) describes, are informative errors. Used by
 [`prepare_measurement`](@ref).
 """
-function find_measured_in_sessions(every_unit::TimestepsAsUnits, measurement::Measurement)
+function find_measured_in_sessions(every_unit::TimestepsAsUnits, measurement::MeasurementOf)
     (; measured, column) = measurement
     names_from_sessions = every_unit.names_from_sessions
     kind = kind_of_session_name(names_from_sessions, measured)
@@ -159,7 +159,7 @@ function find_measured_in_sessions(every_unit::TimestepsAsUnits, measurement::Me
     if is_parameter_kind(kind)
         throw(
             ArgumentError(
-                "MeasurementDownstreamModel measures $measured in the column $column, which is $(describe_kind_of_model(kind)). A Measurement is of a state, an observation or an action, which has a value on every timestep.",
+                "MeasurementDownstreamModel measures $measured in the column $column, which is $(describe_kind_of_model(kind)). A MeasurementOf is of a state, an observation or an action, which has a value on every timestep.",
             ),
         )
     end
@@ -178,7 +178,7 @@ end
 """
     check_measured_is_given(every_unit, units_of_measurement, measurement)
 
-Throw an `ArgumentError` if what `measurement` measures, a [`Measurement`](@ref), is an
+Throw an `ArgumentError` if what `measurement` measures, a [`MeasurementOf`](@ref), is an
 observation or an action that is missing and isn't imputed on one of
 `units_of_measurement`, the places among `every_unit` of the timesteps that the measurement
 has a row for, as [`units_without_value`](@ref) finds them. The error says on how many
@@ -187,7 +187,7 @@ timesteps, and names the first. Used by [`prepare_measurement`](@ref).
 function check_measured_is_given(
     every_unit::TimestepsAsUnits,
     units_of_measurement::Vector{Int},
-    measurement::Measurement,
+    measurement::MeasurementOf,
 )
     without_value = units_without_value(
         every_unit, units_of_measurement, measurement.measured
@@ -240,11 +240,11 @@ end
     check_measured_has_values(values, measurement)
 
 Return `values`, what `measurement` measures on the timestep of each of its rows, a
-[`Measurement`](@ref), after throwing an `ArgumentError` if the model gave no value on one
+[`MeasurementOf`](@ref), after throwing an `ArgumentError` if the model gave no value on one
 of them, [`NoValue`](@ref), as a cognitive model does for an action that it doesn't give on
 every timestep. Used by [`read_measured_values`](@ref).
 """
-function check_measured_has_values(values::AbstractVector, measurement::Measurement)
+function check_measured_has_values(values::AbstractVector, measurement::MeasurementOf)
     any(value -> value isa NoValue, values)::Bool || return values
     return throw(
         ArgumentError(

@@ -10,9 +10,9 @@
     )
     sessions_info = grouped_sessions(table)
     #Pair stands in for a distribution, with first for what was measured and second for its other parameter
-    family = DistributionFamily(Pair, (; first=RegressionOutcome(), second=5))
-    counted = Measurement(:n_timesteps, family; column=:counted)
-    seen_choice = Measurement(:choice, family; column=:seen_choice)
+    family = DistributionFamily(Pair, (; first=PredictedValue(), second=5))
+    counted = MeasurementOf(:n_timesteps, family; column=:counted)
+    seen_choice = MeasurementOf(:choice, family; column=:seen_choice)
 
     #The trajectories that a session saved, with the count and the choice of each timestep
     trajectories_of(counts, choices) = SessionTrajectories(
@@ -34,27 +34,27 @@
     ]
     output = ParametersModelOutput((; probability=[0.1, 0.2, 0.3, 0.4]))
 
-    @testset "A Measurement keeps what was measured, the family of the measured values and their column" begin
+    @testset "A MeasurementOf keeps what was measured, the family of the measured values and their column" begin
         @test counted.measured === :n_timesteps
         @test counted.family === family
         @test counted.column === :counted
 
         #The column is needed, and names the measured values alone
         @test_throws ArgumentError(
-            "A Measurement needs the column of the table that has the measured values, as in Measurement(:n_timesteps, family; column = :filmed_n_timesteps), but it was given column = nothing.",
-        ) Measurement(:n_timesteps, family)
+            "A MeasurementOf needs the column of the table that has the measured values, as in MeasurementOf(:n_timesteps, family; column = :filmed_n_timesteps), but it was given column = nothing.",
+        ) MeasurementOf(:n_timesteps, family)
         @test_throws ArgumentError(
-            "The measured values of a Measurement are those of its column, counted, but its DistributionFamily has data of its own, the column rating. Give the family without data.",
-        ) Measurement(
+            "The measured values of a MeasurementOf are those of its column, counted, but its DistributionFamily has data of its own, the column rating. Give the family without data.",
+        ) MeasurementOf(
             :n_timesteps,
-            DistributionFamily(Pair, (; first=RegressionOutcome(), second=5); data=:rating);
+            DistributionFamily(Pair, (; first=PredictedValue(), second=5); data=:rating);
             column=:counted,
         )
 
         #A distribution that isn't in a family
         @test_throws ArgumentError(
-            "A Measurement takes what was measured, as a Symbol, and the distribution of a measured value, as a DistributionFamily, such as Measurement(:landing, DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))); column = :filmed_landing), but it was given :n_timesteps and a UnionAll.",
-        ) Measurement(:n_timesteps, Pair; column=:counted)
+            "A MeasurementOf takes what was measured, as a Symbol, and the distribution of a measured value, as a DistributionFamily, such as MeasurementOf(:landing, DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))); column = :filmed_landing), but it was given :n_timesteps and a UnionAll.",
+        ) MeasurementOf(:n_timesteps, Pair; column=:counted)
     end
 
     @testset "The model keeps each measurement under the name of its column" begin
@@ -71,20 +71,22 @@
         @test CognitiveModeling.supports_new_tables(downstream_model)
 
         @test_throws ArgumentError(
-            "A MeasurementDownstreamModel needs a measurement, such as Measurement(:landing, DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))); column = :filmed_landing).",
+            "A MeasurementDownstreamModel needs a measurement, such as MeasurementOf(:landing, DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))); column = :filmed_landing).",
         ) MeasurementDownstreamModel()
         @test_throws ArgumentError(
             "MeasurementDownstreamModel was given more than one measurement in the column counted. Each column has one measurement.",
-        ) MeasurementDownstreamModel(counted, Measurement(:choice, family; column=:counted))
+        ) MeasurementDownstreamModel(
+            counted, MeasurementOf(:choice, family; column=:counted)
+        )
         @test_throws ArgumentError(
-            "A MeasurementDownstreamModel takes Measurements, such as Measurement(:landing, DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))); column = :filmed_landing), but it was given a DistributionFamily.",
+            "A MeasurementDownstreamModel takes a MeasurementOf for each column of measured values, such as MeasurementOf(:landing, DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))); column = :filmed_landing), but it was given a DistributionFamily.",
         ) MeasurementDownstreamModel(counted, family)
     end
 
     @testset "The sessions save what was measured: a state, an observation or an action" begin
         to_save = CognitiveModeling.trajectories_to_save(
             MeasurementDownstreamModel(
-                counted, seen_choice, Measurement(:reward, family; column=:seen_reward)
+                counted, seen_choice, MeasurementOf(:reward, family; column=:seen_reward)
             ),
             sessions_info,
         )
@@ -99,7 +101,7 @@
         #What two measurements measure is saved once
         @test CognitiveModeling.trajectories_to_save(
             MeasurementDownstreamModel(
-                counted, Measurement(:n_timesteps, family; column=:counted_again)
+                counted, MeasurementOf(:n_timesteps, family; column=:counted_again)
             ),
             sessions_info,
         ).save_cognitive_trajectories ===
@@ -153,11 +155,11 @@
         #The family's own values that stand for a missing one are read
         marked = CognitiveModeling.prepare_downstream_model(
             MeasurementDownstreamModel(
-                Measurement(
+                MeasurementOf(
                     :n_timesteps,
                     DistributionFamily(
                         Pair,
-                        (; first=RegressionOutcome(), second=5);
+                        (; first=PredictedValue(), second=5);
                         missing_data_values=(missing, 2.2),
                     );
                     column=:counted,
@@ -247,17 +249,17 @@
         #What is measured is a state, an observation or an action of the cognitive model
         @test_throws ArgumentError(
             "MeasurementDownstreamModel measures landing in the column counted, but the cognitive model has nothing of that name: its states are (:n_timesteps,), its observations (:reward,) and its actions (:choice,).",
-        ) prepare(Measurement(:landing, family; column=:counted))
+        ) prepare(MeasurementOf(:landing, family; column=:counted))
         @test_throws ArgumentError(
-            "MeasurementDownstreamModel measures probability in the column counted, which is a parameter of the cognitive model. A Measurement is of a state, an observation or an action, which has a value on every timestep.",
-        ) prepare(Measurement(:probability, family; column=:counted))
+            "MeasurementDownstreamModel measures probability in the column counted, which is a parameter of the cognitive model. A MeasurementOf is of a state, an observation or an action, which has a value on every timestep.",
+        ) prepare(MeasurementOf(:probability, family; column=:counted))
 
         #The measured values are in a column of their own, which the table has
         @test_throws ArgumentError(
             "MeasurementDownstreamModel reads the measured values of choice from the column choice, which the sessions read the action choice from. The sessions take the values of that column for what the models received and gave, so the measured values are in a column of their own, and the column of the action choice has a missing value where it isn't known.",
-        ) prepare(Measurement(:choice, family; column=:choice))
+        ) prepare(MeasurementOf(:choice, family; column=:choice))
         @test_throws "MeasurementDownstreamModel reads the measurement filmed from the column filmed, which the table that the sessions were split from doesn't have: its columns are (:id, :diagnosis, :site, :wave, :outcome, :choice, :counted, :seen_choice)." prepare(
-            Measurement(:n_timesteps, family; column=:filmed)
+            MeasurementOf(:n_timesteps, family; column=:filmed)
         )
 
         #A column without any measured value
@@ -317,7 +319,7 @@
         )
         with_environment = sessions_with_environment()
         downstream_model = MeasurementDownstreamModel(
-            Measurement(:environment__n_given, family; column=:counted);
+            MeasurementOf(:environment__n_given, family; column=:counted);
             impute_missing_data=false,
         )
         environment_state = CognitiveModeling.OfEnvironment(CognitiveModeling.StateKind())
@@ -408,7 +410,9 @@
         #The errors about a name of the environment model say what is amiss with it
         prepare(measured; sessions=with_environment) =
             CognitiveModeling.prepare_downstream_model(
-                MeasurementDownstreamModel(Measurement(measured, family; column=:counted)),
+                MeasurementDownstreamModel(
+                    MeasurementOf(measured, family; column=:counted)
+                ),
                 sessions,
             )
         @test_throws ArgumentError(
@@ -421,7 +425,7 @@
             "MeasurementDownstreamModel measures n_given in the column counted, which is a state of the environment model, and is read from it with the prefix environment__, as environment__n_given.",
         ) prepare(:n_given)
         @test_throws ArgumentError(
-            "MeasurementDownstreamModel measures environment__scale in the column counted, which is a parameter of the environment model. A Measurement is of a state, an observation or an action, which has a value on every timestep.",
+            "MeasurementDownstreamModel measures environment__scale in the column counted, which is a parameter of the environment model. A MeasurementOf is of a state, an observation or an action, which has a value on every timestep.",
         ) prepare(:environment__scale)
 
         #The state of one model of a selection of environment models whose selected model a fit sums out isn't a state of the session

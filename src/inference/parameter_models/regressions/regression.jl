@@ -151,7 +151,7 @@ planning_steps = Regression(
 bias = Regression(
     terms...;
     transformation = DistributionFamily(
-        Normal, (; mean = RegressionOutcome(), sd = Exponential(1))
+        Normal, (; mean = PredictedValue(), sd = Exponential(1))
     ),
 )
 
@@ -160,7 +160,7 @@ learning_rate = Regression(
     transformation = DistributionFamily(
         #A Beta distribution with a mean and a precision, where logistic(-mean) is 1 - logistic(mean)
         (mean, precision) -> Beta(logistic(mean) * precision, logistic(-mean) * precision),
-        (; mean = RegressionOutcome(), precision = Gamma(2, 10)),
+        (; mean = PredictedValue(), precision = Gamma(2, 10)),
     ),
 )
 ```

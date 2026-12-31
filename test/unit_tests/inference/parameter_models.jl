@@ -319,7 +319,7 @@ end
         @test Regression(Intercept(1); name=:probability).name === :probability
         #A transformation of any kind is kept as it is given, a family of distributions and a submodel as a function is
         for transformation in (
-            DistributionFamily(Pair, (; first=RegressionOutcome(), second=2)),
+            DistributionFamily(Pair, (; first=PredictedValue(), second=2)),
             RegressionSubmodel(identity),
         )
             @test Regression(Intercept(1); transformation).transformation === transformation
@@ -502,31 +502,28 @@ end
             with_own.participant.centered === true
     end
 
-    @testset "A DistributionFamily has the parameters of its distribution in their order, with RegressionOutcome for the one that the regression gives" begin
+    @testset "A DistributionFamily has the parameters of its distribution in their order, with PredictedValue for the one that the regression gives" begin
         value_and_spread(value, spread) = (value, spread)
-        family = DistributionFamily(
-            value_and_spread, (; value=RegressionOutcome(), spread=2)
-        )
-        @test family.distribution_parameters === (; value=RegressionOutcome(), spread=2)
+        family = DistributionFamily(value_and_spread, (; value=PredictedValue(), spread=2))
+        @test family.distribution_parameters === (; value=PredictedValue(), spread=2)
         @test family.priors === (; spread=2)
         @test family.distribution === value_and_spread
         #A distribution that is given as a type is kept inside a function which makes it
-        from_type = DistributionFamily(Pair, (; first=1, second=RegressionOutcome()))
+        from_type = DistributionFamily(Pair, (; first=1, second=PredictedValue()))
         @test from_type.distribution === CognitiveModeling.ConstructorOf{Pair}()
         @test from_type.priors === (; first=1)
         #Without parameters, the outcome of the regression is the only one
         only_the_outcome = DistributionFamily(tuple)
-        @test only_the_outcome ===
-            DistributionFamily(tuple, (; outcome=RegressionOutcome()))
+        @test only_the_outcome === DistributionFamily(tuple, (; outcome=PredictedValue()))
         @test only_the_outcome.priors === (;)
 
-        #The distribution of a session has the outcome of the regression in the place of RegressionOutcome, wherever it is, and the sampled values in the places of their priors, given as a NamedTuple or a tuple
+        #The distribution of a session has the outcome of the regression in the place of PredictedValue, wherever it is, and the sampled values in the places of their priors, given as a NamedTuple or a tuple
         build = CognitiveModeling.build_family_distribution
         @test build(family, 0.5, (; spread=3)) === (0.5, 3)
         @test build(from_type, 0.5, (; first=3)) === (3 => 0.5)
         @test build(from_type, 0.5, (3,)) === (3 => 0.5)
         in_the_middle = DistributionFamily(
-            tuple, (; before=1, value=RegressionOutcome(), after=2)
+            tuple, (; before=1, value=PredictedValue(), after=2)
         )
         @test in_the_middle.priors === (; before=1, after=2)
         @test (@inferred build(in_the_middle, 0.5, (; before=10, after=20))) ===
@@ -534,15 +531,15 @@ end
         @test build(only_the_outcome, 0.5, ()) === (0.5,)
 
         #What it can't take: something other than a NamedTuple of parameters, and none or several from the regression
-        @test_throws "A DistributionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with RegressionOutcome() for the one that the regression gives and a prior for each of the others, such as (; mean = RegressionOutcome(), sd = Exponential(1)), but it was given 2." DistributionFamily(
+        @test_throws "A DistributionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with PredictedValue() for the one that the regression gives and a prior for each of the others, such as (; mean = PredictedValue(), sd = Exponential(1)), but it was given 2." DistributionFamily(
             tuple, 2
         )
         @test_throws "but it was given NamedTuple()." DistributionFamily(tuple, (;))
-        @test_throws "A DistributionFamily has RegressionOutcome() in the place of the one parameter of its distribution that the regression gives, as in (; mean = RegressionOutcome(), sd = Exponential(1)), but it has it for none of (:mean, :sd)." DistributionFamily(
+        @test_throws "A DistributionFamily has PredictedValue() in the place of the one parameter of its distribution that the regression gives, as in (; mean = PredictedValue(), sd = Exponential(1)), but it has it for none of (:mean, :sd)." DistributionFamily(
             tuple, (; mean=1, sd=2)
         )
         @test_throws "but it has it for mean and sd of (:mean, :sd)." DistributionFamily(
-            tuple, (; mean=RegressionOutcome(), sd=RegressionOutcome())
+            tuple, (; mean=PredictedValue(), sd=PredictedValue())
         )
 
         #A family has no data unless it is given a column or a vector of values, which it keeps, with the values that stand for a missing one, and it has no values of sessions before it is prepared for them
@@ -553,7 +550,7 @@ end
         on_column = DistributionFamily(tuple; data=:measured)
         @test on_column.data === :measured && on_column.data_values === nothing
         on_vector = DistributionFamily(
-            value_and_spread, (; value=RegressionOutcome(), spread=2); data=[0.1, 0.2]
+            value_and_spread, (; value=PredictedValue(), spread=2); data=[0.1, 0.2]
         )
         @test on_vector.data == [0.1, 0.2] && on_vector.priors === (; spread=2)
         #The values that stand for a missing one are a value or several
