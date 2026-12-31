@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Cognitive agent-based modeling · CognitiveModeling.jl</title><meta name="title" content="Cognitive agent-based modeling · CognitiveModeling.jl"/><meta property="og:title" content="Cognitive agent-based modeling · CognitiveModeling.jl"/><meta property="twitter:title" content="Cognitive agent-based modeling · CognitiveModeling.jl"/><meta name="description" content="Documentation for CognitiveModeling.jl."/><meta property="og:description" content="Documentation for CognitiveModeling.jl."/><meta property="twitter:description" content="Documentation for CognitiveModeling.jl."/><meta property="og:url" content="https://ComputationalPsychiatry.github.io/CognitiveModeling.jl/generated/cognitive_agent_based_modeling/"/><meta property="twitter:url" content="https://ComputationalPsychiatry.github.io/CognitiveModeling.jl/generated/cognitive_agent_based_modeling/"/><link rel="canonical" href="https://ComputationalPsychiatry.github.io/CognitiveModeling.jl/generated/cognitive_agent_based_modeling/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">CognitiveModeling.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../getting_started/">Getting started</a></li><li><a class="tocitem" href="../custom_turing_models/">Custom Turing.jl models</a></li><li><a class="tocitem" href="../predictive_checks_and_parameter_recovery/">Predictive checks and parameter recovery</a></li><li><a class="tocitem" href="../regressions_on_parameters/">Regressions on parameters</a></li><li><a class="tocitem" href="../predicting_for_new_data/">Predicting for new data</a></li><li><a class="tocitem" href="../regressions_of_measurements/">Regressing measurements on what a model did</a></li><li><a class="tocitem" href="../discrete_parameters/">Discrete parameters</a></li><li><a class="tocitem" href="../models_with_submodels/">Models with submodels</a></li><li><a class="tocitem" href="../selecting_between_models/">Selecting between models</a></li><li class="is-active"><a class="tocitem" href>Cognitive agent-based modeling</a><ul class="internal"><li><a class="tocitem" href="#The-game-and-the-model-of-a-player"><span>The game and the model of a player</span></a></li><li><a class="tocitem" href="#Simulating-the-game"><span>Simulating the game</span></a></li><li><a class="tocitem" href="#Fitting-the-players"><span>Fitting the players</span></a></li><li><a class="tocitem" href="#Playing-again-with-the-fitted-parameters"><span>Playing again with the fitted parameters</span></a></li><li><a class="tocitem" href="#Fitting-a-whole-simulation"><span>Fitting a whole simulation</span></a></li><li><a class="tocitem" href="#When-only-an-aggregate-was-recorded"><span>When only an aggregate was recorded</span></a></li></ul></li><li><a class="tocitem" href="../interfacing_with_common_rl/">Interfacing with CommonRLInterface.jl</a></li><li><a class="tocitem" href="../interfacing_with_reinforcement_learning/">Models from ReinforcementLearning.jl as cognitive models</a></li><li><a class="tocitem" href="../interfacing_with_pomdps/">Models from POMDPs.jl as cognitive models</a></li><li><a class="tocitem" href="../interfacing_with_juliacontrol/">Models from control theory as cognitive models</a></li><li><a class="tocitem" href="../interfacing_with_actr_models/">Models from ACTRModels.jl as cognitive models</a></li><li><a class="tocitem" href="../interfacing_with_sequential_sampling_models/">Models from SequentialSamplingModels.jl as cognitive models</a></li><li><a class="tocitem" href="../compiling_with_reactant/">Compiling simulations with Reactant.jl</a></li></ul></li><li><a class="tocitem" href="../../ad_and_reactant/">Automatic differentiation and Reactant</a></li><li><a class="tocitem" href="../../gpus/">GPUs</a></li><li><a class="tocitem" href="../../trimming/">Trimming</a></li><li><span class="tocitem">API</span><ul><li><a class="tocitem" href="../../api/">Overview</a></li><li><a class="tocitem" href="../../api/defining_models/">Defining models</a></li><li><a class="tocitem" href="../../api/simulation/">Simulation</a></li><li><a class="tocitem" href="../../api/saving_trajectories/">Saving trajectories</a></li><li><a class="tocitem" href="../../api/fitting/">Fitting</a></li><li><a class="tocitem" href="../../api/parameter_models/">Parameter models</a></li><li><a class="tocitem" href="../../api/regressions/">Regression parameter models</a></li><li><a class="tocitem" href="../../api/downstream_models/">Downstream models</a></li><li><a class="tocitem" href="../../api/fitting_with_turing/">Fitting with Turing.jl</a></li></ul></li><li><span class="tocitem">Internals</span><ul><li><a class="tocitem" href="../../internals/">Overview</a></li><li><a class="tocitem" href="../../internals/defining_models/">Defining models</a></li><li><a class="tocitem" href="../../internals/submodels/">Models with submodels</a></li><li><a class="tocitem" href="../../internals/model_selection/">Selections of models</a></li><li><a class="tocitem" href="../../internals/simulation/">Simulation</a></li><li><a class="tocitem" href="../../internals/saving_trajectories/">Saving trajectories</a></li><li><input class="collapse-toggle" id="menuitem-7-7" type="checkbox"/><label class="tocitem" for="menuitem-7-7"><span class="docs-label">Fitting</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../internals/fitting/">Sessions</a></li><li><a class="tocitem" href="../../internals/parameter_models/">Parameter models</a></li><li><input class="collapse-toggle" id="menuitem-7-7-3" type="checkbox"/><label class="tocitem" for="menuitem-7-7-3"><span class="docs-label">Regressions</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../internals/regressions/">Terms and regressions</a></li><li><a class="tocitem" href="../../internals/regression_parameters/">The parameter model</a></li><li><a class="tocitem" href="../../internals/regression_units/">Units</a></li><li><a class="tocitem" href="../../internals/regression_designs/">Designs</a></li></ul></li><li><a class="tocitem" href="../../internals/downstream_models/">Downstream models</a></li><li><a class="tocitem" href="../../internals/preparing_models/">Preparing models</a></li><li><a class="tocitem" href="../../internals/preparing_full_models/">Preparing full models</a></li><li><a class="tocitem" href="../../internals/within_models/">Within models</a></li><li><a class="tocitem" href="../../internals/workflow_and_postprocessing/">Workflow and postprocessing</a></li></ul></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li class="is-active"><a href>Cognitive agent-based modeling</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Cognitive agent-based modeling</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/ComputationalPsychiatry/CognitiveModeling.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/ComputationalPsychiatry/CognitiveModeling.jl/blob/dev/docs/literate/cognitive_agent_based_modeling.jl" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Cognitive-agent-based-modeling"><a class="docs-heading-anchor" href="#Cognitive-agent-based-modeling">Cognitive agent-based modeling</a><a id="Cognitive-agent-based-modeling-1"></a><a class="docs-heading-anchor-permalink" href="#Cognitive-agent-based-modeling" title="Permalink"></a></h1><p><em>This page is a sketch of a tutorial.</em></p><p>An agent-based model simulates many agents that act on each other. When each agent is a cognitive model, what a group does follows from how its members learn and choose. <a href="https://juliadynamics.github.io/Agents.jl/stable/">Agents.jl</a> runs such simulations. This page simulates an economic game between cognitive agents, fits the cognitive model to what each player did, plays the game again with the fitted parameters, and last fits a whole simulation at once.</p><pre><code class="language-julia hljs">using Agents
+using CognitiveModeling
+using Random: Xoshiro
+using Statistics: mean
+using Turing</code></pre><h2 id="The-game-and-the-model-of-a-player"><a class="docs-heading-anchor" href="#The-game-and-the-model-of-a-player">The game and the model of a player</a><a id="The-game-and-the-model-of-a-player-1"></a><a class="docs-heading-anchor-permalink" href="#The-game-and-the-model-of-a-player" title="Permalink"></a></h2><p>In a public goods game, each player of a group has 20 points in every round, and gives as many of them as they want to the group. What is given is multiplied and shared equally, so the group does best when everyone gives everything, and each player does best by giving nothing. At the end of a round, everyone sees what the others gave on average.</p><p>Many people give about as much as they expect from the others. The model of a player has that expectation as its state. It learns it from what the others gave, and gives a share of it, its cooperation, with some noise:</p><pre><code class="language-julia hljs">struct ConditionalCooperator &lt;: AbstractCognitiveModel end
+
+function CognitiveModeling.attribute_names(model::ConditionalCooperator)
+    return ModelAttributes(;
+        parameters=(:learning_rate, :cooperation, :noise),
+        states=:expected_from_others,
+        inputs=:given_by_others,
+        outputs=:contribution,
+    )
+end
+
+function CognitiveModeling.initialize_state(
+    model::ConditionalCooperator, context::InitializationContext
+)
+    return (; expected_from_others=10.0)
+end
+
+function CognitiveModeling.timestep_model(
+    model::ConditionalCooperator, context::ModelContext
+)
+    (; learning_rate, cooperation, noise) = context.parameters
+    (; expected_from_others) = context.previous_state
+    (; given_by_others) = context.input
+
+    #Learn from what the others gave in the round before, which there isn&#39;t in the first
+    if !(given_by_others isa NoInitialValue)
+        expected_from_others += learning_rate * (given_by_others - expected_from_others)
+    end
+
+    #Give a share of what is expected, between nothing and all of the points
+    contribution = truncated(
+        Normal(cooperation * expected_from_others, noise); lower=0, upper=20
+    )
+    return ModelOutput((; contribution), (; expected_from_others))
+end</code></pre><h2 id="Simulating-the-game"><a class="docs-heading-anchor" href="#Simulating-the-game">Simulating the game</a><a id="Simulating-the-game-1"></a><a class="docs-heading-anchor-permalink" href="#Simulating-the-game" title="Permalink"></a></h2><p>Each player is an agent of Agents.jl, which holds a cognitive model with its parameters and its state, an <a href="../../api/simulation/#CognitiveModeling.InstantiatedModel"><code>InstantiatedModel</code></a>, beside its group, what it gave and what it saw of the others:</p><pre><code class="language-julia hljs">@agent struct Player(NoSpaceAgent)
+    group::Int
+    mind::InstantiatedModel
+    contribution::Any
+    given_by_others::Any
+end</code></pre><p>In a round, every player gives something, and then everyone sees what the others gave. <a href="../../api/simulation/#CognitiveModeling.simulate_timestep!-Tuple{InstantiatedModel, Any}"><code>simulate_timestep!</code></a> runs the model of a player on what the player saw last, and returns what it does:</p><pre><code class="language-julia hljs">function contribute!(player, game)
+    observation = (; player.given_by_others)
+    action = simulate_timestep!(player.mind, observation; rng=abmrng(game))
+    player.contribution = action.contribution
+    return nothing
+end
+
+function show_contributions!(game)
+    for player in allagents(game)
+        player.given_by_others = mean(
+            other.contribution for
+            other in allagents(game) if other.group == player.group &amp;&amp; other !== player
+        )
+    end
+    return nothing
+end
+
+function public_goods_game(
+    parameters_of_players, groups; (agent_step!)=contribute!, keywords...
+)
+    game = StandardABM(
+        Player;
+        agent_step!,
+        (model_step!)=show_contributions!,
+        container=Vector,
+        scheduler=Schedulers.ByID(),
+        keywords...,
+    )
+    for (parameters, group) in zip(parameters_of_players, groups)
+        mind = InstantiatedModel(ConditionalCooperator(), parameters)
+        add_agent!(
+            game;
+            group,
+            mind,
+            contribution=NoInitialValue(),
+            given_by_others=NoInitialValue(),
+        )
+    end
+    return game
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">public_goods_game (generic function with 1 method)</code></pre><p>Twelve players, who differ in how much they cooperate, play 20 rounds in three groups. The data has a row for each player in each round, as that of an experiment does. The first round is played before Agents.jl collects data, since the columns take the types of what the agents hold then:</p><pre><code class="language-julia hljs">function play!(game, n_rounds)
+    step!(game, 1)
+    data, _ = run!(game, n_rounds - 1; adata=[:group, :contribution, :given_by_others])
+    return data
+end
+
+groups = repeat(1:3; outer=4)
+true_players = [
+    (; learning_rate=0.4, cooperation, noise=1.5) for
+    cooperation in range(0.75, 1.15; length=12)
+]
+data = play!(public_goods_game(true_players, groups; rng=Xoshiro(1)), 20)
+first(data, 5)</code></pre><div><div style = "float: left;"><span>5×5 DataFrame</span></div><div style = "clear: both;"></div></div><div class = "data-frame" style = "overflow-x: scroll;"><table class = "data-frame" style = "margin-bottom: 6px;"><thead><tr class = "columnLabelRow"><th class = "stubheadLabel" style = "font-weight: bold; text-align: right;">Row</th><th style = "text-align: left;">time</th><th style = "text-align: left;">id</th><th style = "text-align: left;">group</th><th style = "text-align: left;">contribution</th><th style = "text-align: left;">given_by_others</th></tr><tr class = "columnLabelRow"><th class = "stubheadLabel" style = "font-weight: bold; text-align: right;"></th><th title = "Int64" style = "text-align: left;">Int64</th><th title = "Int64" style = "text-align: left;">Int64</th><th title = "Int64" style = "text-align: left;">Int64</th><th title = "Float64" style = "text-align: left;">Float64</th><th title = "Float64" style = "text-align: left;">Float64</th></tr></thead><tbody><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">1</td><td style = "text-align: right;">1</td><td style = "text-align: right;">1</td><td style = "text-align: right;">1</td><td style = "text-align: right;">7.39413</td><td style = "text-align: right;">11.6207</td></tr><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">2</td><td style = "text-align: right;">1</td><td style = "text-align: right;">2</td><td style = "text-align: right;">2</td><td style = "text-align: right;">8.66085</td><td style = "text-align: right;">9.97376</td></tr><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">3</td><td style = "text-align: right;">1</td><td style = "text-align: right;">3</td><td style = "text-align: right;">3</td><td style = "text-align: right;">7.01699</td><td style = "text-align: right;">10.6126</td></tr><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">4</td><td style = "text-align: right;">1</td><td style = "text-align: right;">4</td><td style = "text-align: right;">1</td><td style = "text-align: right;">12.2764</td><td style = "text-align: right;">9.99329</td></tr><tr class = "dataRow"><td class = "rowLabel" style = "font-weight: bold; text-align: right;">5</td><td style = "text-align: right;">1</td><td style = "text-align: right;">5</td><td style = "text-align: right;">2</td><td style = "text-align: right;">10.7019</td><td style = "text-align: right;">9.29342</td></tr></tbody></table></div><h2 id="Fitting-the-players"><a class="docs-heading-anchor" href="#Fitting-the-players">Fitting the players</a><a id="Fitting-the-players-1"></a><a class="docs-heading-anchor-permalink" href="#Fitting-the-players" title="Permalink"></a></h2><p>Each player is a session, whose observations are what the others gave. A player gives first and then sees the others, so the agent starts. The others don&#39;t have to be modeled to fit a player: what they gave is in the data, and nothing else of them reaches the player. So the players of a game are fitted as the participants of any other experiment:</p><pre><code class="language-julia hljs">sessions_info = MultipleSessionsInfo(
+    ConditionalCooperator(),
+    data;
+    observation_columns=:given_by_others,
+    action_columns=:contribution,
+    session_columns=:id,
+    who_starts=AgentStarts(),
+)
+priors = (; learning_rate=Beta(2, 2), cooperation=Normal(1, 0.5), noise=LogNormal(0, 0.5))
+model = full_model(TuringBackend(), sessions_info, IndependentParameters(priors))
+chain = sample(Xoshiro(1), model, NUTS(), 300; progress=false)
+
+#The average of each parameter over the samples, for every player
+parameters = sampled_session_parameters(model, chain)
+fitted_players = [
+    (;
+        learning_rate=mean(parameters[@varname($player.learning_rate)]),
+        cooperation=mean(parameters[@varname($player.cooperation)]),
+        noise=mean(parameters[@varname($player.noise)]),
+    ) for player in Symbol.(1:12)
+]</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">12-element Vector{@NamedTuple{learning_rate::Float64, cooperation::Float64, noise::Float64}}:
+ (learning_rate = 0.5107076015979886, cooperation = 0.790999990419431, noise = 1.2570983194728906)
+ (learning_rate = 0.4390131594146138, cooperation = 0.765891977546688, noise = 1.7503181027027104)
+ (learning_rate = 0.6441035615751628, cooperation = 0.8579159995990207, noise = 1.3274233822231345)
+ (learning_rate = 0.48057700055884456, cooperation = 0.8734212412774626, noise = 1.9475271761685569)
+ (learning_rate = 0.32891279883300883, cooperation = 0.8479060240152613, noise = 1.6218957782008465)
+ (learning_rate = 0.5191134050164986, cooperation = 0.9577306202989708, noise = 2.017368870964902)
+ (learning_rate = 0.5153410656304498, cooperation = 0.933662317397157, noise = 1.802863937410286)
+ (learning_rate = 0.3847127518894497, cooperation = 0.9536726959476767, noise = 1.508443918371252)
+ (learning_rate = 0.5260745526992856, cooperation = 1.052834265255729, noise = 1.4529378262873789)
+ (learning_rate = 0.46544539279915154, cooperation = 1.0681663580779326, noise = 1.5588368897428488)
+ (learning_rate = 0.6162897966256907, cooperation = 1.131335495933476, noise = 1.873398375860534)
+ (learning_rate = 0.3402306535477532, cooperation = 1.1611636098521807, noise = 1.454894984761738)</code></pre><h2 id="Playing-again-with-the-fitted-parameters"><a class="docs-heading-anchor" href="#Playing-again-with-the-fitted-parameters">Playing again with the fitted parameters</a><a id="Playing-again-with-the-fitted-parameters-1"></a><a class="docs-heading-anchor-permalink" href="#Playing-again-with-the-fitted-parameters" title="Permalink"></a></h2><p>The fitted players can play a game that they haven&#39;t played. Here they are the same players in other groups, where those who cooperate the least are together, and those who cooperate the most. What each group gives on average in the last five rounds shows what the groups make of the same players:</p><pre><code class="language-julia hljs">sorted_groups = similar(groups)
+sorted_groups[sortperm([player.cooperation for player in fitted_players])] = repeat(
+    1:3; inner=4
+)
+new_data = play!(public_goods_game(fitted_players, sorted_groups; rng=Xoshiro(2)), 20)
+
+function average_in_the_end(data, group)
+    return mean(data.contribution[(data.group .== group) .&amp; (data.time .&gt; 15)])
+end
+averages = (;
+    mixed_groups=[average_in_the_end(data, group) for group in 1:3],
+    sorted_groups=[average_in_the_end(new_data, group) for group in 1:3],
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(mixed_groups = [5.1333041667677834, 5.941272335475569, 10.727551457520587], sorted_groups = [3.5646450472025313, 7.44475821278422, 18.106378857684465])</code></pre><h2 id="Fitting-a-whole-simulation"><a class="docs-heading-anchor" href="#Fitting-a-whole-simulation">Fitting a whole simulation</a><a id="Fitting-a-whole-simulation-1"></a><a class="docs-heading-anchor-permalink" href="#Fitting-a-whole-simulation" title="Permalink"></a></h2><p>A player can&#39;t be fitted alone when it isn&#39;t known what they saw. Say that what the first player gave in the last ten rounds wasn&#39;t saved. The others of the group saw it, so what they saw isn&#39;t known either. A model of the whole game can still be fitted, where the lost contributions are variables like the parameters, and the simulation works out what everyone saw.</p><p>The simulation can&#39;t sample what the players do, since the probability of the data would then differ each time it is computed for the same parameters. Each player gives what it gave in the data instead, and the simulation adds up how probable that was, with the distribution that <a href="../../api/defining_models/#CognitiveModeling.timestep_model"><code>CognitiveModeling.timestep_model</code></a> gives:</p><pre><code class="language-julia hljs">function score_contribution!(player, game)
+    #Run the model of the player on what it saw
+    mind = player.mind
+    context = ModelContext(;
+        input=(; player.given_by_others),
+        previous_state=mind.state,
+        previous_output=mind.previous_output,
+        parameters=mind.parameters,
+    )
+    output = CognitiveModeling.timestep_model(mind.model, context)
+
+    #Give what the player gave in this round, and add how probable it was
+    player.contribution = game.contributions[abmtime(game) + 1, player.id]
+    game.log_likelihood += logpdf(
+        output.output_distribution.contribution, player.contribution
+    )
+
+    #Keep the state and what was given for the next round
+    mind.state = output.new_state
+    mind.previous_output = (; player.contribution)
+    return nothing
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">score_contribution! (generic function with 1 method)</code></pre><p>The model of the game samples the parameters and the lost contributions, and runs the simulation with them. The prior of the lost contributions is flat, since the simulation scores them as it does the others:</p><pre><code class="language-julia hljs">@model function whole_game(contributions, groups)
+    #The parameters of the players, who share all but how much they cooperate
+    learning_rate ~ Beta(2, 2)
+    noise ~ LogNormal(0, 0.5)
+    cooperation ~ filldist(Normal(1, 0.5), length(groups))
+    players = [(; learning_rate, cooperation=c, noise) for c in cooperation]
+
+    #The contributions with the lost ones filled in
+    lost ~ filldist(Uniform(0, 20), count(ismissing, contributions))
+    all_contributions = Matrix{eltype(lost)}(undef, size(contributions))
+    all_contributions[ismissing.(contributions)] = lost
+    all_contributions[.!ismissing.(contributions)] = collect(skipmissing(contributions))
+
+    #Run the whole simulation, and add the log likelihood that it gives
+    game = public_goods_game(
+        players,
+        groups;
+        (agent_step!)=score_contribution!,
+        properties=Dict(:contributions =&gt; all_contributions, :log_likelihood =&gt; 0.0),
+    )
+    step!(game, size(contributions, 1))
+    @addlogprob! (; loglikelihood=game.log_likelihood)
+end
+
+#The contributions with a row for each round and a column for each player, without the last ten of the first player
+contributions = Matrix{Union{Missing,Float64}}(reshape(data.contribution, 12, 20)&#39;)
+lost_contributions = Float64.(contributions[11:20, 1])
+contributions[11:20, 1] .= missing
+
+chain_of_game = sample(
+    Xoshiro(1), whole_game(contributions, groups), NUTS(), 300; progress=false
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi"><span class="sgr90">╭─</span><span class="sgr1">FlexiChain (300 iterations, 1 chain)</span><span class="sgr90"> ────────────────────────────────────────╮</span>
+<span class="sgr90">│</span> <span class="sgr38_5" style="color:#ff875f">↓ iter  = 151:450</span>                                                            <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr38_5" style="color:#0087d7">→ chain = 1:1</span>                                                                <span class="sgr90">│</span>
+<span class="sgr90">│</span>                                                                              <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr1">Parameters (4)</span><span class="sgr90"> ── AbstractPPL.VarName</span>                                        <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Float64        </span>  learning_rate, noise                                       <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Vector{Float64}</span>  cooperation <span class="sgr37">(12,)</span>, lost <span class="sgr37">(10,)</span>                              <span class="sgr90">│</span>
+<span class="sgr90">│</span>                                                                              <span class="sgr90">│</span>
+<span class="sgr90">│</span> <span class="sgr1">Extras (14)</span>                                                                  <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Int64  </span>  n_steps, tree_depth                                                <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Bool   </span>  is_accept, numerical_error                                         <span class="sgr90">│</span>
+<span class="sgr90">│</span>  <span class="sgr32">Float64</span>  acceptance_rate, log_density, hamiltonian_energy                   <span class="sgr90">│</span>
+<span class="sgr90">│</span>           hamiltonian_energy_error, max_hamiltonian_energy_error, step_size  <span class="sgr90">│</span>
+<span class="sgr90">│</span>           nom_step_size, logprior, loglikelihood, logjoint                   <span class="sgr90">│</span>
+<span class="sgr90">╰──────────────────────────────────────────────────────────────────────────────╯</span></code></pre><p>The chain has the lost contributions beside the parameters. What the first player gave before and what the others gave afterwards both tell something about them. The estimates are on average this far from what the player gave, beside how far the player&#39;s average in the first ten rounds is:</p><pre><code class="language-julia hljs">estimated = vec(mean(reduce(hcat, vec(chain_of_game[@varname(lost)])); dims=2))
+average_before = mean(contributions[1:10, 1])
+(;
+    error_of_estimates=mean(abs, estimated .- lost_contributions),
+    error_of_average_before=mean(abs, average_before .- lost_contributions),
+)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(error_of_estimates = 1.401708103470128, error_of_average_before = 1.846717840000215)</code></pre><h2 id="When-only-an-aggregate-was-recorded"><a class="docs-heading-anchor" href="#When-only-an-aggregate-was-recorded">When only an aggregate was recorded</a><a id="When-only-an-aggregate-was-recorded-1"></a><a class="docs-heading-anchor-permalink" href="#When-only-an-aggregate-was-recorded" title="Permalink"></a></h2><p><em>The two examples of this section are still to be written.</em> Often what each player gave isn&#39;t in the data at all, only something about the group, such as how much it gave in total in every round. The game can still be fitted, in one of two ways:</p><ul><li>With Markov chain Monte Carlo, as above. If the players only react to what was recorded, the distribution of the total follows from the distributions of what each player gives. Otherwise what each player gave is a variable in every round, as the lost contributions are above.</li><li>With <a href="https://msainsburydale.github.io/NeuralEstimators.jl/dev/">NeuralEstimators.jl</a>, which trains a neural network on simulated games to estimate the parameters from what was recorded. It only needs to simulate the game, so it also works with too many players to sample what each of them gave, and with discrete choices, which NUTS can&#39;t sample.</li></ul><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../selecting_between_models/">« Selecting between models</a><a class="docs-footer-nextpage" href="../interfacing_with_common_rl/">Interfacing with CommonRLInterface.jl »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 31 December 2026 16:46">Thursday 31 December 2026</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
