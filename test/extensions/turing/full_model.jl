@@ -123,7 +123,7 @@ end
     end
 
     @testset "Sessions whose saved trajectories have different types are returned in one vector which holds them all" begin
-        #S3's missing choice isn't imputed, so S3 saves UnimputedMissingValue() there, which the other sessions don't
+        #S3's missing choice isn't imputed, so S3 saves UnimputedValue() there, which the other sessions don't
         sessions_info = sessions_for_test(;
             impute_missing_actions=false,
             save_cognitive_trajectories=SaveTrajectories(; outputs=:choice),
@@ -141,7 +141,7 @@ end
             (; choice=NoInitialValue()),
             (; choice=true),
             (; choice=true),
-            (; choice=UnimputedMissingValue()),
+            (; choice=UnimputedValue()),
             (; choice=true),
         ]
         @test logjoint(model, (;)) ≈
@@ -1349,7 +1349,7 @@ end
         @test logjoint(threadsafe, (;)) ≈ logjoint(in_sequence, (;))
         @test returned(threadsafe, (;)).saved_trajectories[2].states ==
             returned(in_sequence, (;)).saved_trajectories[2].states
-        #Sessions whose saved trajectories have different types give what they give in sequence, since S3 saves UnimputedMissingValue() for its missing choice
+        #Sessions whose saved trajectories have different types give what they give in sequence, since S3 saves UnimputedValue() for its missing choice
         saving_actions = sessions_for_test(;
             impute_missing_actions=false,
             save_cognitive_trajectories=SaveTrajectories(; outputs=:choice),
@@ -1405,7 +1405,7 @@ end
             0.5 + learning_rates[1] * (1.0 - 0.5)
     end
 
-    @testset "Evaluating the sessions only allocates the distributions they keep, also with a column that can hold an ImputedMissingValue" begin
+    @testset "Evaluating the sessions only allocates the distributions they keep, also with a column that can hold an ImputedValue" begin
         function table_with(n_timesteps)
             return (;
                 id=repeat([1, 2], inner=n_timesteps),

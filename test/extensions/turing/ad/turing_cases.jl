@@ -415,6 +415,21 @@ const TURING_FULL_MODEL_CASES = [
             ),
         ),
     ),
+    #A downstream model that scores a column of measured values around a state of the sessions, with the family of such a regression and without coefficients, so that the gradient of its log density goes back through the sessions too
+    full_model_case(
+        "A measured state for each timestep, without missing values",
+        DistributionsJl();
+        pair=pair_named("Baseline"),
+        missing_values=false,
+        parameters_model=PARAMETERS_MODEL_OF_DOWNSTREAM_CASES,
+        downstream_model=MeasurementDownstreamModel(
+            Measurement(
+                :expected_reward,
+                FAMILY_OF_DOWNSTREAM_CASES;
+                column=:measured_inverse_temperature,
+            ),
+        ),
+    ),
 ]
 
 #Every case whose variables are continuous, and which has variables

@@ -21,7 +21,7 @@
         #The sessions are those that decondition_sessions makes, and the rest of the model is as it was
         @test deconditioned.f === imputing.f
         @test all(
-            session -> all(==(SimulatedMissingValue()), session.actions.choice),
+            session -> all(==(SimulatedValue()), session.actions.choice),
             deconditioned.args.prepared_full_model.sessions_info.sessions,
         )
         prior_predictions = @test_logs match_mode = :any sample(
@@ -54,7 +54,7 @@
         @test @varname(parameters_model.learning_rate.sessions) in
             keys(Turing.DynamicPPL.conditioned(deconditioned))
         @test all(
-            session -> all(==(SimulatedMissingValue()), session.actions.choice),
+            session -> all(==(SimulatedValue()), session.actions.choice),
             deconditioned.args.prepared_full_model.sessions_info.sessions,
         )
         unconditioned = decondition(conditioned)
@@ -81,7 +81,7 @@
             (; learning_rate=0.3, inverse_temperature=2.0),
         )
         @test all(
-            ==(SimulatedMissingValue()),
+            ==(SimulatedValue()),
             decondition_sessions(single).args.session_info.actions.choice,
         )
         #A single session has its variables under simulated_session, also when it is deconditioned again
@@ -101,7 +101,7 @@
             (; learning_rate=[0.2, 0.3, 0.4], inverse_temperature=[1.0, 2.0, 3.0]),
         )
         @test all(
-            session -> all(==(SimulatedMissingValue()), session.actions.choice),
+            session -> all(==(SimulatedValue()), session.actions.choice),
             decondition_sessions(several).args.sessions_info.sessions,
         )
     end

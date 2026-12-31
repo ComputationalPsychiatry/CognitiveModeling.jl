@@ -277,7 +277,6 @@ function instantiated_case(
                 agent_trajectories.inputs,
                 agent_trajectories.outputs,
                 agent_trajectories.output_distributions,
-                agent_trajectories.timestep_sizes,
                 agent_trajectories.initial_timestep,
             ),
         )
@@ -366,41 +365,6 @@ function instantiated_single_inputs_case(
         inferred=false,
         deterministic=true,
         differentiated=(!isempty(x)),
-    )
-end
-
-#A case of simulate_session where x is the sizes of the timesteps, which the gradient is of, with the parameters as they
-#are
-function timestep_sizes_case(
-    name,
-    distributions;
-    model,
-    environment,
-    cognitive_parameters,
-    environment_parameters,
-    timestep_sizes,
-    reactant=true,
-    keywords...,
-)
-    function run(x)
-        return simulate_session(
-            model,
-            environment;
-            cognitive_parameters,
-            environment_parameters,
-            timestep_sizes=x,
-            n_steps=length(timestep_sizes),
-            with_random_number_generator(NamedTuple(keywords), distributions)...,
-        )
-    end
-    return (;
-        name,
-        run,
-        x=timestep_sizes,
-        reactant,
-        inferred=true,
-        deterministic=true,
-        differentiated=true,
     )
 end
 
@@ -517,23 +481,6 @@ function simulation_cases(distributions)
         append!(
             cases,
             [
-                simulate_case(
-                    "Baseline with one size for every timestep, $starts",
-                    distributions;
-                    baseline_with(; model=UsesTimestepSize(distributions))...,
-                    who_starts,
-                    n_steps=10,
-                    timestep_sizes=0.5,
-                    SAVE_BOTH...,
-                ),
-                timestep_sizes_case(
-                    "The sizes of the timesteps as the point, $starts",
-                    distributions;
-                    baseline_with(; model=UsesTimestepSize(distributions))...,
-                    timestep_sizes=collect(range(0.5, 1.5; length=5)),
-                    who_starts,
-                    SAVE_BOTH...,
-                ),
                 simulate_case(
                     "Baseline saving nothing, $starts",
                     distributions;
@@ -863,7 +810,8 @@ function simulation_cases(distributions)
             pair.cognitive_parameters,
             pair.environment_parameters,
         )
-        maps = haskey(pair.keywords, :action_map) ? (; pair.keywords.action_map) : (;)
+        keywords = get(pair, :keywords, (;))
+        maps = haskey(keywords, :action_map) ? (; keywords.action_map) : (;)
         append!(
             cases,
             [
@@ -903,7 +851,7 @@ function simulation_cases(distributions)
                         (; choice=a_choice_or_reward(distributions)),
                     ),
                     SAVE_BOTH...,
-                    pair.keywords...,
+                    keywords...,
                 ),
             ],
         )

@@ -209,8 +209,7 @@ end
 ### WHAT WAS SAVED OF AN INSTANTIATED MODEL ###
 
 """
-    TrajectoryHistory(states, inputs, outputs, output_distributions, timestep_sizes,
-                      initial_timestep)
+    TrajectoryHistory(states, inputs, outputs, output_distributions, initial_timestep)
 
 The trajectories that an [`InstantiatedModel`](@ref) has saved so far, which
 [`simulate_session!`](@ref) and [`simulate_timestep!`](@ref) add to.
@@ -235,7 +234,6 @@ timestep is kept with its own type, which is the type parameter of the trajector
 - `inputs::Vector{Any}`: what the model received on each timestep.
 - `outputs::Vector{Any}`: what the model gave on each timestep.
 - `output_distributions::Vector{Any}`: what the model gave each output to be sampled from.
-- `timestep_sizes::Vector{Any}`: how much time each timestep covered.
 - `initial_timestep::Union{Nothing,NamedTuple}`: where the model started, in a `NamedTuple`
   with its initial state under `states`, every input in the model's attributes as
   [`NoInitialValue`](@ref) under `inputs`, since it has received nothing yet, its
@@ -251,7 +249,6 @@ struct TrajectoryHistory{Tinitial_timestep<:Union{Nothing,NamedTuple}}
     inputs::Vector{Any}
     outputs::Vector{Any}
     output_distributions::Vector{Any}
-    timestep_sizes::Vector{Any}
     #Typed, since where the model started is known when its trajectories are made
     initial_timestep::Tinitial_timestep
 end
@@ -260,8 +257,7 @@ end
 
 """
     SessionTrajectories(states, observations, actions, action_distributions, environment,
-                        timestep_sizes, initial_timestep, parameters_valid, n_timesteps,
-                        last_timestep,
+                        initial_timestep, parameters_valid, n_timesteps, last_timestep,
                         submodel_states=(; cognitive_model=(;), environment=(;)))
 
 The trajectories of one session, which are what changed over its timesteps, and how the
@@ -291,8 +287,6 @@ stayed valid. On one line, as inside a vector, they show the number of timesteps
   environment's own names: its `states`, the `observations` it gave, the `actions` it
   received, and the `observation_distributions` it gave its observations to be sampled
   from. A fitted session without an environment has [`NoEnvironment`](@ref) instead.
-- `timestep_sizes`: how much time each timestep covered: a single size for all of them, or a
-  vector with the size of each.
 - `initial_timestep`: what is saved from before the first timestep, timestep 0, when the
   `SaveTrajectories` of the cognitive model saves the initial timestep, in a `NamedTuple`
   with one value for each kind of trajectory, under the names of the vectors: the `states`
@@ -377,7 +371,6 @@ struct SessionTrajectories{
     Tactions,
     Taction_distributions,
     Tenvironment,
-    Ttimestep_sizes,
     Tinitial_timestep,
     Tparameters_valid,
     Tn_timesteps,
@@ -389,7 +382,6 @@ struct SessionTrajectories{
     actions::Tactions
     action_distributions::Taction_distributions
     environment::Tenvironment
-    timestep_sizes::Ttimestep_sizes
     initial_timestep::Tinitial_timestep
     parameters_valid::Tparameters_valid
     n_timesteps::Tn_timesteps
@@ -404,7 +396,6 @@ function SessionTrajectories(
     actions,
     action_distributions,
     environment,
-    timestep_sizes,
     initial_timestep,
     parameters_valid,
     n_timesteps,
@@ -416,7 +407,6 @@ function SessionTrajectories(
         actions,
         action_distributions,
         environment,
-        timestep_sizes,
         initial_timestep,
         parameters_valid,
         n_timesteps,
@@ -433,7 +423,6 @@ function Base.NamedTuple(trajectories::SessionTrajectories)
         trajectories.actions,
         trajectories.action_distributions,
         trajectories.environment,
-        trajectories.timestep_sizes,
         trajectories.initial_timestep,
         trajectories.parameters_valid,
         trajectories.n_timesteps,

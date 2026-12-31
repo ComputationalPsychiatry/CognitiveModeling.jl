@@ -711,10 +711,12 @@ end
 
 ### WHAT THE DOWNSTREAM MODEL RETURNED, AS A CHAIN ###
 
-#The measurements of a RegressionDownstreamModel, an entry for each measurement of each session, with the values of the rows of that session: a vector over its timesteps, or its value for a regression with a row for each session
+#The measurements of a RegressionDownstreamModel or of a MeasurementDownstreamModel, an entry for each measurement of each session, with the values of the rows of that session: a vector over its timesteps, or its value for a regression with a row for each session
 function CognitiveModeling.sampled_downstream_values(
     downstream_values::AbstractMatrix,
-    downstream_model::PreparedRegressionDownstreamModel,
+    downstream_model::Union{
+        PreparedRegressionDownstreamModel,PreparedMeasurementDownstreamModel
+    },
     sessions_info::MultipleSessionsInfo;
     iter_indices::AbstractVector{<:Integer}=1:size(downstream_values, 1),
     chain_indices::AbstractVector{<:Integer}=1:size(downstream_values, 2),

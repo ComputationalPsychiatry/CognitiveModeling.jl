@@ -30,7 +30,7 @@ end
 Return the `NamedTuple` of the values at timestep `t` of `columns`, a `NamedTuple` of
 vectors with one entry for each timestep. The values are read as a tuple with
 [`read_row_entries`](@ref), so that a column which holds two types, such as an action that is
-[`ImputedMissingValue`](@ref) on some timesteps, gives one of two `NamedTuple`s with
+[`ImputedValue`](@ref) on some timesteps, gives one of two `NamedTuple`s with
 concrete fields rather than one without a definite type. Used by the models of several
 sessions, which read the parameters of one session with it, and by a
 [`FixedObservationsEnvironment`](@ref), which reads the observations of a timestep. A
@@ -69,19 +69,19 @@ prepend_value(value, values::Tuple) = (value, values...)
     latent_markers_in(element_type)
 
 Return the union of the markers of a value that a fitted session samples,
-[`ImputedMissingValue`](@ref) and [`SimulatedMissingValue`](@ref), which a column of data
+[`ImputedValue`](@ref) and [`SimulatedValue`](@ref), which a column of data
 whose entries are of `element_type` can hold, and `Union{}` when it can hold neither. Used
 by [`row_value_status`](@ref).
 """
 function latent_markers_in(element_type::Type)
-    can_be_imputed = ImputedMissingValue <: element_type
-    can_be_simulated = SimulatedMissingValue <: element_type
+    can_be_imputed = ImputedValue <: element_type
+    can_be_simulated = SimulatedValue <: element_type
     if can_be_imputed && can_be_simulated
         return LatentValueMarker
     elseif can_be_imputed
-        return ImputedMissingValue
+        return ImputedValue
     elseif can_be_simulated
-        return SimulatedMissingValue
+        return SimulatedValue
     else
         return Union{}
     end
@@ -142,7 +142,7 @@ end
 
 Return what a fitted session reads from `column`, the observations or the actions of one
 name, on timestep `t`, whose [`RowValueStatus`](@ref) is `status`: the value in the data, or
-the marker that a model receives in place of one, [`UnimputedMissingValue`](@ref) or
+the marker that a model receives in place of one, [`UnimputedValue`](@ref) or
 [`NoValue`](@ref). For a value that the session imputes or simulates, it is the filler of a
 [`DataColumn`](@ref), which stands in for the sampled value and isn't used, or the marker
 itself when the column has no values. The entry of any other vector is returned as it is.
@@ -155,8 +155,8 @@ Base.@propagate_inbounds function row_value(
     value_status = status.value_status
 
     #The markers that a model receives, where the column can hold them, which its type says
-    if UnimputedMissingValue <: M && value_status === VALUE_NOT_IMPUTED
-        return UnimputedMissingValue()
+    if UnimputedValue <: M && value_status === VALUE_NOT_IMPUTED
+        return UnimputedValue()
     end
     if NoValue <: M && value_status === VALUE_NOT_GIVEN
         return NoValue()
@@ -164,11 +164,11 @@ Base.@propagate_inbounds function row_value(
 
     #A column without values, as its type can say, has only its markers to give for the values that are sampled
     if T === Union{} || isempty(column.values)
-        if ImputedMissingValue <: M && value_status === VALUE_TO_IMPUTE
-            return ImputedMissingValue()
+        if ImputedValue <: M && value_status === VALUE_TO_IMPUTE
+            return ImputedValue()
         end
-        if SimulatedMissingValue <: M && value_status === VALUE_TO_SIMULATE
-            return SimulatedMissingValue()
+        if SimulatedValue <: M && value_status === VALUE_TO_SIMULATE
+            return SimulatedValue()
         end
     end
 
@@ -274,15 +274,15 @@ end
 
 Return whether a fitted session imputes or simulates a value of one timestep, from `status`,
 its [`RowValueStatus`](@ref), and `value`, what the session read for it, from
-[`row_value`](@ref): whether `value` is the marker itself, [`ImputedMissingValue`](@ref) or
-[`SimulatedMissingValue`](@ref), or the status is that of such a value, in a column that can
-hold one. [`NoValue`](@ref) and [`UnimputedMissingValue`](@ref), which a model receives,
+[`row_value`](@ref): whether `value` is the marker itself, [`ImputedValue`](@ref) or
+[`SimulatedValue`](@ref), or the status is that of such a value, in a column that can
+hold one. [`NoValue`](@ref) and [`UnimputedValue`](@ref), which a model receives,
 aren't sampled. Used by the timesteps of fitted sessions and by
 [`any_value_to_sample`](@ref).
 """
 function is_value_to_sample(status::RowValueStatus{L}, value) where {L}
     value isa LatentValueMarker && return true
-    (L === Union{} || value isa Union{NoValue,UnimputedMissingValue}) && return false
+    (L === Union{} || value isa Union{NoValue,UnimputedValue}) && return false
     return status.value_status === VALUE_TO_IMPUTE ||
            status.value_status === VALUE_TO_SIMULATE
 end
@@ -295,8 +295,8 @@ Return whether a value that a fitted session samples, whose [`RowValueStatus`](@
 `status`, is simulated and not imputed. Used by the timesteps of fitted sessions, which name
 the variable of the value after it.
 """
-is_value_to_simulate(::RowValueStatus{ImputedMissingValue}) = false
-is_value_to_simulate(::RowValueStatus{SimulatedMissingValue}) = true
+is_value_to_simulate(::RowValueStatus{ImputedValue}) = false
+is_value_to_simulate(::RowValueStatus{SimulatedValue}) = true
 function is_value_to_simulate(status::RowValueStatus{LatentValueMarker})
     return status.value_status === VALUE_TO_SIMULATE
 end

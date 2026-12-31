@@ -87,7 +87,7 @@ Return the values of the data of a [`DistributionFamily`](@ref) of the parameter
 `parameter_name`, as a vector with the value of each session in `sessions_info`: the value
 of the column `data` in every session, from [`read_one_value_of_each_session`](@ref), or the
 vector `data` itself, which must have a value for each session. The values that stand for a
-missing one, in the tuple `missing_data_values`, are [`ImputedMissingValue`](@ref), as
+missing one, in the tuple `missing_data_values`, are [`ImputedValue`](@ref), as
 [`mark_missing_values`](@ref) marks them. Data without a value for any session is an error.
 Used by [`transformation_with_data_values`](@ref).
 """
@@ -130,7 +130,7 @@ end
 
 Return `values`, the value of each session in the data of a [`DistributionFamily`](@ref) of
 the parameter `parameter_name`, with those that stand for a missing one, in the tuple
-`missing_data_values`, as [`ImputedMissingValue`](@ref), as
+`missing_data_values`, as [`ImputedValue`](@ref), as
 [`mark_missing_values`](@ref) marks them. It is an error when no session has a value, which
 says what the data is with `described_data`, as in `"the column measured_bias"`. Used by
 [`read_data_values`](@ref).
@@ -144,7 +144,7 @@ function mark_missing_data_values(
     marked = mark_missing_values(values, missing_data_values, true)
 
     #Asserted to be a Bool, since for an AbstractVector of unknown type all could return something else, which JET reports
-    if all(value -> value isa ImputedMissingValue, marked)::Bool
+    if all(value -> value isa ImputedValue, marked)::Bool
         throw(
             ArgumentError(
                 "HierarchicalRegressionParameters reads the data of $parameter_name from $described_data, which has no value for any session. A DistributionFamily without data samples the value of every session.",

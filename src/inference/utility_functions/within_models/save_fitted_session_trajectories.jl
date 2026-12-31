@@ -200,7 +200,6 @@ function with_empty_environment_trajectories(saved_trajectories::SessionTrajecto
             actions=empty_vector,
             observation_distributions=empty_vector,
         ),
-        saved_trajectories.timestep_sizes,
         with_empty_environment_values(saved_trajectories.initial_timestep),
         saved_trajectories.parameters_valid,
         saved_trajectories.n_timesteps,
@@ -226,18 +225,6 @@ function with_empty_environment_values(initial_timestep::NamedTuple)
             ),
         ),
     )
-end
-
-"""
-    timestep_sizes_until(timestep_sizes, n_saved)
-
-Return the vector of the sizes of the timesteps that a session returns, cut to its first
-`n_saved` elements, for a session that ended before its data did when a
-[`stopping_criterion`](@ref) was met. An empty vector of sizes, for a session that saves
-nothing, is kept. Used by fitted sessions.
-"""
-function timestep_sizes_until(timestep_sizes::AbstractVector, n_saved)
-    return isempty(timestep_sizes) ? timestep_sizes : timestep_sizes[1:n_saved]
 end
 
 """

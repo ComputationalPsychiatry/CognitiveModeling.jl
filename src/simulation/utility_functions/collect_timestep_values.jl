@@ -1,19 +1,4 @@
 ### THE VALUES OF A TIMESTEP ###
-"""
-    size_of_timestep(timestep_sizes, t)
-
-Return the size of timestep `t`. A vector has one size for each timestep, and anything else
-is the size of all of them. Used on each timestep, by the simulation loop and by fitted
-sessions.
-"""
-function size_of_timestep(timestep_sizes::AbstractVector, t)
-    return timestep_sizes[t]
-end
-
-function size_of_timestep(timestep_size, t)
-    return timestep_size
-end
-
 #Its own function, so that the compiler can split the call when an output can have two types, like an observation with an entry that is sometimes NoValue. What follows from an output, its values as the other model has them and the distributions to save, is made here from it, since the compiler would otherwise count their types as if they could differ from those of the output
 """
     collect_timestep_values(environment_output, cognitive_output, environment_observation,

@@ -4,7 +4,7 @@
     simulate_timestep_both_models(::EnvironmentStarts, cognitive_model, environment,
                          cognitive_parameters, environment_parameters,
                          save_cognitive_trajectories, save_environment_trajectories,
-                         observation_map, action_map, rng, timestep_size, previous)
+                         observation_map, action_map, rng, previous)
 
 Simulate a timestep where the environment moves first, starting from `previous`, the values
 of the timestep before, and return its values, from [`collect_timestep_values`](@ref). Used
@@ -21,7 +21,6 @@ by [`simulate_all_timesteps`](@ref) and [`simulate_remaining_timesteps`](@ref).
     observation_map,
     action_map,
     rng,
-    timestep_size,
     previous,
 )
 
@@ -38,7 +37,6 @@ by [`simulate_all_timesteps`](@ref) and [`simulate_remaining_timesteps`](@ref).
                     previous.environment.state,
                     previous.environment.observation,
                     environment_parameters,
-                    timestep_size,
                     rng,
                     EnvironmentStarts(),
                 ),
@@ -63,7 +61,6 @@ by [`simulate_all_timesteps`](@ref) and [`simulate_remaining_timesteps`](@ref).
                     previous.state,
                     previous.action,
                     cognitive_parameters,
-                    timestep_size,
                     rng,
                     EnvironmentStarts(),
                 ),
@@ -94,7 +91,7 @@ end
     simulate_timestep_both_models(::AgentStarts, cognitive_model, environment,
                          cognitive_parameters, environment_parameters,
                          save_cognitive_trajectories, save_environment_trajectories,
-                         observation_map, action_map, rng, timestep_size, previous)
+                         observation_map, action_map, rng, previous)
 
 Simulate a timestep where the agent moves first, starting from `previous`, the values of the
 timestep before, and return its values, from [`collect_timestep_values`](@ref). Used by
@@ -111,7 +108,6 @@ timestep before, and return its values, from [`collect_timestep_values`](@ref). 
     observation_map,
     action_map,
     rng,
-    timestep_size,
     previous,
 )
 
@@ -128,7 +124,6 @@ timestep before, and return its values, from [`collect_timestep_values`](@ref). 
                     previous.state,
                     previous.action,
                     cognitive_parameters,
-                    timestep_size,
                     rng,
                     AgentStarts(),
                 ),
@@ -153,7 +148,6 @@ timestep before, and return its values, from [`collect_timestep_values`](@ref). 
                     previous.environment.state,
                     previous.environment.observation,
                     environment_parameters,
-                    timestep_size,
                     rng,
                     AgentStarts(),
                 ),

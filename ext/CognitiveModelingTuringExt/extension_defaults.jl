@@ -74,9 +74,9 @@ Turing.@model function CognitiveModeling.turing_downstream_model(
     return nothing
 end
 
-#Informative error for a parameter model without a method of its own
+#Informative error for a parameter model without a method of its own. The defaults below take the sessions without their type, so that a method of one's own is the more specific one whether it is written with the type of the sessions or without it
 function CognitiveModeling.turing_parameters_model(
-    parameters_model::AbstractParametersModel, sessions_info::MultipleSessionsInfo
+    parameters_model::AbstractParametersModel, sessions_info
 )
     return error(
         "There is no turing_parameters_model method for a parameter model of type $(typeof(parameters_model)). Each parameter model must define Turing.@model function CognitiveModeling.turing_parameters_model(parameters_model::$(typeof(parameters_model)), sessions_info::MultipleSessionsInfo), which returns a ParametersModelOutput with one vector for each parameter.",
@@ -84,9 +84,7 @@ function CognitiveModeling.turing_parameters_model(
 end
 
 #Informative error for something that isn't a parameter model, such as the priors on their own
-function CognitiveModeling.turing_parameters_model(
-    parameters_model, sessions_info::MultipleSessionsInfo
-)
+function CognitiveModeling.turing_parameters_model(parameters_model, sessions_info)
     return throw(
         ArgumentError(
             "A parameter model must be a subtype of AbstractParametersModel, such as IndependentParameters(priors) with the priors in a NamedTuple, or FixedParameters(values) for given values, but it has type $(typeof(parameters_model)).",
@@ -97,7 +95,7 @@ end
 #Informative error for a downstream model without a method of its own
 function CognitiveModeling.turing_downstream_model(
     downstream_model::AbstractDownstreamModel,
-    sessions_info::MultipleSessionsInfo,
+    sessions_info,
     parameters_model_output,
     saved_trajectories,
 )
@@ -108,10 +106,7 @@ end
 
 #Informative error for something that isn't a downstream model
 function CognitiveModeling.turing_downstream_model(
-    downstream_model,
-    sessions_info::MultipleSessionsInfo,
-    parameters_model_output,
-    saved_trajectories,
+    downstream_model, sessions_info, parameters_model_output, saved_trajectories
 )
     return throw(
         ArgumentError(

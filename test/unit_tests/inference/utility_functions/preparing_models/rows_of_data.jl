@@ -4,12 +4,12 @@
     @testset "The types of the rows are those that occur, and a row is read as one of them" begin
         columns = (;
             choice=[true, false, true],
-            confidence=Union{ImputedMissingValue,Float64}[0.5, ImputedMissingValue(), 0.7],
+            confidence=Union{ImputedValue,Float64}[0.5, ImputedValue(), 0.7],
         )
         row_types = CognitiveModeling.row_types_that_occur(columns, 3)
         @test row_types == Union{
             @NamedTuple{choice::Bool,confidence::Float64},
-            @NamedTuple{choice::Bool,confidence::ImputedMissingValue},
+            @NamedTuple{choice::Bool,confidence::ImputedValue},
         }
         row_type = CognitiveModeling.RowType{row_types}()
         function row_read(columns, t, row_type)
@@ -26,7 +26,7 @@
 
         #A column that can hold a marker without holding one gives rows of one type
         without_marker = (;
-            choice=[true, false], confidence=Union{ImputedMissingValue,Float64}[0.5, 0.6]
+            choice=[true, false], confidence=Union{ImputedValue,Float64}[0.5, 0.6]
         )
         @test CognitiveModeling.row_types_that_occur(without_marker, 2) ==
             @NamedTuple{choice::Bool, confidence::Float64}
@@ -75,7 +75,7 @@
             impute_missing_actions=false,
         )
         @test not_imputed.row_type_of_actions === CognitiveModeling.RowType{
-            Union{@NamedTuple{choice::Bool},@NamedTuple{choice::UnimputedMissingValue}}
+            Union{@NamedTuple{choice::Bool},@NamedTuple{choice::UnimputedValue}}
         }()
 
         #Without an environment the environment's observations are the observations
@@ -95,7 +95,7 @@
         )
         @test with_other_names.row_type_of_environment_observations ===
             CognitiveModeling.RowType{
-            @NamedTuple{payoff::Float64,timestep_number::ImputedMissingValue}
+            @NamedTuple{payoff::Float64,timestep_number::ImputedValue}
         }()
 
         #A session without its environment reads the observations as the environment's
@@ -107,7 +107,7 @@
         #A session prepared again with new data has the types of the rows of that data
         deconditioned = decondition_sessions(session_info)
         @test deconditioned.row_type_of_actions ===
-            CognitiveModeling.RowType{@NamedTuple{choice::SimulatedMissingValue}}()
+            CognitiveModeling.RowType{@NamedTuple{choice::SimulatedValue}}()
     end
 
     @testset "The sessions of a table share the types of the rows that occur in all of them" begin
@@ -129,7 +129,7 @@
 
         #The second session has no missing choice, and reads its rows as the types of the first's too
         both_types = CognitiveModeling.RowType{
-            Union{@NamedTuple{choice::Bool},@NamedTuple{choice::UnimputedMissingValue}}
+            Union{@NamedTuple{choice::Bool},@NamedTuple{choice::UnimputedValue}}
         }()
         @test sessions_info.sessions[2].row_type_of_actions === both_types
         @test sessions_info.sessions[1].row_type_of_actions === both_types

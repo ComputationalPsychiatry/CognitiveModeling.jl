@@ -4,6 +4,7 @@
     include("full_model.jl")
     include("parameter_models.jl")
     include("regression_downstream_model.jl")
+    include("measurement_downstream_model.jl")
     include("utility_functions/runtests.jl")
     include("workflow_and_postprocessing/runtests.jl")
 end

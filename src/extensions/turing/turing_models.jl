@@ -73,12 +73,12 @@ model runs as a submodel with the prefix `timesteps[t]`, so a model which sample
 timestep has its own variables for each timestep, such as `timesteps[3].noise`, and an
 environment model runs with the prefix `timesteps[t].environment`. The outputs of each, the
 actions and the observations, are then taken from the data where they are recorded, and
-where the data has [`ImputedMissingValue`](@ref) they are imputed from what the model gave:
+where the data has [`ImputedValue`](@ref) they are imputed from what the model gave:
 as a latent variable with that distribution, named `timesteps[3].choice.imputed` or
 `timesteps[3].environment.reward.imputed`, or as the value itself if it is a
-[`Deterministic`](@ref). Where the data has [`SimulatedMissingValue`](@ref), as in a session
+[`Deterministic`](@ref). Where the data has [`SimulatedValue`](@ref), as in a session
 from [`decondition_sessions`](@ref), they are simulated in the same way, as latent variables
-named `timesteps[3].choice.simulated`. Where the data has [`UnimputedMissingValue`](@ref),
+named `timesteps[3].choice.simulated`. Where the data has [`UnimputedValue`](@ref),
 or a marker for nothing happening, the models receive the marker as it is, and nothing is
 sampled or scored for it. The actions in the data are scored at the end as observed values,
 in one product over every action and timestep, against the distributions the cognitive model
@@ -92,7 +92,7 @@ be, so a value in the data that the model gives as another kind of `Deterministi
 error, and so is one where the model gave nothing, [`NoValue`](@ref). When the session
 doesn't include its environment, as the `include_environment` of `session_info` decides,
 which by default is when no observation in the data, and no action that the environment
-receives, is `ImputedMissingValue()` or `SimulatedMissingValue()`, and the environment's
+receives, is `ImputedValue()` or `SimulatedValue()`, and the environment's
 trajectories aren't saved, the session is the same as one without an environment, with the
 same variables. The [`stopping_criterion`](@ref) of the models is checked before every
 timestep, as [`SessionInfo`](@ref) describes, so that a session from
@@ -104,18 +104,16 @@ they were given, without the default values of the models, and `saved_trajectori
 trajectories that the `SaveTrajectories` of `session_info` select, which `returned(model,
 chain)` gives for each sample. The trajectories are a [`SessionTrajectories`](@ref), as
 [`simulate_session`](@ref) returns: `states`, `observations`, `actions` and
-`action_distributions` of the cognitive model, `environment` with the `states`,
+`action_distributions` of the cognitive model, and `environment` with the `states`,
 `observations`, `actions` and `observation_distributions` of the environment when the
 session has one, which are empty when it didn't run, and [`NoEnvironment`](@ref) when it has
-none, and `timestep_sizes`. Each is a vector with one element for each timestep that ran, so
-that element `t` is timestep `t`. What is saved from before the first timestep is under
-`initial_timestep`: the previous observation and action, which are
-[`NoInitialValue`](@ref) unless others are given, `NoInitialValue()` for every
-distribution, and the initial states, which can depend on the parameters. A
-[`SaveTrajectories`](@ref) with `save_initial_timestep = false` leaves it out, as `nothing`,
-and [`with_initial_timestep`](@ref) puts it in front of the vectors. The returned actions
-and observations are those the models received, with the imputed values. `timestep_sizes`
-has the size of each timestep when anything is selected, and is empty otherwise.
+none. Each is a vector with one element for each timestep that ran, so that element `t` is
+timestep `t`. What is saved from before the first timestep is under `initial_timestep`: the
+previous observation and action, which are [`NoInitialValue`](@ref) unless others are given,
+`NoInitialValue()` for every distribution, and the initial states, which can depend on the
+parameters. A [`SaveTrajectories`](@ref) with `save_initial_timestep = false` leaves it out,
+as `nothing`, and [`with_initial_timestep`](@ref) puts it in front of the vectors. The
+returned actions and observations are those the models received, with the imputed values.
 `n_timesteps` is the number of timesteps that ran, and `last_timestep` is `nothing`.
 `parameters_valid` is a `Bool`, whether the parameters stayed valid, also for models that
 can't set it in their [`ModelOutput`](@ref), since a [`stopping_criterion`](@ref) met while
@@ -161,7 +159,7 @@ CognitiveModeling.default_parameters(model::RescorlaWagner) = (; initial_value =
 session_info = SessionInfo(
     RescorlaWagner(),
     (; reward = [1.0, 0.0, 1.0, 1.0]),
-    (; choice = [true, false, ImputedMissingValue(), true]);
+    (; choice = [true, false, ImputedValue(), true]);
     who_starts = EnvironmentStarts(),
     impute_missing_actions = true,
     save_cognitive_trajectories = SaveTrajectories(; states = :expected_reward),

@@ -2,10 +2,12 @@
 
 A downstream model is the last part of a full model: it runs after the sessions, with the
 parameters that the parameter model gave them and the trajectories that they saved, and
-samples what depends on them, as on the page [Fitting](fitting.md). The package has one,
+samples what depends on them, as on the page [Fitting](fitting.md). The package has two:
 [`RegressionDownstreamModel`](@ref), which regresses measurements in the data on what the
 sessions did, as in the tutorial
-[Regressing measurements on what a model did](../generated/regressions_of_measurements.md).
+[Regressing measurements on what a model did](../generated/regressions_of_measurements.md),
+and [`MeasurementDownstreamModel`](@ref), for values that were measured, with noise, of
+what the sessions did.
 Several downstream models run after the same sessions when they are given in a `NamedTuple`,
 which makes a [`CompositeDownstreamModel`](@ref) of them. A downstream model of one's own is
 a subtype of
@@ -35,6 +37,24 @@ Pages = [
     "inference/downstream_models/regressions/utility_functions/measurements.jl",
     "inference/downstream_models/regressions/utility_functions/units_without_predictors.jl",
     "inference/downstream_models/regressions/utility_functions/fill_designs.jl",
+]
+```
+
+## Measured values
+
+A [`MeasurementDownstreamModel`](@ref) has a
+[`Measurement`](@ref CognitiveModeling.Measurement) for each column of values that were
+measured, with noise, of an action, an observation or a state of the cognitive model. It
+gives the distribution of each measured value with the family of a regression of data,
+with what was measured in the place of the outcome of the regression, and has no
+coefficients.
+
+```@autodocs
+Modules = [CognitiveModeling]
+Private = false
+Pages = [
+    "inference/downstream_models/measurements/measurement_downstream_model.jl",
+    "inference/downstream_models/measurements/prepare_for_sessions.jl",
 ]
 ```
 

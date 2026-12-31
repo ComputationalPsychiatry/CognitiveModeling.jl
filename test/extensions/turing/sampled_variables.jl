@@ -91,9 +91,9 @@ end
         )
         @test session_trajectories[@varname(S1.choice)][5] ==
             [NoInitialValue(), true, false, true]
-        #S3 saves UnimputedMissingValue() for its missing choice, so its saved trajectories have another type than the other sessions'
+        #S3 saves UnimputedValue() for its missing choice, so its saved trajectories have another type than the other sessions'
         @test session_trajectories[@varname(S3.choice)][5] ==
-            [NoInitialValue(), true, true, UnimputedMissingValue(), true]
+            [NoInitialValue(), true, true, UnimputedValue(), true]
         #The two chains merge into one
         merged = merge(session_trajectories, parameters)
         @test @varname(S1.choice) in Turing.FlexiChains.parameters(merged) &&

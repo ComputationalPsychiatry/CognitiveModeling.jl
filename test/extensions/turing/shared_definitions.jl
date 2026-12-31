@@ -123,7 +123,7 @@ function session_by_hand(rewards, choices, learning_rate, inverse_temperature, w
         elseif who_starts isa EnvironmentStarts
             V = V + learning_rate * (rewards[t] - V)
         end
-        choices[t] isa ImputedMissingValue || (
+        choices[t] isa ImputedValue || (
             log_density += logpdf(
                 BernoulliLogit(inverse_temperature * (V - 0.5)), choices[t]
             )
@@ -356,8 +356,7 @@ function sessions_by_hand(table, learning_rates, inverse_temperatures)
     for (i, id) in enumerate(unique(table.id))
         rows = findall(==(id), table.id)
         choices = [
-            choice === missing ? ImputedMissingValue() : choice for
-            choice in table.choice[rows]
+            choice === missing ? ImputedValue() : choice for choice in table.choice[rows]
         ]
         log_density += session_by_hand(
             table.reward[rows],

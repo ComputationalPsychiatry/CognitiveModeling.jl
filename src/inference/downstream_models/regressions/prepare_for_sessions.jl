@@ -160,7 +160,11 @@ function units_and_family_of_regression(
         sessions_info, name in downstream_model.names_per_session, names_from_sessions
     )
     measurement = read_measurement(
-        every_unit, regression, name, downstream_model.impute_missing_data
+        every_unit,
+        regression.transformation,
+        name,
+        downstream_model.impute_missing_data,
+        "its regression",
     )
 
     #The places, among every unit, of the units that the regression has a row for

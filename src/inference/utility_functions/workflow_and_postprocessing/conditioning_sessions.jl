@@ -1,33 +1,27 @@
 ### SESSIONS WITH NEW DATA, FOR CONDITIONING AND DECONDITIONING THEM ###
 
 """
-    with_data(session_info, observations, actions;
-              timestep_sizes=session_info.timestep_sizes, missing_observation_values=(),
+    with_data(session_info, observations, actions; missing_observation_values=(),
               missing_action_values=())
 
 Return a copy of `session_info`, a [`SessionInfo`](@ref), with `observations` and `actions`
 as its data, prepared again with its settings, so that what is scored and whether the
-environment runs follow from the new data. The copy has the sizes of the timesteps of
-`session_info`, unless others are given, as for data with other timesteps. No value in the data is replaced,
-unless values that stand for a missing one are given. Used by [`decondition_sessions`](@ref)
-and the methods of [`condition_sessions`](@ref).
+environment runs follow from the new data. No value in the data is replaced, unless values
+that stand for a missing one are given. Used by [`decondition_sessions`](@ref) and the
+methods of [`condition_sessions`](@ref).
 """
 function with_data(
     session_info::SessionInfo,
     observations,
     actions;
-    timestep_sizes=session_info.timestep_sizes,
     missing_observation_values=(),
     missing_action_values=(),
 )
-
-    #The sizes given here come after the settings, so that they replace those among them
     return prepare_session(
         session_info.cognitive_model,
         observations,
         actions;
         session_settings(session_info)...,
-        timestep_sizes,
         missing_observation_values,
         missing_action_values,
         #The session said how it treats missing values when it was made, so new data is given to it without the warning
@@ -41,9 +35,9 @@ end
 
 Return the settings that `session_info`, a [`SessionInfo`](@ref), was prepared with, as the
 keyword arguments of `SessionInfo` that take them: who starts, the environment and the maps,
-whether the environment is included, the sizes of the timesteps, the `SaveTrajectories`, the
-checks, and the observation and the action before the first timestep. Used by
-[`with_data`](@ref) and [`read_sessions_of_table`](@ref).
+whether the environment is included, the `SaveTrajectories`, the checks, and the observation
+and the action before the first timestep. Used by [`with_data`](@ref) and
+[`read_sessions_of_table`](@ref).
 """
 function session_settings(session_info::SessionInfo)
     return (;
@@ -52,7 +46,6 @@ function session_settings(session_info::SessionInfo)
         session_info.observation_map,
         session_info.action_map,
         session_info.include_environment,
-        session_info.timestep_sizes,
         session_info.save_cognitive_trajectories,
         session_info.save_environment_trajectories,
         session_info.check_parameter_domains,
@@ -63,42 +56,27 @@ end
 
 #The timesteps after the last one with data are where a session samples every action and observation, and where a stopping criterion can end it without the parameters turning invalid, so that their number, and with it the number of variables, would change with the parameters, which a sampler that uses gradients can't handle. Without them, the session is the one that a table with the timesteps of a stopped simulation gives
 """
-    cut_after_last_timestep_with_data(observations, actions, timestep_sizes)
+    cut_after_last_timestep_with_data(observations, actions)
 
-Return `observations` and `actions`, the columns of the data of a session, and
-`timestep_sizes`, the sizes of its timesteps, without the timesteps after the last one with
-data, from [`last_timestep_with_data`](@ref), in a `NamedTuple`. Data without any value is
-returned as it is, with every timestep. Used by the methods of [`condition_sessions`](@ref).
+Return `observations` and `actions`, the columns of the data of a session, without the
+timesteps after the last one with data, from [`last_timestep_with_data`](@ref), in a
+`NamedTuple`. Data without any value is returned as it is, with every timestep. Used by the
+methods of [`condition_sessions`](@ref).
 """
-function cut_after_last_timestep_with_data(
-    observations::NamedTuple, actions::NamedTuple, timestep_sizes
-)
+function cut_after_last_timestep_with_data(observations::NamedTuple, actions::NamedTuple)
     #The last timestep with data, after which the session ends
     n_timesteps = max(
         last_timestep_with_data(observations), last_timestep_with_data(actions)
     )
 
     #Data without any value has no timestep to end after
-    n_timesteps == 0 && return (; observations, actions, timestep_sizes)
+    n_timesteps == 0 && return (; observations, actions)
 
     return (;
         observations=map(column -> column[1:n_timesteps], observations),
         actions=map(column -> column[1:n_timesteps], actions),
-        timestep_sizes=cut_timestep_sizes(timestep_sizes, n_timesteps),
     )
 end
-
-"""
-    cut_timestep_sizes(timestep_sizes, n_timesteps)
-
-Return the sizes of the first `n_timesteps` timesteps: those of a vector with a size for
-each timestep, and a single size for every timestep as it is. Used by
-[`cut_after_last_timestep_with_data`](@ref).
-"""
-function cut_timestep_sizes(timestep_sizes::AbstractVector, n_timesteps)
-    return timestep_sizes[1:n_timesteps]
-end
-cut_timestep_sizes(timestep_size, n_timesteps) = timestep_size
 
 """
     with_common_element_types(columns_of_sessions)
@@ -159,7 +137,7 @@ function read_sessions_of_table(sessions_info::MultipleSessionsInfo, table)
     first_session = first(sessions_info.sessions)
     check_has_action_columns(table, first_session.cognitive_model, column_settings)
 
-    #Read the table with them, and with the other settings of the sessions. The column settings come last, so that their timestep_sizes, how the table gives the sizes, replaces the sizes of the first session
+    #Read the table with them, and with the other settings of the sessions
     return MultipleSessionsInfo(
         first_session.cognitive_model,
         table;
@@ -203,7 +181,7 @@ end
 Return a description of a value that sessions made with `missing_action_values`, the values
 that stand for a missing action in their column settings, read as a missing action, for the
 error of a table without actions: `missing` when it is among them, otherwise the first of
-them that is a value and not a function, and [`ImputedMissingValue`](@ref) itself, which
+them that is a value and not a function, and [`ImputedValue`](@ref) itself, which
 always marks one, when they have neither. Used by [`check_has_action_columns`](@ref).
 """
 function describe_missing_action_value(missing_action_values)
@@ -213,7 +191,7 @@ function describe_missing_action_value(missing_action_values)
     end
     index = findfirst(value -> !(value isa Function), missing_values)
     if index === nothing
-        return "ImputedMissingValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
+        return "ImputedValue() in every row, which marks a missing action, since the sessions were made without a value that stands for one"
     end
     return "$(repr(missing_values[index])) in every row, which the sessions were made to read as a missing action, with missing_action_values = $(repr(missing_action_values))"
 end

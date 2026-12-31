@@ -72,7 +72,6 @@ function context_of_model(model, ::Val{name}, context::ModelContext) where {name
         state_of_model(context.previous_state, Val(name)),
         map_names_back(context.previous_output, map_of_model(model.output_maps, Val(name))),
         getfield(context.parameters, name),
-        context.timestep_size,
         context.rng,
         context.who_starts,
     )

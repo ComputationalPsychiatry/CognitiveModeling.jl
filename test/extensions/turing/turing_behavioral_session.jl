@@ -24,26 +24,23 @@ function CognitiveModeling.attribute_names(model::TwoContinuousActions)
     )
 end
 
-#Acts only on every second timestep, and saves the timestep size
+#Acts only on every second timestep
 struct ActsEverySecondTimestep <: AbstractCognitiveModel end
 function CognitiveModeling.initialize_state(
     model::ActsEverySecondTimestep, context::InitializationContext
 )
-    return (; n_timesteps=0, timestep_size=0)
+    return (; n_timesteps=0)
 end
 function CognitiveModeling.timestep_model(
     model::ActsEverySecondTimestep, context::ModelContext
 )
     n_timesteps = context.previous_state.n_timesteps + 1
     choice = iseven(n_timesteps) ? Bernoulli(context.parameters.probability) : NoValue()
-    return ModelOutput((; choice), (; n_timesteps, timestep_size=context.timestep_size))
+    return ModelOutput((; choice), (; n_timesteps))
 end
 function CognitiveModeling.attribute_names(model::ActsEverySecondTimestep)
     return ModelAttributes(;
-        parameters=:probability,
-        states=(:n_timesteps, :timestep_size),
-        inputs=(),
-        outputs=:choice,
+        parameters=:probability, states=:n_timesteps, inputs=(), outputs=:choice
     )
 end
 
@@ -505,9 +502,6 @@ end
             [(; reward=1.0)],
             [(; choice=true)],
         )
-        @test_throws "timestep_sizes must have one size for each timestep, but it has 2 sizes and the data has 5 timesteps." session_for_test(;
-            timestep_sizes=[1.0, 2.0]
-        )
         @test_throws "The previous output is (bet = true,), but it must be a NamedTuple with the outputs in the attributes of a cognitive model of type WithDefaultParameters{DistributionsJl}" logjoint(
             session_for_test(; previous_action=(; bet=true)), (;)
         )
@@ -581,7 +575,7 @@ end
         model = session_for_test(
             SamplesItsStart(),
             (; learning_rate=0.3, initial_value=0.5),
-            (; reward=fill(ImputedMissingValue(), 2)),
+            (; reward=fill(ImputedValue(), 2)),
             (; choice=[0.2, 0.4]);
             environment=RewardsFromADrawnLevel(),
             environment_parameters=(;),
@@ -603,7 +597,7 @@ end
               logpdf(Normal(V₂, 1.0), 0.4)
     end
 
-    @testset "A missing in the data becomes ImputedMissingValue, or the marker for one that isn't imputed, and a column keeps one type" begin
+    @testset "A missing in the data becomes ImputedValue, or the marker for one that isn't imputed, and a column keeps one type" begin
         session_info = SessionInfo(
             WithDefaultParameters(DistributionsJl()),
             (; reward=[1.0, missing, 0.0]),
@@ -611,12 +605,12 @@ end
             who_starts=EnvironmentStarts(),
             impute_missing_observations=false,
         )
-        @test session_info.observations.reward == [1.0, UnimputedMissingValue(), 0.0] &&
+        @test session_info.observations.reward == [1.0, UnimputedValue(), 0.0] &&
             session_info.observations.reward isa
-              CognitiveModeling.DataColumn{Float64,UnimputedMissingValue}
-        @test session_info.actions.choice == [true, ImputedMissingValue(), false] &&
+              CognitiveModeling.DataColumn{Float64,UnimputedValue}
+        @test session_info.actions.choice == [true, ImputedValue(), false] &&
             session_info.actions.choice isa
-              CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
+              CognitiveModeling.DataColumn{Bool,ImputedValue}
         @test session_info.actions_to_condition_on == (; choice=[true, false])
         #The model doesn't learn from the observation that isn't there, and the missing choice is imputed
         model = turing_behavioral_session(session_info, SESSION_PARAMETERS)
@@ -628,16 +622,16 @@ end
             SESSION_REWARDS,
             (; choice=Vector{Union{Missing,Bool}}(SESSION_CHOICES.choice));
             who_starts=EnvironmentStarts(),
-        ).actions.choice isa CognitiveModeling.DataColumn{Bool,ImputedMissingValue}
+        ).actions.choice isa CognitiveModeling.DataColumn{Bool,ImputedValue}
         @test SessionInfo(
             WithDefaultParameters(DistributionsJl()),
             SESSION_REWARDS,
             (; choice=Vector{Union{Missing,Bool}}(SESSION_CHOICES.choice));
             who_starts=EnvironmentStarts(),
             impute_missing_actions=false,
-        ).actions.choice isa CognitiveModeling.DataColumn{Bool,UnimputedMissingValue}
-        #Without an environment, a missing observation can't be ImputedMissingValue, since nothing imputes it
-        @test_throws "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedMissingValue(), with impute_missing_observations = false." SessionInfo(
+        ).actions.choice isa CognitiveModeling.DataColumn{Bool,UnimputedValue}
+        #Without an environment, a missing observation can't be ImputedValue, since nothing imputes it
+        @test_throws "The observations have entries that are ImputedValue() or SimulatedValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedValue(), with impute_missing_observations = false." SessionInfo(
             WithDefaultParameters(DistributionsJl()),
             (; reward=[1.0, missing]),
             (; choice=[true, false]);
@@ -652,12 +646,11 @@ end
             impute_missing_observations=false,
             save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
         )
-        @test unimputed.observations.reward[2] === UnimputedMissingValue()
+        @test unimputed.observations.reward[2] === UnimputedValue()
         unimputed_model = turing_behavioral_session(unimputed, SESSION_PARAMETERS)
         @test isempty(keys(rand(Xoshiro(1), unimputed_model)))
         saved = returned(unimputed_model, (;)).saved_trajectories
-        @test with_initial_timestep(saved).observations[3] ==
-            (; reward=UnimputedMissingValue())
+        @test with_initial_timestep(saved).observations[3] == (; reward=UnimputedValue())
         @test with_initial_timestep(saved).states[3] ==
             with_initial_timestep(saved).states[2]
     end
@@ -711,61 +704,7 @@ end
         )
     end
 
-    @testset "The sizes of the timesteps are returned when anything is saved, and are empty otherwise" begin
-        #They start with NoInitialValue for timestep 0
-        @test isequal(
-            with_initial_timestep(
-                returned(
-                    session_for_test(;
-                        save_cognitive_trajectories=SaveTrajectories(;
-                            states=:expected_reward
-                        ),
-                    ),
-                    (;),
-                ).saved_trajectories,
-            ).timestep_sizes,
-            [NoInitialValue(); fill(1, 5)],
-        )
-        @test isequal(
-            with_initial_timestep(
-                returned(
-                    session_for_test(;
-                        timestep_sizes=0.5,
-                        save_cognitive_trajectories=SaveTrajectories(;
-                            outputs=SaveEverything()
-                        ),
-                    ),
-                    (;),
-                ).saved_trajectories,
-            ).timestep_sizes,
-            [NoInitialValue(); fill(0.5, 5)],
-        )
-        sizes = [0.5, 1.0, 1.5, 2.0, 2.5]
-        @test isequal(
-            with_initial_timestep(
-                returned(
-                    session_for_test(;
-                        timestep_sizes=sizes,
-                        save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
-                    ),
-                    (;),
-                ).saved_trajectories,
-            ).timestep_sizes,
-            [NoInitialValue(); sizes],
-        )
-        @test returned(
-            session_for_test(;
-                timestep_sizes=sizes,
-                save_cognitive_trajectories=SaveTrajectories(
-                    SaveEverything(); save_initial_timestep=false
-                ),
-            ),
-            (;),
-        ).saved_trajectories.timestep_sizes == sizes
-        #Nothing is saved by default
-        @test returned(session_for_test(), (;)).saved_trajectories.timestep_sizes == Int[]
-        @test returned(session_for_test(; timestep_sizes=sizes), (;)).saved_trajectories.timestep_sizes ==
-            Float64[]
+    @testset "The trajectories are a SessionTrajectories without an environment, and have the action distributions when they are selected" begin
         #The trajectories are a SessionTrajectories, without an environment, with the number of timesteps that ran
         without_environment = returned(session_for_test(), (;)).saved_trajectories
         @test without_environment isa SessionTrajectories
@@ -791,8 +730,8 @@ end
 
     @testset "Missing actions are latents named after their timestep, with the model's distributions" begin
         actions = (;
-            choice=[0.2, ImputedMissingValue(), 0.4, ImputedMissingValue()],
-            bet=[1.0, 1.5, ImputedMissingValue(), 0.8],
+            choice=[0.2, ImputedValue(), 0.4, ImputedValue()],
+            bet=[1.0, 1.5, ImputedValue(), 0.8],
         )
         model = session_for_test(
             TwoContinuousActions(),
@@ -820,19 +759,19 @@ end
         filled = []
         for t in 1:4
             V = V + 0.3 * ([1.0, 0.0, 1.0, 1.0][t] - V)
-            choice = if actions.choice[t] isa ImputedMissingValue
+            choice = if actions.choice[t] isa ImputedValue
                 (t == 2 ? imputed[1] : imputed[3])
             else
                 actions.choice[t]
             end
-            bet = actions.bet[t] isa ImputedMissingValue ? imputed[2] : actions.bet[t]
+            bet = actions.bet[t] isa ImputedValue ? imputed[2] : actions.bet[t]
             #An imputed action is a latent, so its density is prior, and one in the data is likelihood
-            if actions.choice[t] isa ImputedMissingValue
+            if actions.choice[t] isa ImputedValue
                 expected_prior += logpdf(Normal(V, 1.0), choice)
             else
                 expected_likelihood += logpdf(Normal(V, 1.0), choice)
             end
-            if actions.bet[t] isa ImputedMissingValue
+            if actions.bet[t] isa ImputedValue
                 expected_prior += logpdf(Normal(2V, 0.5), bet)
             else
                 expected_likelihood += logpdf(Normal(2V, 0.5), bet)
@@ -853,7 +792,7 @@ end
             TwoContinuousActions(),
             (; learning_rate=0.3),
             (; reward=[1.0, 0.0]),
-            (; choice=[0.2, ImputedMissingValue()], bet=[1.0, 1.5]),
+            (; choice=[0.2, ImputedValue()], bet=[1.0, 1.5]),
         )
         @test collect(keys(@test_logs match_mode = :any rand(Xoshiro(1), single))) ==
             [@varname(timesteps[2].choice.imputed)]
@@ -863,7 +802,7 @@ end
         extension = Base.get_extension(CognitiveModeling, :CognitiveModelingTuringExt)
 
         #A Turing.jl model which calls itself for the values after the first hides the types of what it returns from three values on, and the session then looks up what to call on every timestep while it runs. The methods with a statement for each value keep the types known
-        data = (; choice=true, confidence=ImputedMissingValue(), report=1.0)
+        data = (; choice=true, confidence=ImputedValue(), report=1.0)
         distributions = (;
             choice=Bernoulli(0.5), confidence=Normal(0.5, 1.0), report=Normal(1.0, 0.5)
         )
@@ -888,7 +827,7 @@ end
             ),
             (;
                 choice=[true, false, true, true],
-                confidence=[0.6, ImputedMissingValue(), 0.7, 0.5],
+                confidence=[0.6, ImputedValue(), 0.7, 0.5],
                 report=[1.0, 0.0, 1.0, 1.0],
             ),
         )
@@ -935,8 +874,8 @@ end
             observations,
             (;
                 choice=[true, false, true, true],
-                confidence=[0.6, ImputedMissingValue(), 0.7, ImputedMissingValue()],
-                report=[1.0, 0.0, ImputedMissingValue(), ImputedMissingValue()],
+                confidence=[0.6, ImputedValue(), 0.7, ImputedValue()],
+                report=[1.0, 0.0, ImputedValue(), ImputedValue()],
             ),
         )
         @test CognitiveModeling.type_of_rows(
@@ -1019,7 +958,7 @@ end
         one_imputed = extension.turing_impute_missing_values(
             (
                 never_sampled,
-                RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE),
+                RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_TO_IMPUTE),
                 never_sampled,
             ),
             data,
@@ -1041,13 +980,13 @@ end
                 to_simulate,
                 RowValueStatus{Union{}}(CognitiveModeling.VALUE_NOT_IMPUTED),
             ),
-            (; choice=true, confidence=0.1, report=UnimputedMissingValue()),
+            (; choice=true, confidence=0.1, report=UnimputedValue()),
             (; choice=Deterministic(false), confidence=NoValue(), report=Normal(1.0, 0.5)),
             EveryOutputGiven(),
         )
         @test isempty(keys(rand(Xoshiro(1), without_randomness)))
         @test without_randomness() ===
-            (; choice=false, confidence=NoValue(), report=UnimputedMissingValue())
+            (; choice=false, confidence=NoValue(), report=UnimputedValue())
 
         #With a value in the data, what the model gives without randomness or doesn't give leaves the value as it is
         kept = extension.turing_impute_missing_values(
@@ -1081,7 +1020,7 @@ end
             observations,
             (;
                 choice=[true, false, true, true],
-                confidence=CognitiveModeling.DataColumn{Float64,ImputedMissingValue}(
+                confidence=CognitiveModeling.DataColumn{Float64,ImputedValue}(
                     [0.6, filler, 0.7, filler], statuses
                 ),
                 report=[1.0, 0.0, 1.0, 1.0],
@@ -1093,7 +1032,7 @@ end
         @test session.args.session_info.actions.confidence.values !=
             with_other_filler.args.session_info.actions.confidence.values
         @test session.args.session_info.actions.confidence ==
-            [0.6, ImputedMissingValue(), 0.7, ImputedMissingValue()] ==
+            [0.6, ImputedValue(), 0.7, ImputedValue()] ==
             with_other_filler.args.session_info.actions.confidence
 
         #The log density at the same imputed values, and the actions that the session returns, which have those values and no filler
@@ -1137,8 +1076,7 @@ end
         names = ntuple(index -> Symbol(:value_, index), n_values)
         data = NamedTuple{names}(
             ntuple(
-                index -> index in (2, n_values) ? ImputedMissingValue() : float(index),
-                n_values,
+                index -> index in (2, n_values) ? ImputedValue() : float(index), n_values
             ),
         )
         distributions = NamedTuple{names}(ntuple(index -> Normal(index, 1.0), n_values))
@@ -1164,11 +1102,11 @@ end
         @test returned(model, given) == NamedTuple{names}(Tuple(expected_values))
     end
 
-    @testset "Missing actions that aren't imputed are passed on as UnimputedMissingValue, with nothing sampled" begin
+    @testset "Missing actions that aren't imputed are passed on as UnimputedValue, with nothing sampled" begin
         rewards = (; reward=[1.0, 0.0, 1.0, 1.0])
         actions = (;
-            choice=[0.2, ImputedMissingValue(), 0.4, ImputedMissingValue()],
-            bet=[1.0, 1.5, ImputedMissingValue(), 0.8],
+            choice=[0.2, ImputedValue(), 0.4, ImputedValue()],
+            bet=[1.0, 1.5, ImputedValue(), 0.8],
         )
         model = session_for_test(
             TwoContinuousActions(),
@@ -1184,9 +1122,9 @@ end
         expected = 0.0
         for t in 1:4
             V = V + 0.3 * (rewards.reward[t] - V)
-            actions.choice[t] isa ImputedMissingValue ||
+            actions.choice[t] isa ImputedValue ||
                 (expected += logpdf(Normal(V, 1.0), actions.choice[t]))
-            actions.bet[t] isa ImputedMissingValue ||
+            actions.bet[t] isa ImputedValue ||
                 (expected += logpdf(Normal(2V, 0.5), actions.bet[t]))
         end
         @test logjoint(model, (;)) ≈ expected
@@ -1205,13 +1143,13 @@ end
         @test with_initial_timestep(returned(model, (;)).saved_trajectories).actions[2:end] ==
             [
             (; choice=0.2, bet=1.0),
-            (; choice=UnimputedMissingValue(), bet=1.5),
-            (; choice=0.4, bet=UnimputedMissingValue()),
-            (; choice=UnimputedMissingValue(), bet=0.8),
+            (; choice=UnimputedValue(), bet=1.5),
+            (; choice=0.4, bet=UnimputedValue()),
+            (; choice=UnimputedValue(), bet=0.8),
         ]
 
         #The model receives the marker as its previous action after a missing one, so here it chooses at random again
-        choices = (; choice=[true, ImputedMissingValue(), true])
+        choices = (; choice=[true, ImputedValue(), true])
         @test logjoint(
             session_for_test(
                 RepeatsPreviousChoice(), (;), (;), choices; impute_missing_actions=false
@@ -1228,7 +1166,7 @@ end
         model = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
-            (; reward=fill(ImputedMissingValue(), 3)),
+            (; reward=fill(ImputedValue(), 3)),
             choices;
             impute_missing_actions=false,
             environment=RewardsPreviousChoice(),
@@ -1241,9 +1179,7 @@ end
     @testset "A missing observation is filled in by the environment, which runs on every timestep" begin
         #RewardsPreviousChoice gives 0.5 before the first choice and then the previous choice
         full = (; reward=[0.5, 1.0, 0.0, 1.0, 1.0])
-        with_missing = (;
-            reward=[0.5, ImputedMissingValue(), 0.0, ImputedMissingValue(), 1.0]
-        )
+        with_missing = (; reward=[0.5, ImputedValue(), 0.0, ImputedValue(), 1.0])
         reference = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
@@ -1298,7 +1234,7 @@ end
         model = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
-            (; reward=fill(ImputedMissingValue(), 5)),
+            (; reward=fill(ImputedValue(), 5)),
             SESSION_CHOICES;
             who_starts=AgentStarts(),
             environment=RewardsPreviousChoice(),
@@ -1307,7 +1243,7 @@ end
         @test with_initial_timestep(returned(model, (;)).saved_trajectories).observations[2:end] ==
             [(; reward=float(choice)) for choice in SESSION_CHOICES.choice]
         #Without an environment, the data can't have missing observations
-        @test_throws "The observations have entries that are ImputedMissingValue() or SimulatedMissingValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedMissingValue(), with impute_missing_observations = false." session_for_test(
+        @test_throws "The observations have entries that are ImputedValue() or SimulatedValue(), but no environment was given to impute or simulate them. Give an environment model, or have the model receive the missing ones as UnimputedValue(), with impute_missing_observations = false." session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
             with_missing,
@@ -1317,7 +1253,7 @@ end
         model = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
-            (; reward=fill(ImputedMissingValue(), 3)),
+            (; reward=fill(ImputedValue(), 3)),
             (; choice=[true, false, true]);
             environment=RewardsAfterFirstChoice(),
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
@@ -1328,7 +1264,7 @@ end
 
     @testset "With maps of names, a session is the same, with the environment's variables and trajectories in its own names" begin
         choices = (; choice=[true, false, true])
-        rewards = (; reward=[ImputedMissingValue(), 1.0, ImputedMissingValue()])
+        rewards = (; reward=[ImputedValue(), 1.0, ImputedValue()])
         saves_everything = (;
             save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
             save_environment_trajectories=SaveTrajectories(SaveEverything()),
@@ -1389,7 +1325,7 @@ end
         model = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
-            (; reward=[ImputedMissingValue(), 1.0, ImputedMissingValue()]),
+            (; reward=[ImputedValue(), 1.0, ImputedValue()]),
             choices;
             environment=NoisyRewards(),
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
@@ -1436,7 +1372,7 @@ end
 
     @testset "A missing observation is imputed from the prior of a FixedObservationsEnvironment" begin
         #The environment has the rewards of the data, so those that were recorded are given as they are
-        rewards = (; reward=[1.0, ImputedMissingValue(), 0.0])
+        rewards = (; reward=[1.0, ImputedValue(), 0.0])
         choices = (; choice=[true, false, true])
         model = session_for_test(
             WithDefaultParameters(DistributionsJl()),
@@ -1465,7 +1401,7 @@ end
 
     @testset "A missing action that the environment doesn't receive is imputed without the environment, which gives the same log density" begin
         rewards = (; reward=[1.0, 0.3, 0.0])
-        choices = (; choice=[true, ImputedMissingValue(), true])
+        choices = (; choice=[true, ImputedValue(), true])
         session_with(; keywords...) = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
@@ -1492,7 +1428,7 @@ end
         #An environment whose rewards are random scores them the same for each choice, so the scores that are left out don't change how likely a choice is
         random_rewards = (;
             environment=FixedObservationsEnvironment(
-                (; reward=fill(ImputedMissingValue(), 3));
+                (; reward=fill(ImputedValue(), 3));
                 observation_priors=(; reward=Normal(0.5, 1.0)),
             ),
             action_map=NameMap(),
@@ -1514,7 +1450,7 @@ end
         session_starting_with(marker) = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
-            (; reward=[marker, 1.0, ImputedMissingValue()]),
+            (; reward=[marker, 1.0, ImputedValue()]),
             (; choice=[true, false, true]);
             environment=NoisyRewards(),
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
@@ -1544,7 +1480,7 @@ end
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
             rewards,
-            (; choice=[true, ImputedMissingValue(), true]);
+            (; choice=[true, ImputedValue(), true]);
             who_starts=AgentStarts(),
             environment=PaysForChoice(),
         )
@@ -1569,7 +1505,7 @@ end
     @testset "A Deterministic observation in the data is scored as a point mass, so it must match, and can't be a symbol" begin
         #RewardsPreviousChoice gives the previous choice as the reward, and 0.5 before the first, so these rewards match
         matching = (; reward=[0.5, 1.0, 0.0])
-        choices = (; choice=[true, false, ImputedMissingValue()])
+        choices = (; choice=[true, false, ImputedValue()])
         model = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
@@ -1597,7 +1533,7 @@ end
             session_for_test(
                 WithDefaultParameters(DistributionsJl()),
                 SESSION_PARAMETERS,
-                (; reward=[1.0, ImputedMissingValue()]),
+                (; reward=[1.0, ImputedValue()]),
                 (; choice=[true, false]);
                 environment=GivesSymbol(),
             ),
@@ -1607,7 +1543,7 @@ end
             session_for_test(
                 WithDefaultParameters(DistributionsJl()),
                 SESSION_PARAMETERS,
-                (; reward=[1.0, ImputedMissingValue()]),
+                (; reward=[1.0, ImputedValue()]),
                 (; choice=[true, false]);
                 environment=RewardsAfterFirstChoice(),
             ),
@@ -1675,7 +1611,7 @@ end
         ) == -Inf
 
         #A vector that is missing is imputed from its prior, beside one that is scored as a point mass
-        with_missing_rewards = (; rewards=[[1.0, 0.0, 0.5], ImputedMissingValue()])
+        with_missing_rewards = (; rewards=[[1.0, 0.0, 0.5], ImputedValue()])
         prior = MvNormal([0.5, 0.5, 0.5], 0.25 * I)
         imputed = @varname(timesteps[2].environment.rewards.imputed)
         model = session_with_fixed_observations(
@@ -1794,8 +1730,8 @@ end
     end
 
     @testset "The stopping criterion ends a session where it is met, and while the data continues the parameters can't give that" begin
-        rewards = (; reward=fill(ImputedMissingValue(), 5))
-        choices = (; choice=fill(ImputedMissingValue(), 5))
+        rewards = (; reward=fill(ImputedValue(), 5))
+        choices = (; choice=fill(ImputedValue(), 5))
         #A predictive session, where nothing is data, ends when the environment has ended, with what it saved until then
         predictive = session_for_test(
             WithDefaultParameters(DistributionsJl()),
@@ -1814,7 +1750,6 @@ end
         saved = @test_logs match_mode = :any returned(predictive, values).saved_trajectories
         @test length(saved.states) == 3 && length(saved.actions) == 3
         @test with_initial_timestep(saved).environment.states == [(; pulls=t) for t in 0:3]
-        @test saved.timestep_sizes == [1, 1, 1]
         #A cognitive model's criterion ends it too: with every reward 1, it is sure after two timesteps, so a third never runs
         sure = session_for_test(
             StopsWhenSure(),
@@ -1874,8 +1809,8 @@ end
         without_data = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
-            (; reward=fill(SimulatedMissingValue(), 2)),
-            (; choice=fill(SimulatedMissingValue(), 2));
+            (; reward=fill(SimulatedValue(), 2)),
+            (; choice=fill(SimulatedValue(), 2));
             environment=EndsAfterPulls(),
             environment_parameters=(; last_pull=0),
             save_cognitive_trajectories=SaveTrajectories(; states=:expected_reward),
@@ -1933,7 +1868,7 @@ end
         model = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,
-            (; reward=fill(ImputedMissingValue(), 2)),
+            (; reward=fill(ImputedValue(), 2)),
             (; choice=[true, false]);
             environment=DriftingRewards(),
             save_cognitive_trajectories=SaveTrajectories(; inputs=SaveEverything()),
@@ -1998,7 +1933,7 @@ end
             V
     end
 
-    @testset "NoValue in the data or from the model isn't scored, and both get the timestep sizes" begin
+    @testset "NoValue in the data or from the model isn't scored" begin
         #The model acts on even timesteps, and the data has NoValue on the odd ones
         actions = (; choice=[NoValue(), true, NoValue(), false])
         model = session_for_test(
@@ -2006,7 +1941,6 @@ end
             (; probability=0.7),
             (;),
             actions;
-            timestep_sizes=[0.5, 1.0, 1.5, 2.0],
             save_cognitive_trajectories=SaveTrajectories(SaveEverything()),
         )
         @test logjoint(model, (;)) ≈
@@ -2015,10 +1949,6 @@ end
         @test with_initial_timestep(trajectories).actions[2:end] == [
             (; choice=NoValue()), (; choice=true), (; choice=NoValue()), (; choice=false)
         ]
-        @test [
-            state.timestep_size for
-            state in with_initial_timestep(trajectories).states[2:end]
-        ] == [0.5, 1.0, 1.5, 2.0]
         @test with_initial_timestep(trajectories).observations == fill((;), 5)
         #The data can also have NoValue where the model acts, which isn't scored either
         @test logjoint(
@@ -2056,29 +1986,6 @@ end
             ),
             (;),
         )
-        #The sizes of the timesteps are returned with what is saved
-        @test isequal(
-            with_initial_timestep(trajectories).timestep_sizes,
-            [NoInitialValue(), 0.5, 1.0, 1.5, 2.0],
-        )
-        #With a single size, every timestep gets it
-        @test [
-            state.timestep_size for state in with_initial_timestep(
-                returned(
-                    session_for_test(
-                        ActsEverySecondTimestep(),
-                        (; probability=0.7),
-                        (;),
-                        actions;
-                        timestep_sizes=0.25,
-                        save_cognitive_trajectories=SaveTrajectories(;
-                            states=:timestep_size
-                        ),
-                    ),
-                    (;),
-                ).saved_trajectories,
-            ).states[2:end]
-        ] == fill(0.25, 4)
     end
 
     @testset "A session whose models leave outputs out with no_output is the same as one whose models give NoValue for them: its log density and gradient, its variables and what it saves" begin
@@ -2197,7 +2104,7 @@ end
             #Every rating is missing on both timesteps, and the model leaves out the first and the last on the second
             actions = NamedTuple{names}(ntuple(_ -> [missing, missing], n_ratings))
             for (impute_missing_actions, marker) in
-                ((true, NoValue()), (false, UnimputedMissingValue()))
+                ((true, NoValue()), (false, UnimputedValue()))
                 session = session_for_test(
                     model,
                     (; mean_rating=0.5),
@@ -2330,7 +2237,7 @@ end
             RejectsHighExpectedReward(),
             (; learning_rate=0.95),
             SESSION_REWARDS,
-            (; choice=[0.2, ImputedMissingValue(), 0.6, 0.8, ImputedMissingValue()]),
+            (; choice=[0.2, ImputedValue(), 0.6, 0.8, ImputedValue()]),
         )
         @test keys(rand(Xoshiro(1), imputing)) == [@varname(timesteps[2].choice.imputed)]
         #Other errors get through
@@ -2359,7 +2266,7 @@ end
             @allocated(logjoint(long_session, (;))) -
             @allocated(logjoint(short_session, (;)))
         @test extra_bytes <= 40 * 10_000
-        #The same holds for a column which can hold an ImputedMissingValue, since the rows and the imputed values have the type of their column
+        #The same holds for a column which can hold an ImputedValue, since the rows and the imputed values have the type of their column
         union_session_with(n_timesteps) = session_for_test(
             WithDefaultParameters(DistributionsJl()),
             SESSION_PARAMETERS,

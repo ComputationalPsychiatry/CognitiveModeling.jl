@@ -9,8 +9,7 @@
 
 @testset "The deconditioned model simulates every choice, as a variable named apart from an imputed one" begin
     @test all(
-        ==(SimulatedMissingValue()),
-        decondition_sessions(sessions_info).sessions[1].actions.choice,
+        ==(SimulatedValue()), decondition_sessions(sessions_info).sessions[1].actions.choice
     )
     @test @varname(simulated_sessions[3].timesteps[40].choice.simulated) in
         Turing.FlexiChains.parameters(prior_predictions)

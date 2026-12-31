@@ -96,20 +96,11 @@ end
 function CognitiveModeling.condition_sessions(
     model::DynamicPPL.Model,
     observations::Union{NamedTuple,AbstractVector},
-    actions::Union{NamedTuple,AbstractVector};
-    timestep_sizes=nothing,
+    actions::Union{NamedTuple,AbstractVector},
 )
     check_takes_data_of(model, :one, "condition_sessions(model, observations, actions)")
     return with_session_info(
-        model,
-        info -> condition_sessions(
-            info, observations, actions; timestep_sizes=if timestep_sizes === nothing
-                info.timestep_sizes
-            else
-                timestep_sizes
-            end
-        ),
-        "condition_sessions",
+        model, info -> condition_sessions(info, observations, actions), "condition_sessions"
     )
 end
 
@@ -183,14 +174,11 @@ function with_values_in_data(
     )
 
     #The session ends after its last timestep with data
-    data = cut_after_last_timestep_with_data(
-        observations, actions, session_info.timestep_sizes
-    )
+    data = cut_after_last_timestep_with_data(observations, actions)
     return with_data(
         session_info,
         only(with_common_element_types([data.observations])),
-        only(with_common_element_types([data.actions]));
-        timestep_sizes=data.timestep_sizes,
+        only(with_common_element_types([data.actions])),
     )
 end
 
@@ -206,9 +194,7 @@ function with_values_in_data(
         observations, actions = columns_with_values(
             session, session_prefix, values_by_name, used_names
         )
-        return cut_after_last_timestep_with_data(
-            observations, actions, session.timestep_sizes
-        )
+        return cut_after_last_timestep_with_data(observations, actions)
     end
 
     #The columns of a name get the same element type in every session
@@ -217,9 +203,8 @@ function with_values_in_data(
 
     #Each session is prepared again with its new data
     sessions = [
-        with_data(
-            session, observations[i], actions[i]; timestep_sizes=data[i].timestep_sizes
-        ) for (i, session) in enumerate(sessions_info.sessions)
+        with_data(session, observations[i], actions[i]) for
+        (i, session) in enumerate(sessions_info.sessions)
     ]
 
     #The sessions keep their data identifiers and their column settings, and the rows in the table of the timesteps they have left
@@ -239,7 +224,7 @@ end
 
 Return the observations and the actions in the data of `session_info`, a `SessionInfo`, each
 a `NamedTuple` with a `Vector{Any}` for each name, in which every entry that is
-`ImputedMissingValue()` or `SimulatedMissingValue()` is the value in `values_by_name` of its
+`ImputedValue()` or `SimulatedValue()` is the value in `values_by_name` of its
 variable, when there is one, with [`value_of_entry`](@ref). The variable of an action is
 named after `prefix`, such as `simulated_sessions[2].`, and its timestep, as in
 `simulated_sessions[2].timesteps[3].choice.simulated`, and that of an observation after the
@@ -292,7 +277,7 @@ end
     value_of_entry(entry, name_of_value, values_by_name, used_names)
 
 Return the value in `values_by_name` of the variable of `entry`, an action or an observation
-in the data, when it is `ImputedMissingValue()` or `SimulatedMissingValue()` and has one,
+in the data, when it is `ImputedValue()` or `SimulatedValue()` and has one,
 and add the variable's name to `used_names`. The variable is named `name_of_value` followed
 by `imputed` or `simulated`. Any other entry, and one whose variable has no value, is
 returned as it is. Used by `columns_with_values`.
@@ -304,7 +289,7 @@ function value_of_entry(
     values_by_name::Dict{String,Any},
     used_names::Set{String},
 )
-    variable_name = "$name_of_value.$(entry isa SimulatedMissingValue ? "simulated" : "imputed")"
+    variable_name = "$name_of_value.$(entry isa SimulatedValue ? "simulated" : "imputed")"
     haskey(values_by_name, variable_name) || return entry
     push!(used_names, variable_name)
     return values_by_name[variable_name]

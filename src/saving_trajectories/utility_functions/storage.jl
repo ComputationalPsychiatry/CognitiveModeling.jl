@@ -106,8 +106,8 @@ end
 
 #Its own function, which isn't inlined, so that it is compiled for the types of what was saved, also when the compiler can't tell them where it is called. Inlined into such a simulation, it gave Enzyme.jl's forward mode a wrong gradient, with no error
 """
-    saved_trajectories(storage, timestep_sizes, initial_timestep, parameters_valid,
-                       n_timesteps, last_timestep,
+    saved_trajectories(storage, initial_timestep, parameters_valid, n_timesteps,
+                       last_timestep,
                        submodel_states=(; cognitive_model=(;), environment=(;)))
 
 Return the [`SessionTrajectories`](@ref) of a simulation or of a fitted session: the vectors
@@ -122,7 +122,6 @@ without an environment has no `environment`, and its trajectories have
 """
 @noinline function saved_trajectories(
     storage::NamedTuple,
-    timestep_sizes,
     initial_timestep,
     parameters_valid,
     n_timesteps,
@@ -135,7 +134,6 @@ without an environment has no `environment`, and its trajectories have
         storage.actions,
         storage.action_distributions,
         environment_trajectories(storage),
-        timestep_sizes,
         initial_timestep,
         parameters_valid,
         n_timesteps,

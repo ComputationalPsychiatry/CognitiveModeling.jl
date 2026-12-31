@@ -1,6 +1,6 @@
 @testset "Functions that users call on the trajectories of a session" begin
-    #The trajectories of a session of two timesteps with an environment, with its initial timestep, and the sizes of its timesteps as given
-    function trajectories_with_initial_timestep(timestep_sizes)
+    #The trajectories of a session of two timesteps with an environment, with its initial timestep
+    function trajectories_with_initial_timestep()
         return SessionTrajectories(
             [(; expected_reward=0.75), (; expected_reward=0.6)],
             [(; reward=1.0), (; reward=0.0)],
@@ -12,7 +12,6 @@
                 actions=fill((;), 2),
                 observation_distributions=fill((;), 2),
             ),
-            timestep_sizes,
             (;
                 states=(; expected_reward=0.5),
                 observations=(; reward=NoInitialValue()),
@@ -32,7 +31,7 @@
     end
 
     @testset "with_initial_timestep puts the initial timestep in front of each vector, also the environment's" begin
-        trajectories = trajectories_with_initial_timestep([0.5, 2.0])
+        trajectories = trajectories_with_initial_timestep()
         in_front = with_initial_timestep(trajectories)
         #A value of the type of the others keeps the type of the vector
         @test in_front.states ==
@@ -57,19 +56,11 @@
         @test all(vector -> length(vector) == 3, values(in_front.environment))
         #The trajectories themselves are as they were
         @test length(trajectories.states) == 2 &&
-            trajectories == trajectories_with_initial_timestep([0.5, 2.0])
-    end
-
-    @testset "A vector of timestep sizes starts with NoInitialValue, and a single size stays as it is" begin
-        in_front = with_initial_timestep(trajectories_with_initial_timestep([0.5, 2.0]))
-        @test isequal(in_front.timestep_sizes, [NoInitialValue(), 0.5, 2.0])
-        @test in_front.timestep_sizes isa Vector{Union{NoInitialValue,Float64}}
-        @test with_initial_timestep(trajectories_with_initial_timestep(1)).timestep_sizes ===
-            1
+            trajectories == trajectories_with_initial_timestep()
     end
 
     @testset "The other fields are as they were, in a NamedTuple without the initial timestep" begin
-        trajectories = trajectories_with_initial_timestep(1)
+        trajectories = trajectories_with_initial_timestep()
         in_front = with_initial_timestep(trajectories)
         @test in_front isa NamedTuple
         @test keys(in_front) == (
@@ -78,7 +69,6 @@
             :actions,
             :action_distributions,
             :environment,
-            :timestep_sizes,
             :parameters_valid,
             :n_timesteps,
             :last_timestep,
@@ -97,7 +87,6 @@
             [(;)],
             [(;)],
             NoEnvironment(),
-            [1],
             (;
                 states=(; expected_reward=0.5),
                 observations=(;),
@@ -117,7 +106,6 @@
             [(;)],
             [(;)],
             NoEnvironment(),
-            [1],
             nothing,
             ValidByDefault(),
             1,

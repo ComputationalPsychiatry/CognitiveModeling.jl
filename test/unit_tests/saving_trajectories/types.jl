@@ -151,43 +151,29 @@ end
             output_distributions=(;),
         )
         trajectories = CognitiveModeling.TrajectoryHistory(
-            Any[(; expected_reward=0.75)],
-            Any[(;)],
-            Any[(;)],
-            Any[(;)],
-            Any[1],
-            initial_timestep,
+            Any[(; expected_reward=0.75)], Any[(;)], Any[(;)], Any[(;)], initial_timestep
         )
         @test trajectories.states == [(; expected_reward=0.75)]
         @test trajectories.initial_timestep === initial_timestep
-        @test fieldnames(CognitiveModeling.TrajectoryHistory) == (
-            :states,
-            :inputs,
-            :outputs,
-            :output_distributions,
-            :timestep_sizes,
-            :initial_timestep,
-        )
+        @test fieldnames(CognitiveModeling.TrajectoryHistory) ==
+            (:states, :inputs, :outputs, :output_distributions, :initial_timestep)
         #Where the model started isn't kept when it is nothing
-        @test CognitiveModeling.TrajectoryHistory(
-            Any[], Any[], Any[], Any[], Any[], nothing
-        ).initial_timestep === nothing
+        @test CognitiveModeling.TrajectoryHistory(Any[], Any[], Any[], Any[], nothing).initial_timestep ===
+            nothing
         #The initial timestep is kept with its own type, which is the type parameter of the trajectories
         @test trajectories isa CognitiveModeling.TrajectoryHistory{typeof(initial_timestep)}
         @test fieldtype(typeof(trajectories), :initial_timestep) ===
             typeof(initial_timestep)
-        @test CognitiveModeling.TrajectoryHistory(
-            Any[], Any[], Any[], Any[], Any[], nothing
-        ) isa CognitiveModeling.TrajectoryHistory{Nothing}
+        @test CognitiveModeling.TrajectoryHistory(Any[], Any[], Any[], Any[], nothing) isa
+            CognitiveModeling.TrajectoryHistory{Nothing}
         @test_throws TypeError CognitiveModeling.TrajectoryHistory{Int}
-        #With the initial timestep in front, each vector starts with it, the sizes with NoInitialValue
+        #With the initial timestep in front, each vector starts with it
         in_front = with_initial_timestep(trajectories)
         @test in_front.states == [(; expected_reward=0.5), (; expected_reward=0.75)] &&
-            in_front.inputs == [(;), (;)] &&
-            in_front.timestep_sizes == [NoInitialValue(), 1]
+            in_front.inputs == [(;), (;)]
         @test in_front.states isa Vector{Any}
         @test_throws "The trajectories have no initial timestep" with_initial_timestep(
-            CognitiveModeling.TrajectoryHistory(Any[], Any[], Any[], Any[], Any[], nothing)
+            CognitiveModeling.TrajectoryHistory(Any[], Any[], Any[], Any[], nothing)
         )
     end
 end
@@ -209,7 +195,6 @@ end
                 actions=fill((;), 2),
                 observation_distributions=fill((;), 2),
             ),
-            1,
             (;
                 states=(; expected_reward=0.5),
                 observations=(; reward=NoInitialValue()),
@@ -233,7 +218,6 @@ end
             :actions,
             :action_distributions,
             :environment,
-            :timestep_sizes,
             :initial_timestep,
             :parameters_valid,
             :n_timesteps,
@@ -245,11 +229,10 @@ end
         @test trajectories.environment.states == fill((;), 2)
         @test trajectories.initial_timestep.states === (; expected_reward=0.5) &&
             trajectories.initial_timestep.observations === (; reward=NoInitialValue())
-        @test trajectories.timestep_sizes === 1 &&
-            trajectories.parameters_valid === true &&
+        @test trajectories.parameters_valid === true &&
             trajectories.n_timesteps === 2 &&
             trajectories.last_timestep === nothing
-        #Given ten arguments, no state holds the state of a submodel
+        #Given nine arguments, no state holds the state of a submodel
         @test trajectories.submodel_states === (; cognitive_model=(;), environment=(;))
         #The names can be destructured
         (; states, n_timesteps) = trajectories

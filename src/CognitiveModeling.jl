@@ -42,7 +42,6 @@ include("saving_trajectories/utility_functions/read_selection.jl")
 include("saving_trajectories/utility_functions/combine_selections.jl")
 include("saving_trajectories/utility_functions/select_values_to_save.jl")
 include("saving_trajectories/utility_functions/check_selection_names.jl")
-include("saving_trajectories/utility_functions/timestep_sizes.jl")
 include("saving_trajectories/utility_functions/storage.jl")
 include("saving_trajectories/utility_functions/display_save_trajectories.jl")
 include("saving_trajectories/utility_functions/display_session_trajectories.jl")
@@ -105,6 +104,8 @@ include(
     "inference/downstream_models/regressions/utility_functions/units_without_predictors.jl"
 )
 include("inference/downstream_models/regressions/utility_functions/fill_designs.jl")
+include("inference/downstream_models/measurements/measurement_downstream_model.jl")
+include("inference/downstream_models/measurements/prepare_for_sessions.jl")
 include("inference/downstream_models/composite_downstream_model.jl")
 include("inference/functions_to_call.jl")
 include("inference/full_model.jl")
@@ -146,7 +147,7 @@ include("extensions/turing/turing_models.jl")
 #What users work with directly
 export AbstractCognitiveModel, AbstractEnvironmentModel, AbstractSubmodel
 export AbstractNoValue, NoValue, NoInitialValue
-export ImputedMissingValue, UnimputedMissingValue, SimulatedMissingValue
+export ImputedValue, UnimputedValue, SimulatedValue
 export ModelContext, InitializationContext, ModelOutput, ModelAttributes, Deterministic
 export ValidByDefault, EveryOutputGiven, NoStoppingCriterion
 export Domain, ParameterDomainError
@@ -183,7 +184,7 @@ export AbstractParametersModel,
     LKJCholeskyPrior,
     CompositeParameters
 export AbstractDownstreamModel, NoDownstreamModel, RegressionDownstreamModel
-export CompositeDownstreamModel
+export MeasurementDownstreamModel, CompositeDownstreamModel
 export SerialSessions, ParallelSessions
 export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
@@ -217,7 +218,7 @@ public supports_new_tables, turing_variable_per_session, session_number
 public OwnSessionNumbers, PreviousModelSessionNumbers
 public PreparedFullModel
 public prepare_downstream_model, trajectories_to_save
-#The regression of one parameter, whose name other packages may well have too, so it is brought in by name
-public Regression
+#The regression of one parameter and one measurement of a downstream model, whose names other packages may well have too, so they are brought in by name
+public Regression, Measurement
 
 end

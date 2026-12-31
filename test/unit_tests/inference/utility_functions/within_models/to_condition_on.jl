@@ -4,13 +4,13 @@
     @testset "is_value_to_condition_on" begin
         @test CognitiveModeling.is_value_to_condition_on(1.0) &&
             CognitiveModeling.is_value_to_condition_on(true)
-        @test !CognitiveModeling.is_value_to_condition_on(ImputedMissingValue()) &&
+        @test !CognitiveModeling.is_value_to_condition_on(ImputedValue()) &&
             !CognitiveModeling.is_value_to_condition_on(NoValue())
         @test CognitiveModeling.is_value_to_condition_on(1.0) &&
             !CognitiveModeling.is_value_to_condition_on(NoValue()) &&
-            !CognitiveModeling.is_value_to_condition_on(ImputedMissingValue()) &&
-            !CognitiveModeling.is_value_to_condition_on(UnimputedMissingValue()) &&
-            !CognitiveModeling.is_value_to_condition_on(SimulatedMissingValue())
+            !CognitiveModeling.is_value_to_condition_on(ImputedValue()) &&
+            !CognitiveModeling.is_value_to_condition_on(UnimputedValue()) &&
+            !CognitiveModeling.is_value_to_condition_on(SimulatedValue())
     end
 
     @testset "The names to condition on are those with values in the data, and no observation is without an environment" begin
@@ -26,7 +26,7 @@
         with_environment = SessionInfo(
             ScoringModel(),
             (; reward=[1.0, 0.0]),
-            (; choice=[true, ImputedMissingValue()]);
+            (; choice=[true, ImputedValue()]);
             impute_missing_actions=true,
             who_starts=EnvironmentStarts(),
             environment=ScoringEnvironment(),
@@ -40,7 +40,7 @@
             SessionInfo(
                 ScoringModel(),
                 (; reward=[1.0, 0.0]),
-                (; choice=[ImputedMissingValue(), ImputedMissingValue()]);
+                (; choice=[ImputedValue(), ImputedValue()]);
                 impute_missing_actions=true,
                 who_starts=EnvironmentStarts(),
                 environment=ScoringEnvironment(),
@@ -66,9 +66,7 @@
         @test find_outputs((; choice=0.5, bet=NoValue()), distributions, ScoringModel()) ===
             (; choice=true, bet=false)
         @test find_outputs(
-            (; choice=ImputedMissingValue(), bet=ImputedMissingValue()),
-            distributions,
-            ScoringModel(),
+            (; choice=ImputedValue(), bet=ImputedValue()), distributions, ScoringModel()
         ) === (; choice=false, bet=false)
         @test CognitiveModeling.find_outputs_to_condition_on(
             (), (;), (;), EveryOutputGiven(), ScoringModel()
@@ -96,11 +94,9 @@
             (; choice=true, bet=false)
 
         #A value that is imputed or simulated has a filler in the row, which isn't a value to condition on, also where the model gave nothing
-        to_impute = RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_TO_IMPUTE)
-        to_simulate = RowValueStatus{SimulatedMissingValue}(
-            CognitiveModeling.VALUE_TO_SIMULATE
-        )
-        in_data = RowValueStatus{ImputedMissingValue}(CognitiveModeling.VALUE_IN_DATA)
+        to_impute = RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_TO_IMPUTE)
+        to_simulate = RowValueStatus{SimulatedValue}(CognitiveModeling.VALUE_TO_SIMULATE)
+        in_data = RowValueStatus{ImputedValue}(CognitiveModeling.VALUE_IN_DATA)
         @test CognitiveModeling.find_outputs_to_condition_on(
             (to_impute, to_simulate),
             (; choice=0.5, bet=2.0),
@@ -122,7 +118,7 @@
             !CognitiveModeling.is_value_to_condition_on(to_simulate, 0.5) &&
             !CognitiveModeling.is_value_to_condition_on(
                 RowValueStatus{Union{}}(CognitiveModeling.VALUE_NOT_IMPUTED),
-                UnimputedMissingValue(),
+                UnimputedValue(),
             ) &&
             !CognitiveModeling.is_value_to_condition_on(
                 RowValueStatus{Union{}}(CognitiveModeling.VALUE_NOT_GIVEN), NoValue()

@@ -290,7 +290,7 @@ end
         #The family has the value of every timestep, with the marker where it is missing, and those that it is conditioned on
         prepared_family = prepared.regressions.parameters.rating.transformation
         @test prepared_family.data_values isa CognitiveModeling.DataColumn
-        @test prepared_family.data_values[2] === ImputedMissingValue()
+        @test prepared_family.data_values[2] === ImputedValue()
         @test prepared_family.values_in_data == [0.9, 0.4, 0.6, 0.8, 0.7]
         @test prepared_family.sessions_with_data == [1, 3, 4, 5, 6]
         @test prepared_family.sessions_without_data == [2]
@@ -486,7 +486,6 @@ end
             [(;) for _ in counts],
             (;),
             NoEnvironment(),
-            fill(1, length(counts)),
             NoInitialValue(),
             true,
             length(counts),
@@ -624,7 +623,6 @@ end
             [(;) for _ in counts],
             (;),
             NoEnvironment(),
-            fill(1, length(counts)),
             NoInitialValue(),
             true,
             length(counts),
@@ -792,7 +790,6 @@ end
             [(; choice) for choice in choices],
             (;),
             NoEnvironment(),
-            fill(1, length(strategies)),
             NoInitialValue(),
             true,
             length(strategies),
@@ -912,7 +909,6 @@ end
             [(; choice=true) for _ in strategies],
             (;),
             NoEnvironment(),
-            fill(1, length(strategies)),
             NoInitialValue(),
             true,
             length(strategies),

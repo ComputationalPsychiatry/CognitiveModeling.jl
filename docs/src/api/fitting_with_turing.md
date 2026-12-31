@@ -93,7 +93,7 @@ their sessions as variables. They take it as arguments, in a [`SessionInfo`](@re
 
 Turing.jl's `decondition` therefore leaves the data as it is: it can only free variables,
 and the data aren't variables. [`decondition_sessions`](@ref) turns the data into variables:
-it puts [`SimulatedMissingValue`](@ref) in place of every action, and of every observation
+it puts [`SimulatedValue`](@ref) in place of every action, and of every observation
 when the sessions have an environment, so that the model samples each of them. Turing.jl's
 `sample` with `Prior()` and its `predict` then simulate the data, as for any model. The
 deconditioned sessions are named apart from the fitted ones, so that `predict` samples every

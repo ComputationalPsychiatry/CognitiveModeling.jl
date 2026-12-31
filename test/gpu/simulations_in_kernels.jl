@@ -17,7 +17,6 @@ function simulate_without_saving(
     who_starts,
     observation_map,
     action_map,
-    timestep_sizes,
     n_timesteps,
     rng,
 )
@@ -56,7 +55,6 @@ function simulate_without_saving(
         observation_map,
         action_map,
         rng,
-        size_of_timestep(timestep_sizes, 1),
         before_first_timestep,
     )
     total =
@@ -76,7 +74,6 @@ function simulate_without_saving(
             observation_map,
             action_map,
             rng,
-            size_of_timestep(timestep_sizes, t),
             timestep_values,
         )
         total +=
@@ -97,7 +94,6 @@ end
     who_starts,
     observation_map,
     action_map,
-    timestep_sizes,
     n_timesteps,
 )
     session = @index(Global)
@@ -109,13 +105,12 @@ end
         who_starts,
         observation_map,
         action_map,
-        timestep_sizes,
         n_timesteps,
         WorkItemGenerator(generator_states, session),
     )
 end
 
-#A kernel takes plain data, so the vectors among the parameters, and the sizes of the timesteps, are static vectors
+#A kernel takes plain data, so the vectors among the parameters are static vectors
 as_plain_data(values::AbstractVector) = SVector{length(values)}(values)
 as_plain_data(values::NamedTuple) = map(as_plain_data, values)
 as_plain_data(value) = value
@@ -123,11 +118,6 @@ as_plain_data(value) = value
 #What a pair of models is simulated with: the models with a kind of distributions, and the pair's own settings
 function simulation_arguments(pair, distributions, who_starts, n_timesteps)
     keywords = get(pair, :keywords, (;))
-    timestep_sizes = if haskey(keywords, :timestep_sizes)
-        as_plain_data(sizes_of_timesteps(keywords, n_timesteps))
-    else
-        1
-    end
     return (
         pair.model(distributions),
         pair.environment(distributions),
@@ -136,7 +126,6 @@ function simulation_arguments(pair, distributions, who_starts, n_timesteps)
         who_starts,
         get(keywords, :observation_map, nothing),
         get(keywords, :action_map, nothing),
-        timestep_sizes,
         n_timesteps,
     )
 end

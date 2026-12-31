@@ -230,7 +230,6 @@ function first_context(model, parameters; reward=1.0, rng=Xoshiro(1))
         CognitiveModeling.initialize_state(model, InitializationContext(bundled, rng)),
         CognitiveModeling.output_before_first_timestep(model),
         bundled,
-        1,
         rng,
         EnvironmentStarts(),
     )
@@ -780,7 +779,6 @@ end
             context.previous_state,
             context.previous_output,
             context.parameters,
-            context.timestep_size,
             context.rng,
             context.who_starts,
         )
@@ -816,7 +814,6 @@ end
             merge(context.previous_state, (; selected_model)),
             context.previous_output,
             context.parameters,
-            1,
             Xoshiro(1),
             EnvironmentStarts(),
         )
@@ -996,7 +993,6 @@ end
             merge(context.previous_state, (; invalid_models=(; same=0, invalid=1))),
             context.previous_output,
             context.parameters,
-            1,
             Xoshiro(1),
             EnvironmentStarts(),
         )
@@ -1052,7 +1048,6 @@ end
                 ),
                 (; choice=1),
                 context.parameters,
-                1,
                 Xoshiro(1),
                 EnvironmentStarts(),
             )

@@ -82,7 +82,7 @@
             action_map;
             include_environment=nothing,
             rewards=[1.0, 0.0],
-            marker=ImputedMissingValue(),
+            marker=ImputedValue(),
             save_environment_trajectories=SaveTrajectories(),
         )
             return CognitiveModeling.decide_whether_environment_is_included(
@@ -102,35 +102,27 @@
         @test !is_included(NameMap(:rating))
         @test !is_included(NameMap(:rating => :choice))
         @test !is_included(NameMap())
-        @test is_included(NameMap(:choice); marker=SimulatedMissingValue())
-        @test !is_included(NameMap(); marker=SimulatedMissingValue())
+        @test is_included(NameMap(:choice); marker=SimulatedValue())
+        @test !is_included(NameMap(); marker=SimulatedValue())
 
         #What else includes it does so whatever it receives
         @test is_included(NameMap(); include_environment=true)
-        @test is_included(NameMap(); rewards=[1.0, ImputedMissingValue()])
+        @test is_included(NameMap(); rewards=[1.0, ImputedValue()])
         @test is_included(
             NameMap(); save_environment_trajectories=SaveTrajectories(; outputs=:reward)
         )
     end
 
     @testset "Data has entries to impute or simulate when a value is a marker for one" begin
-        @test CognitiveModeling.has_entries_to_sample((;
-            choice=[true, ImputedMissingValue()]
-        ))
-        @test CognitiveModeling.has_entries_to_sample((;
-            choice=[SimulatedMissingValue(), true]
-        ))
-        @test !CognitiveModeling.has_entries_to_sample((;
-            choice=[true, UnimputedMissingValue()]
-        ))
+        @test CognitiveModeling.has_entries_to_sample((; choice=[true, ImputedValue()]))
+        @test CognitiveModeling.has_entries_to_sample((; choice=[SimulatedValue(), true]))
+        @test !CognitiveModeling.has_entries_to_sample((; choice=[true, UnimputedValue()]))
         @test !CognitiveModeling.has_entries_to_sample((; choice=[true, false]))
 
         #A marker within a NamedTuple or a tuple isn't one: a value is missing as a whole
         @test !CognitiveModeling.has_entries_to_sample((;
-            response=[(; choice=1, rt=0.5), (; choice=2, rt=ImputedMissingValue())]
+            response=[(; choice=1, rt=0.5), (; choice=2, rt=ImputedValue())]
         ))
-        @test !CognitiveModeling.has_entries_to_sample((;
-            pair=[(SimulatedMissingValue(), 1)]
-        ))
+        @test !CognitiveModeling.has_entries_to_sample((; pair=[(SimulatedValue(), 1)]))
     end
 end

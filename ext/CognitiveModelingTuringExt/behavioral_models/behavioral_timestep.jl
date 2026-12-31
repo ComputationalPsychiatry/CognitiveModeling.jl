@@ -52,7 +52,6 @@ Turing.@model function turing_run_timestep_both_models(
                 previous.state,
                 previous.action,
                 cognitive_parameters,
-                size_of_timestep(session_info.timestep_sizes, t),
                 default_rng(),
                 session_info.who_starts,
             ),
@@ -85,7 +84,6 @@ Turing.@model function turing_run_timestep_both_models(
     environment_parameters,
     previous,
 )
-    timestep_size = size_of_timestep(session_info.timestep_sizes, t)
     who_starts = session_info.who_starts
 
     #When the environment starts, it gives this timestep's observation, in its own names, in response to the previous action as the action map passes it on
@@ -99,7 +97,6 @@ Turing.@model function turing_run_timestep_both_models(
                         previous.environment.state,
                         previous.environment.observation,
                         environment_parameters,
-                        timestep_size,
                         default_rng(),
                         who_starts,
                     ),
@@ -125,7 +122,6 @@ Turing.@model function turing_run_timestep_both_models(
                 previous.state,
                 previous.action,
                 cognitive_parameters,
-                timestep_size,
                 default_rng(),
                 who_starts,
             ),
@@ -147,7 +143,6 @@ Turing.@model function turing_run_timestep_both_models(
                         previous.environment.state,
                         previous.environment.observation,
                         environment_parameters,
-                        timestep_size,
                         default_rng(),
                         who_starts,
                     ),
@@ -174,9 +169,9 @@ environment model: `model` runs on `context` with [`turing_timestep_model`](@ref
 outputs are then taken from row `t` of `data_columns`, the data for them, read with the
 status of each of its values, from [`statuses_of_row`](@ref), as one of the types of its
 rows in `row_type`, the [`RowType`](@ref) from the session's [`SessionInfo`](@ref), where it
-has values, imputed from what the model gave where they are [`ImputedMissingValue`](@ref),
+has values, imputed from what the model gave where they are [`ImputedValue`](@ref),
 as [`turing_impute_missing_values`](@ref) does, and are the marker that the data has for
-them otherwise, such as `UnimputedMissingValue()` or `NoValue()`. It returns the output, the
+them otherwise, such as `UnimputedValue()` or `NoValue()`. It returns the output, the
 model's new state, the distribution it gave for the output, with the `no_output` of its
 [`ModelOutput`](@ref), and which outputs to condition on at the timestep, as
 [`find_outputs_to_condition_on`](@ref) gives it, so that their values can be scored against

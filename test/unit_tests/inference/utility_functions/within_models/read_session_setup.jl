@@ -56,15 +56,15 @@
 
     @testset "The last timestep with data is the last one where any column has a value that isn't missing" begin
         @test CognitiveModeling.last_timestep_with_data((;
-            reward=[1.0, ImputedMissingValue(), ImputedMissingValue()],
-            choice=[true, false, ImputedMissingValue()],
+            reward=[1.0, ImputedValue(), ImputedValue()],
+            choice=[true, false, ImputedValue()],
         )) == 2
         #A marker for nothing happening counts as data
         @test CognitiveModeling.last_timestep_with_data((;
-            choice=[true, ImputedMissingValue(), NoValue()]
+            choice=[true, ImputedValue(), NoValue()]
         )) == 3
         @test CognitiveModeling.last_timestep_with_data((;
-            choice=[ImputedMissingValue(), ImputedMissingValue()]
+            choice=[ImputedValue(), ImputedValue()]
         )) == 0
     end
 end

@@ -261,7 +261,7 @@ Turing.@model function turing_run_all_timesteps(
     if !parameters_are_valid(timestep_values.parameters_valid)
         Turing.@addlogprob! -Inf
         return trajectories_of_timesteps_that_ran(
-            session_info, storage, initial_saved, 0, false, submodel_states
+            storage, initial_saved, 0, false, submodel_states
         )
     end
 
@@ -290,7 +290,6 @@ Turing.@model function turing_run_all_timesteps(
             if data_continues_after(session_info, t - 1)
                 Turing.@addlogprob! -Inf
                 return trajectories_of_timesteps_that_ran(
-                    session_info,
                     storage,
                     initial_saved,
                     t - 1,
@@ -322,7 +321,6 @@ Turing.@model function turing_run_all_timesteps(
         if !parameters_are_valid(next_timestep_values.parameters_valid)
             Turing.@addlogprob! -Inf
             return trajectories_of_timesteps_that_ran(
-                session_info,
                 storage,
                 initial_saved,
                 t - 1,
@@ -355,7 +353,6 @@ Turing.@model function turing_run_all_timesteps(
     end
 
     return trajectories_of_timesteps_that_ran(
-        session_info,
         storage,
         initial_saved,
         n_timesteps_that_ran,
@@ -366,24 +363,17 @@ end
 
 #A function of its own for every place where a session ends, which shortens the vectors outside the model: a function inside the model which used the number of timesteps that ran, a variable that is assigned in two places, would have it boxed
 """
-    trajectories_of_timesteps_that_ran(session_info, storage, initial_saved,
-                                       n_timesteps_that_ran, parameters_valid,
-                                       submodel_states)
+    trajectories_of_timesteps_that_ran(storage, initial_saved, n_timesteps_that_ran,
+                                       parameters_valid, submodel_states)
 
 Return the [`SessionTrajectories`](@ref) of a fitted session which kept
 `n_timesteps_that_ran` timesteps: what is in `storage`, shortened in place to those
-timesteps, with the sizes of the saved timesteps up to there, what was saved from before the
-first timestep, `initial_saved`, whether the parameters stayed valid, `parameters_valid`,
-and which states hold the states of submodels, `submodel_states`. Used by
-[`turing_run_all_timesteps`](@ref), wherever a session ends.
+timesteps, with what was saved from before the first timestep, `initial_saved`, whether the
+parameters stayed valid, `parameters_valid`, and which states hold the states of submodels,
+`submodel_states`. Used by [`turing_run_all_timesteps`](@ref), wherever a session ends.
 """
 function trajectories_of_timesteps_that_ran(
-    session_info,
-    storage,
-    initial_saved,
-    n_timesteps_that_ran,
-    parameters_valid,
-    submodel_states,
+    storage, initial_saved, n_timesteps_that_ran, parameters_valid, submodel_states
 )
 
     #Keep only the timesteps that ran, shortening the vectors in place
@@ -392,7 +382,6 @@ function trajectories_of_timesteps_that_ran(
     #A fitted session keeps no values of its last timestep to continue from
     return saved_trajectories(
         storage,
-        timestep_sizes_until(session_info.saved_timestep_sizes, n_timesteps_that_ran),
         initial_saved,
         parameters_valid,
         n_timesteps_that_ran,

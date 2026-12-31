@@ -6,20 +6,10 @@ using Random: Xoshiro, default_rng
     parameters = (; learning_rate=0.1)
     previous_action = (; choice=NoValue())
 
-    @testset "ModelContext sets the timestep size to 1 if it isn't specified" begin
-        @test ModelContext(observation, state, previous_action, parameters).timestep_size ===
-            1
-        @test ModelContext(observation, state, previous_action, parameters, 0.5).timestep_size ===
-            0.5
-    end
-
     @testset "ModelContext for an environment model has the action as its input and the observation as its previous output" begin
         environment_context = ModelContext(previous_action, state, observation, parameters)
         @test environment_context.input === previous_action
         @test environment_context.previous_output === observation
-        @test environment_context.timestep_size === 1
-        @test ModelContext(previous_action, state, observation, parameters, 0.5).timestep_size ===
-            0.5
     end
 
     @testset "ModelContext uses the default generator if it isn't specified" begin
@@ -28,24 +18,21 @@ using Random: Xoshiro, default_rng
         @test ModelContext(previous_action, state, observation, parameters).rng ===
             default_rng()
         rng = Xoshiro(1)
-        @test ModelContext(observation, state, previous_action, parameters, 1, rng).rng ===
-            rng
-        @test ModelContext(previous_action, state, observation, parameters, 1, rng).rng ===
-            rng
+        @test ModelContext(observation, state, previous_action, parameters, rng).rng === rng
+        @test ModelContext(previous_action, state, observation, parameters, rng).rng === rng
     end
 
     @testset "ModelContext says who starts, and unknown if it isn't specified" begin
         @test ModelContext(observation, state, previous_action, parameters).who_starts ===
             UnknownWhoStarts()
         @test ModelContext(
-            observation, state, previous_action, parameters, 1, default_rng(), AgentStarts()
+            observation, state, previous_action, parameters, default_rng(), AgentStarts()
         ).who_starts === AgentStarts()
         @test ModelContext(
             observation,
             state,
             previous_action,
             parameters,
-            1,
             default_rng(),
             EnvironmentStarts(),
         ).who_starts === EnvironmentStarts()
@@ -56,7 +43,6 @@ using Random: Xoshiro, default_rng
                 state,
                 previous_action,
                 parameters,
-                1,
                 default_rng(),
                 AgentStarts(),
             ),
@@ -69,7 +55,6 @@ using Random: Xoshiro, default_rng
             state,
             observation,
             parameters,
-            1,
             default_rng(),
             EnvironmentStarts(),
         ).who_starts === EnvironmentStarts()
@@ -82,11 +67,10 @@ using Random: Xoshiro, default_rng
             previous_state=state,
             previous_output=previous_action,
             parameters,
-            timestep_size=0.5,
             rng,
             who_starts=AgentStarts(),
         ) === ModelContext(
-            observation, state, previous_action, parameters, 0.5, rng, AgentStarts()
+            observation, state, previous_action, parameters, rng, AgentStarts()
         )
         by_name = ModelContext(;
             input=observation,
@@ -94,7 +78,6 @@ using Random: Xoshiro, default_rng
             previous_output=previous_action,
             parameters,
         )
-        @test by_name.timestep_size === 1
         @test by_name.rng === default_rng()
         @test by_name.who_starts === UnknownWhoStarts()
         @test_throws UndefKeywordError ModelContext(;
@@ -218,21 +201,14 @@ using Random: Xoshiro, default_rng
     @testset "The constructors are type stable" begin
         @test @inferred(ModelContext(observation, state, previous_action, parameters)) isa
             ModelContext
-        @test @inferred(
-            ModelContext(observation, state, previous_action, parameters, 0.5)
-        ) isa ModelContext
         @test @inferred(ModelContext(previous_action, state, observation, parameters)) isa
             ModelContext
-        @test @inferred(
-            ModelContext(previous_action, state, observation, parameters, 0.5)
-        ) isa ModelContext
         @test @inferred(
             ModelContext(;
                 input=observation,
                 previous_state=state,
                 previous_output=previous_action,
                 parameters,
-                timestep_size=0.5,
             )
         ) isa ModelContext
         @test @inferred(ModelOutput((; choice=0.7))) isa ModelOutput

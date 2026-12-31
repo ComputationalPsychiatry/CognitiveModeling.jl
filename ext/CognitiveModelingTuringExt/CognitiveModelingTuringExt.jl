@@ -67,6 +67,9 @@ using CognitiveModeling:
     UnpreparedHierarchicalRegressionParameters,
     PreparedRegressionDownstreamModel,
     UnpreparedRegressionDownstreamModel,
+    PreparedMeasurementDownstreamModel,
+    UnpreparedMeasurementDownstreamModel,
+    read_measured_values,
     select_row,
     select_row_values,
     statuses_of_row,
@@ -81,8 +84,7 @@ using CognitiveModeling:
     initialize_all_storage,
     store_timestep_values!,
     saved_trajectories,
-    with_empty_environment_trajectories,
-    timestep_sizes_until
+    with_empty_environment_trajectories
 using CognitiveModeling:
     stopping_criterion_of_either_model,
     check_stopping_criterion_not_met,
@@ -125,7 +127,7 @@ using CognitiveModeling:
 using CognitiveModeling:
     parameters_are_valid, combine_parameters_valid, parameters_valid_in_every_session
 using CognitiveModeling:
-    select_names, saves_initial_timestep, size_of_timestep, initialize_storage, store_value!
+    select_names, saves_initial_timestep, initialize_storage, store_value!
 using Random: AbstractRNG, default_rng
 using Turing
 using Turing: DynamicPPL
@@ -183,6 +185,9 @@ include("parameter_models/composite_parameters.jl")
 
 #The downstream model that regresses data on what the sessions did, which runs the regressions of the parameter models above
 include("downstream_models/regression_downstream_model.jl")
+
+#The downstream model that scores measured values around what the sessions did, with the family of such a regression
+include("downstream_models/measurement_downstream_model.jl")
 
 #Several downstream models, one after the other, each with its variables under its name
 include("downstream_models/composite_downstream_model.jl")

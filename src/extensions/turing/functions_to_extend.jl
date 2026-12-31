@@ -14,7 +14,7 @@ else differently in a Turing.jl model. It samples with `~` instead of from `cont
 since the model otherwise has a different log density each time it is evaluated. Such a
 model says that it samples with a method of [`CognitiveModeling.is_stochastic`](@ref), and
 the default then throws an error instead of running it. The same holds for an environment
-model, which fitting uses to fill in observations that are [`ImputedMissingValue`](@ref) in
+model, which fitting uses to fill in observations that are [`ImputedValue`](@ref) in
 the data: what it samples itself, such as a change of its state, must be sampled with `~`,
 while fitting samples the observations from what it returns. A variable that is sampled on
 some timesteps only must be chosen by the timestep or the data, and not by the parameters or
@@ -158,7 +158,8 @@ predictors of a regression, it reads when the full model is prepared, with
 [`CognitiveModeling.prepare_parameters_model`](@ref), which returns the parameter model that
 this function then receives. When it gives parameters of the environment, a method of
 [`CognitiveModeling.parameter_names`](@ref) which names them lets the full model run the
-environment of every session, so that the observations in the data inform them.
+environment of every session, so that the observations in the data inform them. A method
+can take `sessions_info` with its type, [`MultipleSessionsInfo`](@ref), or without it.
 """
 function turing_parameters_model end
 
@@ -190,6 +191,7 @@ method of [`CognitiveModeling.trajectories_to_save`](@ref) for the downstream mo
 which trajectories it reads, and the full model makes its sessions save them. What it reads
 from the table of the sessions, it reads when the full model is prepared, in a method of
 [`CognitiveModeling.prepare_downstream_model`](@ref), which returns the downstream model
-that this function then receives.
+that this function then receives. A method can take `sessions_info` with its type,
+[`MultipleSessionsInfo`](@ref), or without it.
 """
 function turing_downstream_model end

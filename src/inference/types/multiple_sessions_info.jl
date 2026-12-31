@@ -100,16 +100,16 @@ The first form splits a table into sessions. `table` is a `NamedTuple` with one 
 each column, or any other table that Tables.jl can read, such as a `DataFrame` or a
 `CSV.File`, whose columns are read when Tables.jl is loaded, as it is with DataFrames.jl and
 CSV.jl. The values of a column that stand for a missing observation or action become
-[`ImputedMissingValue`](@ref), as for [`SessionInfo`](@ref): by default those that are
+[`ImputedValue`](@ref), as for [`SessionInfo`](@ref): by default those that are
 `missing`. As for [`SessionInfo`](@ref), a session includes its environment where an
-observation, or an action that the environment receives, is `ImputedMissingValue()`, where
+observation, or an action that the environment receives, is `ImputedValue()`, where
 `save_environment_trajectories` saves anything, and in an inference backend's full model
 that estimates the environment's parameters, unless `include_environment` says otherwise.
 The table is kept in the field `table`, without being copied, with the rows of each session
 in `session_rows`, so that a parameter model can read the columns it needs, such as those
 that a [`HierarchicalGroupedParameters`](@ref) groups the sessions by, and the predictors of
 a [`HierarchicalRegressionParameters`](@ref). The keyword arguments that say how the table
-is read, `observation_columns`, `action_columns`, `session_columns`, `timestep_sizes`,
+is read, `observation_columns`, `action_columns`, `session_columns`,
 `missing_observation_values`, `missing_action_values`, `impute_missing_observations` and
 `impute_missing_actions`, are kept in a `NamedTuple` in the field `column_settings`, so that
 [`condition_sessions`](@ref) reads a new table in the same way. An inference backend's full
@@ -155,8 +155,6 @@ The same sessions with other `SaveTrajectories` for every one, see [`SessionInfo
   `(:id, :block)`. A session is every row with one combination of their values, in the
   order of the first row of each. The data identifier of a session is its value in a single
   column, or a `NamedTuple` of its values in several.
-- `timestep_sizes=1`: how much time each timestep covers, as one size for all, or the name
-  of a column with the size of each timestep.
 - `missing_observation_values=(missing,)`, `missing_action_values=(missing,)`,
   `impute_missing_observations=nothing` and `impute_missing_actions=nothing`: the values in
   the columns which stand for a missing observation or action, and whether those are
@@ -204,7 +202,7 @@ julia> sessions_info.session_ids
  "S2"
 
 julia> sessions_info.sessions[2].actions
-(choice = Union{ImputedMissingValue, Bool}[true, ImputedMissingValue(), false],)
+(choice = Union{ImputedValue, Bool}[true, ImputedValue(), false],)
 ```
 
 A `DataFrame` is given in the same way:
@@ -217,7 +215,7 @@ julia> data = DataFrame(id = ["S1", "S1", "S2", "S2"], reward = [1.0, 0.0, 1.0, 
 julia> sessions_info = MultipleSessionsInfo(Counter(), data; observation_columns = :reward, action_columns = :choice, session_columns = :id, who_starts = EnvironmentStarts(), impute_missing_actions = true);
 
 julia> sessions_info.sessions[1].actions
-(choice = Union{ImputedMissingValue, Bool}[true, ImputedMissingValue()],)
+(choice = Union{ImputedValue, Bool}[true, ImputedValue()],)
 ```
 """
 struct MultipleSessionsInfo{
@@ -307,7 +305,6 @@ function MultipleSessionsInfo(
     observation_columns,
     action_columns,
     session_columns,
-    timestep_sizes=1,
     missing_observation_values=(missing,),
     missing_action_values=(missing,),
     impute_missing_observations::Union{Nothing,Bool}=nothing,
@@ -333,7 +330,6 @@ function MultipleSessionsInfo(
             Iterators.flatten(map(columns_used, values(observation_column_map)))...,
             Iterators.flatten(map(columns_used, values(action_column_map)))...,
             id_columns...,
-            (timestep_sizes isa Symbol ? (timestep_sizes,) : ())...,
         ),
     )
 
@@ -365,7 +361,6 @@ function MultipleSessionsInfo(
             cognitive_model,
             select_rows(observation_columns_of_table, rows),
             select_rows(action_columns_of_table, rows);
-            timestep_sizes=select_timestep_sizes(table, timestep_sizes, rows),
             missing_observation_values=(),
             missing_action_values=(),
             impute_missing_observations=impute_missing_observations !== false,
@@ -394,7 +389,6 @@ function MultipleSessionsInfo(
         observation_columns,
         action_columns,
         session_columns,
-        timestep_sizes,
         missing_observation_values,
         missing_action_values,
         impute_missing_observations=impute_missing_observations !== false,

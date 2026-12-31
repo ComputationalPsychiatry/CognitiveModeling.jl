@@ -12,7 +12,7 @@ each on every timestep.
   timestep, such as `(; reward = [1.0, 0.0, 1.0])`. The vectors must have the same length.
   Each entry is given in a [`Deterministic`](@ref), so nothing is sampled. An entry that is
   [`NoValue`](@ref) is given as it is, for a timestep without that observation. An entry
-  that is [`ImputedMissingValue`](@ref) is an observation that was made but isn't known.
+  that is [`ImputedValue`](@ref) is an observation that was made but isn't known.
   The keyword arguments say what is given in its place.
 
 # Keyword arguments
@@ -25,7 +25,7 @@ each on every timestep.
   numbers, `Bool`s, arrays of them, or `NamedTuple`s of those. An observation with a missing
   entry must have a prior, unless `impute_missing_observations` is `false`.
 - `impute_missing_observations::Bool=true`: whether the missing entries are sampled from
-  their priors. With `false`, each is given as [`UnimputedMissingValue`](@ref), which the
+  their priors. With `false`, each is given as [`UnimputedValue`](@ref), which the
   cognitive model receives as it is, as with the keyword argument of the same name of
   [`SessionInfo`](@ref).
 
@@ -184,10 +184,10 @@ end
 Return an entry of a [`FixedObservationsEnvironment`](@ref) as the environment gives it: in
 a [`Deterministic`](@ref), so that nothing is sampled, as it is when it marks that there is
 no value, such as [`NoValue`](@ref), or as `prior`, the prior of the observation, when it is
-[`ImputedMissingValue`](@ref). Used by the timestep of a `FixedObservationsEnvironment`.
+[`ImputedValue`](@ref). Used by the timestep of a `FixedObservationsEnvironment`.
 """
 function fixed_observation(value, prior)
-    return value isa ImputedMissingValue ? prior : Deterministic(value)
+    return value isa ImputedValue ? prior : Deterministic(value)
 end
 fixed_observation(value::AbstractNoValue, prior) = value
 
@@ -210,11 +210,11 @@ end
 
 Return whether `column`, a vector with the entries of one observation of a
 [`FixedObservationsEnvironment`](@ref), can hold an entry that is missing,
-[`ImputedMissingValue`](@ref), by its element type. Used by [`mark_missing_entries`](@ref)
+[`ImputedValue`](@ref), by its element type. Used by [`mark_missing_entries`](@ref)
 and [`check_observation_priors`](@ref).
 """
 function can_hold_missing_entry(column::AbstractVector)
-    return ImputedMissingValue <: eltype(column)
+    return ImputedValue <: eltype(column)
 end
 
 #The markers stay among the entries, in a vector of the types that occur, and not beside them as in the data of a session: with a status for each timestep, Enzyme without runtime activity gives wrong gradients of a simulation whose observations aren't always given, and changes the observations, without an error. A vector of Any, as [1.0, NoValue()] is, gets its types here too
@@ -223,15 +223,15 @@ end
 
 Return `column`, a vector with the entries of one observation of a
 [`FixedObservationsEnvironment`](@ref), with each missing entry as the marker for what is
-given in its place, from [`missing_value_marker`](@ref): [`ImputedMissingValue`](@ref) for
-the prior of the observation, when `impute` is `true`, and [`UnimputedMissingValue`](@ref)
+given in its place, from [`missing_value_marker`](@ref): [`ImputedValue`](@ref) for
+the prior of the observation, when `impute` is `true`, and [`UnimputedValue`](@ref)
 otherwise. The element type of the vector has only the types that occur. A column that can't
 hold a missing entry is returned as it is. Used by `FixedObservationsEnvironment`.
 """
 function mark_missing_entries(column::AbstractVector, impute::Bool)
     can_hold_missing_entry(column) || return column
     marker = missing_value_marker(impute)
-    marked = Any[entry isa ImputedMissingValue ? marker : entry for entry in column]
+    marked = Any[entry isa ImputedValue ? marker : entry for entry in column]
     return narrow_element_type(marked)
 end
 
@@ -239,7 +239,7 @@ end
     check_observation_priors(observations, observation_priors)
 
 Throw an informative error when an observation in `observations` has an entry that is
-[`ImputedMissingValue`](@ref) without a prior in `observation_priors`, or when a prior there
+[`ImputedValue`](@ref) without a prior in `observation_priors`, or when a prior there
 has a name that isn't an observation. Used by [`FixedObservationsEnvironment`](@ref).
 """
 function check_observation_priors(observations::NamedTuple, observation_priors::NamedTuple)
@@ -257,11 +257,11 @@ function check_observation_priors(observations::NamedTuple, observation_priors::
     for name in keys(observations)
         column = observations[name]
         can_hold_missing_entry(column) || continue
-        timestep = findfirst(value -> value isa ImputedMissingValue, column)
+        timestep = findfirst(value -> value isa ImputedValue, column)
         if timestep !== nothing && !haskey(observation_priors, name)
             throw(
                 ArgumentError(
-                    "The observation $name of a FixedObservationsEnvironment is missing on timestep $timestep, but has no prior to be sampled from. Give one, such as observation_priors = (; $name = Normal(0, 1)), or let the cognitive model receive UnimputedMissingValue() in its place, with impute_missing_observations = false.",
+                    "The observation $name of a FixedObservationsEnvironment is missing on timestep $timestep, but has no prior to be sampled from. Give one, such as observation_priors = (; $name = Normal(0, 1)), or let the cognitive model receive UnimputedValue() in its place, with impute_missing_observations = false.",
                 ),
             )
         end

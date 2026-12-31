@@ -42,26 +42,6 @@
         ) === NoEnvironment()
     end
 
-    @testset "The sizes of the timesteps get NoInitialValue in front when there is one for each saved state" begin
-        states = [(; expected_reward=0.75), (; expected_reward=0.6)]
-        @test isequal(
-            CognitiveModeling.timestep_sizes_with_initial_timestep([0.5, 2.0], states),
-            [NoInitialValue(), 0.5, 2.0],
-        )
-        #A single size is the size of every timestep, and stays as it is
-        @test CognitiveModeling.timestep_sizes_with_initial_timestep(0.5, states) === 0.5
-        #The empty vector of sizes of a session that saves nothing stays empty
-        @test CognitiveModeling.timestep_sizes_with_initial_timestep(Float64[], states) ==
-            Float64[]
-        #A simulation that ended on its first timestep has no state and no size, and gets the marker alone
-        @test isequal(
-            CognitiveModeling.timestep_sizes_with_initial_timestep(
-                Float64[], empty(states)
-            ),
-            [NoInitialValue()],
-        )
-    end
-
     @testset "Trajectories without an initial timestep get an informative error" begin
         @test_throws "The trajectories have no initial timestep" CognitiveModeling.throw_no_initial_timestep()
     end

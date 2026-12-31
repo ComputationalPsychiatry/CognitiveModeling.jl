@@ -46,14 +46,6 @@ Public = false
 Pages = ["saving_trajectories/utility_functions/check_selection_names.jl"]
 ```
 
-### The sizes of the timesteps that are saved
-
-```@autodocs
-Modules = [CognitiveModeling]
-Public = false
-Pages = ["saving_trajectories/utility_functions/timestep_sizes.jl"]
-```
-
 ### Storing what is saved
 
 ```@autodocs
