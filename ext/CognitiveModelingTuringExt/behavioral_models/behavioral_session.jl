@@ -64,7 +64,9 @@ Turing.@model function CognitiveModeling.turing_behavioral_session(
     environment_parameters=(;),
 )
     #A session with nothing missing runs without its environment, whose scores of the observations wouldn't depend on any variable, so it has the variables of a session without one, and empty trajectories of the environment. It returns the environment parameters it was given
-    if !session_info.includes_environment
+    #A session that saves trajectories of its environment always runs it, which the type of its SaveTrajectories says, so the compiler leaves this branch out for such a session, whose trajectories then have one type
+    if !session_info.includes_environment &&
+        saves_nothing(session_info.save_environment_trajectories)
         session_without_environment ~ to_submodel(
             turing_behavioral_session(
                 remake_session_without_environment(session_info), cognitive_parameters

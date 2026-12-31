@@ -18,7 +18,9 @@ of a measured value given what was measured.
 # Arguments
 - `measured::Symbol`: what was measured, named as the cognitive model names it: an action
   that it gave on the timestep, an observation that it received on it, which is an output
-  of the environment, or a state after the timestep.
+  of the environment, or a state after the timestep. A state of the environment model
+  after the timestep is named with the prefix `environment__`, as in
+  `:environment__ball_position`.
 - `family::DistributionFamily`: the distribution of a measured value, with
   [`RegressionOutcome`](@ref) in the place of the parameter that `measured` gives, and a
   prior for each of the others, as in
@@ -107,6 +109,11 @@ values inform what is sampled. A cognitive model that gives the action as a
 [`Deterministic`](@ref) samples nothing for it. A measured value that is missing, one of
 the family's `missing_data_values`, by default `missing`, has no row, with a warning unless
 `impute_missing_data` is `false`, and is sampled when it is `true`.
+
+When a state of the environment model is measured, the sessions of the full model include
+their environment and save the state, as [`SessionInfo`](@ref) describes for sessions that
+save the trajectories of their environment, also when no value of the data is missing. The
+environment model then needs its parameters.
 
 The variables of each measurement are named under the name of its column, and the full
 model has them under `downstream_model`, as in `downstream_model.filmed_landing.family.sd`.

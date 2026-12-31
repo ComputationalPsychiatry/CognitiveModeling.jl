@@ -393,8 +393,9 @@ with. They are kept, so that the coefficients are those of the fit: the units ca
 levels, also one only, in any order, and a level that isn't among them is an error.
 
 A predictor with a column that the sessions give when the model runs, a state, an
-observation, an action or a parameter of the cognitive model, has the coefficients that
-[`coding_columns_from_sessions`](@ref) returns. Used by [`build_term_columns`](@ref).
+observation, an action or a parameter of the cognitive model, or a state or a parameter of
+the environment model, has the coefficients that [`coding_columns_from_sessions`](@ref)
+returns. Used by [`build_term_columns`](@ref).
 """
 function build_coding_columns(
     units::RegressionUnits,
@@ -683,11 +684,11 @@ named `regression_name` with a column that the sessions of `units` give when the
 as [`build_coding_columns`](@ref) returns those of the columns of the table. `from_sessions`
 has a [`ColumnFromSessions`](@ref) for each column that the sessions give, and `nothing` for
 each column of the table. Its levels are those that the predictor was given, in their order,
-or the possible values that the cognitive model gives its column, from
+or the possible values that the model of its column gives it, from
 [`levels_from_domain`](@ref), and the first is the reference level unless the predictor has
 one. A predictor with a preprocessing, or of several columns, needs its levels, since its
 values are only known when the model runs, and the levels given to a predictor of a column
-whose possible values the cognitive model gives must be those, as
+whose possible values its model gives must be those, as
 [`check_given_levels_are_possible_values`](@ref) checks. Each coefficient has a column that
 a [`CodingOfLevel`](@ref) makes of the values of the predictor's columns when the model
 runs, as the function of a [`FunctionOfColumns`](@ref). A state, an observation or an action
@@ -709,15 +710,17 @@ function coding_columns_from_sessions(
     for (column, given_by_sessions) in zip(columns, from_sessions)
         given_by_sessions === nothing && continue
         kind = given_by_sessions.kind
-        if units isa SessionsAsUnits && !(kind isa ParameterKind)
+        if units isa SessionsAsUnits && !is_parameter_kind(kind)
             throw(
                 ArgumentError(
-                    "$reader $column as a categorical predictor, but $column is $(describe_kind_with_article(kind)) of the cognitive model, which has a value on every timestep of a session, where the regression has a row for each session. A categorical predictor that the sessions give is a parameter in such a regression.",
+                    "$reader $column as a categorical predictor, but $column is $(describe_kind_of_model(kind)), which has a value on every timestep of a session, where the regression has a row for each session. A categorical predictor that the sessions give is a parameter in such a regression.",
                 ),
             )
         end
     end
 
+    #Whether the levels are the possible values that the environment model gives, for the error about a value that isn't one of them
+    levels_of_environment = false
     if predictor_in_fit !== nothing
         #The levels and the reference level of the model are kept for the sessions of a new table
         levels = predictor_in_fit.levels
@@ -733,7 +736,7 @@ function coding_columns_from_sessions(
         end
         reference_level = reference_level_of(predictor, levels)
     else
-        #Otherwise they are the possible values that the cognitive model gives the column, which a preprocessing makes other levels of, and which leave the levels of several columns open
+        #Otherwise they are the possible values that the model of the column gives it, which a preprocessing makes other levels of, and which leave the levels of several columns open
         column, given_by_sessions = first(
             (column, given_by_sessions) for
             (column, given_by_sessions) in zip(columns, from_sessions) if
@@ -743,26 +746,27 @@ function coding_columns_from_sessions(
         if length(columns) > 1
             throw(
                 ArgumentError(
-                    "$reader $(join(columns, ", ", " and ")) as a categorical predictor, but $column is $(describe_kind_with_article(kind)) of the cognitive model, whose values are only known when the model runs, so the levels of the predictor aren't known when the model is made. Give them as levels: a tuple of the NamedTuples of the values of the columns that the predictor can have, or of the values that its preprocessing can return.",
+                    "$reader $(join(columns, ", ", " and ")) as a categorical predictor, but $column is $(describe_kind_of_model(kind)), whose values are only known when the model runs, so the levels of the predictor aren't known when the model is made. Give them as levels: a tuple of the NamedTuples of the values of the columns that the predictor can have, or of the values that its preprocessing can return.",
                 ),
             )
         end
         if predictor.preprocessing !== identity
             throw(
                 ArgumentError(
-                    "$reader $column as a categorical predictor with a preprocessing, but $column is $(describe_kind_with_article(kind)) of the cognitive model, whose values are only known when the model runs, so the levels that the preprocessing makes of them aren't known when the model is made. Give them as levels: a tuple of the values that the preprocessing can return, such as levels = (\"low\", \"high\").",
+                    "$reader $column as a categorical predictor with a preprocessing, but $column is $(describe_kind_of_model(kind)), whose values are only known when the model runs, so the levels that the preprocessing makes of them aren't known when the model is made. Give them as levels: a tuple of the values that the preprocessing can return, such as levels = (\"low\", \"high\").",
                 ),
             )
         end
         levels = levels_from_domain(units, kind, column, reader)
+        levels_of_environment = kind isa OfEnvironment
         if length(levels) < 2
-            @warn "$reader $column as a categorical predictor, but the cognitive model gives it one possible value, $(repr(only(levels))), so $(consequence_of_one_level(units, predictor))."
+            @warn "$reader $column as a categorical predictor, but $(describe_model_of_kind(kind)) gives it one possible value, $(repr(only(levels))), so $(consequence_of_one_level(units, predictor))."
         end
         reference_level = reference_level_of(predictor, levels)
         if reference_level !== nothing && !any(isequal(reference_level), levels)
             throw(
                 ArgumentError(
-                    "The reference level of the categorical predictor $(predictor.name) of $regression_name is $(repr(reference_level)), which isn't one of the possible values that the cognitive model gives $column. Its possible values are $levels: give one of them as reference_level.",
+                    "The reference level of the categorical predictor $(predictor.name) of $regression_name is $(repr(reference_level)), which isn't one of the possible values that $(describe_model_of_kind(kind)) gives $column. Its possible values are $levels: give one of them as reference_level.",
                 ),
             )
         end
@@ -791,6 +795,7 @@ function coding_columns_from_sessions(
             every_level,
             index == 1,
             levels_are_given,
+            levels_of_environment,
             predictor.preprocessing,
         )
         return FunctionOfColumns(parts, coding, coefficient_name_of_level(predictor, level))
@@ -808,9 +813,10 @@ end
 Throw an `ArgumentError` if the levels given to `predictor`, a
 [`CategoricalPredictor`](@ref) in the regression named `regression_name`, of one column that
 the sessions of `units` give when the model runs, as the [`ColumnFromSessions`](@ref) in
-`from_sessions` says, aren't the possible values that the cognitive model gives the column,
-in any order. A predictor with a preprocessing or of several columns, and a column without
-possible values, pass. Used by [`coding_columns_from_sessions`](@ref).
+`from_sessions` says, aren't the possible values that the model of the column gives it, the
+cognitive model or the environment model, in any order. A predictor with a preprocessing or
+of several columns, and a column without possible values, pass. Used by
+[`coding_columns_from_sessions`](@ref).
 """
 function check_given_levels_are_possible_values(
     units::RegressionUnits,
@@ -821,8 +827,8 @@ function check_given_levels_are_possible_values(
     length(from_sessions) == 1 && predictor.preprocessing === identity || return nothing
     column = only(predictor.columns)
     kind = only(from_sessions).kind
-    cognitive_model = first(units.sessions_info.sessions).cognitive_model
-    domain = get(domains_of_kind(kind, cognitive_model), column, nothing)
+    model = model_of_kind(kind, first(units.sessions_info.sessions))
+    domain = get(domains_of_kind(kind, model), name_in_model(kind, column), nothing)
     (domain === nothing || domain.possible_values === nothing) && return nothing
 
     #The levels are then the possible values, which they can put in another order
@@ -835,7 +841,7 @@ function check_given_levels_are_possible_values(
         return nothing
     return throw(
         ArgumentError(
-            "The categorical predictor $(predictor.name) of $regression_name was given the levels $given_levels, but the cognitive model gives $column, $(describe_kind_with_article(kind)), the possible values $possible_values, which are the values that it can have. Give those as its levels, in any order.",
+            "The categorical predictor $(predictor.name) of $regression_name was given the levels $given_levels, but $(describe_model_of_kind(kind)) gives $column, $(describe_kind_with_article(kind)), the possible values $possible_values, which are the values that it can have. Give those as its levels, in any order.",
         ),
     )
 end

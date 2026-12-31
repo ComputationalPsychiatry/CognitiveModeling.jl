@@ -430,6 +430,21 @@ const TURING_FULL_MODEL_CASES = [
             ),
         ),
     ),
+    #The same around a state of the environment model, which the sessions run for it, where no value of the data is missing: the environment samples the drift of its level on every timestep, so the gradient of the measured values' log density goes through the level that the environment saved to the drifts
+    full_model_case(
+        "A measured state of the environment for each timestep, without missing values",
+        DistributionsJl();
+        pair=pair_named("Baseline with SamplingWithinTimestepEnvironment"),
+        missing_values=false,
+        parameters_model=PARAMETERS_MODEL_OF_DOWNSTREAM_CASES,
+        downstream_model=MeasurementDownstreamModel(
+            Measurement(
+                :environment__level,
+                FAMILY_OF_DOWNSTREAM_CASES;
+                column=:measured_inverse_temperature,
+            ),
+        ),
+    ),
 ]
 
 #Every case whose variables are continuous, and which has variables

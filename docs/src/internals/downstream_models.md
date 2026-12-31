@@ -3,8 +3,10 @@
 How a [`RegressionDownstreamModel`](@ref) keeps its regressions, reads the measurement of
 each from the table of the sessions, and gives its designs the columns that the sessions
 give when the model runs, and how a [`MeasurementDownstreamModel`](@ref) reads its columns
-and what was measured. The designs themselves are built as those of the regressions of
-parameters, on the page [Designs](regression_designs.md).
+and what was measured. What the sessions give includes the states and the parameters of
+their environment model, which are named with the prefix `environment__` and found by
+[`CognitiveModeling.kind_of_session_name`](@ref). The designs themselves are built as those
+of the regressions of parameters, on the page [Designs](regression_designs.md).
 
 ```@index
 Pages = ["downstream_models.md"]

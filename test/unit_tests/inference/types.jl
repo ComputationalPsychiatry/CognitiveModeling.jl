@@ -36,6 +36,17 @@ function CognitiveModeling.attribute_names(::GivesPayoffAndCue)
     )
 end
 
+#An environment with states and a parameter: it gives the reward, counts the rewards that it gave, and has a weather, whose possible values it says
+struct CountsGivenRewards <: AbstractEnvironmentModel end
+function CognitiveModeling.attribute_names(::CountsGivenRewards)
+    return ModelAttributes(;
+        parameters=:scale, states=(:n_given, :weather), inputs=:choice, outputs=:reward
+    )
+end
+function CognitiveModeling.state_domains(::CountsGivenRewards)
+    return (; weather=Domain(; possible_values=(:sun, :rain)))
+end
+
 #A parameter model of one's own, without any of the optional methods
 struct ParametersModelOfOwn <: AbstractParametersModel end
 

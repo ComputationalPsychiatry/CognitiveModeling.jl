@@ -46,6 +46,12 @@ that it gave on it, or a parameter of the session.
   of the sessions. Without them, a predictor of one column has the possible values of its
   [`Domain`](@ref) as its levels, in their order, when the cognitive model gives them, as
   `state_domains` gives those of a state.
+- A state or a parameter of the environment model is a predictor under its name with the
+  prefix `environment__`, as in `ContinuousPredictor(:environment__volatility,
+  Normal(0, 1))`, continuous or categorical as one of the cognitive model. When a state of
+  it is read, the sessions of the full model include their environment, as
+  [`SessionInfo`](@ref) describes for sessions that save the trajectories of their
+  environment, and the environment model then needs its parameters.
 - The levels of [`VaryingEffects`](@ref) and their groups are read from columns of the
   table.
 - The states of a submodel are under the name of the submodel, in a `NamedTuple`, which
@@ -58,7 +64,8 @@ that it gave on it, or a parameter of the session.
 A regression needs a value of every predictor in every row that it has, and a row without
 one is left out, with a warning unless `drop_missing_predictor_rows` is `true`, or is an
 error when it is `false`. The sessions of the full model save the states, the observations
-and the actions that the regressions read, with a warning when they weren't made to.
+and the actions that the regressions read, and the states of the environment model, with a
+warning when they weren't made to.
 
 The variables of each regression are named under its name, as those of the regression of a
 parameter are, and the full model has them under `downstream_model`, as in

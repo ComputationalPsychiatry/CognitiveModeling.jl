@@ -1256,6 +1256,8 @@ end
             states=(:n_timesteps,),
             observations=(:reward,),
             actions=(:choice,),
+            environment_parameters=(),
+            environment_states=(),
         )
         timesteps = CognitiveModeling.TimestepsAsUnits(
             sessions_info, "RegressionDownstreamModel"; names_from_sessions=names

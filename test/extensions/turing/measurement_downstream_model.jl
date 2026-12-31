@@ -328,6 +328,122 @@ end
             (; camera=(; seen_reward=seen_rewards), ratings=(; rating=ratings))
     end
 
+    @testset "A state of the environment model is measured, named with the prefix environment__, and the sessions run their environment for it" begin
+        #The level of the environment rises with every choice of true that it receives, by a parameter of each session, and the rewards are scored around it
+        seen_levels = [0.1, 0.6, 0.4, -0.2, 0.3, 0.2, 0.9, 1.4, 1.1]
+        table = merge(RATING_TABLE, (; seen_level=seen_levels))
+        priors = merge(FULL_PRIORS, (; environment__rise=Normal(0, 1)))
+        measures_level = MeasurementDownstreamModel(
+            Measurement(:environment__level, normal_family; column=:seen_level)
+        )
+        rises = [0.5, -0.3, 0.8]
+        values = merge(
+            session_values,
+            Dict(
+                @varname(parameters_model.environment__rise.sessions) => rises,
+                @varname(downstream_model.seen_level.family) => (; sd=0.5),
+            ),
+        )
+        rows_of_sessions = [findall(==(id), table.id) for id in unique(table.id)]
+        #The level after the timestep of every row, by hand, in the order of the rows
+        levels_of_rows(who_starts) = reduce(
+            vcat,
+            [
+                levels_by_hand(table.choice[rows], rises[session], who_starts) for
+                (session, rows) in enumerate(rows_of_sessions)
+            ],
+        )
+        #The log density of the choices of the sessions by hand, for either side starting
+        choices_by_hand(who_starts) = sum(
+            session_by_hand(
+                table.reward[rows],
+                table.choice[rows],
+                learning_rates[session],
+                inverse_temperatures[session],
+                who_starts,
+            )[1] for (session, rows) in enumerate(rows_of_sessions)
+        )
+
+        for who_starts in (EnvironmentStarts(), AgentStarts())
+            sessions = sessions_for_test(
+                WithDefaultParameters(DistributionsJl()),
+                table;
+                environment=RewardsAroundRisingLevel(),
+                who_starts,
+            )
+            #No value of the data is missing, so the sessions alone leave their environment out
+            @test !any(session -> session.includes_environment, sessions.sessions)
+            model = @test_logs (
+                :warn,
+                "The downstream model, a MeasurementDownstreamModel, reads trajectories that the sessions weren't made to save, so the sessions of the full model save them too: of the environment model, the states level. Saving adds a cost to each gradient. Sessions that are made to save them, with save_cognitive_trajectories and save_environment_trajectories, give no warning.",
+            ) full_model(
+                TuringBackend(),
+                sessions,
+                IndependentParameters(priors);
+                downstream_model=measures_level,
+            )
+            @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+
+            #The environment runs, so the rewards are scored around its level, and the measured values around the level after their timestep
+            levels = levels_of_rows(who_starts)
+            log_density_of_rewards = sum(logpdf.(Normal.(levels, 1.0), table.reward))
+            log_density_of_measured = sum(logpdf.(Normal.(levels, 0.5), seen_levels))
+            @test logjoint(model, values) ≈
+                log_prior_of_sessions +
+                  sum(logpdf.(Normal(0, 1), rises)) +
+                  choices_by_hand(who_starts) +
+                  log_density_of_rewards +
+                  logpdf(Exponential(1), 0.5) +
+                  log_density_of_measured
+            @test loglikelihood(model, values) ≈
+                choices_by_hand(who_starts) +
+                  log_density_of_rewards +
+                  log_density_of_measured
+            @test returned(model, values).downstream_values == (; seen_level=seen_levels)
+        end
+
+        #The levels differ between the two orders, so the test tells them apart
+        @test levels_of_rows(EnvironmentStarts()) ≈
+            [0.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.8, 1.6, 1.6]
+        @test levels_of_rows(AgentStarts()) ≈ [0.5, 0.5, 1.0, 0.0, -0.3, 0.8, 1.6, 1.6, 2.4]
+
+        #The sessions of a new table run their environment too
+        model = @test_logs (:warn, r"^The downstream model, a MeasurementDownstreamModel") full_model(
+            TuringBackend(),
+            sessions_for_test(
+                WithDefaultParameters(DistributionsJl()),
+                table;
+                environment=RewardsAroundRisingLevel(),
+            ),
+            IndependentParameters(priors);
+            downstream_model=measures_level,
+        )
+        other_levels = [0.3, 0.2, 0.8, 0.1, -0.4, 0.5, 0.6, 1.9, 1.2]
+        copy = condition_sessions(model, merge(table, (; seen_level=other_levels)))
+        levels = levels_of_rows(EnvironmentStarts())
+        @test logjoint(copy, values) ≈
+            log_prior_of_sessions +
+              sum(logpdf.(Normal(0, 1), rises)) +
+              choices_by_hand(EnvironmentStarts()) +
+              sum(logpdf.(Normal.(levels, 1.0), table.reward)) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(levels, 0.5), other_levels))
+
+        #Its parameter is needed, since the environment runs
+        @test_logs (:warn, r"^The downstream model, a MeasurementDownstreamModel") @test_throws ArgumentError(
+            "The parameter model, a IndependentParameters, doesn't give the parameters (:environment__rise,) of an environment model of type RewardsAroundRisingLevel, which have no default values.",
+        ) full_model(
+            TuringBackend(),
+            sessions_for_test(
+                WithDefaultParameters(DistributionsJl()),
+                table;
+                environment=RewardsAroundRisingLevel(),
+            ),
+            IndependentParameters(FULL_PRIORS);
+            downstream_model=measures_level,
+        )
+    end
+
     @testset "A model that wasn't prepared is refused" begin
         @test_throws ArgumentError(
             "A MeasurementDownstreamModel must be prepared for the sessions with CognitiveModeling.prepare_downstream_model(downstream_model, sessions_info) before turing_downstream_model makes its Turing.jl model, as full_model does.",

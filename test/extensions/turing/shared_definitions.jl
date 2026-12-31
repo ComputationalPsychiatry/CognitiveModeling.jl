@@ -111,6 +111,44 @@ function CognitiveModeling.attribute_names(environment::DriftingRewards)
     return ModelAttributes(; parameters=(), states=:level, inputs=:choice, outputs=:reward)
 end
 
+#Gives rewards around a level, its state, which rises by its parameter with every choice of true that it receives
+struct RewardsAroundRisingLevel <: AbstractEnvironmentModel end
+function CognitiveModeling.initialize_state(
+    environment::RewardsAroundRisingLevel, context::InitializationContext
+)
+    return (; level=zero(context.parameters.rise))
+end
+function CognitiveModeling.timestep_model(
+    environment::RewardsAroundRisingLevel, context::ModelContext
+)
+    choice = context.input.choice
+    rise = context.parameters.rise
+    level =
+        context.previous_state.level +
+        (choice isa AbstractNoValue ? zero(rise) : rise * choice)
+    return ModelOutput((; reward=Normal(level, 1.0)), (; level))
+end
+function CognitiveModeling.attribute_names(environment::RewardsAroundRisingLevel)
+    return ModelAttributes(;
+        parameters=:rise, states=:level, inputs=:choice, outputs=:reward
+    )
+end
+
+#The level of a RewardsAroundRisingLevel after each timestep of a session, by hand: when it starts, it receives the choice of the timestep before, and nothing on the first timestep, and when the agent starts, the choice of the timestep
+function levels_by_hand(choices, rise, who_starts)
+    level = 0.0
+    levels = Float64[]
+    for t in eachindex(choices)
+        if who_starts isa AgentStarts
+            level += rise * choices[t]
+        elseif t > 1
+            level += rise * choices[t - 1]
+        end
+        push!(levels, level)
+    end
+    return levels
+end
+
 #The log density of the choices in the data of a Rescorla-Wagner session, and the saved states, by hand
 function session_by_hand(rewards, choices, learning_rate, inverse_temperature, who_starts)
     V = 0.5

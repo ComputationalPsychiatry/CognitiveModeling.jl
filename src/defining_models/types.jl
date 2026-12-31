@@ -740,7 +740,9 @@ Base.propertynames(::ModelAttributes) = (:parameters, :states, :inputs, :outputs
 Supertype of the kinds of attributes of a model: [`ParameterKind`](@ref) for its parameters,
 [`StateKind`](@ref) for its states, and the subtypes of
 [`AbstractObservableAttributeKind`](@ref), [`ObservationKind`](@ref) for the observations
-and [`ActionKind`](@ref) for the actions. Used to say which kind of attribute something is.
+and [`ActionKind`](@ref) for the actions. An [`OfEnvironment`](@ref) holds the kind of a
+state or a parameter of the environment model that a downstream model reads. Used to say
+which kind of attribute something is.
 """
 abstract type AbstractAttributeKind end
 

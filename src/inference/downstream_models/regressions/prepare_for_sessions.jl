@@ -1,6 +1,6 @@
 ### THE TRAJECTORIES THAT ITS REGRESSIONS READ ###
 
-#The sessions save what the predictors of the regressions read of them, so that the model has it when it runs
+#The sessions save what the predictors of the regressions read of them, so that the model has it when it runs: of the cognitive model, and the states of the environment model, which a session then runs
 function trajectories_to_save(
     downstream_model::RegressionDownstreamModel, sessions_info::MultipleSessionsInfo
 )
@@ -17,7 +17,9 @@ function trajectories_to_save(
             ),
             save_initial_timestep=false,
         ),
-        save_environment_trajectories=SaveTrajectories(),
+        save_environment_trajectories=save_environment_states_read(
+            names_from_sessions, names_read
+        ),
     )
 end
 
