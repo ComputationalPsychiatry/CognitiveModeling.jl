@@ -198,7 +198,7 @@ const CONCENTRATION_PRIOR = filldist(Gamma(2, 2), 3)
             Dirichlet(1 .+ concentration .* probabilities_with_reference(outcomes))
         model = model_with(
             DistributionFamily(
-                around_softmax, (; outcomes=RegressionOutcome(), concentration=Gamma(2, 5))
+                around_softmax, (; outcomes=PredictedValue(), concentration=Gamma(2, 5))
             ),
         )
         values = Dict(

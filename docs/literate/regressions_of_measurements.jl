@@ -117,7 +117,7 @@ table = table_of([
 # session:
 
 normal_around_outcome = DistributionFamily(
-    Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
+    Normal, (; mean=PredictedValue(), sd=Exponential(1))
 )
 downstream_model = RegressionDownstreamModel(
     Regression(

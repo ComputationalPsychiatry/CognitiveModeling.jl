@@ -172,7 +172,7 @@ export AbstractParametersModel,
     HierarchicalRegressionParameters,
     CombinedRegressions,
     DistributionFamily,
-    RegressionOutcome,
+    PredictedValue,
     RegressionSubmodel,
     Intercept,
     ContinuousPredictor,
@@ -184,7 +184,7 @@ export AbstractParametersModel,
     LKJCholeskyPrior,
     CompositeParameters
 export AbstractDownstreamModel, NoDownstreamModel, RegressionDownstreamModel
-export MeasurementDownstreamModel, CompositeDownstreamModel
+export MeasurementDownstreamModel, MeasurementOf, CompositeDownstreamModel
 export SerialSessions, ParallelSessions
 export AbstractInferenceBackend, TuringBackend
 export full_model, session_model, multiple_sessions_model
@@ -218,7 +218,7 @@ public supports_new_tables, turing_variable_per_session, session_number
 public OwnSessionNumbers, PreviousModelSessionNumbers
 public PreparedFullModel
 public prepare_downstream_model, trajectories_to_save
-#The regression of one parameter and one measurement of a downstream model, whose names other packages may well have too, so they are brought in by name
-public Regression, Measurement
+#The regression of one parameter, whose name other packages may well have too, so it is brought in by name
+public Regression
 
 end

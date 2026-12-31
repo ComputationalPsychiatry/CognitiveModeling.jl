@@ -37,11 +37,10 @@ end
     measurement_submodels(measurements, measured_values)
 
 Return a tuple with the submodel of each measurement in `measurements`, the
-[`CognitiveModeling.Measurement`](@ref)s of a prepared
-[`MeasurementDownstreamModel`](@ref), in their order: the model that
-[`turing_regression_transformation`](@ref) makes of its family, with what was measured on
-the timestep of each of its rows, from `measured_values`, in the place of the outcomes of a
-regression, and with its variables under the name of its column. Used by
+[`MeasurementOf`](@ref)s of a prepared [`MeasurementDownstreamModel`](@ref), in their order:
+the model that [`turing_regression_transformation`](@ref) makes of its family, with what was
+measured on the timestep of each of its rows, from `measured_values`, in the place of the
+outcomes of a regression, and with its variables under the name of its column. Used by
 `turing_downstream_model` of a `MeasurementDownstreamModel`, whose
 [`turing_hierarchical_regression_parameters`](@ref) runs them.
 """

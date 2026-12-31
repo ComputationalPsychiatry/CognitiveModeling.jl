@@ -1,18 +1,19 @@
 ### FROM THE OUTCOME OF A REGRESSION TO THE PARAMETER: DISTRIBUTION FAMILIES AND SUBMODELS ###
 
 """
-    RegressionOutcome()
+    PredictedValue()
 
-The marker for the outcome of the regression, which is the sum of the effects of its terms
-for each session, or the values of several regressions in a [`CombinedRegressions`](@ref),
-among the parameters of the distribution of a [`DistributionFamily`](@ref): it stands in
-the place of the prior of the parameter that the regression gives.
+The marker for the value that the distribution of a [`DistributionFamily`](@ref) is given
+for each row, among the parameters of the distribution: it stands in the place of the prior
+of that parameter. In a regression the value is the outcome of the regression, which is the
+sum of the effects of its terms for each session, or the values of several regressions in a
+[`CombinedRegressions`](@ref). In a [`MeasurementOf`](@ref) it is what was measured.
 """
-struct RegressionOutcome end
+struct PredictedValue end
 
 """
     DistributionFamily(distribution,
-                       distribution_parameters=(; outcome=RegressionOutcome());
+                       distribution_parameters=(; outcome=PredictedValue());
                        data=nothing, missing_data_values=(missing,))
 
 The `transformation` of a [`Regression`](@ref) or a [`CombinedRegressions`](@ref)
@@ -29,8 +30,8 @@ its parameters, as in a distributional regression.
   values of all its regressions, as in `outcomes -> Normal(outcomes.mean, outcomes.sd)`.
 - `distribution_parameters::NamedTuple`: the parameters of the distribution, in the order
   in which it takes them, as the priors of a [`HierarchicalParameter`](@ref) are, with
-  [`RegressionOutcome`](@ref) for the one that the regression gives and a prior for each of
-  the others, such as `(; mean = RegressionOutcome(), sd = Exponential(1))`. Each of the
+  [`PredictedValue`](@ref) for the one that the regression gives and a prior for each of
+  the others, such as `(; mean = PredictedValue(), sd = Exponential(1))`. Each of the
   others is sampled once, for every session, and their names name their variables. When it
   isn't given, the outcome of the regression is the only parameter of the distribution, as
   for `BernoulliLogit`.
@@ -70,7 +71,7 @@ vector with the value of every timestep of every session.
 ```jldoctest
 julia> using Distributions: Normal, Exponential
 
-julia> family = DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1)));
+julia> family = DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1)));
 
 julia> keys(family.priors)
 (:sd,)
@@ -104,7 +105,7 @@ struct DistributionFamily{
     #Checks that one parameter is the outcome of the regression, and keeps the priors of the others on their own, in their order, and the data that the family is fitted to
     function DistributionFamily(
         distribution,
-        distribution_parameters=(; outcome=RegressionOutcome());
+        distribution_parameters=(; outcome=PredictedValue());
         data=nothing,
         missing_data_values=(missing,),
     )
@@ -123,7 +124,7 @@ struct DistributionFamily{
         if !(distribution_parameters isa NamedTuple) || isempty(distribution_parameters)
             throw(
                 ArgumentError(
-                    "A DistributionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with RegressionOutcome() for the one that the regression gives and a prior for each of the others, such as (; mean = RegressionOutcome(), sd = Exponential(1)), but it was given $(repr(distribution_parameters)).",
+                    "A DistributionFamily takes the parameters of its distribution in a NamedTuple, in the order in which the distribution takes them, with PredictedValue() for the one that the regression gives and a prior for each of the others, such as (; mean = PredictedValue(), sd = Exponential(1)), but it was given $(repr(distribution_parameters)).",
                 ),
             )
         end
@@ -131,12 +132,12 @@ struct DistributionFamily{
         #The regression gives one of them
         outcome_names = Tuple(
             name for (name, parameter) in pairs(distribution_parameters) if
-            parameter isa RegressionOutcome
+            parameter isa PredictedValue
         )
         if length(outcome_names) != 1
             throw(
                 ArgumentError(
-                    "A DistributionFamily has RegressionOutcome() in the place of the one parameter of its distribution that the regression gives, as in (; mean = RegressionOutcome(), sd = Exponential(1)), but it has it for $(isempty(outcome_names) ? "none" : join(outcome_names, " and ")) of $(keys(distribution_parameters)).",
+                    "A DistributionFamily has PredictedValue() in the place of the one parameter of its distribution that the regression gives, as in (; mean = PredictedValue(), sd = Exponential(1)), but it has it for $(isempty(outcome_names) ? "none" : join(outcome_names, " and ")) of $(keys(distribution_parameters)).",
                 ),
             )
         end
@@ -144,7 +145,7 @@ struct DistributionFamily{
         #The priors of the parameters that are sampled, in the order of the distribution
         prior_names = Tuple(
             name for (name, parameter) in pairs(distribution_parameters) if
-            !(parameter isa RegressionOutcome)
+            !(parameter isa PredictedValue)
         )
         priors = NamedTuple{prior_names}(distribution_parameters)
 
@@ -333,7 +334,7 @@ end
 
 Return the distribution that the value of one session is sampled from: the distribution of
 `family`, a [`DistributionFamily`](@ref), with `regression_outcome`, the outcome of the
-regression for the session, in the place of [`RegressionOutcome`](@ref), and
+regression for the session, in the place of [`PredictedValue`](@ref), and
 `sampled_values`, the values of the other parameters in the order of their priors, as a
 `NamedTuple` or a tuple, in the places of their priors, as
 [`merge_family_arguments`](@ref) arranges them. Used by the models of the inference
@@ -356,14 +357,14 @@ end
 
 Return the arguments of the distribution of a [`DistributionFamily`](@ref), as a tuple in
 the order of `distribution_parameters`, a tuple of its parameters: `regression_outcome` in
-the place of [`RegressionOutcome`](@ref), and the next of `sampled_values`, a tuple, in the
+the place of [`PredictedValue`](@ref), and the next of `sampled_values`, a tuple, in the
 place of each prior. Used by [`build_family_distribution`](@ref).
 """
 merge_family_arguments(::Tuple{}, regression_outcome, ::Tuple{}) = ()
 
 #Each call takes the first of the parameters and calls itself with the remaining ones, so that the compiler knows the type of every argument
 function merge_family_arguments(
-    distribution_parameters::Tuple{RegressionOutcome,Vararg{Any}},
+    distribution_parameters::Tuple{PredictedValue,Vararg{Any}},
     regression_outcome,
     sampled_values::Tuple,
 )

@@ -24,9 +24,7 @@ end
     sessions_info = sessions_for_test(
         WithDefaultParameters(DistributionsJl()), RATING_TABLE
     )
-    normal_family = DistributionFamily(
-        Normal, (; mean=RegressionOutcome(), sd=Exponential(1))
-    )
+    normal_family = DistributionFamily(Normal, (; mean=PredictedValue(), sd=Exponential(1)))
     #The model with the downstream model, whose sessions save what it measures, with a warning
     with_downstream(downstream_model; sessions=sessions_info) = @test_logs (
         :warn,
@@ -55,7 +53,7 @@ end
         (session, timestep) in zip(SESSION_OF_EVERY_ROW, TIMESTEP_OF_EVERY_ROW)
     ]
     measures_state(; keywords...) = MeasurementDownstreamModel(
-        Measurement(:expected_reward, normal_family; column=:rating); keywords...
+        MeasurementOf(:expected_reward, normal_family; column=:rating); keywords...
     )
 
     @testset "The measured values are scored around a state of their timestep, for the timesteps that have one, with the other parameter of the family sampled once" begin
@@ -181,12 +179,12 @@ end
         #The choice is seen as 1 or -1, with noise
         sign_family = DistributionFamily(
             (choice, sd) -> Normal(2 * choice - 1, sd),
-            (; choice=RegressionOutcome(), sd=Exponential(1)),
+            (; choice=PredictedValue(), sd=Exponential(1)),
         )
         model = with_downstream(
             MeasurementDownstreamModel(
-                Measurement(:reward, normal_family; column=:seen_reward),
-                Measurement(:choice, sign_family; column=:seen_choice),
+                MeasurementOf(:reward, normal_family; column=:seen_reward),
+                MeasurementOf(:choice, sign_family; column=:seen_choice),
             );
             sessions=sessions_for_test(WithDefaultParameters(DistributionsJl()), table),
         )
@@ -215,11 +213,11 @@ end
         )
         sign_family = DistributionFamily(
             (choice, sd) -> Normal(2 * choice - 1, sd),
-            (; choice=RegressionOutcome(), sd=Exponential(1)),
+            (; choice=PredictedValue(), sd=Exponential(1)),
         )
         model = with_downstream(
             MeasurementDownstreamModel(
-                Measurement(:choice, sign_family; column=:seen_choice)
+                MeasurementOf(:choice, sign_family; column=:seen_choice)
             );
             sessions=sessions_for_test(
                 WithDefaultParameters(DistributionsJl()), never_recorded
@@ -274,7 +272,7 @@ end
             sessions,
             IndependentParameters((; learning_rate=Beta(2, 2)));
             downstream_model=MeasurementDownstreamModel(
-                Measurement(:report, normal_family; column=:seen_report)
+                MeasurementOf(:report, normal_family; column=:seen_report)
             ),
         )
         values = Dict(
@@ -298,7 +296,7 @@ end
             IndependentParameters(FULL_PRIORS);
             downstream_model=(;
                 camera=MeasurementDownstreamModel(
-                    Measurement(:reward, normal_family; column=:seen_reward)
+                    MeasurementOf(:reward, normal_family; column=:seen_reward)
                 ),
                 ratings=RegressionDownstreamModel(
                     Regression(
@@ -334,7 +332,7 @@ end
         table = merge(RATING_TABLE, (; seen_level=seen_levels))
         priors = merge(FULL_PRIORS, (; environment__rise=Normal(0, 1)))
         measures_level = MeasurementDownstreamModel(
-            Measurement(:environment__level, normal_family; column=:seen_level)
+            MeasurementOf(:environment__level, normal_family; column=:seen_level)
         )
         rises = [0.5, -0.3, 0.8]
         values = merge(

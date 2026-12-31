@@ -45,13 +45,12 @@ Pages = [
 
 ## Measured values
 
-A [`MeasurementDownstreamModel`](@ref) has a
-[`Measurement`](@ref CognitiveModeling.Measurement) for each column of values that were
-measured, with noise, of an action, an observation or a state of the cognitive model, or
-of a state of the environment model, which is named with the prefix `environment__`, as in
-`:environment__ball_position`. It gives the distribution of each measured value with the
-family of a regression of data, with what was measured in the place of the outcome of the
-regression, and has no coefficients.
+A [`MeasurementDownstreamModel`](@ref) has a [`MeasurementOf`](@ref) for each column of
+values that were measured, with noise, of an action, an observation or a state of the
+cognitive model, or of a state of the environment model, which is named with the prefix
+`environment__`, as in `:environment__ball_position`. It gives the distribution of each
+measured value with the family of a regression of data, with what was measured in the place
+of the outcome of the regression, and has no coefficients.
 
 The sessions of a full model include their environment when a downstream model reads a
 state of it, also when no value of the data is missing, so the environment model then

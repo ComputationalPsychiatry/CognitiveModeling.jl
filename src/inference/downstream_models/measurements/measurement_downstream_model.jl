@@ -9,7 +9,7 @@ shares with [`RegressionDownstreamModel`](@ref) call the model.
 const NAME_OF_MEASUREMENT_DOWNSTREAM_MODEL = "MeasurementDownstreamModel"
 
 """
-    Measurement(measured, family; column)
+    MeasurementOf(measured, family; column)
 
 One measurement of a [`MeasurementDownstreamModel`](@ref): a column of the table whose
 values were measured, with noise, of something that the sessions did, and the distribution
@@ -22,9 +22,9 @@ of a measured value given what was measured.
   after the timestep is named with the prefix `environment__`, as in
   `:environment__ball_position`.
 - `family::DistributionFamily`: the distribution of a measured value, with
-  [`RegressionOutcome`](@ref) in the place of the parameter that `measured` gives, and a
+  [`PredictedValue`](@ref) in the place of the parameter that `measured` gives, and a
   prior for each of the others, as in
-  `DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1)))` for a
+  `DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1)))` for a
   normal distribution around what was measured. A value of the column that is one of its
   `missing_data_values` is missing.
 
@@ -36,13 +36,11 @@ The arguments are kept in the fields `measured`, `family` and `column`.
 
 # Examples
 ```jldoctest
-julia> using CognitiveModeling: Measurement
-
 julia> using Distributions: Normal, Exponential
 
-julia> measurement = Measurement(
+julia> measurement = MeasurementOf(
            :landing,
-           DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1)));
+           DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1)));
            column = :filmed_landing,
        );
 
@@ -50,24 +48,24 @@ julia> measurement.measured, measurement.column
 (:landing, :filmed_landing)
 ```
 """
-struct Measurement{Tfamily<:DistributionFamily}
+struct MeasurementOf{Tfamily<:DistributionFamily}
     measured::Symbol
     family::Tfamily
     column::Symbol
 
     #Checks that the measured values are named by the column alone
-    function Measurement(measured::Symbol, family::DistributionFamily; column=nothing)
+    function MeasurementOf(measured::Symbol, family::DistributionFamily; column=nothing)
         if !(column isa Symbol)
             throw(
                 ArgumentError(
-                    "A Measurement needs the column of the table that has the measured values, as in Measurement(:$measured, family; column = :filmed_$measured), but it was given column = $(repr(column)).",
+                    "A MeasurementOf needs the column of the table that has the measured values, as in MeasurementOf(:$measured, family; column = :filmed_$measured), but it was given column = $(repr(column)).",
                 ),
             )
         end
         if family.data !== nothing
             throw(
                 ArgumentError(
-                    "The measured values of a Measurement are those of its column, $column, but its DistributionFamily has data of its own, $(describe_measurement(family.data)). Give the family without data.",
+                    "The measured values of a MeasurementOf are those of its column, $column, but its DistributionFamily has data of its own, $(describe_measurement(family.data)). Give the family without data.",
                 ),
             )
         end
@@ -75,7 +73,7 @@ struct Measurement{Tfamily<:DistributionFamily}
     end
 
     #The same measurement with its family prepared for the sessions, which has the values of the column
-    function Measurement(measurement::Measurement, prepared_family::DistributionFamily)
+    function MeasurementOf(measurement::MeasurementOf, prepared_family::DistributionFamily)
         return new{typeof(prepared_family)}(
             measurement.measured, prepared_family, measurement.column
         )
@@ -83,10 +81,10 @@ struct Measurement{Tfamily<:DistributionFamily}
 end
 
 #Informative error for anything else, such as a distribution that isn't in a family
-function Measurement(measured, family; column=nothing)
+function MeasurementOf(measured, family; column=nothing)
     return throw(
         ArgumentError(
-            "A Measurement takes what was measured, as a Symbol, and the distribution of a measured value, as a DistributionFamily, such as Measurement(:landing, DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))); column = :filmed_landing), but it was given $(repr(measured)) and a $(nameof(typeof(family))).",
+            "A MeasurementOf takes what was measured, as a Symbol, and the distribution of a measured value, as a DistributionFamily, such as MeasurementOf(:landing, DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))); column = :filmed_landing), but it was given $(repr(measured)) and a $(nameof(typeof(family))).",
         ),
     )
 end
@@ -96,11 +94,10 @@ end
     MeasurementDownstreamModel(measurements...; impute_missing_data=nothing)
 
 A downstream model for values in the data that were measured, with noise, of what the
-sessions did, such as where a camera saw a dart land. Each
-[`Measurement`](@ref CognitiveModeling.Measurement) names what was measured, the column
-with the measured values, and the distribution of a measured value around what was
-measured, whose other parameters, such as the size of the noise, are fitted with the
-parameters of the sessions.
+sessions did, such as where a camera saw a dart land. Each [`MeasurementOf`](@ref) names
+what was measured, the column with the measured values, and the distribution of a measured
+value around what was measured, whose other parameters, such as the size of the noise, are
+fitted with the parameters of the sessions.
 
 What was measured is then not itself in the data. An action or an observation that is
 missing on a timestep is sampled by the session, as [`SessionInfo`](@ref) describes, so one
@@ -133,14 +130,12 @@ the sessions of a new table, from [`condition_sessions`](@ref).
 
 # Examples
 ```jldoctest
-julia> using CognitiveModeling: Measurement
-
 julia> using Distributions: Normal, Exponential
 
 julia> downstream_model = MeasurementDownstreamModel(
-           Measurement(
+           MeasurementOf(
                :landing,
-               DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1)));
+               DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1)));
                column = :filmed_landing,
            ),
        );
@@ -164,12 +159,12 @@ struct MeasurementDownstreamModel{
 
     #Checks that there is a measurement, and that each column has one, and keeps each under the name of its column
     function MeasurementDownstreamModel(
-        measurements::Measurement...; impute_missing_data::Union{Nothing,Bool}=nothing
+        measurements::MeasurementOf...; impute_missing_data::Union{Nothing,Bool}=nothing
     )
         if isempty(measurements)
             throw(
                 ArgumentError(
-                    "A MeasurementDownstreamModel needs a measurement, such as Measurement(:landing, DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))); column = :filmed_landing).",
+                    "A MeasurementDownstreamModel needs a measurement, such as MeasurementOf(:landing, DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))); column = :filmed_landing).",
                 ),
             )
         end
@@ -208,12 +203,12 @@ struct MeasurementDownstreamModel{
     end
 end
 
-#Informative error for anything that isn't a Measurement
+#Informative error for anything that isn't a MeasurementOf
 function MeasurementDownstreamModel(measurements...; impute_missing_data=nothing)
-    not_measurements = filter(given -> !(given isa Measurement), measurements)
+    not_measurements = filter(given -> !(given isa MeasurementOf), measurements)
     return throw(
         ArgumentError(
-            "A MeasurementDownstreamModel takes Measurements, such as Measurement(:landing, DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))); column = :filmed_landing), but it was given a $(nameof(typeof(first(not_measurements)))).",
+            "A MeasurementDownstreamModel takes a MeasurementOf for each column of measured values, such as MeasurementOf(:landing, DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))); column = :filmed_landing), but it was given a $(nameof(typeof(first(not_measurements)))).",
         ),
     )
 end

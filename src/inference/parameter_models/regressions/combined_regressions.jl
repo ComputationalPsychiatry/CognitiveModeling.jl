@@ -67,7 +67,7 @@ transformation.
 # Keyword arguments
 - `transformation=identity`: how the values of the sessions are given from the values of the
   regressions, as for a `Regression`: a function of those of one session, such as
-  `softmax`, a [`DistributionFamily`](@ref), whose [`RegressionOutcome`](@ref) is those of
+  `softmax`, a [`DistributionFamily`](@ref), whose [`PredictedValue`](@ref) is those of
   one session, or a [`RegressionSubmodel`](@ref), which takes a vector with those of each
   session.
 - `name=nothing`: the name of the parameter, which a `HierarchicalRegressionParameters`

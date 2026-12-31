@@ -25,7 +25,7 @@ with a formula, and is named after its measurement: the name on the left of a fo
 `name`, or the name that it has in a `NamedTuple`. Its `transformation` is a
 [`DistributionFamily`](@ref), which gives the distribution of the measurement from the
 outcome of the regression, as
-`DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1)))` does for a
+`DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1)))` does for a
 normal distribution around the outcome. The measurement is the column of the table with the
 name of the regression, the column that the family names as its `data`, or a vector that it
 has as its `data`, with a value for every timestep of every session. A timestep without a
@@ -124,7 +124,7 @@ julia> downstream_model = RegressionDownstreamModel(
                ContinuousPredictor(:expected_reward, Normal(0, 1));
                name = :rating,
                transformation = DistributionFamily(
-                   Normal, (; mean = RegressionOutcome(), sd = Exponential(1))
+                   Normal, (; mean = PredictedValue(), sd = Exponential(1))
                ),
            ),
        );
@@ -245,7 +245,7 @@ function check_is_regression_of_measurement(name::Symbol, regression::Regression
     regression.transformation isa DistributionFamily && return nothing
     return throw(
         ArgumentError(
-            "The regression of $name in a RegressionDownstreamModel gives the distribution of a measurement, so its transformation is a DistributionFamily, such as DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))) for a normal distribution around the outcome of the regression, but it is $(repr(regression.transformation)).",
+            "The regression of $name in a RegressionDownstreamModel gives the distribution of a measurement, so its transformation is a DistributionFamily, such as DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))) for a normal distribution around the outcome of the regression, but it is $(repr(regression.transformation)).",
         ),
     )
 end
@@ -327,7 +327,7 @@ function collect_regressions_of_measurements(regressions::Tuple{Vararg{Regressio
     if any(regression -> regression.name === nothing, regressions)
         throw(
             ArgumentError(
-                "RegressionDownstreamModel was given a Regression without a name. Give it under the name of its measurement in a NamedTuple, as in (; rating = Regression(Intercept(Normal(0, 1)); transformation = DistributionFamily(Normal, (; mean = RegressionOutcome(), sd = Exponential(1))))), or give it the name itself, as in name = :rating, or by the left-hand side of a formula.",
+                "RegressionDownstreamModel was given a Regression without a name. Give it under the name of its measurement in a NamedTuple, as in (; rating = Regression(Intercept(Normal(0, 1)); transformation = DistributionFamily(Normal, (; mean = PredictedValue(), sd = Exponential(1))))), or give it the name itself, as in name = :rating, or by the left-hand side of a formula.",
             ),
         )
     end
