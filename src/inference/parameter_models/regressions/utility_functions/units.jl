@@ -286,9 +286,10 @@ units in `units`, is something that the sessions give when the model runs, as
 [`column_from_sessions`](@ref) finds it, which only a predictor can be, or, for units with
 the names of what the sessions give, isn't a column of the table either, or is a column that
 the sessions read an observation or an action from, from [`columns_of_session_data`](@ref).
-Units without the names of what the sessions give, as those of the regression of a
-parameter, pass. The error starts with `reader`, a description of what reads the column.
-Used by [`read_one_value_of_each_unit`](@ref).
+A name that isn't a column and has to do with the environment model gets the message of
+[`describe_environment_name_not_found`](@ref). Units without the names of what the sessions
+give, as those of the regression of a parameter, pass. The error starts with `reader`, a
+description of what reads the column. Used by [`read_one_value_of_each_unit`](@ref).
 """
 function check_is_column_of_table(units::RegressionUnits, column::Symbol, reader::String)
     names_from_sessions = units.names_from_sessions
@@ -297,12 +298,18 @@ function check_is_column_of_table(units::RegressionUnits, column::Symbol, reader
     if from_sessions !== nothing
         throw(
             ArgumentError(
-                "$reader $column, which is $(describe_kind_with_article(from_sessions.kind)) of the cognitive model, where a column of the table is needed. What the sessions give when the model runs can be a predictor, continuous or categorical, and the levels of varying effects and their groups are read from columns of the table.",
+                "$reader $column, which is $(describe_kind_of_model(from_sessions.kind)), where a column of the table is needed. What the sessions give when the model runs can be a predictor, continuous or categorical, and the levels of varying effects and their groups are read from columns of the table.",
             ),
         )
     end
     table = units.sessions_info.table
     if table isa NamedTuple && !haskey(table, column)
+        #A name that has to do with the environment model says what is amiss with it
+        of_environment = describe_environment_name_not_found(
+            units.sessions_info, names_from_sessions, column
+        )
+        of_environment === nothing ||
+            throw(ArgumentError("$reader $column, $of_environment"))
         throw(
             ArgumentError(
                 "$reader $column, which is neither a column of the table that the sessions were split from nor a parameter, a state, an observation or an action of the cognitive model. The table has the columns $(keys(table)), and the cognitive model has the parameters $(names_from_sessions.parameters), the states $(names_from_sessions.states), the observations $(names_from_sessions.observations) and the actions $(names_from_sessions.actions).",

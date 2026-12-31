@@ -1055,6 +1055,235 @@ end
             CognitiveModeling.FunctionOfColumns
     end
 
+    @testset "A predictor can be a state or a parameter of the environment model, named with the prefix environment__, and the sessions then run their environment" begin
+        #The environment counts the rewards that it gave, n_given, has a weather, whose possible values it says, and has the parameter scale. The symptoms of each session are those of a regression with a row for each session, which the third session lacks
+        with_symptoms = merge(table, (; symptoms=[3.0, 3.0, 5.0, 5.0, missing, 7.0]))
+        sessions_with_environment(given_table=with_symptoms; keywords...) =
+            MultipleSessionsInfo(
+                SessionCounter(),
+                given_table;
+                observation_columns=:outcome,
+                action_columns=:choice,
+                session_columns=:id,
+                who_starts=EnvironmentStarts(),
+                environment=CountsGivenRewards(),
+                keywords...,
+            )
+        with_environment = sessions_with_environment()
+        given_per_timestep(counts, numbers_given) = numbers_given ./ counts
+        total_of_each(trajectories) = map(sum, trajectories)
+        on_environment = RegressionDownstreamModel(
+            Regression(
+                Intercept(1),
+                ContinuousPredictor(:environment__n_given, 2),
+                ContinuousPredictor(:environment__scale, 3),
+                CategoricalPredictor(:environment__weather, 4),
+                ContinuousPredictor(
+                    (:n_timesteps, :environment__n_given),
+                    5;
+                    name=:given_per_timestep,
+                    preprocessing=given_per_timestep,
+                );
+                name=:rating,
+                transformation=family,
+            );
+            impute_missing_data=false,
+            per_session=Regression(
+                ContinuousPredictor(:environment__scale, 1),
+                ContinuousPredictor(:environment__n_given, 2; preprocessing=total_of_each);
+                name=:symptoms,
+                transformation=family,
+            ),
+        )
+        environment_state = CognitiveModeling.OfEnvironment(CognitiveModeling.StateKind())
+        environment_parameter = CognitiveModeling.OfEnvironment(
+            CognitiveModeling.ParameterKind()
+        )
+
+        #The sessions save the states of the environment model that are read, under their names there, beside the state of the cognitive model. A parameter needs nothing saved
+        to_save = CognitiveModeling.trajectories_to_save(on_environment, with_environment)
+        @test to_save.save_cognitive_trajectories ===
+            SaveTrajectories(; states=:n_timesteps, save_initial_timestep=false)
+        @test to_save.save_environment_trajectories ===
+            SaveTrajectories(; states=(:n_given, :weather), save_initial_timestep=false)
+        only_parameter = RegressionDownstreamModel(
+            Regression(
+                ContinuousPredictor(:environment__scale, 3);
+                name=:rating,
+                transformation=family,
+            ),
+        )
+        @test CognitiveModeling.trajectories_to_save(only_parameter, with_environment).save_environment_trajectories ===
+            SaveTrajectories()
+
+        #The design has a column to fill for each, with its kind and its name in the environment model, and the levels of the weather are its possible values
+        prepared = CognitiveModeling.prepare_downstream_model(
+            on_environment, with_environment
+        )
+        design = prepared.regressions.designs.rating
+        @test keys(design.design_columns) === (
+            :intercept,
+            :environment__n_given,
+            :environment__scale,
+            :environment__weather_rain,
+            :given_per_timestep,
+        )
+        @test design.design_columns.environment__n_given ===
+            CognitiveModeling.FunctionOfColumns(
+            (CognitiveModeling.ColumnFromSessions(environment_state, :n_given),),
+            identity,
+            :environment__n_given,
+        )
+        @test design.design_columns.environment__scale ===
+            CognitiveModeling.FunctionOfColumns(
+            (CognitiveModeling.ColumnFromSessions(environment_parameter, :scale),),
+            identity,
+            :environment__scale,
+        )
+        @test design.levels_of_predictors.environment__weather == [:sun, :rain]
+        @test design.reference_levels.environment__weather === :sun
+
+        #What the sessions gave: the parameter of the environment of each of the four sessions, and its states after each of their timesteps
+        output = ParametersModelOutput((;
+            probability=[0.1, 0.2, 0.3, 0.4], environment__scale=[1.5, 2.5, 3.5, 4.5]
+        ))
+        trajectories_of(counts, numbers_given, weathers) = SessionTrajectories(
+            [(; n_timesteps=count) for count in counts],
+            [(;) for _ in counts],
+            [(;) for _ in counts],
+            (;),
+            (;
+                states=[
+                    (; n_given, weather) for
+                    (n_given, weather) in zip(numbers_given, weathers)
+                ],
+                observations=[(;) for _ in counts],
+                actions=[(;) for _ in counts],
+                observation_distributions=[(;) for _ in counts],
+            ),
+            NoInitialValue(),
+            true,
+            length(counts),
+            nothing,
+        )
+        saved = [
+            trajectories_of([1.0, 2.0], [1.0, 1.0], [:sun, :rain]),
+            trajectories_of([1.0, 2.0], [0.0, 1.0], [:rain, :sun]),
+            trajectories_of([1.0], [0.0], [:rain]),
+            trajectories_of([1.0], [1.0], [:sun]),
+        ]
+        designs = CognitiveModeling.fill_designs(prepared, output, saved)
+        #The five timesteps with a rating: the first of S1, both of S2, and those of S3 and S4
+        columns = designs.rating.design_columns
+        @test columns.environment__n_given == [1.0, 0.0, 1.0, 0.0, 1.0]
+        @test columns.environment__scale == [1.5, 2.5, 2.5, 3.5, 4.5]
+        @test columns.environment__weather_rain == [0.0, 1.0, 0.0, 1.0, 0.0]
+        @test columns.given_per_timestep == [1.0, 0.0, 0.5, 0.0, 1.0]
+        #The three sessions with symptoms: the parameter of each, and what the preprocessing makes of the state over its timesteps
+        @test designs.symptoms.design_columns.environment__scale == [1.5, 2.5, 4.5]
+        @test designs.symptoms.design_columns.environment__n_given == [2.0, 1.0, 1.0]
+        #The columns of the timesteps are read with types that the compiler knows
+        units_of_rating = prepared.units.rating
+        @test (@inferred CognitiveModeling.fill_design_columns(
+            design.design_columns,
+            output,
+            saved,
+            units_of_rating.session_of_each_unit,
+            units_of_rating.timestep_of_each_unit,
+        )) == columns
+
+        #No value of the data is missing, so the sessions alone leave their environment out, and those of a full model with the regressions include it
+        @test !any(session -> session.includes_environment, with_environment.sessions)
+        prepared_model = @test_logs (
+            :warn,
+            r"^The downstream model, a RegressionDownstreamModel, reads trajectories that the sessions weren't made to save, so the sessions of the full model save them too: of the cognitive model, the states n_timesteps; of the environment model, the states n_given, weather\.",
+        ) CognitiveModeling.prepare_full_model(
+            with_environment,
+            IndependentParameters((; probability=1, environment__scale=2));
+            downstream_model=on_environment,
+        )
+        @test all(
+            session -> session.includes_environment, prepared_model.sessions_info.sessions
+        )
+
+        #A value of the weather that isn't one of its possible values is an error when the model runs
+        @test_throws "The categorical predictor environment__weather of a regression got the value :snow from the sessions, which isn't one of the possible values that the environment model gives it, (:sun, :rain)." CognitiveModeling.fill_designs(
+            prepared,
+            output,
+            [trajectories_of([1.0, 2.0], [1.0, 1.0], [:snow, :rain]), saved[2:4]...],
+        )
+
+        #The errors about a name of the environment model say what is amiss with it
+        on(predictor; keywords...) = RegressionDownstreamModel(
+            Regression(predictor; name=:rating, transformation=family);
+            impute_missing_data=false,
+            keywords...,
+        )
+        prepare(predictor; sessions=with_environment) =
+            CognitiveModeling.prepare_downstream_model(on(predictor), sessions)
+        @test_throws ArgumentError(
+            "RegressionDownstreamModel predicts rating from environment__n_given, which starts with environment__, the prefix of a state or a parameter of the environment model, but the sessions have no environment model.",
+        ) prepare(ContinuousPredictor(:environment__n_given, 2); sessions=sessions_info)
+        @test_throws ArgumentError(
+            "RegressionDownstreamModel predicts rating from environment__choice, which starts with environment__, the prefix of a state or a parameter of the environment model, but the environment model has neither under the name choice: its states are (:n_given, :weather) and its parameters (:scale,). What the environment model receives and gives are the actions and the observations of the sessions, which are named as the cognitive model names them, without the prefix.",
+        ) prepare(ContinuousPredictor(:environment__choice, 2))
+        @test_throws ArgumentError(
+            "RegressionDownstreamModel predicts rating from n_given, which is a state of the environment model, and is read from it with the prefix environment__, as environment__n_given.",
+        ) prepare(ContinuousPredictor(:n_given, 2))
+        @test_throws ArgumentError(
+            "RegressionDownstreamModel predicts rating from scale, which is a parameter of the environment model, and is read from it with the prefix environment__, as environment__scale.",
+        ) prepare(ContinuousPredictor(:scale, 2))
+
+        #A state of the environment with the name of a column of the table, and one where a column of the table is needed
+        with_column = sessions_with_environment(
+            merge(with_symptoms, (; environment__n_given=1:6))
+        )
+        @test_throws ArgumentError(
+            "RegressionDownstreamModel predicts rating from environment__n_given, which is both a column of the table and a state of the environment model. Rename the column of the table, so that the name says which of the two is meant.",
+        ) prepare(ContinuousPredictor(:environment__n_given, 2); sessions=with_column)
+        @test_throws "RegressionDownstreamModel has varying effects of rating for each value of environment__n_given, which is a state of the environment model, where a column of the table is needed." prepare(
+            VaryingEffects(:environment__n_given, Intercept(2))
+        )
+
+        #A categorical predictor without levels of its own needs the possible values of the environment model, and levels that it is given must be those
+        @test_throws ArgumentError(
+            "RegressionDownstreamModel predicts rating from environment__n_given as a categorical predictor, which is a state of the environment model. Without levels of its own, its levels are the possible values that the model gives it, since its values are only known when the model runs, but the model gives it no domain. Give the predictor its levels, as in levels = (:explore, :exploit), or add a method of CognitiveModeling.state_domains for the model which returns them, as in (; n_given = Domain(; possible_values = (:explore, :exploit))).",
+        ) prepare(CategoricalPredictor(:environment__n_given, 3))
+        @test_throws ArgumentError(
+            "The categorical predictor environment__weather of rating was given the levels (:sun, :snow), but the environment model gives environment__weather, a state, the possible values (:sun, :rain), which are the values that it can have. Give those as its levels, in any order.",
+        ) prepare(CategoricalPredictor(:environment__weather, 3; levels=(:sun, :snow)))
+        @test prepare(
+            CategoricalPredictor(:environment__weather, 3; levels=(:rain, :sun))
+        ).regressions.designs.rating.levels_of_predictors.environment__weather ==
+            [:rain, :sun]
+
+        #In a regression with a row for each session, a state of the environment is a vector over the timesteps, which isn't a level, and is a number only after a preprocessing
+        of_sessions(predictor) = CognitiveModeling.prepare_downstream_model(
+            RegressionDownstreamModel(;
+                impute_missing_data=false,
+                per_session=Regression(predictor; name=:symptoms, transformation=family),
+            ),
+            with_environment,
+        )
+        @test_throws "RegressionDownstreamModel predicts symptoms from environment__weather as a categorical predictor, but environment__weather is a state of the environment model, which has a value on every timestep of a session, where the regression has a row for each session. A categorical predictor that the sessions give is a parameter in such a regression." of_sessions(
+            CategoricalPredictor(:environment__weather, 3)
+        )
+        @test_throws "The predictor environment__n_given of a regression is a state of the environment model, and needs a number for each of the 3 units of the regression, but after its preprocessing it is 3-element Vector{Vector{Float64}}." CognitiveModeling.fill_designs(
+            of_sessions(ContinuousPredictor(:environment__n_given, 2)), output, saved
+        )
+
+        #The state of one model of a selection of environment models whose selected model a fit sums out isn't a predictor
+        selection_of_environments = sessions_with_environment(;
+            environment=ModelSelection((;
+                generous=CountsGivenRewards(), stingy=CountsGivenRewards()
+            )),
+        )
+        @test_throws "RegressionDownstreamModel predicts rating from environment__generous, the state of one of the models of a ModelSelection whose selected model the fit sums out, with MarginalizedFitting()." prepare(
+            ContinuousPredictor(:environment__generous, 2);
+            sessions=selection_of_environments,
+        )
+    end
+
     @testset "For the sessions of a new table, it keeps the levels of the model, and takes those that the model doesn't have" begin
         with_varying = RegressionDownstreamModel(
             Regression(

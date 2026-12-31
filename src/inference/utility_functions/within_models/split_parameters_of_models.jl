@@ -5,7 +5,9 @@
 
 The start of the name of every parameter of the environment model that the parameter model
 of a full model gives, as in `environment__reward_probability`, which the full model gives
-the environment model as `reward_probability`. Used by
+the environment model as `reward_probability`. A downstream model names a state or a
+parameter of the environment model that it reads with it too, as
+[`kind_of_session_name`](@ref) finds them. Used by
 [`is_environment_parameter_name`](@ref), [`environment_parameter_name`](@ref) and
 [`name_without_environment_prefix`](@ref).
 """
@@ -15,9 +17,10 @@ const ENVIRONMENT_PARAMETER_PREFIX = "environment__"
     is_environment_parameter_name(name::Symbol)
 
 Return whether `name`, the name of a parameter that the parameter model of a full model
-gives, is that of a parameter of the environment model: whether it starts with
-[`ENVIRONMENT_PARAMETER_PREFIX`](@ref). Used by [`split_parameters_of_models`](@ref) and by
-the checks of [`prepare_full_model`](@ref).
+gives, or a name that a downstream model reads, is that of a parameter or a state of the
+environment model: whether it starts with [`ENVIRONMENT_PARAMETER_PREFIX`](@ref). Used by
+[`split_parameters_of_models`](@ref), by the checks of [`prepare_full_model`](@ref) and by
+[`kind_of_session_name`](@ref).
 """
 function is_environment_parameter_name(name::Symbol)
     return startswith(string(name), ENVIRONMENT_PARAMETER_PREFIX)
@@ -27,10 +30,11 @@ end
     environment_parameter_name(name::Symbol)
 
 Return the name that the parameter `name` of the environment model has in the parameter
-model of a full model: `name` after [`ENVIRONMENT_PARAMETER_PREFIX`](@ref), as
-`environment__reward_probability` for `reward_probability`. Used by the checks of
-[`prepare_full_model`](@ref) and by its errors, which list the names of the environment's
-parameters in this form.
+model of a full model, and that a parameter or a state of it has for a downstream model:
+`name` after [`ENVIRONMENT_PARAMETER_PREFIX`](@ref), as `environment__reward_probability`
+for `reward_probability`. Used by the checks of [`prepare_full_model`](@ref) and by its
+errors, which list the names of the environment's parameters in this form, and by
+[`name_as_read`](@ref).
 """
 environment_parameter_name(name::Symbol) = Symbol(ENVIRONMENT_PARAMETER_PREFIX, name)
 
@@ -38,8 +42,10 @@ environment_parameter_name(name::Symbol) = Symbol(ENVIRONMENT_PARAMETER_PREFIX, 
     name_without_environment_prefix(name::Symbol)
 
 Return the name of a parameter of the environment model, `name` as the parameter model of a
-full model gives it, without [`ENVIRONMENT_PARAMETER_PREFIX`](@ref): `reward_probability`
-for `environment__reward_probability`. Used by [`split_parameters_of_models`](@ref).
+full model gives it, or of a parameter or a state of it as a downstream model reads it,
+without [`ENVIRONMENT_PARAMETER_PREFIX`](@ref): `reward_probability` for
+`environment__reward_probability`. Used by [`split_parameters_of_models`](@ref),
+[`kind_of_session_name`](@ref) and [`name_in_model`](@ref).
 """
 function name_without_environment_prefix(name::Symbol)
     return Symbol(chopprefix(string(name), ENVIRONMENT_PARAMETER_PREFIX))

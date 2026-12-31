@@ -39,8 +39,9 @@ returned sessions, such as those without a predictor of a
 `nothing`. When the parameter model estimates a parameter of the environment, every session
 with an environment includes it in the returned sessions, which also save the trajectories
 that the downstream model reads, from [`CognitiveModeling.trajectories_to_save`](@ref), with
-a warning when they weren't made to save them. It warns when the sessions save anything and
-there is no downstream model to use what they save.
+a warning when they weren't made to save them, and include their environment when its
+trajectories are among them. It warns when the sessions save anything and there is no
+downstream model to use what they save.
 """
 function prepare_full_model(
     sessions_info::MultipleSessionsInfo,
@@ -75,6 +76,12 @@ function prepare_full_model(
     #When the environment's parameters are sampled, every session runs its environment, so that its observations inform them
     sessions_info = include_environments_if_estimated(parameters_model, sessions_info)
 
+    #Saving adds a cost to every evaluation of a model, which nothing in it uses without a downstream model
+    warn_if_saving_without_downstream_model(sessions_info, downstream_model)
+
+    #The sessions save the trajectories that the downstream model reads, beside what they save already, and run their environment when its trajectories are among them
+    sessions_info = with_trajectories_of_downstream_model(sessions_info, downstream_model)
+
     #Check the parameters that the parameter model gives against those of the models. An environment that no session runs doesn't need its parameters
     first_session = first(sessions_info.sessions)
     check_given_parameters(
@@ -83,12 +90,6 @@ function prepare_full_model(
         first_session.environment,
         any(session -> session.includes_environment, sessions_info.sessions),
     )
-
-    #Saving adds a cost to every evaluation of a model, which nothing in it uses without a downstream model
-    warn_if_saving_without_downstream_model(sessions_info, downstream_model)
-
-    #The sessions save the trajectories that the downstream model reads, beside what they save already
-    sessions_info = with_trajectories_of_downstream_model(sessions_info, downstream_model)
 
     #Prepare the two models for the sessions, which read what they need from the table here, and keep them as they were before too, so that they can be prepared again when the sessions get a new table. The sessions are kept without the table
     return PreparedFullModel(

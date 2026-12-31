@@ -303,4 +303,138 @@
         ).units.seen_choice ==
             (; session_of_each_unit=[1, 2, 3, 4], timestep_of_each_unit=[1, 1, 1, 1])
     end
+    @testset "A state of the environment model is measured under its name with the prefix environment__, and the sessions then run their environment" begin
+        #The environment counts the rewards that it gave, n_given, has a weather, and has the parameter scale
+        sessions_with_environment(given_table=table; keywords...) = MultipleSessionsInfo(
+            SessionCounter(),
+            given_table;
+            observation_columns=:outcome,
+            action_columns=:choice,
+            session_columns=:id,
+            who_starts=EnvironmentStarts(),
+            environment=CountsGivenRewards(),
+            keywords...,
+        )
+        with_environment = sessions_with_environment()
+        downstream_model = MeasurementDownstreamModel(
+            Measurement(:environment__n_given, family; column=:counted);
+            impute_missing_data=false,
+        )
+        environment_state = CognitiveModeling.OfEnvironment(CognitiveModeling.StateKind())
+        saves_n_given = SaveTrajectories(; states=:n_given, save_initial_timestep=false)
+
+        #The sessions save the state of the environment model, under its name there, and nothing of the cognitive model
+        to_save = CognitiveModeling.trajectories_to_save(downstream_model, with_environment)
+        @test to_save.save_cognitive_trajectories ===
+            SaveTrajectories(; save_initial_timestep=false)
+        @test to_save.save_environment_trajectories === saves_n_given
+
+        #It is read from the trajectories of the environment model, on the timestep of each row
+        prepared = CognitiveModeling.prepare_downstream_model(
+            downstream_model, with_environment
+        )
+        @test prepared.measured_from_sessions.counted ===
+            CognitiveModeling.ColumnFromSessions(environment_state, :n_given)
+        trajectories_with_environment(numbers_given) = SessionTrajectories(
+            [(;) for _ in numbers_given],
+            [(;) for _ in numbers_given],
+            [(;) for _ in numbers_given],
+            (;),
+            (;
+                states=[(; n_given) for n_given in numbers_given],
+                observations=[(;) for _ in numbers_given],
+                actions=[(;) for _ in numbers_given],
+                observation_distributions=[(;) for _ in numbers_given],
+            ),
+            NoInitialValue(),
+            true,
+            length(numbers_given),
+            nothing,
+        )
+        saved_with_environment = [
+            trajectories_with_environment([1.0, 1.0]),
+            trajectories_with_environment([1.0, 2.0]),
+            trajectories_with_environment([0.0]),
+            trajectories_with_environment([1.0]),
+        ]
+        measured = CognitiveModeling.read_measured_values(
+            prepared, output, saved_with_environment
+        )
+        @test measured.counted == [1.0, 1.0, 2.0, 0.0, 1.0]
+        @test (@inferred CognitiveModeling.read_measured_values(
+            prepared, output, saved_with_environment
+        )) == measured
+
+        #No value of the data is missing, so the sessions alone leave their environment out, and those of a full model with the measurement include it, which its parameters are then needed for
+        @test !any(session -> session.includes_environment, with_environment.sessions)
+        parameters_model = IndependentParameters((; probability=1, environment__scale=2))
+        prepared_model = @test_logs (
+            :warn,
+            "The downstream model, a MeasurementDownstreamModel, reads trajectories that the sessions weren't made to save, so the sessions of the full model save them too: of the environment model, the states n_given. Saving adds a cost to each gradient. Sessions that are made to save them, with save_cognitive_trajectories and save_environment_trajectories, give no warning.",
+        ) CognitiveModeling.prepare_full_model(
+            with_environment, parameters_model; downstream_model
+        )
+        runs_environment_and_saves(session) =
+            session.includes_environment &&
+            session.save_environment_trajectories === saves_n_given
+        @test all(runs_environment_and_saves, prepared_model.sessions_info.sessions)
+        @test_logs (:warn, r"^The downstream model, a MeasurementDownstreamModel") @test_throws ArgumentError(
+            "The parameter model, a IndependentParameters, doesn't give the parameters (:environment__scale,) of an environment model of type CountsGivenRewards, which have no default values.",
+        ) CognitiveModeling.prepare_full_model(
+            with_environment, IndependentParameters((; probability=1)); downstream_model
+        )
+
+        #The sessions of a new table include their environment too
+        other_table = merge(table, (; counted=[missing, 1.9, 0.9, 2.2, missing, 0.8]))
+        for_new_table = @test_logs (
+            :warn, r"^The downstream model, a MeasurementDownstreamModel"
+        ) CognitiveModeling.prepare_full_model_again(
+            prepared_model, sessions_with_environment(other_table)
+        )
+        @test all(runs_environment_and_saves, for_new_table.sessions_info.sessions)
+        @test for_new_table.downstream_model.units.counted ==
+            (; session_of_each_unit=[1, 2, 2, 4], timestep_of_each_unit=[2, 1, 2, 1])
+
+        #Sessions that are made to leave their environment out can't save its state, here with its parameter fixed, since estimating it needs the environment too
+        @test_logs (:warn, r"^The downstream model, a MeasurementDownstreamModel") @test_throws ArgumentError(
+            "include_environment = false leaves the environment out of the session, but save_environment_trajectories saves its trajectories.",
+        ) CognitiveModeling.prepare_full_model(
+            sessions_with_environment(; include_environment=false),
+            IndependentParameters((; probability=1));
+            downstream_model,
+            fixed_parameters=(; environment__scale=2),
+        )
+
+        #The errors about a name of the environment model say what is amiss with it
+        prepare(measured; sessions=with_environment) =
+            CognitiveModeling.prepare_downstream_model(
+                MeasurementDownstreamModel(Measurement(measured, family; column=:counted)),
+                sessions,
+            )
+        @test_throws ArgumentError(
+            "MeasurementDownstreamModel measures environment__n_given in the column counted, which starts with environment__, the prefix of a state or a parameter of the environment model, but the sessions have no environment model.",
+        ) prepare(:environment__n_given; sessions=sessions_info)
+        @test_throws ArgumentError(
+            "MeasurementDownstreamModel measures environment__choice in the column counted, which starts with environment__, the prefix of a state or a parameter of the environment model, but the environment model has neither under the name choice: its states are (:n_given, :weather) and its parameters (:scale,). What the environment model receives and gives are the actions and the observations of the sessions, which are named as the cognitive model names them, without the prefix.",
+        ) prepare(:environment__choice)
+        @test_throws ArgumentError(
+            "MeasurementDownstreamModel measures n_given in the column counted, which is a state of the environment model, and is read from it with the prefix environment__, as environment__n_given.",
+        ) prepare(:n_given)
+        @test_throws ArgumentError(
+            "MeasurementDownstreamModel measures environment__scale in the column counted, which is a parameter of the environment model. A Measurement is of a state, an observation or an action, which has a value on every timestep.",
+        ) prepare(:environment__scale)
+
+        #The state of one model of a selection of environment models whose selected model a fit sums out isn't a state of the session
+        selection_of_environments = sessions_with_environment(;
+            environment=ModelSelection((;
+                generous=CountsGivenRewards(), stingy=CountsGivenRewards()
+            )),
+        )
+        @test_throws "MeasurementDownstreamModel measures environment__generous, the state of one of the models of a ModelSelection whose selected model the fit sums out, with MarginalizedFitting()." prepare(
+            :environment__generous; sessions=selection_of_environments
+        )
+        @test_throws "MeasurementDownstreamModel measures environment__selected_model, the selected model of a ModelSelection, but the fit sums the selected model out, with MarginalizedFitting(), so the sessions have none. The state environment__log_model_selection_posterior has the posterior probability of each model, and with SampledFitting() the fit samples the selected model." prepare(
+            :environment__selected_model; sessions=selection_of_environments
+        )
+    end
 end

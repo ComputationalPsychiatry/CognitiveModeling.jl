@@ -1,6 +1,6 @@
 ### THE TRAJECTORIES THAT ITS MEASUREMENTS READ ###
 
-#The sessions save what was measured, so that the model has it when it runs
+#The sessions save what was measured, so that the model has it when it runs: of the cognitive model, and the states of the environment model, which a session then runs
 function trajectories_to_save(
     downstream_model::MeasurementDownstreamModel, sessions_info::MultipleSessionsInfo
 )
@@ -21,7 +21,9 @@ function trajectories_to_save(
             ),
             save_initial_timestep=false,
         ),
-        save_environment_trajectories=SaveTrajectories(),
+        save_environment_trajectories=save_environment_states_read(
+            names_from_sessions, names_measured
+        ),
     )
 end
 
@@ -126,9 +128,11 @@ end
 Return how what `measurement` measures, a [`Measurement`](@ref) of a
 [`MeasurementDownstreamModel`](@ref), is read from what the sessions give when the model
 runs, as a [`ColumnFromSessions`](@ref): a state, an observation or an action of the
-cognitive model, among the `names_from_sessions` of `every_unit`, the timesteps of the
-sessions. A parameter, a name that the cognitive model doesn't have, and the state of one
-model of a selection whose selected model a fit sums out, as
+cognitive model, or, with [`ENVIRONMENT_PARAMETER_PREFIX`](@ref), a state of the
+environment model, among the `names_from_sessions` of `every_unit`, the timesteps of the
+sessions. A parameter, a name that neither model has, with the message of
+[`describe_environment_name_not_found`](@ref) when it has to do with the environment model,
+and the state of one model of a selection whose selected model a fit sums out, as
 [`check_state_is_of_session`](@ref) describes, are informative errors. Used by
 [`prepare_measurement`](@ref).
 """
@@ -137,27 +141,37 @@ function find_measured_in_sessions(every_unit::TimestepsAsUnits, measurement::Me
     names_from_sessions = every_unit.names_from_sessions
     kind = kind_of_session_name(names_from_sessions, measured)
     if kind === nothing
+        #A name that has to do with the environment model says what is amiss with it
+        of_environment = describe_environment_name_not_found(
+            every_unit.sessions_info, names_from_sessions, measured
+        )
+        of_environment === nothing || throw(
+            ArgumentError(
+                "MeasurementDownstreamModel measures $measured in the column $column, $of_environment",
+            ),
+        )
         throw(
             ArgumentError(
                 "MeasurementDownstreamModel measures $measured in the column $column, but the cognitive model has nothing of that name: its states are $(names_from_sessions.states), its observations $(names_from_sessions.observations) and its actions $(names_from_sessions.actions).",
             ),
         )
     end
-    if kind isa ParameterKind
+    if is_parameter_kind(kind)
         throw(
             ArgumentError(
-                "MeasurementDownstreamModel measures $measured in the column $column, which is a parameter of the cognitive model. A Measurement is of a state, an observation or an action, which has a value on every timestep.",
+                "MeasurementDownstreamModel measures $measured in the column $column, which is $(describe_kind_of_model(kind)). A Measurement is of a state, an observation or an action, which has a value on every timestep.",
             ),
         )
     end
-    if kind isa StateKind
+    if is_state_kind(kind)
         check_state_is_of_session(
-            first(every_unit.sessions_info.sessions).cognitive_model,
-            measured,
+            model_of_kind(kind, first(every_unit.sessions_info.sessions)),
+            name_in_model(kind, measured),
             "MeasurementDownstreamModel measures",
+            kind,
         )
     end
-    return ColumnFromSessions(kind, measured)
+    return ColumnFromSessions(kind, name_in_model(kind, measured))
 end
 
 #An observation or an action that is missing and isn't imputed has no value that a measured value could be scored around

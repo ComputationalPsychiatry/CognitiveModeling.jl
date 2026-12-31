@@ -968,6 +968,92 @@ end
               sum(logpdf.(Normal.(means, 0.5), ratings))
     end
 
+    @testset "A state and a parameter of the environment model are predictors, named with the prefix environment__, and the sessions run their environment for them" begin
+        #The level of the environment rises with every choice of true that it receives, by a parameter of each session, and the rewards are scored around it. The symptoms of each session are in a regression with a row for each session, which the second session lacks
+        table = merge(
+            RATING_TABLE, (; symptoms=[3.0, 3.0, 3.0, missing, missing, 7.0, 7.0, 7.0, 7.0])
+        )
+        sessions = sessions_for_test(
+            WithDefaultParameters(DistributionsJl()),
+            table;
+            environment=RewardsAroundRisingLevel(),
+        )
+        #No value of the data is missing, so the sessions alone leave their environment out
+        @test !any(session -> session.includes_environment, sessions.sessions)
+        last_of_each(trajectories) = map(last, trajectories)
+        model = @test_logs (
+            :warn,
+            r"^The downstream model, a RegressionDownstreamModel, reads trajectories that the sessions weren't made to save, so the sessions of the full model save them too: of the environment model, the states level\.",
+        ) full_model(
+            TuringBackend(),
+            sessions,
+            IndependentParameters(merge(FULL_PRIORS, (; environment__rise=Normal(0, 1))));
+            downstream_model=RegressionDownstreamModel(
+                Regression(
+                    Intercept(Normal(0, 1)),
+                    ContinuousPredictor(:environment__level, Normal(0, 2)),
+                    ContinuousPredictor(:environment__rise, Normal(0, 1));
+                    name=:rating,
+                    transformation=normal_family,
+                );
+                impute_missing_data=false,
+                per_session=Regression(
+                    ContinuousPredictor(:environment__rise, Normal(0, 1)),
+                    ContinuousPredictor(
+                        :environment__level, Normal(0, 2); preprocessing=last_of_each
+                    );
+                    name=:symptoms,
+                    transformation=normal_family,
+                ),
+            ),
+        )
+        rises = [0.5, -0.3, 0.8]
+        values = merge(
+            session_values,
+            Dict(
+                @varname(parameters_model.environment__rise.sessions) => rises,
+                @varname(downstream_model.rating.coef) =>
+                    (; intercept=0.1, environment__level=1.5, environment__rise=-0.4),
+                @varname(downstream_model.rating.family) => (; sd=0.5),
+                @varname(downstream_model.symptoms.coef) =>
+                    (; environment__rise=0.7, environment__level=-0.2),
+                @varname(downstream_model.symptoms.family) => (; sd=0.3),
+            ),
+        )
+        @test Set(keys(rand(Xoshiro(1), model))) == Set(keys(values))
+
+        #The level after each timestep of every session, by hand, when the environment starts
+        levels = map(enumerate(unique(table.id))) do (session, id)
+            return levels_by_hand(
+                table.choice[findall(==(id), table.id)], rises[session], EnvironmentStarts()
+            )
+        end
+        level_of_rows = reduce(vcat, levels)
+        #The mean of the rating of each timestep that has one: the level after the timestep, and the rise of its session
+        means_of_ratings = map(SESSION_OF_RATING, TIMESTEP_OF_RATING) do session, timestep
+            return 0.1 + 1.5 * levels[session][timestep] - 0.4 * rises[session]
+        end
+        #The mean of the symptoms of the first and the third session: the rise of the session, and its level after its last timestep
+        means_of_symptoms = [
+            0.7 * rises[session] - 0.2 * last(levels[session]) for session in (1, 3)
+        ]
+        @test logjoint(model, values) ≈
+            log_density_of_sessions +
+              sum(logpdf.(Normal(0, 1), rises)) +
+              sum(logpdf.(Normal.(level_of_rows, 1.0), table.reward)) +
+              logpdf(Normal(0, 1), 0.1) +
+              logpdf(Normal(0, 2), 1.5) +
+              logpdf(Normal(0, 1), -0.4) +
+              logpdf(Exponential(1), 0.5) +
+              sum(logpdf.(Normal.(means_of_ratings, 0.5), ratings)) +
+              logpdf(Normal(0, 1), 0.7) +
+              logpdf(Normal(0, 2), -0.2) +
+              logpdf(Exponential(1), 0.3) +
+              sum(logpdf.(Normal.(means_of_symptoms, 0.3), [3.0, 7.0]))
+        @test returned(model, values).downstream_values ==
+            (; rating=ratings, symptoms=[3.0, 7.0])
+    end
+
     @testset "One that wasn't prepared is an error when its model is made" begin
         @test_throws "A RegressionDownstreamModel must be prepared for the sessions with CognitiveModeling.prepare_downstream_model(downstream_model, sessions_info) before turing_downstream_model makes its Turing.jl model, as full_model does." CognitiveModeling.turing_downstream_model(
             RegressionDownstreamModel(

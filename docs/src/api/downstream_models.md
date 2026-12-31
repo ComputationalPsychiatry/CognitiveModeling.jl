@@ -26,7 +26,10 @@ the terms, the priors and the settings on the page
 [Regression parameter models](regressions.md). It differs from the regression of a
 parameter in three ways: it has a row for each timestep of each session, a predictor can be
 what the sessions give when the model runs, and its outcome gives the distribution of a
-measurement in the data.
+measurement in the data. What the sessions give is a state, an observation, an action or a
+parameter of the cognitive model, under its name, and a state or a parameter of the
+environment model, under its name with the prefix `environment__`, as in
+`environment__volatility`.
 
 ```@autodocs
 Modules = [CognitiveModeling]
@@ -44,10 +47,15 @@ Pages = [
 
 A [`MeasurementDownstreamModel`](@ref) has a
 [`Measurement`](@ref CognitiveModeling.Measurement) for each column of values that were
-measured, with noise, of an action, an observation or a state of the cognitive model. It
-gives the distribution of each measured value with the family of a regression of data,
-with what was measured in the place of the outcome of the regression, and has no
-coefficients.
+measured, with noise, of an action, an observation or a state of the cognitive model, or
+of a state of the environment model, which is named with the prefix `environment__`, as in
+`:environment__ball_position`. It gives the distribution of each measured value with the
+family of a regression of data, with what was measured in the place of the outcome of the
+regression, and has no coefficients.
+
+The sessions of a full model include their environment when a downstream model reads a
+state of it, also when no value of the data is missing, so the environment model then
+needs its parameters.
 
 ```@autodocs
 Modules = [CognitiveModeling]
